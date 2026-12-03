@@ -6,6 +6,10 @@ packages:
 # The example, which authors copy, names the SDK by its release's address. In this workspace that is `sdk/` too.
 overrides:
   'molda-toolkit-example>@molda/sdk': 'workspace:*'
+  # Astro 6 asks for an esbuild and a sharp that have security advisories, and no 6.x asks for newer ones. Both lines go
+  # when the site moves to Astro 7.
+  'astro>esbuild': '^0.28.1'
+  'astro>sharp': '^0.35.5'
 onlyBuiltDependencies:
   - electron
   - esbuild
