@@ -2,20 +2,34 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { applyLoginPath, mergedPath, pathBetweenMarkers, shellPath } from './loginPath'
+import { applyLoginPath, fallbackDirs, mergedPath, pathBetweenMarkers, shellPath } from './loginPath'
 
 const home = '/srv/me'
+
+describe('fallbackDirs', () => {
+  it('on linux is the three it was', () => {
+    expect(fallbackDirs(home, 'linux')).toEqual([`${home}/.local/bin`, '/usr/local/bin', `${home}/.claude/local`])
+  })
+  it('on darwin adds /opt/homebrew/bin after /usr/local/bin', () => {
+    expect(fallbackDirs(home, 'darwin')).toEqual([`${home}/.local/bin`, '/usr/local/bin', '/opt/homebrew/bin', `${home}/.claude/local`])
+  })
+})
 
 describe('mergedPath', () => {
   it('puts the shell first, then the rest of the current PATH, then the fallbacks that exist', () => {
     const exists = (dir: string): boolean => dir === '/usr/local/bin' || dir === `${home}/.local/bin`
-    expect(mergedPath('/a:/b', '/b:/usr/bin', home, exists)).toBe(`/a:/b:/usr/bin:${home}/.local/bin:/usr/local/bin`)
+    expect(mergedPath('/a:/b', '/b:/usr/bin', home, exists, 'linux')).toBe(`/a:/b:/usr/bin:${home}/.local/bin:/usr/local/bin`)
   })
   it('has no entry twice and none empty or relative', () => {
     expect(mergedPath('/a::rel:/a', ':/c:bin', home, () => false)).toBe('/a:/c')
   })
   it('without a shell takes the current PATH and the fallbacks', () => {
-    expect(mergedPath(null, '/usr/bin:/bin', home, () => true)).toBe(`/usr/bin:/bin:${home}/.local/bin:/usr/local/bin:${home}/.claude/local`)
+    expect(mergedPath(null, '/usr/bin:/bin', home, () => true, 'linux')).toBe(`/usr/bin:/bin:${home}/.local/bin:/usr/local/bin:${home}/.claude/local`)
+  })
+  it('on darwin with no shell answer still finds /opt/homebrew/bin when it exists', () => {
+    // What an app opened from Finder starts with.
+    const exists = (dir: string): boolean => dir === '/opt/homebrew/bin' || dir === `${home}/.local/bin`
+    expect(mergedPath(null, '/usr/bin:/bin', home, exists, 'darwin')).toBe(`/usr/bin:/bin:${home}/.local/bin:/opt/homebrew/bin`)
   })
 })
 

@@ -9,6 +9,7 @@ import { type AgentChoice, agentChoiceOf, type ChatAnswer, type ChatCommand, typ
 import { type KeptPicture, MOST_PICTURES_PER_PROMPT, MOST_SENT_BYTES, MOST_SENT_EDGE, PICTURE_WORDS } from '../../shared/chatPicture'
 import type { ProjectInfo } from '../../shared/project'
 import { BodyTooLarge, type HttpRouter, readBody, sendJson } from '../http'
+import { fallbackDirs } from '../loginPath'
 import { FOLDER } from '../own'
 import type { Trust } from '../trust'
 import type { AgentAdapter } from './adapter'
@@ -45,7 +46,13 @@ const CONVERSATION_EVENTS = new Set(['UserPromptSubmit', 'Stop'])
 /** The hooks that only say the agent is at work again. */
 const TOOL_EVENTS = new Set(['PreToolUse', 'PostToolUse'])
 
-const NOT_FOUND = `Claude Code was not found on PATH. Install it, or start ${APP_TITLE} from a terminal where claude runs.`
+/** What is said when the agent's command is nowhere. A Mac's person is told the folders too. */
+export function notFoundWords(platform: NodeJS.Platform = process.platform): string {
+  const words = `Claude Code was not found on PATH. Install it, or start ${APP_TITLE} from a terminal where claude runs.`
+  if (platform !== 'darwin') return words
+  const dirs = fallbackDirs('~', platform)
+  return `${words} Looked on your login shell's PATH and in ${dirs.slice(0, -1).join(', ')} and ${dirs.at(-1)}.`
+}
 const UNTRUSTED = 'This folder has Claude Code settings of its own'
 
 export type { StartResult }
@@ -203,7 +210,7 @@ export class Sessions {
     if (adapter.refusal) return { refused: adapter.refusal }
     const person = agentEnv(this.deps.env)
     // Looked for before anything is made, so that a start that cannot be says so and leaves nothing behind.
-    if (!findCommand(adapter.probe.command, person.PATH)) return { refused: NOT_FOUND }
+    if (!findCommand(adapter.probe.command, person.PATH)) return { refused: notFoundWords() }
     // Before anything is written or started: the chat loads what the folder's settings name without asking.
     const settings = await this.deps.trust.pending(project.dir)
     if (settings.length > 0) return { refused: UNTRUSTED, question: { kind: 'trust', files: settings } }
