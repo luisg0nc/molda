@@ -261,11 +261,13 @@ On a computer that must not have its home written to, set `XDG_CACHE_HOME`, `ELE
   and the package's test holds that the runtime has no dynamic loader.
 - `executableArgs` is empty, so that the AppImage's desktop entry does not say `--no-sandbox`. electron-builder's
   `AppRun` still adds it where `unshare -Ur true` fails.
-- The window's sandbox is never off without being said (`main/sandbox.ts`): where `app.commandLine` has `no-sandbox`,
-  whoever added it, and not under test, every start sends a notice with two ways to turn it on, each with commands the
-  person runs (an AppArmor profile for the AppImage's path first, then a system-wide sysctl). MOLDA runs neither. The
-  manual and the release notes say the same words. With `"requireSandbox": true` in `config.json`, written by hand (no
-  setting writes it), MOLDA shows those words in a dialog instead and quits.
+- On Linux the window's sandbox is never off without being said (`main/sandbox.ts`): where `app.commandLine` has
+  `no-sandbox`, whoever added it, and not under test, every start sends a notice with two ways to turn it on, each with
+  commands the person runs (an AppArmor profile for the AppImage's path first, then a system-wide sysctl). MOLDA runs
+  neither. The manual and the release notes say the same words. With `"requireSandbox": true` in `config.json`, written
+  by hand (no setting writes it), MOLDA shows those words in a dialog instead and quits. Off Linux `sandbox.ts` does
+  nothing, `requireSandbox` included, and the AppImage's variables are taken out of what MOLDA starts
+  (`sessions/agentEnv.ts`) on Linux alone.
 
 ## Toolkits in the host
 
