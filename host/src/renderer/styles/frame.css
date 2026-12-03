@@ -96,6 +96,16 @@
   -webkit-app-region: drag;
 }
 
+/* A Mac's own window buttons stand at the bar's left, where `main/frame.ts` puts them: their room is left to them. */
+.title-row-mac {
+  padding-left: 86px;
+}
+
+/* With no controls after it, the theme's button is the last thing in the bar and keeps off the window's edge. */
+.title-row.title-row-mac .molda-theme-toggle {
+  margin-right: 0;
+}
+
 /* The project's name too: its tooltip is the folder, and a drag region hears no pointer. */
 .title-row button,
 .title-row a,

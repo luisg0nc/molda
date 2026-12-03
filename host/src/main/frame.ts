@@ -73,14 +73,23 @@ export function windowSize(isTest: boolean, asked: string | undefined): { width:
   return fits ? { width, height } : WINDOW
 }
 
-/** The height of the title bar, which is also the height of the platform's controls. */
-export const TITLE_BAR_HEIGHT = 40
+/** The height of the title bar, as `styles/frame.css` draws it: a test holds the two equal. */
+export const TITLE_BAR_HEIGHT = 60
+
+/** The height of one of the Mac's window buttons, the "traffic lights", and how far in from the left the first is. */
+const LIGHT_HEIGHT = 14
+const LIGHTS_X = 14
 
 /**
- * The window has no native frame, and on Linux it is given no controls over the bar: MOLDA draws the three itself and
- * asks main to minimise, maximise or close (`ui/WindowControls.tsx`).
+ * The window has no native frame. On Linux it is given no controls over the bar: MOLDA draws the three itself and asks
+ * main to minimise, maximise or close (`ui/WindowControls.tsx`). A Mac keeps its own three, which are put in the middle
+ * of the bar's height; the bar leaves their room at its left.
  */
-export function frameOptions(_dark: boolean): Pick<BrowserWindowConstructorOptions, 'titleBarStyle'> {
+export function frameOptions(
+  _dark: boolean,
+  platform: NodeJS.Platform = process.platform
+): Pick<BrowserWindowConstructorOptions, 'titleBarStyle' | 'trafficLightPosition'> {
   // The same in both themes: the bar MOLDA draws takes its colours from the tokens.
-  return { titleBarStyle: 'hidden' }
+  if (platform !== 'darwin') return { titleBarStyle: 'hidden' }
+  return { titleBarStyle: 'hidden', trafficLightPosition: { x: LIGHTS_X, y: (TITLE_BAR_HEIGHT - LIGHT_HEIGHT) / 2 } }
 }
