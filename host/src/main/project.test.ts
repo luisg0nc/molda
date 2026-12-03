@@ -155,6 +155,15 @@ describe('createProject', () => {
     expect((await createProject(parent, 'clip')).dir).toBe(join(parent, 'clip'))
   })
 
+  test("takes a folder that holds Finder's own files and nothing else, and leaves them", async () => {
+    const parent = temp()
+    mkdirSync(join(parent, 'clip'))
+    writeFileSync(join(parent, 'clip', '.DS_Store'), 'Finder')
+    writeFileSync(join(parent, 'clip', '._notes'), 'Finder')
+    expect((await createProject(parent, 'clip')).dir).toBe(join(parent, 'clip'))
+    expect(readdirSync(join(parent, 'clip')).sort()).toEqual(['.DS_Store', '._notes'])
+  })
+
   test('through a link to the parent, answers with the real path', async () => {
     const dir = temp()
     mkdirSync(join(dir, 'parent'))

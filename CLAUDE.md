@@ -330,8 +330,8 @@ connection and a revoked token. Nothing waits on it. `jobs.run` rejects for a jo
 `{ done }` for one it does.
 
 **Adding** (`install.ts`, `addFrom`). From a folder, an archive's file or an archive's https address. It is staged
-first, in `<userData>/toolkits/.adding-*`: a folder's plain files and folders are copied, without `.git` and
-`node_modules` (a link that stays inside is left out), and an archive is unpacked there (`unpack`), a download going
+first, in `<userData>/toolkits/.adding-*`: a folder's plain files and folders are copied, without `.git`,
+`node_modules` and Finder's files (`isFinderFile`; a link that stays inside is left out), and an archive is unpacked there (`unpack`), a download going
 to `<cache>/downloads/<random>.tgz` first and deleted once unpacked. The person is then asked, in the window's own
 dialog, about what was staged: where it came from (an address without its query, fragment, name or password), an
 archive's SHA-256, which is of the bytes unpacked, the version it replaces, and what a yes would do to what runs, which
@@ -593,7 +593,8 @@ change at a time; `shelf/copy.ts` is the one code that writes the shelf or a cop
 - A toolkit's shelf kind says what a folder is (`read`, asked of the staged copy, so of what the shelf will hold) and
   where a copy goes in an item (`place`).
 - `shelf_put` takes a folder of an item, or with `from: 'project'` of the project's folder. A copy is plain files and
-  folders, made beside its place under a hidden name and renamed. `.git`, `node_modules` and inner links are left out;
+  folders, made beside its place under a hidden name and renamed. `.git`, `node_modules`, inner links and Finder's files
+  (`.DS_Store`, `._*`: `shared/finderFiles.ts`, which whatever would take one for the person's change asks) are left out;
   a link that leads out refuses the whole, as do 64 MiB and 5000 files and folders.
 - `shelf_use` writes `.shelf.json` (`entry`, `version`, `copiedAt`, `hash` of the files) beside the files, and replaces an
   older copy of the same entry whole. It refuses, in words, a copy whose files differ from the version it names (the

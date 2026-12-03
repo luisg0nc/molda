@@ -470,6 +470,14 @@ describe('putting an entry into an item', () => {
     expect(readFileSync(join(placed(), 'snippet.md'), 'utf8')).toBe('second\n')
   })
 
+  test("a .DS_Store in a shelf copy is no change of its own: it is replaced with no word of it", async () => {
+    await use()
+    writeFileSync(join(placed(), '.DS_Store'), 'Finder')
+    writeFileSync(join(placed(), '._snippet.md'), 'Finder')
+    expect(await use()).toMatchObject({ version: 1, replaced: 1 })
+    expect(readdirSync(placed()).sort()).toEqual(['.shelf.json', 'snippet.md'])
+  })
+
   describe('over a copy whose files differ from the version it names', () => {
     const edited: Array<[string, () => void]> = [
       ['changed', () => writeFileSync(join(placed(), 'snippet.md'), 'mine\n')],

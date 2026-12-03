@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { MAX_SHELF_ENTRY_BYTES } from '../../shared/shelf'
-import { removeWhole, stage, walkDown } from './copy'
+import { fingerprint, removeWhole, stage, walkDown } from './copy'
 
 let root: string
 let from: string
@@ -127,5 +127,24 @@ describe('the way down to a folder inside another', () => {
     await expect(walkDown(from, ['link', 'y'], true)).rejects.toThrow('link is a link')
     await expect(walkDown(from, ['a.txt'])).rejects.toThrow('a.txt is a file')
     expect(readdirSync(into)).toEqual([])
+  })
+})
+
+describe("Finder's own files", () => {
+  const strew = (): void => {
+    for (const path of ['.DS_Store', '._a.txt', 'deep/.DS_Store', 'deep/._b.txt']) writeFileSync(join(from, path), 'Finder')
+  }
+
+  test('are not copied, at any depth', async () => {
+    strew()
+    const staged = await stage(from, into)
+    await staged.commit(join(into, 'made'))
+    expect(tree(join(into, 'made'))).toEqual(['a.txt', 'deep', 'deep/b.txt'])
+  })
+
+  test('are no part of a fingerprint', async () => {
+    const before = await fingerprint(from)
+    strew()
+    expect(await fingerprint(from)).toBe(before)
   })
 })
