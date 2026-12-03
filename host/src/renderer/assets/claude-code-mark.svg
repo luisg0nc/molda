@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 133 640 400" width="640" height="400">
+  <!-- Claude Code's pixel mark, a trademark of Anthropic, used to name the agent MOLDA's chat runs. Its eyes are holes,
+       so the ground shows through them as in the terminal. -->
+  <mask id="eyes" maskUnits="userSpaceOnUse" x="0" y="133" width="640" height="400">
+    <rect x="0" y="133" width="640" height="400" fill="#fff"/>
+    <rect x="160" y="215" width="40" height="77" fill="#000"/>
+    <rect x="440" y="215" width="40" height="77" fill="#000"/>
+  </mask>
+  <g fill="#D97757">
+    <g mask="url(#eyes)">
+      <rect x="80" y="133" width="480" height="322"/>
+      <rect x="0" y="292" width="640" height="82"/>
+    </g>
+    <rect x="120" y="450" width="40" height="83"/>
+    <rect x="200" y="450" width="40" height="83"/>
+    <rect x="400" y="450" width="40" height="83"/>
+    <rect x="480" y="450" width="40" height="83"/>
+  </g>
+</svg>

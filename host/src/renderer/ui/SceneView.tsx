@@ -1,0 +1,351 @@
+// A shared scene in the window: these items, each at its place. A click selects what is there, or with the pin tool puts
+// a mark there. What is selected is drawn in the accent colour, the marks' pins and the toolkits' layers over their
+// items. In the lower left, the items that draw nothing and why, those drawn from an older build than one that failed,
+// and under them the legends of what is drawn.
+// At the top, what the scene controls do to an item here, with the way to undo it.
+
+import { NO_CONTROLS, type SceneControls } from '@molda/sdk'
+import { useEffect, useRef, useState } from 'react'
+import type { AlternateName } from '../../shared/alternates'
+import { controlWords } from '../../shared/controls'
+import type { ItemState } from '../../shared/items'
+import type { SceneLegends } from '../../shared/legend'
+import type { SceneStatus } from '../scene/content'
+import { sceneControls } from '../scene/controls'
+import { SceneFeed } from '../scene/feed'
+import { type LayerBuilds, uiLayers } from '../scene/layers'
+import { pinOfClick } from '../scene/marks'
+import type { ScenePart } from '../scene/parts'
+import { type Projection, Scene } from '../scene/Scene'
+import { alternates } from '../state/alternates'
+import { markActions } from '../state/marks'
+import { navActions } from '../state/nav'
+import { type PartsView, partsView } from '../state/partsView'
+import { sceneParts } from '../state/sceneParts'
+import { sceneTools } from '../state/sceneTools'
+import { selectionActions } from '../state/selection'
+import { buildsStore } from '../state/builds'
+import { store } from '../state/store'
+import { registerScene } from '../state/testHooks'
+import { goodBuild, layersNow, uiViews } from '../toolkits/views'
+import { Button } from './kit/Button'
+import { Chip } from './kit/Chip'
+import { SceneLegend } from './SceneLegend'
+import { emptyLine, notDrawn, saidStale,SCENE_HINT, selectionOfClick } from './sceneWords'
+import { ViewControls } from './ViewControls'
+
+/** The projection the person chose last, for the run: each scene made from then on begins with it. */
+let chosenProjection: Projection = 'perspective'
+
+const NOTHING_YET: SceneStatus = { drawn: [], problems: [], loading: true }
+const NO_LEGENDS: SceneLegends = { shown: [], more: 0 }
+
+/** Hears an event of an element. Returns what stops it. */
+function heard<K extends keyof HTMLElementEventMap>(from: HTMLElement, type: K, fn: (e: HTMLElementEventMap[K]) => void): () => void {
+  from.addEventListener(type, fn)
+  return () => from.removeEventListener(type, fn)
+}
+
+export interface SceneViewProps {
+  label: string
+  /** Whose scene it is, for what Claude shows in it: `assembly`, or an item's id. */
+  of: string
+  items: ItemState[]
+  /**
+   * One side of Compare, which draws that build of its item. What is selected, the marks and what Claude shows are of
+   * the item as it is now, so such a scene has none of them, and a click in it does nothing.
+   */
+  compared?: { side: 'from' | 'to'; build: number }
+  /** The line over a scene that has nothing to draw, in the place of what the scene would say. */
+  note?: string
+}
+
+export interface ControlsChipsProps {
+  /** Whose scene it is: `assembly`, or an item's id, whose chip needs no name. */
+  of: string
+  /** The items the scene is of, in their order. */
+  ids: string[]
+  /** The scene controls of the project's items that have any, by item id. */
+  controls: Readonly<Record<string, SceneControls>>
+  onClear(itemId: string): void
+}
+
+/**
+ * Which alternate the list of parts says a scene is on: the one it draws, or of an item's own view (`own`) the one chosen
+ * where that cannot be drawn, so that there is a way back from it. `names` are those of the item's build.
+ */
+export function alternateSaid(
+  drawn: ReturnType<Scene['alternates']>,
+  own: string | null,
+  chosen: string | null,
+  problems: ReadonlyArray<{ id: string }>,
+  names: ReadonlyArray<AlternateName>
+): { item: string; label: string } | undefined {
+  if (drawn[0]) return { item: drawn[0].item, label: drawn[0].label }
+  const wrong = own !== null && problems.some((one) => one.id === own) ? names.find((one) => one.name === chosen) : undefined
+  return wrong && { item: own!, label: wrong.label }
+}
+
+/** The controls as they act on what is drawn: of an item drawn as an alternate, its clip alone. */
+export function asDrawn(controls: Readonly<Record<string, SceneControls>>, drawn: ReadonlyArray<{ item: string }>): Record<string, SceneControls> {
+  const clipped = drawn.flatMap(({ item }) => (Object.hasOwn(controls, item) ? [[item, { ...NO_CONTROLS, clip: controls[item]!.clip }] as const] : []))
+  return { ...controls, ...Object.fromEntries(clipped) }
+}
+
+/** A chip for each item here whose content is cut, moved or hidden, which says so and takes it off. */
+export function ControlsChips({ of, ids, controls, onClear }: ControlsChipsProps) {
+  const chips = ids.flatMap((id) => {
+    const words = Object.hasOwn(controls, id) ? controlWords(controls[id]!) : []
+    return words.length > 0 ? [{ id, words: words.join(', ') }] : []
+  })
+  if (chips.length === 0) return null
+  return (
+    <ul className="scene-controls" aria-label="Scene controls">
+      {chips.map(({ id, words }) => (
+        <li key={id}>
+          <Chip>{id === of ? words : `${id}: ${words}`}</Chip>
+          <Button variant="quiet" aria-label={`Clear the controls of ${id}`} onClick={() => onClear(id)}>
+            Clear
+          </Button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function SceneView({ label, of, items, compared, note }: SceneViewProps) {
+  const holder = useRef<HTMLDivElement>(null)
+  const feed = useRef<SceneFeed | null>(null)
+  const shownScene = useRef<Scene | null>(null)
+  const [projection, setProjection] = useState<Projection>(chosenProjection)
+  const [status, setStatus] = useState<SceneStatus>(NOTHING_YET)
+  const [parts, setParts] = useState<ScenePart[]>([])
+  const [problem, setProblem] = useState<string | null>(null)
+  const [legends, setLegends] = useState<SceneLegends>(NO_LEGENDS)
+  const projectId = store.getState().project?.id
+  /** The alternates drawn here, which only an item's own view has any of. */
+  const [drawnAlternates, setDrawnAlternates] = useState<ReturnType<Scene['alternates']>>([])
+  const [controls, setControls] = useState<Record<string, SceneControls>>(() => (projectId ? sceneControls.of(projectId) : {}))
+
+  useEffect(() => {
+    const project = store.getState().project
+    if (!project) return
+    // A canvas of its own for each scene: one whose WebGL has been given up cannot be drawn on again.
+    const canvas = holder.current!.ownerDocument.createElement('canvas')
+    canvas.setAttribute('aria-label', 'The items in 3D')
+    holder.current!.replaceChildren(canvas)
+    const { id, dir, name } = project
+    // A side of Compare is of its one item, whose build does not change.
+    const builds: LayerBuilds = compared ? { of: () => compared.build } : { of: goodBuild, subscribe: (fn) => buildsStore.subscribe(fn) }
+    const scene = new Scene(canvas, { project: { id, dir, name }, builds })
+    setProblem(scene.problem)
+    shownScene.current = scene
+    // Before anything is read, so that what is framed first is framed in it.
+    if (!compared) scene.setProjection(chosenProjection)
+    setProjection(scene.projection)
+
+    const sized = (): void => scene.resize(holder.current!.clientWidth, holder.current!.clientHeight, window.devicePixelRatio)
+    const watched = new ResizeObserver(sized)
+    watched.observe(holder.current!)
+    sized()
+
+    const layers = (): void => scene.setLayerKinds(layersNow())
+    const bridge = window.molda.scene
+    const drawn = compared
+      ? { ...bridge, content: (projectId: string, itemId: string) => bridge.content(projectId, itemId, compared.build) }
+      : bridge
+    const mine = new SceneFeed(id, drawn, (next) => scene.setItems(next))
+    feed.current = mine
+    /** An item's own view draws what is chosen for it; the Assembly and a side of Compare draw the main content. */
+    const own = compared || of === 'assembly' ? null : of
+    const choose = (): void => {
+      const name = own === null ? null : alternates.get(id, own)
+      mine.show(name === null ? {} : { [own!]: name })
+    }
+    choose()
+    /** What it last drew as an alternate, so that coming to draw one lets go of a toolkit's tool that is held. */
+    let drawnAs: string | undefined
+    const drawnAlternatesNow = (): void => {
+      const now = scene.alternates()
+      setDrawnAlternates(now)
+      const name = now[0]?.name
+      // What `look` says the person is looking at.
+      if (own !== null) alternates.drawnOnScreen(id, own, name ?? null)
+      if (name === drawnAs) return
+      drawnAs = name
+      if (name !== undefined) sceneTools.letGo()
+    }
+    /**
+     * A toolkit's tool was held as the press there is began: that click is the tool's even if what heard the press let
+     * go of it. Heard on the way down, before the scene hears the press.
+     */
+    let heldAtPress = false
+    const pressing = (): void => void (heldAtPress = sceneTools.held() !== null)
+    const pressedOn = holder.current!
+    pressedOn.addEventListener('pointerdown', pressing, true)
+    /** What the toolkits' tools are told is drawn here. */
+    const drawnNow = (): void => {
+      if (compared) return
+      const { drawn, loading } = scene.status()
+      const covered = scene.covered()
+      sceneTools.drawn(of, drawn.filter((one) => !covered.includes(one)), loading)
+    }
+    /** What a scene of the item as it is now has, and a side of Compare has not. */
+    const asNow = (): Array<() => void> => [
+      buildsStore.subscribe(({ items: builds }) => mine.builds(builds)),
+      scene.onClick((picked) => {
+        // While a toolkit's tool is held, a click on the content selects nothing and places no pin.
+        const tools = heldAtPress || sceneTools.held() !== null
+        heldAtPress = false
+        // Nothing in an alternate is picked, so a click on one does nothing: the selection stays as it is.
+        if (tools || scene.alternates().length > 0) return
+        if (markActions.tool() === 'pin') {
+          const pin = pinOfClick(scene, picked)
+          if (pin) void markActions.pin(pin)
+          return
+        }
+        const drawn = picked.item !== null && picked.build !== undefined ? { [picked.item]: picked.build } : undefined
+        void selectionActions.set(selectionOfClick(picked), 'scene', drawn).then((result) => {
+          if (!result.ok) console.warn(`The click selected nothing: ${result.problem}`)
+        })
+      }),
+      // Of the person's choosing or of a camera put back, as "Back to my view" does.
+      scene.onProjection(setProjection),
+      // With a tool in hand, the app's or a toolkit's, a double click is two uses of it.
+      heard(canvas, 'dblclick', (e) => {
+        if (markActions.tool() === 'none' && sceneTools.held() === null) scene.frameAt(e.offsetX, e.offsetY)
+      }),
+      selectionActions.on((selection) => scene.select(selection.refs)),
+      markActions.on((marks) => scene.setMarks(marks)),
+      // Where Claude's `show` frames, and what says the person has a button down here.
+      navActions.sceneShown(of, scene)
+    ]
+    /** The window's, which every scene that draws an item has, a side of Compare too. */
+    const dress = (): void => {
+      const next = sceneControls.of(id)
+      setControls(next)
+      scene.setControls(next)
+      setLegends(scene.legends())
+      // What a follower covers may be another.
+      setParts(scene.parts())
+      drawnNow()
+    }
+    dress()
+    /** What is seen through is the window's too, whatever else of the list of parts is another. */
+    let faded: PartsView['opacity'] | undefined
+    const seeThrough = (): void => {
+      const { opacity } = partsView.of(id)
+      if (opacity !== faded) scene.setOpacity((faded = opacity))
+    }
+    seeThrough()
+    const offs = [
+      alternates.subscribe(choose),
+      sceneControls.subscribe(dress),
+      partsView.subscribe(seeThrough),
+      scene.onChange(() => {
+        setStatus(scene.status())
+        setParts(scene.parts())
+        setLegends(scene.legends())
+        drawnNow()
+        drawnAlternatesNow()
+      }),
+      uiLayers.subscribe(layers),
+      uiViews.subscribe(layers),
+      registerScene(scene, canvas, compared?.side),
+      ...(compared ? [] : asNow())
+    ]
+    if (!compared) {
+      scene.select(selectionActions.get().refs)
+      scene.setMarks(markActions.all())
+    }
+    layers()
+    return () => {
+      for (const off of offs) off()
+      pressedOn.removeEventListener('pointerdown', pressing, true)
+      if (!compared) sceneTools.drawn(of, null)
+      if (own !== null) alternates.drawnOnScreen(id, own, null)
+      watched.disconnect()
+      mine.dispose()
+      feed.current = null
+      shownScene.current = null
+      scene.dispose()
+      canvas.remove()
+    }
+  }, [projectId, compared?.side, compared?.build])
+
+  // After the one above, which makes the feed.
+  useEffect(() => {
+    feed.current?.set(items)
+    if (!compared) feed.current?.builds(buildsStore.getState().items)
+  }, [items, projectId, compared?.side, compared?.build])
+
+  const own = compared || of === 'assembly' ? null : of
+  const builds = buildsStore.getState().items
+  const said = alternateSaid(
+    drawnAlternates,
+    own,
+    own === null ? null : alternates.get(projectId ?? '', own),
+    status.problems,
+    own !== null && Object.hasOwn(builds, own) ? (builds[own]!.alternates ?? []) : []
+  )
+
+  // What it has read of its parts is for the tree in the column beside it, and with it the alternate it is on, which
+  // has none. A side of Compare has neither.
+  useEffect(() => {
+    if (compared) return
+    const alternate = said && { ...said, onBack: () => alternates.set(projectId!, said.item, null) }
+    return sceneParts.show(of, { parts, frame: (ref) => shownScene.current?.frame(ref), ...(alternate ? { alternate } : {}) })
+  }, [of, parts, said?.item, said?.label, compared?.side])
+
+  const stale = status.stale ?? []
+  const nothing = note ?? (problem === null ? emptyLine(status) : null)
+
+  return (
+    <div className="scene-view" data-scene={label}>
+      <div ref={holder} className="scene-canvas" />
+      {problem !== null && (
+        <p className="scene-no-gl selectable" role="alert">
+          {problem}
+        </p>
+      )}
+      <ControlsChips of={of} ids={items.map((item) => item.id)} controls={asDrawn(controls, drawnAlternates)} onClear={(itemId) => sceneControls.set(projectId!, itemId, NO_CONTROLS)} />
+      {/* In the top right. A scene that draws nothing has no camera to control. */}
+      {!compared && nothing === null && (
+        <div className="view-side">
+          <ViewControls
+            projection={projection}
+            onView={(view) => shownScene.current?.setView(view)}
+            onProjection={(next) => {
+              chosenProjection = next
+              shownScene.current?.setProjection(next)
+            }}
+            onFit={() => shownScene.current?.fit()}
+          />
+        </div>
+      )}
+      {/* Over the whole view, in the place of an empty grid. The canvas stays under it, for what is built next. */}
+      {nothing !== null && (
+        <p className="scene-empty" role="status">
+          {nothing}
+        </p>
+      )}
+      {/* In the lower left, one above the other: the legends stand where a picture has them. */}
+      {nothing === null && (
+        <div className="scene-corner">
+          {(status.problems.length > 0 || stale.length > 0) && (
+            <ul className="scene-problems selectable" aria-label={stale.length > 0 ? 'Not drawn, or stale' : 'Not drawn'}>
+              {status.problems.map((one) => (
+                <li key={one.id}>{notDrawn(one)}</li>
+              ))}
+              {stale.map((one) => (
+                <li key={one.id}>{saidStale(one)}</li>
+              ))}
+            </ul>
+          )}
+          <SceneLegend legends={legends} />
+        </div>
+      )}
+      {problem === null && nothing === null && !compared && <p className="scene-hint">{SCENE_HINT}</p>}
+    </div>
+  )
+}

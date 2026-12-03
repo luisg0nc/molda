@@ -1,0 +1,30 @@
+/* The Toolkits page: one board for each toolkit on the pegboard, its tile beside what it is. The card is
+   `chapter.css`'s. */
+@import './chapter.css';
+
+.toolkits { max-width: 860px; margin: 0 auto; padding: 8px 32px 40px; }
+.toolkits h1 { font-size: 58px; margin-bottom: 14px; }
+.toolkits .lede { max-width: 34em; font-size: 20px; margin-bottom: 28px; }
+
+.toolkits article { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 24px; align-items: start; padding: 28px 32px; margin-bottom: 20px; }
+.toolkits .logo { width: 64px; height: 64px; }
+/* A toolkit with no icon has the app's neutral mark: its name's first letter. */
+.toolkits .logo.neutral { display: grid; place-items: center; border-radius: 14px; background: var(--sunk); border: 1px solid var(--line-2); font: 700 36px/1 var(--font-name); }
+.toolkits .logo.neutral::before { content: attr(data-initial); }
+.toolkits h2 { font-size: 32px; margin-bottom: 8px; }
+.toolkits .says { font-size: 23px; line-height: 1.4; }
+
+.toolkits dl { display: grid; grid-template-columns: 9em minmax(0, 1fr); margin: 0 0 18px; font-size: 15px; }
+.toolkits dt, .toolkits dd { margin: 0; padding: 9px 12px 9px 0; border-top: 1px solid var(--line); }
+.toolkits dt { color: var(--muted); }
+.toolkits dd { color: var(--ink-2); overflow-wrap: anywhere; }
+.toolkits .more { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; font-weight: 600; }
+.toolkits .own { margin: 28px 0 0; text-align: center; }
+
+@media (max-width: 620px) {
+  .toolkits { padding: 0 16px 32px; }
+  .toolkits h1 { font-size: 44px; }
+  .toolkits article { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 22px 18px; }
+  .toolkits dl { grid-template-columns: minmax(0, 1fr); }
+  .toolkits dd { border-top: 0; padding-top: 0; }
+}

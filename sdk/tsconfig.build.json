@@ -1,0 +1,13 @@
+// What npm gets: `dist/`, the JavaScript and the declarations of what the two entries reach. No test is among them.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": ["src/index.ts", "src/ui.ts"],
+  "exclude": []
+}

@@ -1,0 +1,7 @@
+# Weekly. Minor and patch updates come as one pull request for each ecosystem, and each major comes by itself. The
+# github-actions updates also keep the workflows' commit pins current.
+# Version updates go into dev, where work merges. Security updates go to the default branch, and since these entries name
+# a target branch, their settings don't apply to security updates.
+version: 2
+updates:
+{{ecosystems}}

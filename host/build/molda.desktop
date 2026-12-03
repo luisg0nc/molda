@@ -1,0 +1,13 @@
+# MOLDA's desktop entry, for the folder unpacked from the .tar.gz. To add it to your desktop's menu, copy this file to
+# ~/.local/share/applications/molda.desktop and give Exec the whole path of the molda program beside it. For an icon,
+# give Icon the whole path of resources/icon.png. Keep the file's name and StartupWMClass: the desktop finds MOLDA's
+# window by them.
+[Desktop Entry]
+Name=MOLDA
+Comment=Desktop workbench where an AI coding agent builds things with toolkits
+Exec=molda %U
+Terminal=false
+Type=Application
+Icon=molda
+StartupWMClass=molda
+Categories=Development;Engineering;

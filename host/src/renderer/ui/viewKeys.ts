@@ -1,0 +1,50 @@
+// When a key is a view's. The view's keys are single characters heard from the whole window, so they are heard only
+// where one cannot be meant as anything else.
+
+import { pressed } from '../../shared/keys'
+import type { StandardView } from '../scene/Scene'
+import { isTextField } from '../state/nav'
+import type { Tool } from '../state/marks'
+
+/** Where keys are of what is there: a dialog and a menu have their own. */
+const THEIRS = '[role="dialog"], [role="menu"], [role="listbox"]'
+
+/**
+ * Whether a key press is heard by a view: not in a chord or held down, not once something else took it, never while
+ * something is typed or chosen from a list, as in the composer, and not in a menu or a dialog, nor while one that
+ * takes the whole window is up.
+ */
+export function viewHears(e: KeyboardEvent): boolean {
+  if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return false
+  const target = e.target as (Element & { closest?: Element['closest'] }) | null
+  if (isTextField(target) || target?.tagName === 'SELECT' || target?.closest?.(THEIRS)) return false
+  return typeof document === 'undefined' || document.querySelector('[aria-modal="true"]') === null
+}
+
+const VIEWS = [
+  ['view.iso', 'iso'],
+  ['view.front', 'front'],
+  ['view.right', 'right'],
+  ['view.top', 'top']
+] as const
+
+/** What a key press asks of a scene's camera; null where it asks for nothing. */
+export function cameraOfKey(e: KeyboardEvent): { view: StandardView } | 'fit' | 'projection' | null {
+  if (!viewHears(e)) return null
+  const view = VIEWS.find(([id]) => pressed(e, id))
+  if (view) return { view: view[1] }
+  if (pressed(e, 'view.fit')) return 'fit'
+  return pressed(e, 'view.projection') ? 'projection' : null
+}
+
+/** Whether a key press asks for the tree of parts to be folded or opened. */
+export const foldsParts = (e: KeyboardEvent): boolean => viewHears(e) && pressed(e, 'view.parts')
+
+/** The tool a key press asks for, with this one in hand; null where it asks for none. */
+export function toolOfKey(e: KeyboardEvent, held: Tool): Tool | null {
+  if (!viewHears(e)) return null
+  if (pressed(e, 'view.select')) return 'none'
+  if (pressed(e, 'view.pin')) return 'pin'
+  // With Select in hand there is no tool to put down, and Escape is whoever else's.
+  return pressed(e, 'view.leave') && held !== 'none' ? 'none' : null
+}

@@ -1,0 +1,52 @@
+---
+// The toolkits there are, each as its manifest has it at build. What one needs on the computer is `site.mjs`'s, since a
+// manifest does not say it.
+import Base from '../layouts/Base.astro'
+import Line from '../components/Line.astro'
+import { notHere } from '../aside.mjs'
+import { TOOLKITS_PAGE } from '../site.mjs'
+import '../styles/toolkits.css'
+import '../styles/mascot.css'
+
+const manifests = import.meta.glob('../../../toolkits/*/toolkit.json', { eager: true, import: 'default' }) as Record<string, any>
+const icons = import.meta.glob('../../../toolkits/*/icons/*.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+
+// A toolkit that is not here has no manifest: its chapter stands aside, and its entry says why (`aside.mjs`).
+const entries = TOOLKITS_PAGE.map((one) => {
+  const manifest = manifests[`../../../toolkits/${one.id}/toolkit.json`]
+  return { ...one, manifest, name: manifest?.name ?? one.id, icon: manifest?.icon && icons[`../../../toolkits/${one.id}/${manifest.icon.light}`] }
+})
+---
+<Base title="The toolkits of MOLDA" description="torno, pino and limite: what each lets Claude do, what it needs on your computer, and the items it makes.">
+  <main class="toolkits" id="main">
+    <h1>Toolkits</h1>
+    <p class="lede">What MOLDA can build comes from the toolkits it loads. torno, pino and limite come with it. You switch each one on or off for each project.</p>
+    {
+      entries.map(({ id, manifest, name, icon, needs, manual, repository }) => (
+        <article class="card" id={id}>
+          {icon ? <img class="logo" src={icon} alt="" width="64" height="64" /> : <span class="logo neutral" data-initial={name[0].toUpperCase()} aria-hidden="true" />}
+          <div>
+            <h2>{name}</h2>
+            <p class="says"><Line toolkit={id} /></p>
+            <dl>
+              {manifest && <><dt>Version</dt><dd>{manifest.version}</dd></>}
+              <dt>On your computer</dt>
+              <dd>{needs}</dd>
+              {manifest && <><dt>Item kinds</dt><dd>{manifest.items.map((item: { name: string }) => item.name).join(', ')}</dd></>}
+            </dl>
+            {!manifest && <p>Its version and item kinds are not shown: {notHere(id)}</p>}
+            <p class="more">
+              <a href={manual.url}>{manual.words}</a>
+              <a href={repository.url}>{repository.words}</a>
+            </p>
+          </div>
+        </article>
+      ))
+    }
+    <p class="own">You can write another. <a href="/write-a-toolkit/">The guide</a> has the manifest and everything a toolkit is handed.</p>
+  </main>
+  <script>
+    import { watchMascots } from '../mascot.mjs'
+    watchMascots({ doc: document, less: matchMedia('(prefers-reduced-motion: reduce)'), Observer: IntersectionObserver })
+  </script>
+</Base>

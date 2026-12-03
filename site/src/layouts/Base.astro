@@ -1,0 +1,64 @@
+---
+import '@fontsource/barlow/latin-400.css'
+import '@fontsource/barlow/latin-ext-400.css'
+import '@fontsource/barlow/latin-500.css'
+import '@fontsource/barlow/latin-600.css'
+import '@fontsource/barlow/latin-ext-600.css'
+import '@fontsource/barlow/latin-700.css'
+import '@fontsource/barlow-semi-condensed/latin-600.css'
+import '@fontsource/barlow-semi-condensed/latin-700.css'
+import '@fontsource/barlow-semi-condensed/latin-ext-700.css'
+import '@fontsource/ibm-plex-mono/latin-400.css'
+import '@fontsource/ibm-plex-mono/latin-500.css'
+import '../../../host/src/renderer/styles/tokens.css'
+import '../styles/base.css'
+import mark from '../../../host/src/assets/molda.svg?url'
+import icon from '../../../host/src/assets/molda-16.svg?url'
+
+interface Props {
+  title: string
+  description: string
+  bodyClass?: string
+  /** The address this page is a copy of, where it is not its own. */
+  canonical?: string
+}
+const { title, description, bodyClass, canonical } = Astro.props
+const here = Astro.url.pathname
+const manual = ['/install/', '/first-run/', '/part-and-board/', '/torno/', '/pino/', '/limite/']
+const links = [
+  { url: '/toolkits/', name: 'Toolkits', on: here === '/toolkits/' },
+  { url: '/install/', name: 'Manual', on: manual.includes(here) },
+  { url: '/write-a-toolkit/', name: 'Write a toolkit', on: here === '/write-a-toolkit/' }
+]
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="light dark" />
+    {here !== '/404/' && <link rel="canonical" href={new URL(canonical ?? here, Astro.site)} />}
+    <link rel="icon" type="image/svg+xml" href={icon} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <slot name="head" />
+  </head>
+  <body class={bodyClass}>
+    <a class="skip" href="#main">Skip to the page</a>
+    <header class="top">
+      <a class="brand" href="/"><img src={mark} alt="" width="32" height="32" /> MOLDA</a>
+      <nav aria-label="Site">
+        {links.map((link) => <a href={link.url} aria-current={link.on ? 'page' : undefined}>{link.name}</a>)}
+        <a class="btn primary" href="/install/">Install</a>
+      </nav>
+    </header>
+    <slot />
+    <footer class="foot">
+      <p>MOLDA is Apache-2.0. <a href="/third-party-licenses.txt">Third-party licences</a>. This site sets no cookies and loads nothing from other servers.</p>
+      <p>MOLDA is not affiliated with Anthropic. Claude and Claude Code, and the Claude Code mascot, are Anthropic's.</p>
+    </footer>
+  </body>
+</html>

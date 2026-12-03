@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "part": "arm",
+  "of_build": 1,
+  "fixed": [{ "name": "desk", "faces": ["arm/arm/F32", "arm/arm/F25"] }],
+  "loads": [{ "name": "a hand on the box", "force_n": [0, 0, -40], "faces": ["arm/arm/F1"] }],
+  "safety": 2,
+  "mesh_mm": 2.5,
+  "note": "40 N, about 4 kg of a hand leaning on the box, down on the plate. Held by the two faces of the jaw that touch the desk."
+}

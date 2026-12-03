@@ -1,0 +1,98 @@
+// Only under test (`?test=1`, which main sets under MOLDA_TEST=1): what the e2e specs read, and the ways to open a
+// folder and to add a toolkit that need no dialog.
+
+import { APP } from '../../shared/app'
+import type { SceneStatus } from '../scene/content'
+import type { Scene } from '../scene/Scene'
+import { pacedFrames } from './pacedFrames'
+import { projects } from './projects'
+import { actions, store } from './store'
+import { toolkitActions } from './toolkits'
+import { underTest } from './underTest'
+
+/** What a scene draws, as the specs read it. */
+export type SceneReport = SceneStatus & { problem: string | null; layers: Record<string, number>; highlighted: string[]; pins: number; covered: string[]; faded: Record<string, number>; alternates: string[] }
+export type PicturedScene = SceneReport & { view: string }
+
+/** The scene on show, with its canvas. */
+let onShow: { scene: Scene; canvas: HTMLCanvasElement } | null = null
+
+export type ComparedScene = SceneReport & { side: 'from' | 'to'; painted: number }
+
+/** The scenes of Compare's two sides, while they are on show. */
+const sides = new Map<'from' | 'to', { scene: Scene; canvas: HTMLCanvasElement }>()
+
+/** A scene that is on show from now on, or with `side` one side of Compare. Returns what says it is no more. */
+export function registerScene(scene: Scene, canvas: HTMLCanvasElement, side?: 'from' | 'to'): () => void {
+  if (side) {
+    const mine = { scene, canvas }
+    sides.set(side, mine)
+    return () => {
+      if (sides.get(side) === mine) sides.delete(side)
+    }
+  }
+  const mine = (onShow = { scene, canvas })
+  return () => {
+    if (onShow === mine) onShow = null
+  }
+}
+
+/** What the last picture of a 3D view drew, as it stood when it was read. */
+let pictured: PicturedScene | null = null
+
+/** A scene off the screen is about to be read as a picture. Kept only under test. */
+export function notePicture(view: string, scene: Scene): void {
+  if (underTest()) pictured = { view, ...whatItDraws(scene) }
+}
+
+function whatItDraws(scene: Scene): SceneReport {
+  const status = scene.status()
+  return {
+    ...status,
+    problem: scene.problem,
+    layers: Object.fromEntries(status.drawn.map((id) => [id, scene.layerCount(id)])),
+    highlighted: scene.highlighted(),
+    pins: scene.pins().length,
+    covered: scene.covered(),
+    faded: scene.faded(),
+    alternates: scene.alternates().map(({ item, name }) => `${item} ${name}`)
+  }
+}
+
+/** How many pixels of a canvas something is drawn on, read as soon as it is drawn. */
+function painted({ scene, canvas }: NonNullable<typeof onShow>): number {
+  if (scene.problem !== null || !canvas.width || !canvas.height) return 0
+  const copy = canvas.ownerDocument.createElement('canvas')
+  copy.width = canvas.width
+  copy.height = canvas.height
+  const on = copy.getContext('2d')!
+  scene.render()
+  on.drawImage(canvas, 0, 0)
+  const { data } = on.getImageData(0, 0, copy.width, copy.height)
+  let count = 0
+  for (let i = 3; i < data.length; i += 4) if (data[i]) count++
+  return count
+}
+
+if (underTest()) {
+  if (window.requestAnimationFrame) {
+    const paced = pacedFrames({ request: window.requestAnimationFrame.bind(window), cancel: window.cancelAnimationFrame.bind(window) })
+    window.requestAnimationFrame = paced.request
+    window.cancelAnimationFrame = paced.cancel
+  }
+  window[APP.testHook] = {
+    probes: {},
+    state: () => store.getState(),
+    open: (dir) => projects.open(dir),
+    addToolkit: (source) => {
+      actions.showRoom('toolkits')
+      return toolkitActions.addFrom(source)
+    },
+    scene: () => (onShow ? whatItDraws(onShow.scene) : null),
+    pictured: () => pictured,
+    compared: () => [...sides].map(([side, one]) => ({ side, ...whatItDraws(one.scene), painted: painted(one) })),
+    painted: () => (onShow ? painted(onShow) : 0),
+    point: (ref) => onShow?.scene.screenPoint(ref) ?? null,
+    pick: (x, y) => onShow?.scene.click(x, y) ?? null
+  }
+}

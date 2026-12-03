@@ -1,0 +1,27 @@
+{
+  "name": "molda-toolkit-example",
+  "private": true,
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "An example toolkit for MOLDA: the template for writing one",
+  "type": "module",
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "pack": "node build.mjs && molda-pack",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@molda/sdk": "https://github.com/luisg0nc/molda/releases/download/sdk-v1.0.0/molda-sdk-1.0.0.tgz",
+    "@types/node": "^26.6.4",
+    "@types/three": "0.186.0",
+    "esbuild": "^0.28.2",
+    "three": "0.186.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.3",
+    "zod": "^4.6.7"
+  }
+}

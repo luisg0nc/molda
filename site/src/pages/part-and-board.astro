@@ -1,0 +1,56 @@
+---
+import Quickstart from '../layouts/Quickstart.astro'
+import made from '../../demo/made.json'
+import { REPOSITORY } from '../site.mjs'
+---
+<Quickstart title="From nothing to a part and a board" description="One project from the first sentence: a printed box in torno, a button board in pino, and a link that checks the board fits inside.">
+  <h1>From nothing to a part and a board</h1>
+  <p class="lede">You'll make a printed box and the button board inside it, in one project, with a check that the board fits. You need torno and pino ready, and KiCad 10 installed.</p>
+  <p>The finished project is <a href={`${REPOSITORY}/tree/main/site/demo`}>in MOLDA's repository</a>, with its arm and a strength study. The model on the home page is built from it. Claude writes its own files, so yours will differ.</p>
+
+  <section id="say" data-lit="claude molda" data-say="You say it, in words.">
+    <h2>Say what you're making</h2>
+    <p>Start a new project with torno and pino switched on, and write something like this:</p>
+    <blockquote><p>A panel for a flight sim: six buttons in a printed box. USB-C. I'll print the box in PETG and solder the buttons myself.</p></blockquote>
+    <p>Give sizes and part numbers if you have them. Where you don't, Claude assumes a value and says that it did.</p>
+  </section>
+
+  <section id="items" data-lit="torno pino" data-say="Two items, from two toolkits.">
+    <h2>Two items</h2>
+    <p>Claude makes a part in torno and a board in pino. In <b>Ask before edits</b>, you get a card for each first. Say they're called <code>box</code> and <code>buttons</code>. You can make them yourself on the Map instead: press the <b>New item</b> card, pick a kind, type an id and press <b>Make item</b>.</p>
+    <p>Claude may ask about something that would change the design, and the Map then says a question is <b>waiting for you</b>. It doesn't stop Claude: it builds with what it assumed, and changes it when you answer.</p>
+  </section>
+
+  <section id="part" data-lit="torno" data-say="torno builds the part from Python.">
+    <h2>The part</h2>
+    <p>Claude writes <code>box/box.py</code>, a <a href="https://github.com/gumyr/build123d">build123d</a> model. Every size is a field with a comment that says where the number came from. MOLDA builds it each time it's saved and draws the result in 3D. If a build fails, the last good one stays on screen, marked stale.</p>
+    <p>Click a face and say what you want changed. Your selection goes with your next message. The <a href="/torno/">torno chapter</a> covers its panels and tools.</p>
+  </section>
+
+  <section id="board" data-lit="pino kicad" data-say="pino builds the board with your KiCad.">
+    <h2>The board</h2>
+    <p>Claude writes <code>buttons/board.py</code>. KiCad makes a schematic, a board and a 3D model from it, and runs its electrical and design rule checks. pino adds checks of its own. The verdict counts errors, warnings and unrouted connections. Look at the <b>Schematic</b> and <b>Board</b> views.</p>
+    <p>Routing is a step of its own, and it needs the router, which you install from the Toolkits room. The board in the finished project isn't routed. The <a href="/pino/">pino chapter</a> goes through routing and the files for JLCPCB.</p>
+  </section>
+
+  <section id="together" data-lit="molda torno pino" data-say="One project, one 3D view.">
+    <h2>Put them together</h2>
+    <p>A new item has no place in the Assembly. Ask Claude to place the box and the board, with the board on the posts inside the box, or press <b>Place</b> there yourself.</p>
+  </section>
+
+  <section id="link" data-lit="molda torno pino" data-say="A link says what one item does to the other.">
+    <h2>Link them</h2>
+    <p>On the Map, drag from the handle on the right edge of the <code>buttons</code> card onto <code>box</code>, or choose <b>Link to…</b> in that card's menu. Type <code>sits in</code> on the new tag and press Enter. Then ask for what has to hold:</p>
+    <blockquote><p>{made.link.requirement}</p></blockquote>
+    <p>It becomes a requirement on the link, and Claude names the two places it's measured between. MOLDA checks it again after each good build of either side. In the finished project it reads:</p>
+    <p><i class="dot ok" aria-hidden="true"></i> <b>{made.link.verdict}</b></p>
+    <p>It didn't pass the first time. It read 0.26 mm to spare, because the rounded inner corners of the box came too close to the corners of the board's outline. The box got a tighter corner, and the requirement stayed as it was.</p>
+  </section>
+
+  <section id="make" data-lit="torno pino" data-say="Files to print, and files to order.">
+    <h2>Get the files</h2>
+    <p>Open an item's <b>Export</b> page. torno exports STEP, STL and 3MF. For a board that is routed and has no errors, pino makes the files to send to JLCPCB. <b>Save export</b> keeps one, and MOLDA then writes its files to <code>exports/</code> under the same names each time.</p>
+    <p>A check that passes is only what was measured. Before you order a board or trust a part, look at it yourself. To check whether a part is strong enough, switch on <a href="/limite/">limite</a>.</p>
+    <p class="next"><a class="btn primary" href="/torno/">Read the torno chapter</a> <a class="btn" href="/#how-it-works">See how it works</a></p>
+  </section>
+</Quickstart>

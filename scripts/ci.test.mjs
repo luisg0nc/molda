@@ -1,0 +1,99 @@
+// What MOLDA's own workflow has to hold, read from its text.
+
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+const ci = read('.github/workflows/ci.yml')
+
+/** The text of each job of the workflow, by its key. */
+const jobs = new Map(
+  ci
+    .slice(ci.indexOf('\njobs:\n'))
+    .split(/^ {2}(?=[a-z][a-z0-9-]*:$)/m)
+    .slice(1)
+    .map((text) => [text.slice(0, text.indexOf(':')), text])
+)
+
+test("the SDK's tarball is a job of its own, on a dispatch and on a pull request into main", () => {
+  const sdk = jobs.get('sdk')
+  assert.ok(sdk, 'there is no sdk job')
+  assert.match(sdk, /^ {4}if: github\.event_name == 'workflow_dispatch' \|\| github\.base_ref == 'main'$/m)
+  // It is needed before there is a toolkit to lock, which the package job needs.
+  assert.doesNotMatch(sdk, /needs:|pnpm package/)
+  assert.match(sdk, /MOLDA_NO_FETCH: ['"]?1/)
+  assert.match(sdk, /run: pnpm -C sdk pack --pack-destination "\$RUNNER_TEMP\/molda-sdk"$/m)
+  assert.match(sdk, /run: sha256sum molda-sdk-\*\.tgz > SHA256SUMS && cat SHA256SUMS\n {8}working-directory: \$\{\{ runner\.temp \}\}\/molda-sdk$/m)
+  assert.match(sdk, /name: molda-sdk\n {10}path: \|\n {12}\$\{\{ runner\.temp \}\}\/molda-sdk\/molda-sdk-\*\.tgz\n {12}\$\{\{ runner\.temp \}\}\/molda-sdk\/SHA256SUMS\n {10}if-no-files-found: error/)
+  assert.doesNotMatch(jobs.get('package'), /molda-sdk/)
+})
+
+test("the SDK's sums step prints the file it writes, and fails with no tarball", (t) => {
+  const command = jobs.get('sdk').match(/run: (sha256sum .*)$/m)[1]
+  const folder = mkdtempSync(join(tmpdir(), 'molda-sdk-sums-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  // As GitHub runs a step that names no shell: `bash -e`, with no pipefail.
+  const run = () => spawnSync('bash', ['-e', '-c', command], { cwd: folder, encoding: 'utf8' })
+
+  assert.notEqual(run().status, 0, 'with no tarball the step has to fail')
+
+  writeFileSync(join(folder, 'molda-sdk-0.0.0.tgz'), 'abc')
+  const made = run()
+  assert.equal(made.status, 0, made.stderr)
+  const line = `${createHash('sha256').update('abc').digest('hex')}  molda-sdk-0.0.0.tgz\n`
+  assert.equal(readFileSync(join(folder, 'SHA256SUMS'), 'utf8'), line)
+  assert.equal(made.stdout, line)
+})
+
+test('MOLDA says one version: both package.json files, the site and the release notes', () => {
+  const { version } = JSON.parse(read('package.json'))
+  assert.match(version, /^[1-9]\d*\.\d+\.\d+$/)
+  assert.equal(JSON.parse(read('host/package.json')).version, version)
+  assert.match(read('site/src/site.mjs'), new RegExp(`^export const VERSION = '${version.replaceAll('.', '\\.')}'$`, 'm'))
+  assert.ok(read(`docs/release-${version}.md`).startsWith(`# MOLDA ${version}\n`))
+})
+
+test('the Package job reads the lock before anything, and with an empty one every other step stands aside', () => {
+  const steps = jobs.get('package').split(/^ {6}- /m).slice(1)
+  assert.match(steps[0], /^uses: actions\/checkout@/)
+  assert.match(steps[1], /^id: lock\n {8}run: node scripts\/package-gate\.mjs$/m)
+  const after = steps.slice(2)
+  assert.ok(after.length >= 7, 'the steps that make the package are gone')
+  assert.deepEqual(after.filter((step) => !/^(?: {8})?if: steps\.lock\.outputs\.empty != 'true'$/m.test(step)), [])
+})
+
+// The other toolkits live in repositories of their own and come by toolkits.lock.json: this repository tracks, builds
+// and tests the example alone, whether the lock names any or none.
+test('MOLDA has no toolkit of its own but the example: none tracked, built or tested, and no engine job', () => {
+  const listed = spawnSync('git', ['ls-files', '-z', 'toolkits'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' })
+  assert.equal(listed.status, 0, listed.stderr)
+  assert.deepEqual([...new Set(listed.stdout.split('\0').filter(Boolean).map((path) => path.split('/')[1]))], ['example'])
+  assert.match(read('.gitignore'), /^\/toolkits\/\*\n!\/toolkits\/example\/$/m)
+  assert.deepEqual(read('pnpm-workspace.yaml').match(/^ {2}- toolkits\/.*$/gm), ['  - toolkits/example'])
+  const { scripts } = JSON.parse(read('package.json'))
+  for (const name of ['test', 'typecheck']) {
+    assert.deepEqual([...new Set(scripts[name].match(/toolkits\/[a-z]+/g))], ['toolkits/example'], name)
+  }
+  assert.equal(jobs.has('engine'), false)
+  assert.doesNotMatch(ci, /\/engine\b|setup-uv/)
+})
+
+test('the Package job runs the package\'s tests, the packaged specs among them, under a virtual screen', () => {
+  const job = jobs.get('package')
+  assert.match(job, /run: sudo apt-get update && sudo apt-get install -y xvfb$/m)
+  assert.match(job, /run: xvfb-run -a -s '-screen 0 1920x1080x24' pnpm -C host test:package$/m)
+  // `test:package` is both: what the package's files are, then the specs that run the unpacked app.
+  assert.match(JSON.parse(read('host/package.json')).scripts['test:package'], /^vitest run --config vitest\.package\.config\.ts && playwright test -c e2e-packaged\/playwright\.config\.ts$/)
+})
+
+test("MOLDA's required checks name each job of the workflow", () => {
+  const names = [...jobs.values()].map((text) => /^ {4}name: (.+)$/m.exec(text)[1])
+  // `Dependency review` is a workflow of its own, which comes with the community files.
+  const required = JSON.parse(read('scripts/community/repos.json')).molda.checks.filter((check) => check !== 'Dependency review')
+  assert.deepEqual(required.sort(), names.sort())
+})

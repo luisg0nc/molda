@@ -1,0 +1,16 @@
+/* The sketched drawings of "How it works" (`drawings/iso.mjs`): for the page, and for each drawing's own file. */
+.iso { display: block; width: 100%; height: 100%; overflow: visible; }
+.iso polygon, .iso polyline { stroke: var(--steel-edge); stroke-width: 1; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.iso .top { fill: var(--raised); }
+.iso .wall { fill: var(--sunk); stroke: none; }
+.iso .wall.right { fill: color-mix(in srgb, var(--sunk), var(--steel) 24%); }
+.iso path { fill: none; stroke: var(--steel-edge); stroke-width: 1; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.iso .hole { fill: color-mix(in srgb, var(--sunk), var(--steel) 55%); }
+.iso .cap { fill: var(--surface); }
+.iso .top.pcb { fill: #17663A; }
+.iso .wall.pcb { fill: #0F4A29; }
+.iso .track { stroke: #7FC79B; stroke-width: 1.6; }
+.iso .top.sw { fill: #C9CFD2; }
+.iso .wall.sw { fill: #6B767C; }
+.iso .top.usb { fill: #E3E7E9; }
+.iso .wall.usb { fill: #8B959B; }

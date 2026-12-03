@@ -1,0 +1,56 @@
+// What the site says in more than one place, and its one setting.
+
+/** Whether the animated mascot stands in place of the word "Claude" in each toolkit's line. Off, the word stands. */
+export const MASCOT = true
+
+/** The release the install page names. Its files are what CI's Package job makes. */
+export const VERSION = '1.0.0'
+
+export const REPOSITORY = 'https://github.com/luisg0nc/molda'
+export const RELEASES = `${REPOSITORY}/releases/latest`
+
+/** The three toolkits that come with MOLDA, in the order the site shows them, each with its line. `{claude}` is the mascot. */
+export const TOOLKITS = [
+  { id: 'torno', line: 'torno gives {claude} the tools to model parts.' },
+  { id: 'pino', line: 'pino gives {claude} the tools to design circuit boards.' },
+  { id: 'limite', line: 'limite lets {claude} check whether a part is strong enough.' }
+]
+
+const chapter = (id) => ({ url: `/${id}/`, words: `The ${id} chapter` })
+// Each of the three is to have a repository of its own, under the account that has MOLDA's.
+const ownRepository = (id) => ({ url: REPOSITORY.replace(/molda$/, id), words: `The ${id} repository` })
+
+/** What the Toolkits page says of each toolkit that its manifest does not. */
+export const TOOLKITS_PAGE = [
+  {
+    id: 'torno',
+    needs: 'Nothing to install. uv, which runs its engine, comes with MOLDA. The first setup downloads about 900 MB.',
+    manual: chapter('torno'),
+    repository: ownRepository('torno')
+  },
+  {
+    id: 'pino',
+    needs: 'KiCad 10, with kicad-cli and its symbol and footprint libraries. You install it. For routing, you also install the router, from inside MOLDA.',
+    manual: chapter('pino'),
+    repository: ownRepository('pino')
+  },
+  {
+    id: 'limite',
+    needs: 'CalculiX 2.20 or later, which you install. gmsh comes with the setup but needs a few system libraries, libGLU.so.1 among them. limite also needs torno switched on.',
+    manual: chapter('limite'),
+    repository: ownRepository('limite')
+  }
+]
+
+/** The manual in reading order: the three pages of the quickstart, then the chapters. */
+export const QUICKSTART = [
+  { url: '/install/', name: 'Install' },
+  { url: '/first-run/', name: 'First run' },
+  { url: '/part-and-board/', name: 'From nothing to a part and a board' }
+]
+export const CHAPTERS = [
+  { url: '/torno/', name: 'torno' },
+  { url: '/pino/', name: 'pino' },
+  { url: '/limite/', name: 'limite' },
+  { url: '/write-a-toolkit/', name: 'Write a toolkit' }
+]

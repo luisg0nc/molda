@@ -1,0 +1,94 @@
+/* The home page: one model on the app's ground, and the scroll takes it apart. No cards over it. Each chapter has a
+   still of its view where the model would be; with the model drawn (`.live`) the stills are put away. */
+.home .top { position: absolute; z-index: 10; inset: 0 0 auto 0; }
+
+/* Every stop's words and the model stand in the header's frame (`base.css`), so that a wide window adds room round the
+   page and none inside it. The type grows with the window up to the frame's width; the column is wide enough that
+   "torno gives" and the mascot share a line. */
+.home {
+  --column: min(42vw, clamp(440px, 36vw, 600px));
+  --head: clamp(34px, 4.1vw, 70px);
+  --body: clamp(19px, 0.625vw + 11px, 23px);
+}
+
+.viewport { position: fixed; inset: 0; z-index: 0; pointer-events: none; visibility: hidden; }
+.viewport canvas { width: 100%; height: 100%; display: block; }
+.leads { position: absolute; inset: 0; width: 100%; height: 100%; }
+.leads path { fill: none; stroke: var(--ink); stroke-width: 1.2; }
+.leads circle { fill: var(--raised); stroke: var(--ink); stroke-width: 1.2; }
+.tag { position: absolute; display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 8px; align-items: center; padding: 2px 0; white-space: nowrap; }
+/* A label left of the model ends toward it, as one on the right begins toward it. */
+.tag.left { justify-content: end; justify-items: end; }
+/* Words and a leader may come near the model: a halo of the ground's colour keeps both readable. */
+.tag b, .tag span { text-shadow: 0 0 3px var(--ground), 0 0 3px var(--ground), 0 0 6px var(--ground); }
+.tag b { font: 700 21px/1.1 var(--font-name); }
+.tag span { grid-column: 1 / -1; color: var(--muted); font: 500 12.5px var(--font-mono); }
+.tag .dot { grid-row: 1; }
+.tag .dot + b { grid-column: 2; }
+.live .viewport { visibility: visible; }
+.live .still { visibility: hidden; }
+
+.home main { position: relative; z-index: 1; }
+.chapter { position: relative; display: flex; align-items: center; min-height: 100vh; padding: 80px var(--edge); }
+.chapter.right { justify-content: flex-end; }
+/* A still has what the words leave of the frame. */
+.still { position: absolute; top: 50%; right: var(--edge); width: min(100% - 2 * var(--edge) - var(--column) - 40px, 108vh); transform: translateY(-50%); }
+.still img { width: 100%; height: auto; max-height: 86vh; object-fit: contain; }
+.chapter.right .still { right: auto; left: var(--edge); }
+
+.copy { position: relative; width: var(--column); }
+.copy p { color: var(--ink-2); font-size: var(--body); }
+.copy > img, .copy > .no-logo { width: clamp(56px, 4.4vw, 72px); height: auto; margin-bottom: .9em; }
+.copy > .no-logo { display: block; aspect-ratio: 1; border-radius: 14px; border: 1px solid var(--line-2); }
+.first { --column: min(44vw, clamp(500px, 40vw, 660px)); flex-direction: column; align-items: flex-start; justify-content: center; }
+.first h1 { font-size: clamp(48px, 6.4vw, 112px); line-height: .92; letter-spacing: -.012em; margin-bottom: .3em; }
+.first .copy p { max-width: 24em;font-size: calc(var(--body) + 1px); }
+.act { display: flex; flex-wrap: wrap; gap: 10px; }
+.act .btn { font-size: calc(var(--body) - 3px); }
+.first .act .btn:not(.primary), .how .act .btn { background: var(--ground); }
+.copy p.fine, .first .copy p.fine { color: var(--muted); font-size: calc(var(--body) - 5px); }
+.cue { position: absolute; bottom: 26px; right: var(--edge); margin: 0; font-weight: 600; font-size: calc(var(--body) - 4px); visibility: hidden; }
+.live .cue { visibility: visible; }
+
+.chapter h2 { font-size: var(--head); line-height: 1.02; margin-bottom: .4em; }
+.copy h2 .keep { white-space: nowrap; }
+.copy blockquote { margin: 0 0 14px; padding-left: 16px; border-left: 3px solid var(--line-2); font-size: var(--body); }
+.copy p.verdict { display: flex; gap: 12px; align-items: baseline; color: var(--ink); font-weight: 600; }
+.legend { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin: 0 0 20px; font-size: calc(var(--body) - 5px); }
+.legend span:first-child { grid-column: 1 / -1; font-weight: 600; }
+.legend div { grid-column: 1 / -1; height: 14px; border-radius: 14px; border: 1px solid var(--line-2); }
+
+/* The last screen is a whole one, so that at the page's end nothing of the story over it is left in the window. */
+.end { justify-content: center; }
+.end .copy.wide { width: min(1160px, 100%); }
+.end h2 { font-size: clamp(48px, 7vw, 112px); text-align: center; margin-bottom: .42em; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
+.cols h3 { font-size: calc(var(--head) * .55); padding-top: 18px; margin-bottom: 10px; border-top: 4px solid var(--ink); }
+.cols .btn { font-size: calc(var(--body) - 2px); }
+
+@media (min-width: 921px) {
+  /* The model is drawn in the frame and its gutters, so that it keeps its distance from the words (`stage.mjs`). */
+  .viewport { left: calc(var(--edge) - var(--gutter)); right: calc(var(--edge) - var(--gutter)); }
+  /* A little under the other pages' size, so that torno's and pino's benches share the first line with their words. */
+  .copy h2 .mascot-art { height: .85em; }
+  .copy h2 .mascot-limite .mascot-art { height: .95em; }
+}
+
+/* Narrow: the picture first and the words under it. With the model drawn, it fills the top and the words slide over
+   it on a ground of their own. */
+@media (max-width: 920px) {
+  .home .top { position: static; }
+  .chapter, .chapter.right, .first { display: block; min-height: 0; padding: 12px 0 32px; }
+  .still, .chapter.right .still { position: static; display: block; width: 100%; padding: 0 8px; transform: none; }
+  .copy, .end .copy.wide { width: 100%; padding: 8px 16px 0; }
+  .cols h3 { font-size: 30px; }
+  .first h1 { font-size: 46px; margin-bottom: 26px; }
+  .chapter h2 { line-height: 1; margin-bottom: 20px; }
+  .chapter.end h2 { margin-bottom: 42px; }
+  .copy > img, .copy > .no-logo { margin-bottom: 16px; }
+  .cue, .live .cue { display: none; }
+  .cols { grid-template-columns: 1fr; gap: 28px; }
+  .live .chapter:not(.end) { display: flex; flex-direction: column; justify-content: flex-end; min-height: 100vh; padding: 0; }
+  .live .still { display: none; }
+  .live .chapter:not(.end) .copy { width: 100%; padding: 24px 16px 32px; background: var(--ground); }
+}

@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "process": "print",
+  "material": "PETG",
+  "print": { "down": "-y", "walls_mm": 1.6, "top_bottom_mm": 1.2, "infill": { "percent": 30, "pattern": "gyroid" }, "layer_mm": 0.2 },
+  "note": "Assumed: PETG, printed on its side so that the layers run along the reach."
+}

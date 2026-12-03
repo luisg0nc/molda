@@ -1,0 +1,739 @@
+/* The brief wherever it is drawn: an entry's card, its answers and its form, the drawer of a scope, and "Waiting for
+   you". "Applies here" itself, the column and its rail, is item.css's. */
+
+/* ---- An entry: a spine card. Its spine, down the left edge, says how it stands, and the lamp at its head and its words
+   say it too: passing, failing, dashed for not checked, and the accent's fill for a question that waits ---- */
+
+.entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  margin: 0 0 10px;
+  padding: 10px 12px 8px 18px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.entry::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 6px;
+  background: var(--line-2);
+  content: '';
+}
+
+.entry[data-state='pass']::before {
+  background: var(--ok);
+}
+
+.entry[data-state='fail']::before {
+  background: var(--fail);
+}
+
+.entry[data-state='none']::before {
+  background: repeating-linear-gradient(var(--steel) 0 6px, transparent 6px 11px);
+}
+
+.entry[data-state='open'] {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--raised);
+}
+
+.entry[data-state='open']::before {
+  background: var(--accent);
+}
+
+.entry-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.entry-kind {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-name);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.entry-kind svg {
+  flex: none;
+}
+
+.entry-top .entry-scope {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  height: 20px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry-top .entry-state,
+.entry-wait {
+  margin-left: auto;
+}
+
+.entry-wait {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 19px;
+}
+
+.entry-text {
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+/* The check, and what it last said that was an answer. */
+.entry-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 4px 9px;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  background: var(--sunk);
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.entry-verdict[data-tone='pass'] .entry-verdict-words {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.entry-verdict[data-tone='fail'] .entry-verdict-words {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+.entry-verdict-last {
+  flex: 1 1 100%;
+}
+
+.entry-file {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  max-width: 100%;
+  padding: 3px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.entry-file svg,
+.entry-file-size {
+  flex: none;
+}
+
+.entry-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry-outcome {
+  padding-left: 10px;
+  overflow-wrap: anywhere;
+  border-left: 3px solid var(--line-2);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.entry-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 26px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Over the accent's tint only the inks read. */
+.entry[data-state='open'] .entry-foot,
+.entry[data-state='open'] .entry-problem {
+  color: var(--ink-2);
+}
+
+.entry-who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.entry-when::before {
+  margin-right: 8px;
+  content: '·';
+}
+
+/* A lamp: its word, and a mark whose shape differs with the state as its colour does. */
+.entry-state {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.entry-state::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border: 2px solid var(--steel);
+  border-radius: 50%;
+  content: '';
+}
+
+.entry-state[data-tone='pass']::before {
+  border: 0;
+  background: var(--ok);
+}
+
+.entry-state[data-tone='fail'] {
+  color: var(--fail);
+}
+
+.entry-state[data-tone='fail']::before {
+  border: 0;
+  border-radius: 1px;
+  background: var(--fail);
+}
+
+.entry-state[data-tone='pass'] {
+  color: var(--ok);
+}
+
+.entry-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* An option may be long: it wraps in its button. */
+.entry-answers .entry-answer {
+  height: auto;
+  min-height: 30px;
+  max-width: 100%;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  overflow-wrap: anywhere;
+}
+
+.entry-answers .entry-other {
+  flex: 1 1 100%;
+  min-width: 0;
+  height: 30px;
+}
+
+/* The card's actions, quiet until the pointer or the focus arrives. */
+.entry-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  max-width: 100%;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.entry:hover .entry-acts,
+.entry:focus-within .entry-acts {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry-acts {
+    transition: none;
+  }
+}
+
+.entry-acts .entry-move {
+  max-width: 100%;
+  height: 24px;
+  padding: 0 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.entry-acts .entry-move:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.entry-edit {
+  display: grid;
+  gap: 4px;
+}
+
+.entry-edit-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.entry-problem {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+  color: var(--fail);
+  font-size: 12.5px;
+}
+
+/* ---- A list of entries ---- */
+
+.entry-list-more,
+.brief-none,
+.brief-kept {
+  margin: 0 4px 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.brief-refusal {
+  margin: 8px 4px 0;
+  overflow-wrap: anywhere;
+  color: var(--warn);
+  font-size: 12.5px;
+}
+
+/* ---- A new entry: the button that opens its form in its place, and the form ---- */
+
+.entry-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.entry-add:hover {
+  border-style: solid;
+  background: var(--sunk);
+}
+
+.entry-add-plus {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.entry-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.entry-form textarea {
+  resize: vertical;
+}
+
+.entry-form .molda-field-label > .molda-field {
+  width: 100%;
+  min-width: 0;
+}
+
+.entry-kinds {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.entry-kinds legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.entry-kind-option {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 0 8px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.entry-kind-option:hover {
+  background: var(--sunk);
+}
+
+.entry-kind-option:has(input:checked) {
+  border-color: var(--ink);
+  background: var(--raised);
+}
+
+.entry-kind-option input {
+  margin: 3px 0 0;
+  accent-color: var(--ink);
+}
+
+.entry-kind-option b {
+  font-family: var(--font-name);
+  font-size: 15px;
+}
+
+.entry-kind-option span {
+  grid-column: 2;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.entry-files {
+  max-width: 100%;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.entry-check {
+  display: grid;
+  gap: 8px;
+}
+
+.entry-form-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* What a list or a page says where it has nothing. */
+.brief-empty {
+  margin: 0;
+  padding: 6px 4px 2px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.brief-empty b {
+  display: block;
+  margin-bottom: 2px;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-family: var(--font-name);
+  font-size: 16px;
+}
+
+/* ---- The Brief page (ui/brief/BriefPage.tsx): the head, the filters that stay, and the cards in a grid under each heading ---- */
+
+.brief-room,
+.brief-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.brief-page {
+  background: var(--surface);
+}
+
+.brief-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 28px 30px;
+}
+
+.brief-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 16px;
+  padding-top: 18px;
+}
+
+.brief-name {
+  font-size: 28px;
+}
+
+.brief-note {
+  flex: 1 1 240px;
+  max-width: 70ch;
+  padding-top: 10px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.brief-add {
+  width: min(330px, 100%);
+  margin-left: auto;
+}
+
+.brief-add:has(.entry-form) {
+  width: min(520px, 100%);
+}
+
+.brief-filters {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+  margin-top: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.brief-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.brief-filter-row > span {
+  margin-right: 3px;
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.brief-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.brief-filter:hover {
+  background: var(--sunk);
+}
+
+.brief-filter[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.brief-filter-count {
+  font-size: 11px;
+}
+
+/* A count of what wants the person. */
+.brief-filter[data-wants][aria-pressed='false'] .brief-filter-count {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.brief-group-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  margin: 18px 0 8px;
+  overflow-wrap: anywhere;
+  font-size: 19px;
+}
+
+.brief-group-name small {
+  flex: none;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: 12.5px;
+}
+
+.brief-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+.brief-cards .entry {
+  margin: 0;
+}
+
+.brief-nothing {
+  padding: 24px 0;
+  color: var(--muted);
+}
+
+/* ---- The drawer of one scope, over the project's page ---- */
+
+.entry-drawer {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, 100%);
+  min-height: 0;
+  border-left: 1px solid var(--line-2);
+  background: var(--surface);
+  box-shadow: var(--shadow-tag);
+}
+
+.entry-drawer-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 12px 8px 18px;
+}
+
+.entry-drawer-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+
+.entry-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 14px 8px;
+}
+
+.entry-drawer-foot {
+  flex: none;
+  max-height: 50%;
+  overflow-y: auto;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* ---- Waiting for you: a column of slips in the Projects room ---- */
+
+.waiting {
+  min-width: 0;
+}
+
+.waiting-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.waiting-count {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+}
+
+.waiting-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waiting-slip {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--raised);
+  box-shadow: var(--shadow-tag);
+}
+
+.waiting-where {
+  min-width: 0;
+}
+
+.waiting-where .molda-chip {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.waiting-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.waiting-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.waiting-answer .entry-answers {
+  margin: 0;
+}
+
+.waiting-answer .entry-problem {
+  flex: 1 1 100%;
+  margin: 0;
+}

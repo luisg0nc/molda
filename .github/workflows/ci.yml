@@ -1,0 +1,152 @@
+name: CI
+
+# The unit tests, the typecheck and the Bash guard's cases, then the Playwright suite, which drives Electron in a
+# hidden window under xvfb. The specs use the stand-in agent. A pull request into main, and a run asked for by hand,
+# make the SDK's tarball and the Linux package too. No job needs a secret.
+
+on:
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Unit, typecheck, guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      # The archives `pnpm install` fetches for toolkits.lock.json, kept for as long as the lock is the same.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: node_modules/.cache/molda-toolkits
+          key: molda-toolkits-${{ hashFiles('toolkits.lock.json') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      # The site, built and then held to its tests: its links, its pages, its model's budget, and its home page's layout
+      # as a headless Chromium measures it.
+      - run: pnpm -C site exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test:site
+      - run: bash .claude/hooks/guard-bash.test.sh
+
+  # The whole Playwright suite, host/e2e/*.spec.ts. Every launch sets MOLDA_TEST=1 (hidden window) and the specs use
+  # the stand-in agent.
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: node_modules/.cache/molda-toolkits
+          key: molda-toolkits-${{ hashFiles('toolkits.lock.json') }}
+      - run: pnpm install --frozen-lockfile
+      # Electron downloads its binary on first use: done here, so that a failed download reads as one.
+      - run: pnpm -C host exec install-electron
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      # 1920 x 1080: the default screen is 1280 wide, and a window never opens larger than its screen.
+      # `test:e2e` builds the app first.
+      - run: xvfb-run -a -s '-screen 0 1920x1080x24' pnpm test:e2e
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: molda-e2e-results
+          path: host/e2e/.results
+          retention-days: 7
+          if-no-files-found: ignore
+          include-hidden-files: true
+
+  # The SDK as the file its release carries (`@molda/sdk` is not on npm), with its SHA-256, kept as an artifact of the
+  # run. Nothing is released. A job of its own: the package needs the lock's toolkits, which are made from this file,
+  # so none is fetched here.
+  sdk:
+    name: SDK tarball
+    if: github.event_name == 'workflow_dispatch' || github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MOLDA_NO_FETCH: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C sdk pack --pack-destination "$RUNNER_TEMP/molda-sdk"
+      # Printed too, so that the downloaded file can be compared with the run's log. Not through `tee`: a step that names
+      # no shell has no pipefail, and a failed sum would pass.
+      - run: sha256sum molda-sdk-*.tgz > SHA256SUMS && cat SHA256SUMS
+        working-directory: ${{ runner.temp }}/molda-sdk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: molda-sdk
+          path: |
+            ${{ runner.temp }}/molda-sdk/molda-sdk-*.tgz
+            ${{ runner.temp }}/molda-sdk/SHA256SUMS
+          if-no-files-found: error
+
+  # The AppImage and the tar.gz, with their SHA-256, kept as an artifact of the run. Nothing is released. With an
+  # exactly empty toolkits.lock.json there is nothing to package: the job says so and ends green.
+  package:
+    name: Package
+    if: github.event_name == 'workflow_dispatch' || github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: lock
+        run: node scripts/package-gate.mjs
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        if: steps.lock.outputs.empty != 'true'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.lock.outputs.empty != 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.lock.outputs.empty != 'true'
+        with:
+          path: node_modules/.cache/molda-toolkits
+          key: molda-toolkits-${{ hashFiles('toolkits.lock.json') }}
+      - run: pnpm install --frozen-lockfile
+        if: steps.lock.outputs.empty != 'true'
+      - run: pnpm package
+        if: steps.lock.outputs.empty != 'true'
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+        if: steps.lock.outputs.empty != 'true'
+      # What the package's files are, then the packaged specs, which run the unpacked app in a hidden window.
+      - run: xvfb-run -a -s '-screen 0 1920x1080x24' pnpm -C host test:package
+        if: steps.lock.outputs.empty != 'true'
+      - run: sha256sum MOLDA-*.AppImage MOLDA-*.tar.gz > SHA256SUMS
+        if: steps.lock.outputs.empty != 'true'
+        working-directory: host/dist-package
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.lock.outputs.empty != 'true'
+        with:
+          name: molda-package
+          path: |
+            host/dist-package/MOLDA-*.AppImage
+            host/dist-package/MOLDA-*.tar.gz
+            host/dist-package/SHA256SUMS
+          if-no-files-found: error

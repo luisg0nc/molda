@@ -1,0 +1,10 @@
+{
+  "id": "copy",
+  "name": "Copy",
+  "version": "1.0.0",
+  "sdk": "^1.0.0",
+  "description": "A fixture whose items build by copying a file.",
+  "items": [{ "kind": "copy", "name": "Copy" }],
+  "dependsOn": [],
+  "main": "main.mjs"
+}

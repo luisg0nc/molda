@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, relative } from 'node:path'
+import { after, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const APPLY = fileURLToPath(new URL('apply.mjs', import.meta.url))
+const made = []
+after(() => Promise.all(made.map((dir) => rm(dir, { recursive: true, force: true }))))
+
+async function repo(packageName, { engine = false } = {}) {
+  const dir = await mkdtemp(join(tmpdir(), 'molda-community-'))
+  made.push(dir)
+  await writeFile(join(dir, 'package.json'), JSON.stringify({ name: packageName }))
+  if (engine) {
+    await mkdir(join(dir, 'engine'))
+    await writeFile(join(dir, 'engine', 'pyproject.toml'), '')
+  }
+  return dir
+}
+
+const apply = (...args) => spawnSync(process.execPath, [APPLY, ...args], { encoding: 'utf8' })
+
+async function tree(root, dir = root) {
+  const found = []
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) found.push(...(await tree(root, path)))
+    else found.push(relative(root, path))
+  }
+  return found.sort()
+}
+
+const WRITTEN = [
+  '.github/ISSUE_TEMPLATE/bug.yml',
+  '.github/ISSUE_TEMPLATE/config.yml',
+  '.github/ISSUE_TEMPLATE/idea.yml',
+  '.github/dependabot.yml',
+  '.github/pull_request_template.md',
+  '.github/workflows/dependency-review.yml',
+  'CODE_OF_CONDUCT.md',
+  'CONTRIBUTING.md',
+  'SECURITY.md'
+]
+
+test('writes the files with no placeholder left, and nothing else', async () => {
+  const dir = await repo('molda-toolkit-limite', { engine: true })
+  const run = apply(dir, 'toolkit')
+  assert.equal(run.status, 0, run.stderr)
+  assert.deepEqual(await tree(dir), [...WRITTEN, 'engine/pyproject.toml', 'package.json'].sort())
+  for (const path of WRITTEN) assert.doesNotMatch(await readFile(join(dir, path), 'utf8'), /\{\{\w+\}\}/, path)
+  const security = await readFile(join(dir, 'SECURITY.md'), 'utf8')
+  assert.match(security, /github\.com\/luisg0nc\/limite\/security\/advisories\/new/)
+  assert.match(await readFile(join(dir, 'CONTRIBUTING.md'), 'utf8'), /https:\/\/molda\.luisg\.me\/limite\//)
+})
+
+test('uv is named only where there is an engine', async () => {
+  const dir = await repo('molda-toolkit-torno')
+  assert.equal(apply(dir, 'toolkit').status, 0)
+  assert.doesNotMatch(await readFile(join(dir, '.github/dependabot.yml'), 'utf8'), /package-ecosystem: uv/)
+})
+
+test("a toolkit's SDK, a file on a release, is not Dependabot's to move", async () => {
+  const toolkit = await repo('molda-toolkit-torno')
+  assert.equal(apply(toolkit, 'toolkit').status, 0)
+  assert.match(await readFile(join(toolkit, '.github/dependabot.yml'), 'utf8'), /^ {6}- dependency-name: "@molda\/sdk"$/m)
+  const molda = await repo('molda')
+  assert.equal(apply(molda, 'molda').status, 0)
+  assert.doesNotMatch(await readFile(join(molda, '.github/dependabot.yml'), 'utf8'), /@molda\/sdk/)
+})
+
+test('the molda profile ignores electron majors and names no uv', async () => {
+  const dir = await repo('molda')
+  assert.equal(apply(dir, 'molda').status, 0)
+  const dependabot = await readFile(join(dir, '.github/dependabot.yml'), 'utf8')
+  assert.match(dependabot, /dependency-name: electron\n\s+update-types: \["version-update:semver-major"\]/)
+  assert.doesNotMatch(dependabot, /package-ecosystem: uv/)
+})
+
+test('a second run changes nothing and succeeds', async () => {
+  const dir = await repo('molda-toolkit-pino', { engine: true })
+  apply(dir, 'toolkit')
+  const run = apply(dir, 'toolkit')
+  assert.equal(run.status, 0, run.stderr)
+  assert.match(run.stdout, /0 written/)
+})
+
+test('a file that differs stops the whole run, and --force replaces it', async () => {
+  const dir = await repo('molda-toolkit-pino')
+  await writeFile(join(dir, 'SECURITY.md'), 'mine\n')
+  const refused = apply(dir, 'toolkit')
+  assert.equal(refused.status, 1)
+  assert.match(refused.stderr, /SECURITY\.md/)
+  assert.equal(await readFile(join(dir, 'SECURITY.md'), 'utf8'), 'mine\n')
+  assert.deepEqual(await tree(dir), ['SECURITY.md', 'package.json'])
+  assert.equal(apply(dir, 'toolkit', '--force').status, 0)
+  assert.notEqual(await readFile(join(dir, 'SECURITY.md'), 'utf8'), 'mine\n')
+})
+
+test('a link is never written through, with --force too', async () => {
+  const dir = await repo('molda-toolkit-pino')
+  const outside = await repo('elsewhere')
+  await writeFile(join(outside, 'kept'), 'kept\n')
+  await symlink(join(outside, 'kept'), join(dir, 'SECURITY.md'))
+  await symlink(outside, join(dir, '.github'))
+  const run = apply(dir, 'toolkit', '--force')
+  assert.equal(run.status, 1)
+  assert.equal(await readFile(join(outside, 'kept'), 'utf8'), 'kept\n')
+  assert.deepEqual(await tree(outside), ['kept', 'package.json'])
+})
+
+test('refuses an unknown profile and a repository repos.json does not list', async () => {
+  assert.equal(apply(await repo('molda'), 'other').status, 2)
+  const unknown = apply(await repo('molda-toolkit-nobody'), 'toolkit')
+  assert.equal(unknown.status, 1)
+  assert.match(unknown.stderr, /repos\.json/)
+})

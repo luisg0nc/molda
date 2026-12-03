@@ -1,0 +1,24 @@
+{
+  "name": "molda",
+  "private": true,
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@10.28.2",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "scripts/molda",
+    "dev": "pnpm -C host dev",
+    "build": "pnpm build:toolkits && pnpm -C host build",
+    "package": "node scripts/fetch-toolkits.mjs --for-package && node scripts/fetch-uv.mjs && pnpm build && pnpm -C host package",
+    "test": "pnpm -C host test && pnpm -C sdk exec vitest run && pnpm -C toolkits/example test && node --test scripts/audit/audit.test.mjs scripts/audit/no-plans.test.mjs scripts/community/apply.test.mjs scripts/community/settings.test.mjs scripts/community/workflows.test.mjs scripts/ci.test.mjs scripts/fetch-toolkits.test.mjs scripts/fetch-uv.test.mjs scripts/lock-entries.test.mjs scripts/lock-words.test.mjs scripts/sdk-address.test.mjs scripts/standalone-check.test.mjs scripts/toolkit-lock.test.mjs",
+    "postinstall": "node scripts/fetch-toolkits.mjs",
+    "audit": "node scripts/audit/audit.mjs",
+    "test:e2e": "pnpm build:toolkits && pnpm -C host test:e2e",
+    "typecheck": "pnpm -C host typecheck && pnpm -C sdk typecheck && pnpm -C toolkits/example typecheck",
+    "build:toolkits": "pnpm -r --filter './toolkits/*' build",
+    "site": "pnpm -C site build",
+    "test:site": "pnpm site && pnpm -C site test"
+  }
+}

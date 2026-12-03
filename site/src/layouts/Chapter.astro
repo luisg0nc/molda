@@ -1,0 +1,39 @@
+---
+// The documentation: contents down a cable on the left, the page on a board, and beside it what the chapter is of.
+// With no script the contents are plain links.
+import Base from './Base.astro'
+import { CHAPTERS, QUICKSTART } from '../site.mjs'
+import '../styles/chapter.css'
+
+interface Props {
+  title: string
+  description: string
+  /** The page's h2s, as `render` tells them. */
+  contents: { slug: string; text: string }[]
+  /** The name the contents are under. */
+  name: string
+}
+const { title, description, contents, name } = Astro.props
+const here = Astro.url.pathname
+---
+<Base title={title} description={description}>
+  <div class:list={['manual', { wide: !Astro.slots.has('aside') }]}>
+    <nav class="toc" aria-label="Contents">
+      <h2>{name}</h2>
+      <ol data-contents>
+        {contents.map((heading) => <li><a href={`#${heading.slug}`}>{heading.text}</a></li>)}
+      </ol>
+      <ul>
+        {[...QUICKSTART, ...CHAPTERS].map((page) => <li><a href={page.url} aria-current={page.url === here ? 'page' : undefined}>{page.name}</a></li>)}
+      </ul>
+    </nav>
+    <main class="card page" id="main">
+      <slot />
+    </main>
+    {Astro.slots.has('aside') && <aside class="card about"><slot name="aside" /></aside>}
+  </div>
+  <script>
+    import { followContents } from '../following.mjs'
+    followContents(document)
+  </script>
+</Base>

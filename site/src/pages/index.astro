@@ -1,0 +1,128 @@
+---
+// The home page: one model of a real project, which flies together and then follows the scroll, then "How it works",
+// which the scroll plays, and the last screen.
+import Base from '../layouts/Base.astro'
+import Icon from '../components/Icon.astro'
+import Line from '../components/Line.astro'
+import Still from '../components/Still.astro'
+import Story from '../components/Story.astro'
+import made from '../../demo/made.json'
+import { REPOSITORY } from '../site.mjs'
+import { tagsOf } from '../model/tags.mjs'
+import '../styles/home.css'
+import '../styles/mascot.css'
+
+const icons = import.meta.glob('../../../toolkits/{torno,pino,limite}/icons/{torno,pino,limite}.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+const icon = (id: string) => icons[`../../../toolkits/${id}/icons/${id}.svg`]
+
+const { study, link } = made
+const tags = tagsOf(made)
+const ramp = `linear-gradient(90deg, ${study.ramp.map((stop) => `${stop.colour} ${stop.at * 100}%`).join(', ')})`
+---
+<Base title="MOLDA, a workbench for making things with Claude Code" description="A Linux desktop app where Claude Code builds CAD parts and circuit boards in your project folder, and checks that they fit." bodyClass="home">
+  <div class="viewport" aria-hidden="true">
+    <canvas></canvas>
+    <svg class="leads"></svg>
+    <div class="labels"></div>
+  </div>
+
+  <main id="main">
+    <section class="chapter first" data-view="whole">
+      <Still view="whole" first alt="The demo project, drawn as a technical drawing: a printed box with six buttons, held on a clamp arm." />
+      <div class="copy">
+        <h1>Things made of parts that have to fit</h1>
+        <p>MOLDA is a Linux workbench where Claude Code builds the case, the board inside it and the arm that holds it, in one project, and checks them against each other.</p>
+        <p class="act"><a class="btn primary" href="/install/">Install for Linux</a> <a class="btn" href="/#how-it-works">How it works</a></p>
+        <p class="fine">The model is a <a href={`${REPOSITORY}/tree/main/site/demo`}>demo project</a>, built by MOLDA's own toolkits. Its board isn't routed, and nobody has made it.</p>
+      </div>
+      <p class="cue">Scroll to take it apart</p>
+    </section>
+
+    <section class="chapter" data-view="torno">
+      <Still view="torno" alt="The project taken apart: the box's lid, the board, the box's tub and the arm, one above the other." />
+      <div class="copy">
+        <Icon src={icon('torno')} />
+        <h2><Line toolkit="torno" /></h2>
+        <p>A part is a Python model written with build123d. MOLDA builds it each time it's saved, draws the last good build and keeps that build's sources in your project.</p>
+        <p>Claude measures the result before it hands it back. You point at a face, and your next message says which one.</p>
+        <p><a href="/torno/">The torno chapter</a></p>
+      </div>
+    </section>
+
+    <section class="chapter right" data-view="pino">
+      <Still view="pino" alt="The button board from above: six buttons, a module and a USB-C socket." />
+      <div class="copy">
+        <Icon src={icon('pino')} />
+        <h2><Line toolkit="pino" /></h2>
+        <p>A board is a <code>board.py</code> file. KiCad 10 turns it into a schematic, a board and a 3D model, on your computer.</p>
+        <p>Claude runs the design rule check, follows where a pin leads, starts the autorouter and makes the files to send to JLCPCB.</p>
+        <p><a href="/pino/">The pino chapter</a></p>
+      </div>
+    </section>
+
+    <section class="chapter" data-view="link">
+      <Still view="link" alt="The board inside the box, from above, with the lid lifted off." />
+      <div class="copy">
+        <h2>A link checks that they fit</h2>
+        <p>Say what one item does to another: the buttons sit in the box. A requirement on that link is checked again after each good build of either side.</p>
+        <p>This is the demo's:</p>
+        <blockquote>{link.requirement}</blockquote>
+        <p class="verdict"><i class:list={['dot', link.state === 'passing' ? 'ok' : 'fail']} aria-hidden="true"></i> {link.verdict}</p>
+      </div>
+    </section>
+
+    <section class="chapter right" data-view="limite">
+      <Still view="limite" alt="The arm coloured by its stress, with a see-through copy that shows how it bends under the load." />
+      <div class="copy">
+        <Icon src={icon('limite')} />
+        <h2><Line toolkit="limite" /></h2>
+        <p>A study says what holds a torno part and what pushes on it. gmsh meshes it, CalculiX solves it, and the part is coloured by stress and drawn as it bends.</p>
+        <div class="legend">
+          <span>Stress, von Mises</span>
+          <div style={`background: ${ramp}`}></div>
+          <span>0</span><span>{study.maxMpa} MPa</span>
+        </div>
+        <p>With {study.forceN} N pushing down on the plate, the arm holds with a factor of {study.factor} where it needs {study.needs}. The most stress is {study.maxMpa} MPa. It bends {study.bendsMm} mm, drawn {study.drawnTimes} times larger.</p>
+        <p class="fine">A printed part's result is an estimate, from typical strengths for the material and not from your printer. The <a href="/limite/">limite chapter</a> says how far to trust it.</p>
+      </div>
+    </section>
+
+    <Story />
+
+    <section class="chapter end" data-view="done" id="start">
+      <div class="copy wide">
+        <h2>Put it on your bench</h2>
+        <div class="cols">
+          <div>
+            <h3>Install</h3>
+            <p>An AppImage for x86-64 Linux with the three toolkits and uv inside. You bring Claude Code, signed in. pino needs KiCad 10, and limite needs CalculiX.</p>
+            <a class="btn primary" href="/install/">Install, step by step</a>
+          </div>
+          <div>
+            <h3>Write a toolkit</h3>
+            <p>torno, pino and limite are toolkits, and you can write another. A toolkit is a folder with a manifest, written against <code>@molda/sdk</code>.</p>
+            <a class="btn" href="/write-a-toolkit/">Read the guide</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="application/json" id="tags" set:html={JSON.stringify(tags).replace(/</g, '\\u003c')} />
+  <script>
+    import { watchMascots } from '../mascot.mjs'
+    import { whenMotion } from '../motion.mjs'
+    import { answerable, playWhenNear } from '../story-start.mjs'
+
+    const less = matchMedia('(prefers-reduced-motion: reduce)')
+    watchMascots({ doc: document, less, Observer: IntersectionObserver })
+    answerable(document)
+    // The story is played only with motion wanted and room for its window: else it stays as built, its last frame.
+    whenMotion([less, matchMedia('(max-width: 1099px), (max-height: 659px)')], async () => playWhenNear(document))
+    // The page reads before this arrives, with the stills drawn. Where less motion is asked for it is never fetched.
+    whenMotion([less], async () => {
+      const { startStage } = await import('../model/stage.mjs')
+      return startStage(document)
+    })
+  </script>
+</Base>

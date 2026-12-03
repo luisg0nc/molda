@@ -1,0 +1,86 @@
+/* MOLDA's look as values: the colours of both themes, the three faces, the radii, the shadow of a tag and the
+   pegboard's pitch. Light by default, dark when `prefers-color-scheme` asks for it, which follows MOLDA's theme
+   setting (`nativeTheme.themeSource`, `main/index.ts`). That media query on :root is the only thing that changes a
+   token: nothing sets one by an attribute, a class or code, so whoever hears the query change reads the new values.
+
+   Text: --ink, --ink-2, --muted and the states --ok, --warn and --fail. Each reads at 4.5:1 on --ground, --surface,
+   --raised and --sunk in both themes. Over --accent-soft only --ink and --ink-2 do.
+   Fills only, never text and never a thin line: --accent, with --on-accent for the words on it, and --accent-soft.
+   `shared/contrast.test.ts` holds both. main/frame.ts paints the window in --ground before its first frame. */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces: the window's concrete, a board on it, what is raised from a board, and what is sunk into one. */
+  --ground: #DCE0E2;
+  --surface: #EEF0F1;
+  --raised: #F8F9F9;
+  --sunk: #D2D7DA;
+
+  --ink: #1E2427;
+  --ink-2: #3A4348;
+  --muted: #515B61;
+
+  /* Lines, and the pegboard's dots. */
+  --line: rgba(30, 36, 39, 0.14);
+  --line-2: rgba(30, 36, 39, 0.26);
+  --dot: rgba(30, 36, 39, 0.17);
+
+  /* Signal yellow: only what wants the person. */
+  --accent: #F5C400;
+  --on-accent: #1E2427;
+  --accent-soft: rgba(245, 196, 0, 0.22);
+
+  --ok: #235F3F;
+  --warn: #764D09;
+  --fail: #9F3321;
+
+  /* The hardware: brackets and cables. */
+  --steel: #4A555B;
+  --steel-edge: #2A3236;
+
+  /* Names and headings, the interface, and refs and code. They come with MOLDA (`main.tsx`). */
+  --font-name: 'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif;
+  --font-ui: 'Barlow', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  /* A tag or a card, and a field or another control. What is a pill is rounded 999px where it is drawn. */
+  --radius: 20px;
+  --radius-control: 10px;
+
+  --shadow-tag: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 18px 30px -18px rgba(30, 36, 39, 0.45), 0 3px 6px -2px rgba(30, 36, 39, 0.14);
+
+  /* The pitch of the pegboard. */
+  --grid: 24px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --ground: #1C2124;
+    --surface: #252B2F;
+    --raised: #2C3338;
+    --sunk: #171B1D;
+
+    --ink: #E6EAEC;
+    --ink-2: #C3CACE;
+    --muted: #98A2A8;
+
+    --line: rgba(230, 234, 236, 0.1);
+    --line-2: rgba(230, 234, 236, 0.22);
+    --dot: rgba(230, 234, 236, 0.1);
+
+    --on-accent: #1C2124;
+    --accent-soft: rgba(245, 196, 0, 0.16);
+
+    --ok: #5BBE8A;
+    --warn: #E0B45A;
+    --fail: #F5826C;
+
+    --steel: #A9B3B8;
+    --steel-edge: #D3D9DC;
+
+    --shadow-tag: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 20px 34px -18px rgba(0, 0, 0, 0.7), 0 3px 8px -2px rgba(0, 0, 0, 0.4);
+  }
+}

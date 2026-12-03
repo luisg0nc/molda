@@ -1,0 +1,6 @@
+{
+  "version": "0.13.10",
+  "url": "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-x86_64-unknown-linux-musl.tar.gz",
+  "sha256": "5597970380083a340b7983af05a84824b4db1c62b7059c796935b7fd6dc95fd2",
+  "binarySha256": "5e6321edc3a35a1b43abc599e3cd9a2de24f192a3b2ace054990ef5e35af0aa8"
+}

@@ -1,0 +1,11 @@
+// What the main config leaves out: the UI side, which needs the DOM, the test of the manifest, which reads the UI side's
+// two lists, and the test that runs the compiler, which needs Node.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"]
+  },
+  "include": ["src/ui.ts", "src/ui.test-d.ts", "src/manifest.test.ts", "src/nodom.test.ts", "package.test.ts"],
+  "exclude": []
+}

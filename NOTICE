@@ -1,0 +1,27 @@
+MOLDA. Copyright 2026 the MOLDA authors. This product includes software from torno (https://github.com/luisg0nc/torno)
+and pino (https://github.com/luisg0nc/pino), Copyright their authors, licensed under the Apache License, Version 2.0.
+
+MOLDA's window carries three typefaces, each under the SIL Open Font License, Version 1.1 (https://openfontlicense.org):
+Barlow and Barlow Semi Condensed, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow), and
+IBM Plex Mono, Copyright 2017 IBM Corp. They are taken from the @fontsource packages,
+and the licence's text is in the built window's third-party-licenses.txt.
+
+A package of MOLDA carries torno (https://github.com/luisg0nc/torno), whose engine uses bd_warehouse
+(https://github.com/gumyr/bd_warehouse), Copyright Gumyr and its authors, licensed under the Apache License, Version
+2.0: the library of fasteners, bearings, flanges, pipes, threads and sprockets that a torno model may use. It is
+installed from PyPI at the version torno's engine/uv.lock pins, unchanged.
+
+A package of MOLDA carries the uv program (https://github.com/astral-sh/uv), Copyright Astral Software Inc., which is
+licensed under the Apache License, Version 2.0, or the MIT License, at your choice. It is the release that
+scripts/uv.json pins, unchanged; the repository itself holds no copy of it.
+
+The window's chat shows Claude Code's pixel mark (host/src/renderer/assets/claude-code-mark.svg). It is a trademark of
+Anthropic's, used only to name the agent that MOLDA's chat runs. The Apache License gives no right to it.
+
+MOLDA's site (site/) draws Claude Code's mascot, a redrawing of the same mark (site/src/mascot.mjs), in the line about
+each toolkit on its home page, in the scenes the torno and pino sites drew it in. The mascot is Anthropic's, used only
+to name the agent. The Apache License gives no right to it. MOLDA is not affiliated with Anthropic.
+
+The site carries the same three typefaces, and three.js and anime.js under the MIT License; their licences are in its
+third-party-licenses.txt. Its 3D model and still pictures are built from the demonstration project in site/demo/, whose
+board's part models are from KiCad's 3D model library (CC-BY-SA 4.0 with the KiCad library exception).

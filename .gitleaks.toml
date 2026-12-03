@@ -1,0 +1,10 @@
+[extend]
+useDefault = true
+
+# message ids of a recorded stream
+[[allowlists]]
+description = "message ids of a recorded stream"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^host/test/fixtures/claude-stream\.jsonl$''', '''^host/test/fixtures/claude-stream-asks\.jsonl$''']
+regexes = ['''^msg_01[1-9A-HJ-NP-Za-km-z]{22}$''']

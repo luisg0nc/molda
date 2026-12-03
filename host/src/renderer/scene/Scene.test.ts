@@ -1,0 +1,580 @@
+// The scene with no WebGL, as it is in a test: it draws nothing, and everything else of it works.
+
+import { ORIGIN, type Vec3 } from '@molda/sdk'
+import type { LayerPointer } from '@molda/sdk/ui'
+import { Mesh, MeshBasicMaterial, type Object3D, PerspectiveCamera, SphereGeometry, Vector3 } from 'three'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import type { RefMap } from '../../shared/refMap'
+import { square, testGlb } from '../../test/glb'
+import { parseGlb, type SceneItem } from './content'
+import type { Attach } from './layers'
+import { FOV, Scene } from './Scene'
+
+const project = { id: 'p1', dir: '/projects/lamp', name: 'lamp' }
+const refs: RefMap = { format: 1, nodes: { body: 'body', title: 'title' }, ranges: [] }
+/** A slab, and a smaller one over it, off its middle. */
+const glb = () => testGlb([{ name: 'body', mesh: 0 }, { name: 'title', mesh: 1 }], [[square(40, 0)], [square(10, 4, 0, 10)]])
+
+const item = (id: string, at: Vec3 = [0, 0, 0], over: Partial<SceneItem> = {}): SceneItem => ({
+  id, toolkit: 'example', kind: 'note', frame: { ...ORIGIN, position: at }, content: { glb: id, refs, version: '1' }, ...over
+})
+
+const made: Scene[] = []
+async function scene(...list: SceneItem[]): Promise<Scene> {
+  const one = new Scene(null, { project, load: async () => parseGlb(glb()) })
+  made.push(one)
+  one.resize(800, 600)
+  one.setItems(list)
+  await one.settled()
+  return one
+}
+afterEach(() => {
+  for (const one of made.splice(0)) one.dispose()
+})
+
+/** Where the middle of a ref is on the screen, and what a click there picks. */
+const clicked = (one: Scene, ref: string) => {
+  const at = one.screenPoint(ref)!
+  return one.pick(at.x, at.y)
+}
+
+/** Looks straight down on the origin, and says where a point of the project then is on the screen. */
+function onScreen(one: Scene, point: Vec3): { x: number; y: number } {
+  one.setCamera({ position: [0, 0, 600], target: [0, 0, 0], fov: FOV })
+  const { position, target, fov } = one.camera()
+  const eye = new PerspectiveCamera(fov, 800 / 600)
+  eye.up.set(0, 0, 1)
+  eye.position.set(...position)
+  eye.lookAt(...target)
+  eye.updateMatrixWorld()
+  const at = new Vector3(...point).project(eye)
+  return { x: ((at.x + 1) / 2) * 800, y: ((1 - at.y) / 2) * 600 }
+}
+
+/** A layer with a ball it can be taken hold of by, at this place of each item's frame, or of one item's. */
+function withHandle(heard: Array<[string, LayerPointer]>, handles: Map<string, Object3D>, place: Vec3, only?: string): Attach {
+  return (layer, ctx) => {
+    if (!only || ctx.item.id === only) {
+      const handle = new Mesh(new SphereGeometry(3), new MeshBasicMaterial())
+      handle.position.set(...place)
+      layer.group.add(handle)
+      layer.targets.add(handle)
+      handles.set(ctx.item.id, handle)
+    }
+    layer.onPointer((e) => void heard.push([ctx.item.id, e]))
+    return () => {}
+  }
+}
+
+describe('an alternate of an item', () => {
+  const legend = { label: 'Height', unit: 'mm', min: 0, max: 42, ramp: [{ at: 0, colour: '#000000' }, { at: 1, colour: '#ffffff' }] }
+  /** The note as an alternate is fed to a scene: another file, and no ref map. */
+  const alternate = (name: string, over: Partial<NonNullable<SceneItem['content']>> = {}): SceneItem =>
+    item('todo', [0, 0, 0], { content: { glb: name, refs: { format: 1, nodes: {}, ranges: [] }, version: '1', alternate: { name, label: name.toUpperCase() }, ...over } })
+
+  /** A layer that says what it is attached to, and what it hears of the pointer. */
+  function told() {
+    const said: string[] = []
+    const heard: LayerPointer[] = []
+    const attach: Attach = (layer, ctx) => {
+      said.push(`attach ${ctx.alternate}`)
+      layer.onPointer((e) => void heard.push(e))
+      return () => void said.push(`detach ${ctx.alternate}`)
+    }
+    return { said, heard, attach }
+  }
+
+  async function swapped(one: Scene, ...list: SceneItem[]): Promise<void> {
+    one.setItems(list)
+    await one.settled()
+  }
+
+  test('is drawn with nothing to pick, highlight, pin or list, and says so', async () => {
+    const one = await scene(alternate('flat'))
+    one.select(['todo', 'todo/title'])
+    one.setOpacity({ 'todo/title': 0.5 })
+    one.setMarks([{ id: '1', item: 'todo', kind: 'pin', note: '', status: 'sent', by: 'agent', madeAt: '', anchor: { in: 'scene', ref: null, point: [1, 2, 3] } }])
+    expect(one.status().drawn).toEqual(['todo'])
+    expect(one.alternates()).toEqual([{ item: 'todo', name: 'flat', label: 'FLAT' }])
+    expect([one.highlighted(), one.pins(), one.parts(), one.faded()]).toEqual([[], [], [], {}])
+    const { x, y } = onScreen(one, [0, 0, 0])
+    expect(one.pick(x, y)).toEqual({ ref: null, item: null, point: null })
+    // Nor is a ref of the item anywhere in it.
+    expect([one.draws('todo'), one.draws('todo/title'), one.draws(null)]).toEqual([false, false, true])
+  })
+
+  test('the main content has all of them again, and what was selected and pinned is drawn as before', async () => {
+    const one = await scene(item('todo'))
+    one.select(['todo/title'])
+    one.setMarks([{ id: '1', item: 'todo', kind: 'pin', note: '', status: 'sent', by: 'agent', madeAt: '', anchor: { in: 'scene', ref: null, point: [1, 2, 3] } }])
+    await swapped(one, alternate('flat'))
+    expect([one.highlighted(), one.pins()]).toEqual([[], []])
+    await swapped(one, item('todo'))
+    expect(one.alternates()).toEqual([])
+    expect([one.highlighted(), one.pins().map((pin) => pin.id)]).toEqual([['todo/title'], ['1']])
+  })
+
+  test("attaches the item's layers again at each change to or from one, each told what is drawn", async () => {
+    const one = await scene(item('todo'))
+    const layer = told()
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: layer.attach }]]]))
+    await swapped(one, alternate('flat'))
+    await swapped(one, alternate('open'))
+    // A new build of the same one is the same content to a layer.
+    await swapped(one, alternate('open', { glb: 'open-2', version: '2' }))
+    await swapped(one, item('todo'))
+    await swapped(one, item('todo', [0, 0, 0], { content: { glb: 'todo-2', refs, version: '2' } }))
+    expect(layer.said).toEqual(['attach null', 'detach null', 'attach flat', 'detach flat', 'attach open', 'detach open', 'attach null'])
+  })
+
+  test('a layer attached as one is drawn first is told it', async () => {
+    const one = new Scene(null, { project, load: async () => parseGlb(glb()) })
+    made.push(one)
+    const layer = told()
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: layer.attach }]]]))
+    await swapped(one, alternate('flat'))
+    expect(layer.said).toEqual(['attach flat'])
+  })
+
+  test("its layers hear the pointer over their targets alone", async () => {
+    const one = await scene(alternate('flat'))
+    const layer = told()
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: layer.attach }]]]))
+    const { x, y } = onScreen(one, [0, 0, 0])
+    one.pointer('down', x, y)
+    one.pointer('up', x, y)
+    one.pointer('move', x, y)
+    expect(layer.heard).toEqual([])
+
+    const heard: Array<[string, LayerPointer]> = []
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: withHandle(heard, new Map(), [0, 0, 20]) }]]]))
+    const at = onScreen(one, [0, 0, 20])
+    one.pointer('move', at.x, at.y)
+    expect(heard.map(([, e]) => [e.type, e.ref, e.point, e.target !== null])).toEqual([['move', null, null, true]])
+  })
+
+  test('is cut by the clip, which hidden refs and offsets do nothing to, and has its legend', async () => {
+    let read!: Object3D
+    const one = new Scene(null, { project, load: async () => (read = await parseGlb(glb())) })
+    made.push(one)
+    await swapped(one, alternate('flat', { legend }))
+    const nodes = (): Array<[boolean, number[], number]> => {
+      const found: Array<[boolean, number[], number]> = []
+      read.traverse((object) => {
+        const { material } = object as Mesh
+        if (material) found.push([object.visible, object.getWorldPosition(new Vector3()).toArray(), (material as MeshBasicMaterial).clippingPlanes?.length ?? 0])
+      })
+      return found
+    }
+    const built = nodes()
+    one.setControls({ todo: { clip: { at: [0, 0, 1], normal: [0, 0, 1] }, offsets: { 'todo/title': [0, 0, 500] }, hidden: ['todo/title', 'todo/body'] } })
+    expect(nodes()).toEqual(built.map(([visible, at]) => [visible, at, 1]))
+    expect(one.legends()).toEqual({ shown: [{ id: 'todo', legend }], more: 0 })
+  })
+})
+
+describe('the scene', () => {
+  test('says why it cannot draw where there is no WebGL', async () => {
+    const one = await scene()
+    expect(one.problem).toContain('WebGL')
+    expect(() => one.render()).not.toThrow()
+  })
+
+  test('draws each item, and lists the one whose content was refused', async () => {
+    const one = await scene(item('todo'), item('box', [0, 0, 0], { content: null, problem: 'the .glb is not a glTF binary' }))
+    expect(one.status()).toEqual({ drawn: ['todo'], problems: [{ id: 'box', problem: 'the .glb is not a glTF binary' }], loading: false })
+  })
+
+  test('is looked at with Z up and a field of view of 30, the whole of it framed once it is read', async () => {
+    const one = await scene(item('todo'), item('ideas', [60, 0, 0]))
+    const camera = one.camera()
+    expect(FOV).toBe(30)
+    expect(camera.fov).toBe(30)
+    expect(camera.target[0]).toBeCloseTo(30)
+    expect(camera.position[2]).toBeGreaterThan(camera.target[2])
+    for (const ref of ['todo', 'ideas', 'todo/title']) {
+      const at = one.screenPoint(ref)!
+      expect(at.x).toBeGreaterThan(0)
+      expect(at.x).toBeLessThan(800)
+      expect(at.y).toBeGreaterThan(0)
+      expect(at.y).toBeLessThan(600)
+    }
+  })
+
+  test('picks the ref under a point, with its item and the point in the project', async () => {
+    const one = await scene(item('todo'), item('ideas', [60, 0, 0]))
+    const picked = clicked(one, 'ideas/title')
+    expect(picked.ref).toBe('ideas/title')
+    expect(picked.item).toBe('ideas')
+    expect(picked.point![0]).toBeCloseTo(60, 0)
+    expect(picked.point![2]).toBeCloseTo(4)
+    expect(clicked(one, 'todo/title').ref).toBe('todo/title')
+    expect(one.pick(1, 1)).toEqual({ ref: null, item: null, point: null })
+  })
+
+  test('has no ref for a part its map does not name, and still says which item it is', async () => {
+    const one = await scene(item('todo', [0, 0, 0], { content: { glb: 'x', refs: { format: 1, nodes: { title: 'title' }, ranges: [] }, version: '1' } }))
+    // The slab's own middle: the smaller one is off it.
+    expect(clicked(one, 'todo')).toMatchObject({ ref: null, item: 'todo' })
+  })
+
+  test('draws the selected refs in the accent colour, and puts the rest back', async () => {
+    const one = await scene(item('todo'), item('ideas', [60, 0, 0]))
+    expect(one.highlighted()).toEqual([])
+    one.select(['todo/title', 'ideas', 'lid/x', 'todo/nothing'])
+    expect(one.highlighted()).toEqual(['ideas/body', 'ideas/title', 'todo/title'])
+    one.select(['todo/body'])
+    expect(one.highlighted()).toEqual(['todo/body'])
+    one.select([])
+    expect(one.highlighted()).toEqual([])
+  })
+
+  test('draws the selection on what is read after it was set', async () => {
+    const one = new Scene(null, { project, load: async () => parseGlb(glb()) })
+    made.push(one)
+    one.select(['todo/title'])
+    one.setItems([item('todo')])
+    await one.settled()
+    expect(one.highlighted()).toEqual(['todo/title'])
+  })
+
+  test('draws a range alone, over its mesh, and a click still picks through it', async () => {
+    const ranged: RefMap = { format: 1, nodes: { body: 'body' }, ranges: [{ node: 'title', from: 0, to: 1, ref: 'J1' }] }
+    const one = await scene(item('todo', [0, 0, 0], { content: { glb: 'x', refs: ranged, version: '1' } }))
+    one.select(['todo/J1'])
+    expect(one.highlighted()).toEqual(['todo/J1'])
+    expect(clicked(one, 'todo/J1').ref).toBe('todo/J1')
+  })
+
+  test('frames a ref, keeping the way it is looked from, and the whole scene for null', async () => {
+    const one = await scene(item('todo'), item('ideas', [200, 0, 0]))
+    const whole = one.camera()
+    const way = (c: typeof whole) => {
+      const v = c.position.map((n, i) => n - c.target[i])
+      return v.map((n) => n / Math.hypot(...v))
+    }
+    one.frame('ideas/title')
+    const close = one.camera()
+    expect(close.target[0]).toBeCloseTo(200)
+    expect(close.target[1]).toBeCloseTo(10)
+    expect(Math.hypot(...close.position.map((n, i) => n - close.target[i]))).toBeLessThan(Math.hypot(...whole.position.map((n, i) => n - whole.target[i])) / 4)
+    way(close).forEach((n, i) => expect(n).toBeCloseTo(way(whole)[i]))
+    one.frame(null)
+    expect(one.camera().target[0]).toBeCloseTo(100)
+    // A ref the map does not have is framed as its item; a ref of no item drawn moves nothing.
+    one.frame('ideas/knows-only-the-toolkit')
+    expect(one.camera().target[0]).toBeCloseTo(200)
+    const before = one.camera()
+    one.frame('lid')
+    expect(one.camera()).toEqual(before)
+  })
+
+  test('a frame asked for before the content is read is made once it is', async () => {
+    const one = new Scene(null, { project, load: async () => parseGlb(glb()) })
+    made.push(one)
+    one.setItems([item('todo'), item('ideas', [200, 0, 0])])
+    one.frame('ideas')
+    await one.settled()
+    expect(one.camera().target[0]).toBeCloseTo(200)
+  })
+
+  test('a frame asked for before the scene is given its items is made once they are read', async () => {
+    const one = new Scene(null, { project, load: async () => parseGlb(glb()) })
+    made.push(one)
+    one.frame('ideas')
+    one.setItems([item('todo'), item('ideas', [200, 0, 0])])
+    await one.settled()
+    expect(one.camera().target[0]).toBeCloseTo(200)
+  })
+
+  test('a frame of an item a drawn scene is given only after it is made once that one is read', async () => {
+    const one = await scene(item('todo'))
+    const before = one.camera()
+    one.frame('s1/title')
+    expect(one.camera()).toEqual(before)
+    one.setItems([item('todo'), item('s1', [200, 0, 0])])
+    await one.settled()
+    expect(one.camera().target[0]).toBeCloseTo(200)
+  })
+
+  test('a frame of what turns out not to be drawn leaves a new scene framed whole', async () => {
+    const one = new Scene(null, { project, load: async () => parseGlb(glb()) })
+    made.push(one)
+    one.frame('gone')
+    one.setItems([item('todo', [300, 0, 0]), item('ideas', [500, 0, 0])])
+    await one.settled()
+    expect(one.camera().target[0]).toBeCloseTo(400)
+  })
+
+  test('keeps all that is drawn in view while the rest is still being read, and moves no more once all is', async () => {
+    const waiting: Array<() => void> = []
+    const one = new Scene(null, {
+      project,
+      load: (url) => (url === 'slow' ? new Promise((done) => waiting.push(() => void parseGlb(glb()).then(done))) : parseGlb(glb()))
+    })
+    made.push(one)
+    one.setItems([item('todo', [300, 0, 0]), item('slow', [500, 0, 0])])
+    await vi.waitFor(() => expect(one.status().drawn).toEqual(['todo']))
+    expect(one.camera().target[0]).toBeCloseTo(300)
+    waiting[0]()
+    await one.settled()
+    expect(one.camera().target[0]).toBeCloseTo(400)
+    one.setItems([item('todo', [300, 0, 0]), item('slow', [900, 0, 0])])
+    expect(one.camera().target[0]).toBeCloseTo(400)
+  })
+
+  test('takes the camera it is given, and the first content does not move it from there', async () => {
+    const one = new Scene(null, { project, load: async () => parseGlb(glb()) })
+    made.push(one)
+    const set = { position: [0, -100, 50] as Vec3, target: [1, 2, 3] as Vec3, fov: 30 }
+    one.setCamera(set)
+    one.setItems([item('todo')])
+    await one.settled()
+    expect(one.camera()).toEqual(set)
+  })
+
+  test('an item moved is picked at its new place', async () => {
+    const one = await scene(item('todo'))
+    one.setItems([item('todo', [30, 0, 0])])
+    expect(clicked(one, 'todo/title').point![0]).toBeCloseTo(30, 0)
+  })
+
+  test('attaches a layer once for each item it draws, and calls its answer when the item leaves or the scene goes', async () => {
+    const log: string[] = []
+    const attach: Attach = (_layer, ctx) => (log.push(`attach ${ctx.item.id}`), () => void log.push(`detach ${ctx.item.id}`))
+    const one = await scene(item('todo'), item('ideas', [60, 0, 0]), item('box', [0, 0, 0], { content: null, problem: 'no' }))
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach }]]]))
+    one.setItems([item('todo', [1, 0, 0]), item('ideas', [60, 0, 0])])
+    expect(log).toEqual(['attach todo', 'attach ideas'])
+    one.setItems([item('ideas', [60, 0, 0])])
+    one.dispose()
+    one.dispose()
+    expect(log).toEqual(['attach todo', 'attach ideas', 'detach todo', 'detach ideas'])
+  })
+
+  test("tells a layer of the pointer with the ref under it and the point in the item's frame", async () => {
+    const heard: LayerPointer[] = []
+    const one = await scene(item('todo', [60, 0, 0]))
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: (layer) => (layer.onPointer((e) => void heard.push(e)), () => {}) }]]]))
+    const at = one.screenPoint('todo/title')!
+    one.pointer('down', at.x, at.y)
+    one.pointer('move', 1, 1)
+    one.pointer('up', 1, 1)
+    expect(heard.map((e) => [e.type, e.ref])).toEqual([['down', 'todo/title'], ['up', null]])
+    expect(heard[0].point![0]).toBeCloseTo(0, 0)
+    expect(heard[0].point![1]).toBeCloseTo(10, 0)
+    expect(heard[0].point![2]).toBeCloseTo(4)
+    expect(heard[1].point).toBeNull()
+  })
+
+  test('tells a layer once when the pointer goes from its item, to nothing, to another item or off the view', async () => {
+    const heard: Array<[string, LayerPointer['type'], string | null]> = []
+    const one = await scene(item('todo'), item('ideas', [60, 0, 0]))
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: (layer, ctx) => (layer.onPointer((e) => void heard.push([ctx.item.id, e.type, e.ref])), () => {}) }]]]))
+    const todo = one.screenPoint('todo/title')!
+    const ideas = one.screenPoint('ideas/title')!
+    const over = (at: { x: number; y: number }) => one.pointer('move', at.x, at.y)
+    const left = { x: 1, y: 1 }
+
+    over(left)
+    expect(heard).toEqual([])
+    over(todo)
+    over(left)
+    over(left)
+    expect(heard.splice(0)).toEqual([['todo', 'move', 'todo/title'], ['todo', 'move', null]])
+    over(todo)
+    over(ideas)
+    expect(heard.splice(0)).toEqual([['todo', 'move', 'todo/title'], ['todo', 'move', null], ['ideas', 'move', 'ideas/title']])
+    one.pointerLeft()
+    one.pointerLeft()
+    expect(heard.splice(0)).toEqual([['ideas', 'move', null]])
+  })
+
+  test('a layer hears the pointer over a target of its own that sticks out past its item, with the ray', async () => {
+    const heard: Array<[string, LayerPointer]> = []
+    const handles = new Map<string, Object3D>()
+    const one = await scene(item('todo'), item('ideas', [200, 0, 0]))
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: withHandle(heard, handles, [60, 0, 0]) }]]]))
+    const at = onScreen(one, [60, 0, 0])
+    expect(one.pick(at.x, at.y).item).toBeNull()
+    one.pointer('move', at.x, at.y)
+    one.pointer('down', at.x, at.y)
+    one.pointer('up', at.x, at.y)
+    expect(heard.map(([id, e]) => [id, e.type, e.ref, e.point, e.target === handles.get('todo')])).toEqual([
+      ['todo', 'move', null, null, true], ['todo', 'down', null, null, true], ['todo', 'up', null, null, true]
+    ])
+    // From the eye through the pointer, in the item's frame: it meets the handle.
+    const { origin, direction } = heard.splice(0)[0]![1].ray
+    expect(origin.map((n) => Math.round(n) + 0)).toEqual([0, 0, 600])
+    const toGround = -origin[2] / direction[2]
+    expect(origin[0] + direction[0] * toGround).toBeCloseTo(60, 4)
+    expect(origin[1] + direction[1] * toGround).toBeCloseTo(0, 4)
+    expect(Math.hypot(...direction)).toBeCloseTo(1, 9)
+    // Off it, the layer is told once that the pointer went, with the line to where it is.
+    const away = onScreen(one, [90, 40, 0])
+    one.pointer('move', away.x, away.y)
+    one.pointer('move', away.x, away.y)
+    expect(heard.map(([id, e]) => [id, e.type, e.target, e.point])).toEqual([['todo', 'move', null, null]])
+    expect(heard[0]![1].ray.direction[0]).toBeGreaterThan(direction[0])
+  })
+
+  test('a target over another item is that of its own item, whose layers hear the pointer', async () => {
+    const heard: Array<[string, LayerPointer]> = []
+    const handles = new Map<string, Object3D>()
+    const one = await scene(item('todo'), item('ideas', [60, 0, 0]))
+    // The handle of todo lies over the slab of ideas, and under it.
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: withHandle(heard, handles, [60, 0, -3], 'todo') }]]]))
+    const at = onScreen(one, [60, 0, -3])
+    expect(one.pick(at.x, at.y).item).toBe('ideas')
+    one.pointer('move', at.x, at.y)
+    expect(heard.map(([id, e]) => [id, e.ref, e.target === handles.get('todo')])).toEqual([['todo', null, true]])
+  })
+
+  test('a press by a button other than the first takes hold of no target', async () => {
+    const heard: Array<[string, LayerPointer]> = []
+    const one = await scene(item('todo'))
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: withHandle(heard, new Map(), [60, 0, 0]) }]]]))
+    const at = onScreen(one, [60, 0, 0])
+    one.pointer('down', at.x, at.y, false)
+    expect(heard).toEqual([])
+    const on = onScreen(one, [0, 0, 0])
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: withHandle(heard, new Map(), [0, 0, 8]) }]]]))
+    one.pointer('down', on.x, on.y, false)
+    expect(heard.map(([, e]) => [e.type, e.target])).toEqual([['down', null]])
+  })
+
+  test('says whether the last press began on a target, captured or not: such a press is no click', async () => {
+    const one = await scene(item('todo'))
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: withHandle([], new Map(), [60, 0, 0]) }]]]))
+    const handle = onScreen(one, [60, 0, 0])
+    const slab = onScreen(one, [-15, -15, 0])
+    const press = (at: { x: number; y: number }, first = true): boolean => {
+      one.pointer('down', at.x, at.y, first)
+      return one.pressedTarget
+    }
+    expect(press(slab)).toBe(false)
+    expect(press(handle)).toBe(true)
+    expect(one.holding).toBe(false)
+    // Still so as the button is let go, off the target too.
+    one.pointer('move', slab.x, slab.y)
+    one.pointer('up', slab.x, slab.y)
+    expect(one.pressedTarget).toBe(true)
+    expect(press(slab)).toBe(false)
+    // A press by another button takes hold of no target.
+    expect(press(handle, false)).toBe(false)
+    expect(press(handle)).toBe(true)
+    // With no layer to hear it, there is no handle there.
+    one.setLayerKinds(new Map())
+    expect(press(handle)).toBe(false)
+  })
+
+  /** Two notes, each with a handle off its slab; the layer of each takes hold of a press on its handle. */
+  async function handled() {
+    const heard: Array<[string, LayerPointer]> = []
+    const handles = new Map<string, Object3D>()
+    const one = await scene(item('todo'), item('ideas', [100, 0, 0]))
+    const inner = withHandle(heard, handles, [40, 0, 0])
+    const attach: Attach = (layer, ctx) => {
+      const detach = inner(layer, ctx)
+      layer.onPointer((e) => {
+        if (e.type === 'down' && e.target) e.capture()
+      })
+      return detach
+    }
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach }]]]))
+    const told = () => heard.splice(0).map(([id, e]) => [id, e.type, e.ref, e.target !== null])
+    return { one, heard, told, handles }
+  }
+
+  test('a captured press is heard by its layer alone, off its item and over another, until the up', async () => {
+    const { one, heard, told } = await handled()
+    const handle = onScreen(one, [40, 0, 0])
+    const nothing = onScreen(one, [40, 60, 0])
+    const other = onScreen(one, [100, -10, 0])
+    const own = onScreen(one, [-15, -15, 0])
+    one.pointer('down', handle.x, handle.y)
+    expect(one.holding).toBe(true)
+    one.pointer('move', nothing.x, nothing.y)
+    one.pointerLeft()
+    one.pointer('move', other.x, other.y)
+    one.pointer('move', own.x, own.y)
+    one.pointer('move', handle.x, handle.y)
+    const off = heard[1]![1]
+    expect(off).toMatchObject({ ref: null, point: null, target: null })
+    expect(off.ray.direction[1]).toBeGreaterThan(0)
+    expect(told()).toEqual([
+      ['todo', 'down', null, true], ['todo', 'move', null, false], ['todo', 'move', null, false], ['todo', 'move', 'todo/body', false], ['todo', 'move', null, true]
+    ])
+    one.pointer('up', other.x, other.y)
+    expect(told()).toEqual([['todo', 'up', null, false]])
+    expect(one.holding).toBe(false)
+    // As ever from here.
+    one.pointer('move', other.x, other.y)
+    expect(told()).toEqual([['todo', 'move', null, false], ['ideas', 'move', 'ideas/body', false]])
+  })
+
+  test('a cancelled capture ends the press: its layer hears cancel and no up, and the next press is as ever', async () => {
+    const { one, told } = await handled()
+    const handle = onScreen(one, [40, 0, 0])
+    expect(one.cancelPointer()).toBe(false)
+    one.pointer('down', handle.x, handle.y)
+    told()
+    expect(one.cancelPointer()).toBe(true)
+    expect(one.holding).toBe(false)
+    expect(told()).toEqual([['todo', 'cancel', null, false]])
+    one.pointer('up', handle.x, handle.y)
+    expect(told()).toEqual([])
+    one.pointer('down', handle.x, handle.y)
+    one.pointer('up', handle.x, handle.y)
+    expect(told()).toEqual([['todo', 'down', null, true], ['todo', 'up', null, true]])
+  })
+
+  test('a new press while one is held, whose release was lost, cancels that one first', async () => {
+    const { one, told } = await handled()
+    const handle = onScreen(one, [40, 0, 0])
+    one.pointer('down', handle.x, handle.y)
+    told()
+    one.pointer('down', handle.x, handle.y)
+    expect(told()).toEqual([['todo', 'cancel', null, false], ['todo', 'down', null, true]])
+    expect(one.holding).toBe(true)
+  })
+
+  test('an item that leaves while its layer holds the pointer ends the press', async () => {
+    const { one, told } = await handled()
+    const handle = onScreen(one, [40, 0, 0])
+    one.pointer('down', handle.x, handle.y)
+    told()
+    one.setItems([item('ideas', [100, 0, 0])])
+    expect(one.holding).toBe(false)
+    expect(told()).toEqual([['todo', 'cancel', null, false]])
+    one.pointer('up', handle.x, handle.y)
+    expect(told()).toEqual([])
+  })
+
+  test("a layer's own objects are not picked, nor framed", async () => {
+    const THREE = await import('three')
+    const attach: Attach = (layer) => {
+      layer.group.add(new THREE.Mesh(new THREE.SphereGeometry(500), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })))
+      return () => {}
+    }
+    const one = await scene(item('todo'))
+    const before = one.camera()
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach }]]]))
+    one.frame(null)
+    expect(one.camera().target).toEqual(before.target)
+    expect(clicked(one, 'todo/title').ref).toBe('todo/title')
+  })
+
+  test('is said to be busy from a press to its release, and not after it is disposed', async () => {
+    const one = await scene(item('todo'))
+    const busy = vi.fn()
+    one.onPointerBusy(busy)
+    one.busy(true)
+    one.busy(true)
+    one.busy(false)
+    expect(busy.mock.calls).toEqual([[true], [false]])
+    one.busy(true)
+    one.dispose()
+    expect(busy.mock.calls).toEqual([[true], [false], [true], [false]])
+  })
+})

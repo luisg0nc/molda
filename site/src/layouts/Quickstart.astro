@@ -1,0 +1,36 @@
+---
+// The quickstart: the words on the left, and on the right a drawing of the package that follows them. Each section may
+// say which of the drawing's blocks it is about (`data-lit`) and a line that goes under the drawing (`data-say`). With
+// no script the whole drawing stays lit.
+import Base from './Base.astro'
+import { packageDrawing } from '../drawings/iso.mjs'
+import { CHAPTERS, QUICKSTART } from '../site.mjs'
+import '../styles/quickstart.css'
+
+interface Props {
+  title: string
+  description: string
+}
+const { title, description } = Astro.props
+const here = Astro.url.pathname
+---
+<Base title={title} description={description} bodyClass="quickstart-page">
+  <div class="quickstart">
+    <main class="text" id="main">
+      <nav class="chapters" aria-label="Manual">
+        <ul>
+          {[...QUICKSTART, ...CHAPTERS].map((page) => <li><a href={page.url} aria-current={page.url === here ? 'page' : undefined}>{page.name}</a></li>)}
+        </ul>
+      </nav>
+      <slot />
+    </main>
+    <aside class="drawing" aria-label="What is inside the download and what you bring">
+      <Fragment set:html={packageDrawing()} />
+      <p class="say" data-say-here>Solid blocks come in the download. Dashed ones you bring.</p>
+    </aside>
+  </div>
+  <script>
+    import { followReading } from '../following.mjs'
+    followReading(document)
+  </script>
+</Base>

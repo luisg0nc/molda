@@ -1,0 +1,5 @@
+---
+// A toolkit's logo on the home page. Of a toolkit whose chapter stands aside there is none, and its room is kept.
+const { src } = Astro.props as { src?: string }
+---
+{src ? <img src={src} alt="" width="56" height="56" /> : <span class="no-logo" aria-hidden="true" />}

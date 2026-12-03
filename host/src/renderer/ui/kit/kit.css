@@ -1,0 +1,228 @@
+/* The kit: plain classes that start with molda-, each right on a plain element with no component of the kit's. The
+   components beside this file only put them on. Colours and faces are tokens.css's; the pegboard is base.css's.
+   Those `KIT_CLASSES` lists (`@molda/sdk/ui`) are promised to a toolkit's UI. What an element is doing is read from the
+   element (disabled, focus, aria-pressed, aria-selected, aria-invalid), never from another class. */
+
+/* ---- Buttons. With no variant named, a button is a line ---- */
+
+.molda-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.molda-button:hover {
+  background: var(--sunk);
+}
+
+.molda-button:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.molda-button-ink {
+  border-color: transparent;
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.molda-button-ink:hover {
+  background: var(--ink-2);
+}
+
+.molda-button-line {
+  border-color: var(--line-2);
+}
+
+/* No frame until it is pointed at. */
+.molda-button-quiet {
+  height: 24px;
+  padding: 0 10px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.molda-button-quiet:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+/* The one that wants the person. */
+.molda-button-accent {
+  height: 32px;
+  padding: 0 18px;
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.molda-button-accent:hover {
+  background: var(--accent);
+  filter: brightness(1.06);
+}
+
+/* A toggle held down, filled as a chosen tab is: after the variants and their hovers, which it is over. */
+.molda-button[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--ink);
+  color: var(--surface);
+}
+
+/* The theme setting's button: a mark alone. */
+.molda-theme-toggle {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.molda-theme-toggle svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.4;
+}
+
+/* ---- A few words in a pill ---- */
+
+.molda-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--sunk);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ---- Fields ---- */
+
+.molda-field {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  color: var(--ink);
+}
+
+textarea.molda-field {
+  height: auto;
+  padding: 8px 12px;
+}
+
+.molda-field:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* What was typed is not taken: a frame of the failure's colour, two lines thick. */
+.molda-field[aria-invalid]:not([aria-invalid='false']) {
+  border-color: var(--fail);
+  box-shadow: 0 0 0 1px var(--fail);
+}
+
+.molda-field::placeholder {
+  color: var(--muted);
+}
+
+.molda-field-label {
+  display: grid;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* ---- Tabs: a tab is chosen with aria-selected, a link among them with aria-current ---- */
+
+.molda-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--sunk);
+}
+
+.molda-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.molda-tab:hover {
+  color: var(--ink);
+}
+
+.molda-tab[aria-selected='true'],
+.molda-tab[aria-current]:not([aria-current='false']) {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.molda-tab:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* ---- Where the keys are: a ring of ink, as everywhere (base.css), said again so that no rule of a class hides it ---- */
+
+.molda-button:focus-visible,
+.molda-field:focus-visible,
+.molda-tab:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* ---- A tag: a card on the pegboard ---- */
+
+.molda-tag {
+  position: relative;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-tag);
+  color: var(--ink);
+}
+
+/* It wants the person: a bar of the accent down its edge. */
+.molda-tag-waiting::after {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+  content: '';
+}
+
+.molda-tag-failed {
+  box-shadow: var(--shadow-tag), 0 0 0 2px var(--fail);
+}

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' molda-toolkit: 'sha256-wQxcWEbAMwQuOURTtL0VluPObJtCf1cyRyA4PiuLqlI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: molda-project: molda-toolkit:; connect-src 'self' blob: molda-project: molda-toolkit:"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>MOLDA</title>
+    <!-- One three.js for the app and every toolkit's UI (`threeModules.ts`). The policy above lets this in by the hash
+         of its exact text: a change to it needs the new hash, which `threeModules.test.ts` says. -->
+    <script type="importmap">
+      { "imports": { "three": "./three/three.module.js", "three/addons/": "./three/addons/" } }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

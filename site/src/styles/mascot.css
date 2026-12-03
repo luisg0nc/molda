@@ -1,0 +1,67 @@
+/* The mascot in a toolkit's line (`mascot.mjs`). The word stands until a script adds `.mascot-on`; every animation is
+   held until the drawing is on screen. The movements are the ones the torno and pino sites had. The creature keeps the
+   mark's own colour (NOTICE); what it works on is drawn in the page's inks. */
+.mascot-art { display: none; width: auto; height: 0.95em; overflow: visible; vertical-align: -0.1em; }
+.mascot-on .mascot-art { display: inline-block; }
+.mascot-on .mascot-word { display: none; }
+.mascot-limite .mascot-art { height: 1em; }
+
+.mascot .cc-critter rect { fill: #D97757; }
+/* The eyes are holes, as in the mark: the ground's colour. */
+.mascot .cc-critter rect.cc-eye { fill: var(--ground); }
+.mascot .cc-table rect { fill: var(--steel); }
+.mascot .cc-vise rect, .mascot .cc-floor { fill: var(--ink); }
+.mascot .cc-cube rect { fill: var(--steel); }
+.mascot .cc-cube rect.cc-cube-top { fill: var(--muted); }
+.mascot .cc-pcb rect { fill: #1C7343; }
+.mascot .cc-chip rect { fill: #16191D; }
+.mascot .cc-chip .cc-legs rect, .mascot .cc-pad, .mascot .cc-lead, .mascot .cc-flange { fill: var(--steel); }
+.mascot .cc-chip rect.cc-pin-one { fill: var(--ground); }
+.mascot .cc-lens { fill: var(--steel); opacity: 0.6; }
+.mascot .cc-shine { fill: var(--ink); opacity: 0; }
+.mascot .cc-bead rect { fill: var(--muted); }
+.mascot .cc-bead { transform-box: fill-box; transform-origin: 50% 100%; }
+.mascot .cc-glow { fill: var(--ink); opacity: 0; }
+.mascot .cc-smoke { fill: none; stroke: var(--muted); stroke-width: 13; stroke-linecap: round; opacity: 0.5; stroke-dasharray: 1 1; stroke-dashoffset: 0; }
+.mascot .cc-smoke-2 { opacity: 0; }
+.mascot .cc-critter rect.cc-handle { fill: var(--steel); }
+.mascot .cc-critter rect.cc-grip { fill: var(--ink); }
+.mascot .cc-critter rect.cc-metal { fill: var(--ink-2); }
+.mascot .cc-critter rect.cc-shaft { fill: var(--steel); }
+.mascot-pino .cc-iron-arm { transform-box: fill-box; transform-origin: 0 50%; transform: rotate(-4.2deg); }
+.mascot-pino .cc-body { transform: translate(10px, 4px); }
+
+/* torno and limite: it breathes and blinks, and torno's vise turns. */
+.mascot-on.mascot-torno .cc-body, .mascot-on.mascot-limite .cc-body { animation: cc-breathe 2.8s ease-in-out infinite; }
+.mascot-on.mascot-torno .cc-eye, .mascot-on.mascot-limite .cc-eye { transform-box: fill-box; transform-origin: center; animation: cc-blink 4.2s infinite; }
+.mascot-on.mascot-torno .cc-vise .cc-handle { animation: cc-turn 6s ease-in-out infinite; }
+/* pino: one moment of soldering, 5.6 s, from when it is first seen. */
+.mascot-on.mascot-pino .cc-iron-arm { animation: cc-iron 5.6s 0.5s ease-in-out both; }
+.mascot-on.mascot-pino .cc-body { animation: cc-lean 5.6s 0.5s ease-in-out both; }
+.mascot-on.mascot-pino .cc-bead { animation: cc-flow 5.6s 0.5s ease-out both; }
+.mascot-on.mascot-pino .cc-glow { animation: cc-heat 5.6s 0.5s ease-out both; }
+.mascot-on.mascot-pino .cc-smoke { animation: cc-rise 5.6s 0.5s ease-out both; }
+.mascot-on.mascot-pino .cc-smoke-2 { animation: cc-rise-2 5.6s 0.5s ease-out both; }
+.mascot-on.mascot-pino .cc-lens { animation: cc-blink-led 5.6s 0.5s linear both; }
+.mascot-on.mascot-pino .cc-shine { animation: cc-blink-shine 5.6s 0.5s linear both; }
+.mascot-on.mascot-pino .cc-eye { transform-box: fill-box; transform-origin: center; animation: cc-wink 5.6s 0.5s both; }
+
+.mascot-on:not(.mascot-run) * { animation-play-state: paused !important; }
+
+@keyframes cc-breathe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(12px); } }
+@keyframes cc-blink { 0%, 91%, 97%, 100% { transform: scaleY(1); } 94% { transform: scaleY(0.15); } }
+@keyframes cc-turn { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(60px); } 90% { transform: translateY(-40px); } }
+@keyframes cc-iron { 0% { transform: rotate(-18deg); } 16%, 54% { transform: rotate(-4.2deg); } 66%, 100% { transform: rotate(-16deg); } }
+@keyframes cc-lean { 0% { transform: none; } 16%, 54% { transform: translate(10px, 4px); } 66%, 100% { transform: none; } }
+@keyframes cc-flow { 0%, 20% { transform: scale(0); } 42%, 100% { transform: scale(1); } }
+@keyframes cc-heat { 0%, 15% { opacity: 0; } 20% { opacity: 0.55; } 48% { opacity: 0.35; } 58%, 100% { opacity: 0; } }
+@keyframes cc-rise { 0%, 22% { opacity: 0; stroke-dashoffset: 1; transform: none; } 34% { opacity: 0.5; } 46% { stroke-dashoffset: 0; } 78%, 100% { opacity: 0; stroke-dashoffset: 0; transform: translateY(-34px); } }
+@keyframes cc-rise-2 { 0%, 32% { opacity: 0; stroke-dashoffset: 1; transform: none; } 44% { opacity: 0.4; } 56% { stroke-dashoffset: 0; } 86%, 100% { opacity: 0; stroke-dashoffset: 0; transform: translateY(-30px); } }
+@keyframes cc-blink-led { 0%, 70%, 75%, 79%, 84%, 88%, 93%, 100% { opacity: 0.6; fill: var(--steel); } 71%, 74%, 80%, 83%, 89%, 92% { opacity: 1; fill: var(--ink); } }
+@keyframes cc-blink-shine { 0%, 70%, 75%, 79%, 84%, 88%, 93%, 100% { opacity: 0; } 71%, 74%, 80%, 83%, 89%, 92% { opacity: 0.4; } }
+@keyframes cc-wink { 0%, 95%, 100% { transform: none; } 97% { transform: scaleY(0.15); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot .mascot-art { display: none; }
+  .mascot .mascot-word { display: inline; }
+}

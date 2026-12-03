@@ -1,0 +1,226 @@
+/**
+ * The one table of keys. Every key the window listens to is a row here: the handlers ask `pressed` or `which`
+ * with the row's id and never name a key themselves, and the buttons and tooltips take their key from `hint`.
+ * A new key is added here first.
+ *
+ * A key is written as it is read: `V`, `?`, `Esc`, `Enter`, `Tab`, `Left`, `F12`, and with what is held
+ * before it, `Ctrl+Shift+E`, `Shift+Enter`. `keyName` gives that of a key press.
+ */
+
+/**
+ * Where a key is listened to. Two rows of one scope would answer the same press.
+ * - `global`: everywhere, also while typing. Nobody else may have such a key.
+ * - `composer`: in the box a chat prompt is written in. `ask`: on a card of the chat that asks the person.
+ * - `tabs`: on a focused room in the bar, or a focused tab. `field`, `menu`, `sheet`: in a field, an open menu, a popover or a question.
+ * - `start`: in the box of words of "What are you making?".
+ * - `view`: on a page with a view, outside a field, a list, a menu and a dialog (`ui/viewKeys.ts`). A toolkit's scene
+ *   tool is given no key of these (`sceneTools.ts`).
+ * - `board`: with the focus on the Map's board, or on something on it that is no field.
+ * - `builds`: with the focus in the open strip of builds at an item page's foot.
+ * - `export`: with the focus on a row of the Export page's table, or in the item under it (`ui/exportKeys.ts`).
+ * - `project`: anywhere in a project, but not while something is typed in a field other than the item picker's.
+ *   `picker`: in that field.
+ * - `entry`: with the focus on an entry of the brief, or on something on it that is no field and no list.
+ *   `brief`: on the Brief page, outside a field, a list, a menu and a dialog. `form`: in the form of a new entry.
+ * - `shelf`: in the Shelf room and in the shelf's drawer over a project, outside a menu and a question
+ *   (`ui/shelf/keys.ts`, which says on what each is heard). The drawer keeps its Escape to itself.
+ *   `rail`: on a place in the room's rail, a list that runs downwards.
+ */
+export type KeyScope = 'global' | 'composer' | 'ask' | 'tabs' | 'start' | 'field' | 'menu' | 'sheet' | 'view' | 'board' | 'builds' | 'export' | 'project' | 'picker' | 'entry' | 'brief' | 'form' | 'shelf' | 'rail'
+
+interface Row<Id extends string> {
+  id: Id
+  keys: readonly string[]
+  /** What the key does. */
+  does: string
+  scope: KeyScope
+}
+
+const row = <Id extends string>(id: Id, keys: readonly string[], does: string, scope: KeyScope): Row<Id> => ({ id, keys, does, scope })
+
+const ROWS = [
+  row('picker.open', ['Ctrl+P'], 'In a project: go to an item, in the picker; again, put it away', 'project'),
+  row('picker.next', ['Down'], 'Item picker, and "Link to…": the next item', 'picker'),
+  row('picker.previous', ['Up'], 'Item picker, and "Link to…": the one before', 'picker'),
+
+  row('view.select', ['V'], 'Select: a click takes what is under the pointer', 'view'),
+  row('view.pin', ['P'], 'Pin: while it is held, a click on something puts a pin there', 'view'),
+  row('view.leave', ['Esc'], 'Back to Select (while something of a view is dragged, it ends the drag)', 'view'),
+
+  row('view.iso', ['1'], 'In 3D: the Iso view of all that is drawn', 'view'),
+  row('view.front', ['2'], 'In 3D: the Front view', 'view'),
+  row('view.right', ['3'], 'In 3D: the Right view', 'view'),
+  row('view.top', ['4'], 'In 3D: the Top view', 'view'),
+  row('view.projection', ['O'], 'In 3D: perspective or orthographic', 'view'),
+  row('view.fit', ['F'], 'In 3D: fit what is selected in view; again, or with nothing selected, all of it', 'view'),
+  row('view.parts', ['L'], 'The tree of parts, or in the Assembly of items: fold it or open it', 'view'),
+  row('view.keys', ['?'], 'This sheet of keys', 'view'),
+
+  row('builds.next', ['Down'], 'Build history: the row below, an older build', 'builds'),
+  row('builds.previous', ['Up'], 'Build history: the row above, a newer build', 'builds'),
+  row('builds.ends', ['Home', 'End'], 'Build history: the newest or the oldest', 'builds'),
+  row('builds.compare', ['C'], 'Build history: compare the row with the good build before it', 'builds'),
+  row('builds.back', ['G'], 'Build history: go back to the build of the row, after its question', 'builds'),
+  row('builds.fold', ['Esc'], 'Build history: fold it, and back to its line', 'builds'),
+
+  row('chat.send', ['Enter'], 'Chat: send the prompt', 'composer'),
+  row('chat.newline', ['Shift+Enter'], 'Chat: a new line in the prompt, not a send', 'composer'),
+  row('chat.stop', ['Esc', 'Ctrl+C'], 'Chat: stop the turn while Claude Code works (Ctrl+C with nothing selected in the box)', 'composer'),
+  row('chat.allow', ['Enter'], 'Chat: allow what the card in focus asks (in its reason field, Enter denies)', 'ask'),
+  row('ask.option', ['1', '2', '3', '4', '5', '6', '7', '8', '9'], 'Ask: the option of that number picks or toggles it on a question Claude Code asks', 'ask'),
+
+  row('start.send', ['Enter'], 'New project: start, from the box of words', 'start'),
+  row('start.newline', ['Shift+Enter'], 'New project: a new line in the words, not a start', 'start'),
+
+  row('field.keep', ['Enter'], 'Field: keep what was typed', 'field'),
+  row('field.leave', ['Esc'], 'Field: leave it as it was', 'field'),
+  row('sheet.close', ['Esc'], 'Popover or question: put it away', 'sheet'),
+
+  row('tabs.previous', ['Left'], 'On a room in the bar, or a tab: the one before', 'tabs'),
+  row('tabs.next', ['Right'], 'On a room in the bar, or a tab: the next one', 'tabs'),
+
+  row('menu.next', ['Down', 'Right'], 'Menu: the next item', 'menu'),
+  row('menu.previous', ['Up', 'Left'], 'Menu: the one before', 'menu'),
+  row('menu.ends', ['Home', 'End'], 'Menu: the first or the last', 'menu'),
+  row('menu.close', ['Esc', 'Tab'], 'Menu: close it', 'menu'),
+
+  row('export.next', ['Down'], "Export's table, on a row: the next row", 'export'),
+  row('export.previous', ['Up'], "Export's table, on a row: the row before", 'export'),
+  row('export.usual', ['M'], "Export's table, on a row: Make usual", 'export'),
+  row('export.back', ['Esc'], "Export: from the item under the table, back to its row", 'export'),
+
+  row('board.in', ['+', '='], "Map's board: zoom in", 'board'),
+  row('board.out', ['-'], "Map's board: zoom out", 'board'),
+  row('board.fit', ['1'], "Map's board: fit all of it", 'board'),
+  row('board.full', ['0'], "Map's board: 100 %", 'board'),
+  row('board.move', ['Left', 'Right', 'Up', 'Down'], "Map's board: move over it", 'board'),
+  row('board.new', ['N'], "Map's board: New item, the ghost card's form", 'board'),
+  row('board.link', ['L'], 'Map\'s board, on a card: "Link to…", a link from it to another item', 'board'),
+  row('board.rebuild', ['R'], "Map's board, on the card of an item that builds: build it again", 'board'),
+  row('board.menu', ['Shift+F10', 'ContextMenu'], "Map's board, on a card or a link's tag: its menu", 'board'),
+  row('board.words', ['F2'], "Map's board, on a link's tag: edit its words", 'board'),
+  row('board.drop', ['Esc'], "Map's board: let go of a link that is being dragged", 'board'),
+
+  row('brief.next', ['J'], 'Brief page: the next entry', 'brief'),
+  row('brief.previous', ['K'], 'Brief page: the entry before', 'brief'),
+  row('entry.edit', ['E'], 'On an entry of the brief: edit its words, when they are yours', 'entry'),
+  row('entry.remove', ['Delete'], 'On an entry of the brief: remove it, after a yes', 'entry'),
+  row('entry.adopt', ['M'], "On an entry of the brief that is Claude's, but a question: make it yours", 'entry'),
+  row('form.add', ['Ctrl+Enter'], 'New entry of the brief: add it', 'form'),
+  row('form.close', ['Esc'], 'New entry of the brief: close the form', 'form'),
+
+  row('shelf.open', ['Ctrl+Shift+S'], 'In a project: the shelf, in a drawer over the chat; again, put it away', 'project'),
+  row('shelf.filter', ['/'], "Shelf: to the filter, or the library's search", 'shelf'),
+  row('shelf.next', ['Down'], 'Shelf: the next entry, from the filter or the list', 'shelf'),
+  row('shelf.previous', ['Up'], 'Shelf: the entry before', 'shelf'),
+  row('shelf.enter', ['Enter'], 'Shelf, in the filter or on an entry: in the room, into the pane; in the drawer, its "Put into…" or "Use in…"', 'shelf'),
+  row('shelf.remove', ['Delete'], 'Shelf room, on an entry: remove it, after a yes', 'shelf'),
+  row('shelf.back', ['Esc'], "Shelf: clear the filter's words; then, in the drawer, put it away, and in the room, back to the list", 'shelf'),
+  row('shelf.place', ['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7', 'Ctrl+8', 'Ctrl+9'], 'Shelf: the shelf, or the library of that number', 'shelf'),
+  row('rail.next', ['Down'], "Shelf room's rail: the next place", 'rail'),
+  row('rail.previous', ['Up'], "Shelf room's rail: the place before", 'rail')
+] as const
+
+export type KeyId = (typeof ROWS)[number]['id']
+export type KeyRow = Row<KeyId>
+
+/** Every row. */
+export const KEYS: readonly KeyRow[] = ROWS
+
+/** Scopes whose keys are heard whatever else is listening: no other row may have one of them. */
+const ALONE: readonly KeyScope[] = ['global']
+
+/**
+ * The keys two rows would both answer to, as `Z (menu)`: two rows of one scope, or a key heard everywhere that a
+ * row of another scope has too, as `? (global, menu)`. Empty when the table is sound.
+ */
+export function keyClashes(rows: readonly KeyRow[] = KEYS): string[] {
+  const seen = new Set<string>()
+  const clashes = new Set<string>()
+  for (const r of rows) {
+    for (const key of r.keys) {
+      const where = `${key} (${r.scope})`
+      if (seen.has(where)) clashes.add(where)
+      seen.add(where)
+    }
+  }
+  for (const alone of rows.filter((r) => ALONE.includes(r.scope))) {
+    for (const other of rows) {
+      if (other.scope === alone.scope) continue
+      for (const key of alone.keys) if (other.keys.includes(key) && !ALONE.includes(other.scope)) clashes.add(`${key} (${alone.scope}, ${other.scope})`)
+    }
+  }
+  return [...clashes]
+}
+
+/** What a handler knows of a key press: a `KeyboardEvent` or React's. */
+export interface KeyPress {
+  key: string
+  code?: string
+  ctrlKey?: boolean
+  shiftKey?: boolean
+  altKey?: boolean
+  metaKey?: boolean
+}
+
+const WORDS: Record<string, string> = { Escape: 'Esc', ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', ' ': 'Space' }
+
+/**
+ * A key press as the table writes it. A letter is its capital whatever Shift does. Within a chord the key is
+ * named by its place on the keyboard where that is known: with Ctrl held, the character a key gives is no
+ * longer its letter.
+ */
+export function keyName(e: KeyPress): string {
+  const chord = e.ctrlKey === true || e.altKey === true || e.metaKey === true
+  const placed = chord && e.code ? (/^Key([A-Z])$/.exec(e.code)?.[1] ?? /^Digit(\d)$/.exec(e.code)?.[1] ?? (e.code === 'Backquote' ? '`' : undefined)) : undefined
+  const base = placed ?? WORDS[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key)
+  // Shift is part of the name only where it is not already in the character: `?` is not `Shift+/`.
+  const shift = e.shiftKey === true && (chord || base.length > 1)
+  return `${e.ctrlKey ? 'Ctrl+' : ''}${e.altKey ? 'Alt+' : ''}${e.metaKey ? 'Meta+' : ''}${shift ? 'Shift+' : ''}${base}`
+}
+
+const BY_ID = new Map<KeyId, KeyRow>(KEYS.map((r) => [r.id, r]))
+
+/**
+ * Which key of a row a press is: its place among the row's keys, or -1. Shift held with a key, and nothing
+ * else, is that key, unless Shift with it is a row of its own where this one is listened to. A chord is never anything but itself. A row that names a figure with Shift (`Shift+1`) hears
+ * that key whatever character the layout gives it (`!`, `1`, `&`): the figure's key is told by its place, in this row
+ * only, so that the character itself (`/` is Shift+7 on some layouts) keeps its name everywhere else.
+ */
+export function which(e: KeyPress, id: KeyId): number {
+  const r = BY_ID.get(id)!
+  if (e.shiftKey === true && e.ctrlKey !== true && e.altKey !== true && e.metaKey !== true && e.code) {
+    const figure = /^Digit(\d)$/.exec(e.code)?.[1]
+    const placed = figure === undefined ? -1 : r.keys.indexOf(`Shift+${figure}`)
+    if (placed >= 0) return placed
+  }
+  const name = keyName(e)
+  const at = r.keys.indexOf(name)
+  if (at >= 0 || !name.startsWith('Shift+')) return at
+  if (KEYS.some((other) => other.scope === r.scope && other.keys.includes(name))) return -1
+  return r.keys.indexOf(name.replace('Shift+', ''))
+}
+
+/** Whether a press is a key of the row. */
+export function pressed(e: KeyPress, id: KeyId): boolean {
+  return which(e, id) >= 0
+}
+
+/** A key of a row, as a button or a tooltip shows it: the first, or the one at a place. */
+export function hint(id: KeyId, at = 0): string {
+  return BY_ID.get(id)!.keys[at]
+}
+
+/**
+ * Whether a key is the field's own when one has the focus: a character, an
+ * editing key, or a control character of the shell (`Ctrl+C`, `Ctrl+R`). Such a key cannot be heard
+ * everywhere; a function key and a chord with Ctrl and Shift, or Ctrl and a sign, can.
+ */
+export function typed(name: string): boolean {
+  const parts = name.split('+')
+  const base = name.endsWith('+') ? '+' : parts.at(-1)!
+  const held = new Set(name.endsWith('+') ? parts.slice(0, -2) : parts.slice(0, -1))
+  if (/^F\d{1,2}$/.test(base)) return false
+  if (!held.has('Ctrl') && !held.has('Alt') && !held.has('Meta')) return true
+  return held.has('Ctrl') && held.size === 1 && /^[A-Z]$/.test(base)
+}

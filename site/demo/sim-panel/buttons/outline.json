@@ -1,0 +1,11 @@
+{
+  "name": "sim panel buttons",
+  "notes": ["100 x 66 mm, four M3 mounts 4 mm in from each edge"],
+  "board": { "width": 100, "height": 66, "corner_radius": 3 },
+  "mounts": [
+    { "x": -46, "y": 29, "hole": 3.2, "head": 5.5, "name": "H1" },
+    { "x": 46, "y": 29, "hole": 3.2, "head": 5.5, "name": "H2" },
+    { "x": -46, "y": -29, "hole": 3.2, "head": 5.5, "name": "H3" },
+    { "x": 46, "y": -29, "hole": 3.2, "head": 5.5, "name": "H4" }
+  ]
+}

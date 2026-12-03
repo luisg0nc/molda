@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16">
+  <!-- MOLDA at 16 px: the same frame and piece, with heavier corners so they hold at one and a half pixels. -->
+  <rect x="2" y="2" width="60" height="60" rx="13" fill="#F5C400"/>
+  <path d="M10 10h18v8H18v10h-8z" fill="#1E2427"/>
+  <path d="M54 10H36v8h10v10h8z" fill="#1E2427"/>
+  <path d="M10 54h18v-8H18V36h-8z" fill="#1E2427"/>
+  <path d="M54 54H36v-8h10V36h8z" fill="#1E2427"/>
+  <path d="M32 24l8 8-8 8-8-8z" fill="#FFFFFF"/>
+</svg>

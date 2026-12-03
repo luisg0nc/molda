@@ -1,0 +1,523 @@
+/* The Export page: a table of the items, the chosen item at the page's width and, at the foot, what holds for the whole
+   project; and the button that runs what is saved, with what came of it. Buttons, fields, chips, tags and the
+   pegboard are the kit's and base.css's; the page's head is item.css's. */
+
+.export-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.export-board {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 28px;
+  background-attachment: local;
+}
+
+.export-said,
+.export-problem {
+  flex: none;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- The table of items ---- */
+
+.export-table {
+  flex: none;
+  width: 100%;
+  overflow: hidden;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-tag);
+  table-layout: fixed;
+}
+
+.export-table thead th {
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid var(--line-2);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.export-table thead th:nth-child(1) {
+  width: 26%;
+}
+
+.export-table thead th:nth-child(2) {
+  width: 11%;
+}
+
+.export-table thead th:nth-child(3) {
+  width: 28%;
+}
+
+.export-table tbody th,
+.export-table tbody td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.export-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.export-table tbody tr {
+  cursor: pointer;
+}
+
+.export-table tbody tr:hover > * {
+  background: var(--sunk);
+}
+
+/* The row of the item under the table. Only ink reads over the soft accent. */
+.export-table tbody tr[data-chosen] > * {
+  background: var(--accent-soft);
+}
+
+.export-table tbody tr[data-chosen] :is(.export-kind, .export-none, .export-note, .export-lamp) {
+  color: var(--ink-2);
+}
+
+.export-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.export-name > .toolkit-logo {
+  flex: none;
+}
+
+.export-name > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.export-id {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.export-kind,
+.export-none {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.export-usual {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+/* ---- How something stands: a shape and a colour beside its words ---- */
+
+.export-lamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.export-lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.export-lamp::before {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  content: '';
+}
+
+.export-lamp[data-state='ok'] {
+  color: var(--ok);
+}
+
+.export-lamp[data-state='ok']::before {
+  background: currentColor;
+}
+
+.export-lamp[data-state='behind'],
+.export-lamp[data-state='new'] {
+  color: var(--warn);
+}
+
+.export-lamp[data-state='file'],
+.export-lamp[data-state='refused'],
+.export-lamp[data-state='failed'] {
+  color: var(--fail);
+}
+
+.export-lamp[data-state='file']::before,
+.export-lamp[data-state='refused']::before,
+.export-lamp[data-state='failed']::before {
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.export-lamp[data-state='run']::before {
+  border-style: dotted;
+}
+
+/* ---- The chosen item ---- */
+
+.export-item {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.export-item h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.export-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.export-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.export-pick[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--raised);
+}
+
+.export-offered {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.export-line,
+.export-advice,
+.export-note,
+.export-files,
+.export-writes {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.export-line,
+.export-files {
+  color: var(--ink-2);
+}
+
+.export-files {
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.export-note {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.export-writes {
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--sunk);
+  font-size: 13.5px;
+}
+
+.export-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---- What holds for the whole project: quiet words at the foot, on the ground ---- */
+
+.export-whole {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 2px 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.export-whole p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Its presses have no frame: a line under their words says they are pressed. The row starts where the words do. */
+.export-whole .export-row {
+  margin-left: -10px;
+}
+
+.export-whole .molda-button {
+  text-decoration: underline;
+}
+
+/* ---- What folds ---- */
+
+.export-fold {
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+}
+
+.export-fold > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 9px 14px;
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.export-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.export-fold > summary::before {
+  content: '\25B8';
+}
+
+.export-fold[open] > summary::before {
+  content: '\25BE';
+}
+
+.export-fold > summary:hover {
+  background: var(--sunk);
+}
+
+.export-sum {
+  min-width: 0;
+  margin-left: auto;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.export-in {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 14px 14px;
+}
+
+.export-more > summary {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.export-names {
+  max-height: 216px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Options and pieces ---- */
+
+.export-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px 16px;
+  align-items: end;
+}
+
+.export-fields .molda-field {
+  width: 100%;
+  min-width: 0;
+}
+
+.export-toggle,
+.export-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.export-toggle {
+  height: 32px;
+}
+
+.export-pieces {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.export-pieces legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.export-ticks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 4px 14px;
+  max-height: 216px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.export-tick > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- What is saved, the files in its way, and the sets ---- */
+
+.export-list,
+.export-offers,
+.export-reports ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.export-reports ul {
+  gap: 8px;
+}
+
+.export-saved,
+.export-set {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.export-list > li:last-child {
+  border-bottom: 0;
+}
+
+.export-held {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A switch that is on is filled. */
+.export-pressed[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--sunk);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.export-offers {
+  max-height: 232px;
+  overflow-y: auto;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+}
+
+.export-offer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.export-offer:last-child {
+  border-bottom: 0;
+}
+
+.export-offer-file {
+  flex: 1 1 230px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The files "Replace all" asks about. */
+.export-asked {
+  display: block;
+  max-height: 24vh;
+  overflow-y: auto;
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+/* ---- The button that runs what is saved ---- */
+
+.export-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.export-reports {
+  display: flex;
+  flex-basis: 100%;
+  align-items: start;
+  gap: 8px;
+  max-height: 30vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.export-reports li[data-ok='false'] {
+  color: var(--warn);
+}

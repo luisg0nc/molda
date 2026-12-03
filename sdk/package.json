@@ -1,0 +1,73 @@
+{
+  "name": "@molda/sdk",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "The contract between MOLDA and a toolkit: the manifest and what a toolkit is handed",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luisg0nc/molda.git",
+    "directory": "sdk"
+  },
+  "homepage": "https://molda.luisg.me",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "bin": {
+    "molda-pack": "bin/molda-pack.mjs"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./ui": {
+        "types": "./dist/ui.d.ts",
+        "default": "./dist/ui.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "bin",
+    "README.md",
+    "LICENSE",
+    "!bin/**/*.test.ts"
+  ],
+  "scripts": {
+    "prepack": "node build.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.rest.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "semver": "^7.7.0"
+  },
+  "peerDependencies": {
+    "@types/node": ">=22",
+    "@types/three": "0.186.0",
+    "three": "0.186.1",
+    "zod": "^4.1.13"
+  },
+  "peerDependenciesMeta": {
+    "@types/node": {
+      "optional": true
+    },
+    "three": {
+      "optional": true
+    },
+    "@types/three": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.4",
+    "@types/semver": "^7.7.0",
+    "@types/three": "0.186.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.3",
+    "zod": "^4.6.7"
+  }
+}

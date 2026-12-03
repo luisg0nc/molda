@@ -1,0 +1,1665 @@
+/* The chat: the conversation with Claude Code across a project's window, the box a prompt is written in, and the cards
+   that ask. Colours and faces are tokens.css's; every size is said here. What is code, a tool's name or a ref is in
+   --font-mono. The accent is a fill: the send button, and what waits for the person. */
+
+/* ---- The head: its name, the model's button and "More" ---- */
+
+.session-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.session-title {
+  flex: none;
+  font-size: 18px;
+}
+
+/* The agent's mark, as wide as its height makes it (ui/chat/AgentMark.tsx). */
+.agent-mark {
+  display: block;
+  width: auto;
+  height: 22px;
+}
+
+.session-model {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.session-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+}
+
+button.session-model[aria-expanded='true'] {
+  background: var(--sunk);
+}
+
+.session-model-id {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+button.session-model .chevron {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+
+.session-more {
+  flex: none;
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+}
+
+.session-more[aria-expanded='true'] {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+/* ---- The menus: "More", and the model, the edits and the effort ---- */
+
+.session-more-menu,
+.session-menu-field {
+  display: grid;
+  gap: 1px;
+}
+
+.session-more-menu .menu-item {
+  width: 100%;
+}
+
+.session-more-menu .menu-item:disabled {
+  color: var(--muted);
+}
+
+.session-menu-field {
+  gap: 8px;
+}
+
+.session-menu-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.session-menu-field-name {
+  flex: none;
+  width: 48px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.session-menu-field-select {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.session-menu-field-select:disabled {
+  color: var(--muted);
+}
+
+.start-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.start-choice-field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 180px;
+}
+
+.start-choice-name {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.session-menu-field-row .chat-problem {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
+/* ---- Under the head ---- */
+
+.session-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.session-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.session-resume {
+  height: 32px;
+  padding: 0 16px;
+}
+
+.session-problem {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 8px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fail);
+  overflow-wrap: anywhere;
+}
+
+.chat,
+.chat-start {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-start-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 18px;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.chat-start .session-actions {
+  margin-top: 12px;
+}
+
+/* ---- The transcript ---- */
+
+.chat-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.chat-transcript {
+  height: 100%;
+  padding: 16px 18px;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.chat-group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
+}
+
+.chat-group:has(.popover) {
+  content-visibility: visible;
+}
+
+.chat-group + .chat-group,
+.chat-tools + .chat-group {
+  margin-top: 12px;
+}
+
+.chat-group > .chat-item + .chat-item {
+  margin-top: 6px;
+}
+
+/* Who speaks, once before what the agent does after a prompt. */
+.chat-by {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 14px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chat-by:first-child {
+  margin-top: 0;
+}
+
+.chat-by::before {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ink);
+  content: '';
+}
+
+.chat-quiet,
+.chat-empty {
+  color: var(--muted);
+  font-size: 12.5px;
+  text-wrap: pretty;
+}
+
+.chat-empty {
+  max-width: 38ch;
+  margin-top: 16px;
+}
+
+.chat-earlier {
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-earlier-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chat-earlier-head::after {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+  content: '';
+}
+
+/* ---- The person's prompt, on the right ---- */
+
+.chat-user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--ink);
+}
+
+.chat-you {
+  box-sizing: border-box;
+  max-width: 88%;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: 18px 18px 6px 18px;
+  background: var(--sunk);
+  color: var(--ink);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* The pictures the person sent with it: each small, as a card's, and large on a press. */
+.chat-sent-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 88%;
+}
+
+.chat-sent-pictures .chat-picture,
+.chat-sent-pictures .chat-picture-note {
+  margin: 0 0 6px;
+}
+
+/* One that waits its turn is not filled in yet. */
+.chat-user[data-state='queued'] .chat-you {
+  border: 1px dashed var(--muted);
+  background: transparent;
+  color: var(--muted);
+}
+
+.chat-user-state {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* What MOLDA added to a prompt, under it. */
+.chat-added {
+  margin: 5px 2px 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.chat-added-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+}
+
+.chat-added-label,
+.chat-added-instructions {
+  color: var(--muted);
+}
+
+.chat-added-marks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.chat-more {
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.chat-more:hover {
+  color: var(--ink);
+}
+
+.chat-pre {
+  max-height: 260px;
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  overflow: auto;
+  border-radius: var(--radius-control);
+  background: var(--sunk);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- The lines of an edit ---- */
+
+.diff {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.diff-hunk + .diff-hunk {
+  border-top: 1px solid var(--line);
+}
+
+.diff-title,
+.diff-note {
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--muted);
+}
+
+.diff-caption {
+  border-top: 1px solid var(--line);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+}
+
+.diff-row {
+  display: flex;
+  min-width: max-content;
+  padding-right: 8px;
+}
+
+.diff-row[data-kind='removed'] {
+  background: var(--line);
+}
+
+.diff-row[data-kind='added'] {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+}
+
+.diff-row[data-kind='gap'] {
+  padding-left: 1.5em;
+  color: var(--muted);
+}
+
+.diff-sign {
+  flex: none;
+  width: 1.5em;
+  color: var(--ink-2);
+  text-align: center;
+  user-select: none;
+}
+
+.diff-row > del,
+.diff-row > ins,
+.diff-row > span:not(.diff-sign) {
+  text-decoration: none;
+  white-space: pre;
+}
+
+.diff-row > del {
+  text-decoration: line-through;
+}
+
+/* ---- What the agent writes ---- */
+
+.chat-text {
+  max-width: 62ch;
+  color: var(--ink);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.md > * + * {
+  margin-top: 8px;
+}
+
+.md p {
+  text-wrap: pretty;
+}
+
+.md-heading {
+  margin-top: 12px;
+}
+
+.md ul,
+.md ol {
+  padding-left: 1.4em;
+}
+
+.md li + li {
+  margin-top: 2px;
+}
+
+.md-inline,
+.md-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.md-inline {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--sunk);
+}
+
+.md-code {
+  max-height: 320px;
+  padding: 8px 12px;
+  overflow: auto;
+  border-radius: var(--radius-control);
+  background: var(--sunk);
+  line-height: 1.5;
+  white-space: pre;
+}
+
+/* The block has the ground already. */
+.md-code code {
+  font-size: inherit;
+}
+
+.md-url {
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.md-quote {
+  padding-left: 12px;
+  border-left: 2px solid var(--line-2);
+  color: var(--muted);
+}
+
+.md-rule {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.md-table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.md-table th,
+.md-table td {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-table th {
+  font-weight: 600;
+}
+
+/* ---- A tool the agent used: a card of one line ---- */
+
+.chat-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.chat-by + .chat-tools {
+  margin-top: 0;
+}
+
+.chat-tools > .chat-group,
+.chat-tools > .chat-fold {
+  min-width: 0;
+  margin: 0;
+  content-visibility: visible;
+}
+
+/* What a run of tools held, opened, stands in from the line that holds it. */
+.chat-fold > .chat-group {
+  margin-top: 6px;
+  margin-left: 14px;
+}
+
+.chat-tool {
+  font-size: 12.5px;
+}
+
+.chat-tool-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  gap: 9px;
+  height: 34px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.chat-tool-row:hover {
+  border-color: var(--muted);
+}
+
+.chat-tool[data-own] .chat-tool-row {
+  background: var(--sunk);
+}
+
+.chat-tool[data-state='running'] .chat-tool-row {
+  border-color: var(--ink);
+}
+
+.chat-tool[data-state='error'] .chat-tool-row {
+  border-color: var(--fail);
+}
+
+/* The card is one button under its words, which the pointer goes through. */
+.chat-tool-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* The mark of how it stands: a ticked disc, a crossed one, a ring open on one side while it runs, and a barred ring for
+   one that was never run to its end. The word at the end of the line says the same. */
+.chat-tool-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.chat-tool-mark::after {
+  width: 6px;
+  height: 2px;
+  background: var(--muted);
+  content: '';
+}
+
+.chat-tool[data-state='done'] .chat-tool-mark {
+  border: 0;
+  background: var(--ok);
+}
+
+.chat-tool[data-state='done'] .chat-tool-mark::after {
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid var(--raised);
+  border-width: 0 2px 2px 0;
+  background: transparent;
+  transform: rotate(45deg);
+}
+
+.chat-tool[data-state='error'] .chat-tool-mark {
+  border: 0;
+  background: var(--fail);
+}
+
+.chat-tool[data-state='error'] .chat-tool-mark::after {
+  width: auto;
+  height: auto;
+  background: transparent;
+  color: var(--raised);
+  font: 700 14px / 1 var(--font-ui);
+  content: '×';
+}
+
+.chat-tool[data-state='running'] .chat-tool-mark {
+  border-color: var(--ink);
+  border-right-color: transparent;
+}
+
+.chat-tool[data-state='running'] .chat-tool-mark[data-beat='off'] {
+  transform: rotate(180deg);
+}
+
+.chat-tool[data-state='running'] .chat-tool-mark::after {
+  content: none;
+}
+
+.chat-tool-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.chat-tool-label b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.chat-tool-steps {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.chat-tool-state {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.chat-tool[data-state='running'] .chat-tool-state {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.chat-tool[data-state='error'] .chat-tool-state {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+.chat-tool-body {
+  padding: 4px 0 8px;
+}
+
+.chat-lines-label {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-fold-head .chat-tool-label {
+  color: var(--ink-2);
+}
+
+/* ---- A card's pictures (ui/chat/ToolPictures.tsx): small under the result, large over the window ---- */
+
+.chat-picture {
+  display: block;
+  max-width: 100%;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  background: var(--sunk);
+  cursor: zoom-in;
+}
+
+.chat-picture img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 140px;
+}
+
+.chat-picture-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-picture-large {
+  /* A tall one reaches into the bar, which is the window's drag region, with its Close at its top. */
+  -webkit-app-region: no-drag;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.chat-picture-large[open] {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+
+.chat-picture-large::backdrop {
+  background: var(--ink);
+  opacity: 0.6;
+}
+
+.chat-picture-large img {
+  display: block;
+  justify-self: center;
+  width: auto;
+  height: auto;
+  max-width: calc(100vw - 74px);
+  max-height: calc(100vh - 120px);
+}
+
+/* ---- Under way, ends of turns and notes ---- */
+
+.chat-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.chat-dot[data-beat='off'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.chat-turn,
+.chat-note {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.chat-turn {
+  margin-top: 8px;
+}
+
+.chat-group > .chat-item + .chat-turn {
+  margin-top: 8px;
+}
+
+.chat-turn[data-open] {
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  background: var(--sunk);
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+
+.chat-turn-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.chat-turn-line {
+  flex: 1 1 12em;
+  min-width: 0;
+  margin: 0;
+}
+
+.chat-turn-head {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.chat-turn-line + .chat-turn-line {
+  margin-top: 4px;
+}
+
+.chat-note[data-tone='warn'] {
+  color: var(--warn);
+}
+
+.chat-behind {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  box-shadow: var(--shadow-tag);
+}
+
+.chat-problem {
+  margin-top: 8px;
+  color: var(--fail);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* ---- The agent's tasks: a card in the transcript, and a line over the box ---- */
+
+.chat-tasks {
+  margin: 4px 0;
+  font-size: 12.5px;
+}
+
+.chat-tasks[data-kind='tasks'] {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+}
+
+.chat-tasks-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.chat-tasks-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-task {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+  color: var(--ink);
+}
+
+.chat-task[data-status='completed'],
+.chat-task[data-status='pending'] {
+  color: var(--muted);
+}
+
+.chat-task-mark {
+  flex: none;
+  align-self: center;
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+
+.chat-task[data-status='in_progress'] .chat-task-mark {
+  border-color: var(--ink);
+  background: radial-gradient(circle, var(--ink) 40%, transparent 45%);
+}
+
+.chat-task[data-status='completed'] .chat-task-mark {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+
+.chat-task-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-task-state {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-tasks-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-tasks-bar .chat-tasks-count {
+  flex: none;
+}
+
+.chat-tasks-meter {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 3px;
+  min-width: 24px;
+}
+
+.chat-tasks-meter i {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--sunk);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.chat-tasks-meter i[data-bar='done'] {
+  background: var(--ink-2);
+}
+
+/* The one under way stands taller than the done ones. */
+.chat-tasks-meter i[data-bar='now'] {
+  height: 9px;
+  background: var(--ink);
+}
+
+.chat-tasks-now {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- The foot: the box a prompt is written in, with what sends it at its end ---- */
+
+.chat-foot {
+  flex: none;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.chat-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 8px;
+  padding: 6px;
+  border-radius: 22px;
+  background: var(--raised);
+  box-shadow: 0 0 0 1.5px var(--line-2);
+}
+
+.chat-selection {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 5px 6px 5px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  background: var(--sunk);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 20px;
+}
+
+/* Two lines at most: all of it is in the title. */
+.chat-selection-words {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.chat-selection-words b {
+  color: var(--ink);
+}
+
+.chat-selection-clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.chat-selection-clear:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.chat-selection-clear:focus-visible {
+  outline: 2px solid var(--ink);
+}
+
+.chat-box:focus-within {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* The pictures waiting in the box: a thumbnail each, with its Remove, over the field. */
+.chat-attached {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 6px 0;
+  list-style: none;
+}
+
+.chat-attached li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 96px;
+}
+
+.chat-attached img {
+  display: block;
+  width: 72px;
+  height: 56px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--sunk);
+  object-fit: cover;
+}
+
+.chat-attached-note {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.chat-attached-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.chat-attached-remove:focus-visible {
+  outline: 2px solid var(--ink);
+}
+
+/* A picture on its way into the box: nothing is sent until it is there. */
+.chat-taking {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 4px 6px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-box[data-dropping] {
+  box-shadow: 0 0 0 2px var(--ink);
+  background: var(--sunk);
+}
+
+.chat-box:has(.chat-input:disabled) {
+  background: var(--sunk);
+}
+
+.chat-input {
+  flex: 1 1 14em;
+  min-width: 0;
+  min-height: 36px;
+  max-height: 10em;
+  padding: 8px 4px 7px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  line-height: 1.42;
+  resize: none;
+  field-sizing: content;
+}
+
+.chat-input::placeholder {
+  color: var(--muted);
+}
+
+/* The box around it shows the focus. */
+.chat-input:focus-visible {
+  outline: none;
+}
+
+.chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 36px;
+  margin-left: auto;
+}
+
+.chat-actions .molda-button:not(.molda-button-accent) {
+  height: 30px;
+  padding: 0 13px;
+  background: transparent;
+  font-size: 13px;
+}
+
+.chat-actions .molda-button:not(.molda-button-accent):hover:not(:disabled) {
+  background: var(--sunk);
+}
+
+.chat-actions .molda-button[aria-pressed='true'] {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.chat-actions .chat-send-round {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+
+/* With nothing to send it is sunk: yellow is for what can be pressed. */
+.chat-actions .chat-send:disabled {
+  border-color: transparent;
+  background: var(--sunk);
+  color: var(--muted);
+  opacity: 1;
+}
+
+.chat-box:has(.chat-input:disabled) .chat-send:disabled {
+  background: var(--raised);
+}
+
+.chat-hint {
+  margin-right: 2px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+/* ---- What asks the person: a card in the transcript once answered ---- */
+
+.chat-ask-below {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 10px 3px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.chat-ask-below::before {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  content: '';
+}
+
+.chat-ask {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.chat-ask:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.chat-ask-title {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.chat-ask-input {
+  margin-bottom: 8px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.chat-ask-input pre,
+.chat-ask-answers {
+  max-height: 160px;
+  margin: 0;
+  padding: 8px 12px;
+  overflow: auto;
+  border-radius: var(--radius-control);
+  background: var(--sunk);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-ask-lead {
+  margin: 0 0 4px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.chat-ask-input pre + .chat-ask-lead {
+  margin: 4px 0 0;
+}
+
+.chat-ask-plan {
+  max-height: 260px;
+  margin-bottom: 8px;
+  overflow: auto;
+}
+
+.chat-ask-outcome {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.chat-ask-reason,
+.chat-ask-other {
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.chat-ask-reason::placeholder,
+.chat-ask-other::placeholder {
+  color: var(--muted);
+}
+
+.chat-ask-reason {
+  flex: 1 1 12ch;
+}
+
+.chat-ask-reason:focus-visible,
+.chat-ask-other:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -1px;
+}
+
+.chat-ask-question {
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.chat-ask-question legend {
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.chat-ask-header {
+  margin-right: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-ask-text {
+  font-weight: 600;
+}
+
+/* A list answered it while the card's other questions wait. */
+.chat-ask-listed {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.chat-ask-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.chat-ask-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-ask-option:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.chat-ask-option[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--sunk);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.chat-ask-desc {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-ask-other {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.chat-ask-why {
+  margin: 0 0 8px;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.chat-ask-path {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.chat-ask-path .chat-ask-lead {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+/* ---- While it waits it takes the foot: raised, with a bar of the accent along its top ---- */
+
+.ask-takeover {
+  flex: none;
+  max-height: 60%;
+  padding: 18px 18px 14px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: linear-gradient(var(--accent), var(--accent)) top / 100% 5px no-repeat var(--raised);
+  box-shadow: var(--shadow-tag), 0 0 0 1px var(--line-2);
+  color: var(--ink);
+}
+
+.ask-takeover:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.ask-takeover[data-where='over'] {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 3;
+}
+
+.ask-takeover .chat-ask-title,
+.ask-takeover .ask-text {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ask-why {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.ask-takeover .chat-ask-why {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.ask-takeover .chat-ask-input,
+.ask-takeover .chat-ask-path,
+.ask-takeover .chat-ask-plan {
+  margin: 8px 0 0;
+}
+
+.ask-key {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ask-takeover .chat-ask-actions {
+  margin-top: 12px;
+}
+
+.ask-takeover .chat-ask-question {
+  margin: 8px 0 0;
+}
+
+.ask-takeover .chat-ask-options {
+  gap: 2px;
+  margin: 0;
+}
+
+.ask-takeover .chat-ask-option {
+  display: grid;
+  grid-template-columns: 1.4em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+
+.ask-takeover .chat-ask-option:hover:not(:disabled) {
+  background: var(--sunk);
+}
+
+.ask-takeover .chat-ask-option[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--sunk);
+}
+
+.ask-takeover .chat-ask-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ask-takeover .chat-ask-label {
+  overflow-wrap: anywhere;
+}
+
+.ask-takeover .chat-ask-desc {
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.ask-takeover .chat-ask-other {
+  margin-top: 4px;
+}
+
+.chat-ask-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-ask-steps .chat-ask-header {
+  margin: 0;
+}
+
+.chat-ask-dots {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* Answered ones are filled, the one in view is long, the ones to come are rings. */
+.chat-ask-dots i {
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--muted);
+  border-radius: 999px;
+}
+
+.chat-ask-dots i[data-state='done'] {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.chat-ask-dots i[data-state='now'] {
+  width: 16px;
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.chat-ask-recap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-ask-recap-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-ask-recap-row:hover:not(:disabled) {
+  background: var(--sunk);
+}
+
+.chat-ask-recap-q {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-ask-recap-a[data-empty] {
+  color: var(--warn);
+}
+
+/* The question before the first chat in a folder with settings of its own. */
+.ask-question .ask-files {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* ---- A wide chat keeps what is read and written to a column in its middle ---- */
+
+.chat-content,
+.chat-start-scroll > *,
+.chat-foot > * {
+  max-width: 820px;
+  margin-inline: auto;
+}
+
+.chat-behind {
+  max-width: none;
+}

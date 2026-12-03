@@ -1,0 +1,11 @@
+---
+// A toolkit's line, with the mascot where the word "Claude" is (`mascot.mjs`; `MASCOT` of `site.mjs` takes it out).
+import { mascotHTML } from '../mascot.mjs'
+import { MASCOT, TOOLKITS } from '../site.mjs'
+
+const { toolkit } = Astro.props as { toolkit: string }
+const [before, after] = TOOLKITS.find((one) => one.id === toolkit)!.line.split('{claude}')
+// The word before it never parts from it: the drawing alone at a line's start reads as a picture between two lines.
+const [, lead, last] = before.match(/^(.*?)(\S+ )$/)!
+---
+<Fragment set:html={`${lead}<span class="keep">${last}${mascotHTML(toolkit, MASCOT)}</span>${after}`} />

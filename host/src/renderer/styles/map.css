@@ -1,0 +1,1335 @@
+/* The Map: the line of the project's words, the board with the project's items as tags on the pegboard and their builds,
+   the links' tags and the cables between them all, and the open marks. Buttons, fields, chips, tags and the pegboard
+   are the kit's and base.css's; an entry is brief.css's. */
+
+/* ---- The page: a head and a foot that stay, and the board between them, which takes the room there is ---- */
+
+.project-items {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  /* Only where the window is too low for the head, the foot and the least of the board. */
+  overflow-y: auto;
+  background: var(--ground);
+}
+
+/* The page's name, for who hears the page: the bar and what hangs here say it to who sees it. */
+.map-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- The head: one line of your words ---- */
+
+.map-top {
+  flex: none;
+  padding: 10px 28px;
+}
+
+.map-words {
+  container: words-line / inline-size;
+  display: flex;
+  /* The last resort, once the words and the chips have given way: nothing of it is left out. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  padding: 6px 12px 6px 16px;
+  border-radius: 16px;
+  background: var(--raised);
+  box-shadow: var(--shadow-tag);
+}
+
+/* Files are over it: it takes them. */
+.map-words[data-over] {
+  outline: 2px dashed var(--ink);
+  outline-offset: 2px;
+}
+
+/* The line says whose words these are by where it is; who hears the page is still told. */
+.map-words-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.map-words-count,
+.map-fact-entries {
+  flex: none;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.map-words-count:hover,
+.map-fact-entries:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.map-words-text,
+.map-words-ask {
+  /* The words give way to all that follows them, down to the least that still reads as words. */
+  flex: 1 1 80px;
+  min-width: 80px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-words-ask {
+  font-weight: 600;
+}
+
+/* The sentence is a press: underlined as the count of entries is, as wide as its words and cut with the line. */
+.map-words-say {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 4px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-overflow: ellipsis;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  vertical-align: top;
+  cursor: pointer;
+}
+
+.map-words-say:hover {
+  background: var(--sunk);
+}
+
+/* The way into the Brief: the count of its entries, what of them is wrong, and the button. */
+.map-words-brief {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.map-words-brief .map-words-count {
+  font-size: 13.5px;
+}
+
+.map-words-brief .molda-chip[data-tone='fail'] {
+  color: var(--fail);
+}
+
+.map-words-brief .map-words-open {
+  margin-left: auto;
+}
+
+/* As low as the line's other button, so that the line stays one. */
+.map-words-waiting {
+  flex: none;
+  height: 28px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.map-words-note {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* Where the line has no room for all of it with 80 px of words, the chips give way to their counts: with both chips
+   sooner than with one. The one not checked then has a dashed edge, as its entry's card has. */
+@container words-line (max-width: 660px) {
+  .map-words-brief:has([data-tone='fail']):has([data-tone='none']) .molda-chip {
+    position: relative;
+  }
+
+  .map-words-brief:has([data-tone='fail']):has([data-tone='none']) .map-words-what {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .map-words-brief:has([data-tone='fail']) [data-tone='none'] {
+    border: 1px dashed var(--muted);
+  }
+}
+
+@container words-line (max-width: 600px) {
+  .map-words-brief .molda-chip {
+    position: relative;
+  }
+
+  .map-words-brief .map-words-what {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .map-words-brief .molda-chip[data-tone='none'] {
+    border: 1px dashed var(--muted);
+  }
+
+  /* And the words give a little more. */
+  .map-words-text,
+  .map-words-ask {
+    flex-basis: 40px;
+    min-width: 40px;
+  }
+}
+
+/* What the line has to say for itself goes under it. */
+.map-words :is(.brief-refusal, .map-words-note, .entry-problem) {
+  flex: 1 1 100%;
+  order: 1;
+  margin: 0;
+}
+
+.map-empty {
+  flex: none;
+  max-width: 52ch;
+  padding: 0 28px 18px;
+  font-size: 16px;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+/* ---- The board (ui/map/MapBoard.tsx): all on it is placed in px by the layout (ui/map/ranks.ts) ---- */
+
+.map-surface {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 240px;
+  border-top: 1px solid var(--line);
+}
+
+/* It is moved by its view (ui/map/useSurface.ts) and never scrolled. */
+.map-board {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.map-board[data-panning] {
+  cursor: grabbing;
+}
+
+.map-board:focus-visible {
+  outline-offset: -3px;
+}
+
+.map-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.map-item,
+.map-link {
+  cursor: auto;
+}
+
+/* The zoom, in the board's corner. */
+.map-zoom {
+  position: absolute;
+  z-index: 3;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: var(--shadow-tag);
+}
+
+.map-zoom button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.map-zoom button:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.map-zoom button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.map-zoom output {
+  min-width: 46px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* No word on the board is under 12 px at 100 %, so that none is under 10 px on the screen down to the short form. */
+.map-board .num {
+  font-size: max(0.92em, 12px);
+}
+
+/* Over the size the logo gives itself, which is smaller than that. */
+.map-board .toolkit-logo-neutral {
+  font-size: max(12px, 0.68em) !important;
+}
+
+.item-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-loose {
+  position: absolute;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+/* ---- An item's tag: as wide as the layout has it, and as tall as it needs to be (ui/map/useMapLayout.ts) ---- */
+
+.map-item {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+}
+
+.map-item-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Each as tall as it is, which is what the card is measured by. */
+.map-item-body > * {
+  flex: none;
+}
+
+/* Its picture. Under it the toolkit's logo, while there is none. */
+.map-pic {
+  display: grid;
+  place-items: center;
+  height: 92px;
+  overflow: hidden;
+  border-radius: 13px;
+  background: var(--ground);
+}
+
+.map-pic img:not(.toolkit-logo) {
+  max-width: 100%;
+  max-height: 92px;
+  object-fit: contain;
+}
+
+/* Its facts, a line to each: what it is on the left, how it stands on the right. */
+.map-facts {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.map-fact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.map-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.map-item-name {
+  min-width: 0;
+  font-size: 22px;
+  line-height: 1.1;
+}
+
+/* The link to the item's page: its id, which may be long, in the face of names. */
+.item-open {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.item-open:hover {
+  text-decoration: underline;
+}
+
+/* How it stands, at the tag's foot: a mark, and the words that say the same. */
+.map-item-stands {
+  display: grid;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-2);
+  font-size: 13px;
+}
+
+.map-item-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.map-item-wait {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.map-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.map-state::before {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--steel);
+  content: '';
+}
+
+.map-state[data-tone='ok']::before {
+  background: var(--ok);
+}
+
+.map-state[data-tone='warn']::before {
+  background: var(--warn);
+}
+
+.map-state[data-tone='fail']::before {
+  background: var(--fail);
+}
+
+/* A ring for one switched off: nothing is wrong with it. */
+.map-state[data-tone='off']::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--steel);
+}
+
+/* A question waits: a fill of the accent in its halo, and the words beside it say it. */
+.map-state[data-tone='wait']::before {
+  margin: 0 3px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.item-note {
+  color: var(--muted);
+}
+
+.item-problem {
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+
+/* ---- An item's last build, and its list of builds for Compare ---- */
+
+.item-build {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.item-build-label {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.item-build [data-status] {
+  min-width: 0;
+}
+
+.item-build [data-status='failed'] {
+  color: var(--fail);
+}
+
+/* An older toolkit made the newest good build: on the item's card, and at the head of its page. */
+.item-built-with {
+  color: var(--warn);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.item-builds {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.build-list {
+  max-height: 30vh;
+  overflow-y: auto;
+  margin: 6px 0 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  list-style: none;
+}
+
+.build-list li {
+  padding: 4px 0;
+}
+
+.build-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.build-list input {
+  margin: 0 6px 0 0;
+  accent-color: var(--ink);
+  vertical-align: -2px;
+}
+
+/* A build's row (ui/BuildRow.tsx), in this list and in the strip at the foot of an item's page (item.css). */
+.build-row-head,
+.build-row-why,
+.build-row-changed {
+  display: block;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.build-row-why {
+  color: var(--ink-2);
+}
+
+.build-row [data-status='failed'] {
+  color: var(--fail);
+}
+
+.build-row-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+
+.build-row-foot button {
+  font-size: 12px;
+}
+
+/* ---- The links: a tag for each, in a channel between its two items' columns ---- */
+
+.map-link {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 18px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-link-name,
+.map-link-line {
+  display: -webkit-box;
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.map-link-name {
+  font-family: var(--font-name);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.map-link-name span {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.map-link-line {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.map-link-state {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-remove {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* ---- The short form, far out (ui/map/view.ts): a card keeps its name, its kind, its light and its picture, and a
+   link's tag its words and its light, each at a size that is never under 10 px on the screen (`--zoom` is the board's).
+   No box moves or changes its size, so no wire does. ---- */
+
+.map-board[data-far] .map-facts,
+.map-board[data-far] .map-item-wait,
+.map-board[data-far] .map-item-stands .item-problem {
+  display: none;
+}
+
+.map-board[data-far] .map-item-body {
+  min-height: 0;
+}
+
+/* The picture takes what the words leave. */
+.map-board[data-far] .map-pic {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}
+
+.map-board[data-far] .map-pic img:not(.toolkit-logo) {
+  height: 100%;
+  max-height: 100%;
+}
+
+.map-board[data-far] .map-pic .toolkit-logo-neutral {
+  font-size: max(22px, calc(10px / var(--zoom))) !important;
+}
+
+.map-board[data-far] .map-item-head {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.map-board[data-far] .map-item-name,
+.map-board[data-far] .item-open {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-board[data-far] .map-item-name {
+  font-size: max(31px, calc(12px / var(--zoom)));
+}
+
+.map-board[data-far] .molda-chip,
+.map-board[data-far] .map-state {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: hidden;
+  font-size: max(18px, calc(10px / var(--zoom)));
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-board[data-far] .molda-chip .toolkit-logo {
+  width: 1em !important;
+  height: 1em !important;
+  margin-right: 0.25em;
+  vertical-align: -0.12em;
+}
+
+.map-board[data-far] .molda-chip .toolkit-logo-neutral {
+  font-size: max(18px, calc(10px / var(--zoom))) !important;
+  line-height: 1;
+}
+
+.map-board[data-far] .map-state::before {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.35em;
+}
+
+.map-board[data-far] .map-item-stands {
+  padding: 0;
+  border: 0;
+}
+
+.map-board[data-far] .map-item-line {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.map-board[data-far] .map-link {
+  gap: 2px;
+  padding: 4px 12px;
+}
+
+.map-board[data-far] .map-link-name {
+  font-size: max(19px, calc(10px / var(--zoom)));
+  line-height: 1.05;
+  -webkit-line-clamp: 3;
+}
+
+.map-board[data-farther] .map-link-name {
+  -webkit-line-clamp: 1;
+}
+
+/* Not seen, and still part of the tag's name. */
+.map-board[data-far] .map-link-line {
+  position: absolute;
+  display: block;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.map-board[data-far] .map-link-state {
+  font-size: max(18px, calc(10px / var(--zoom)));
+  line-height: 1.1;
+}
+
+/* It grows upward from its place, over the cards. */
+.map-board[data-far] .map-loose {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  font-size: max(16px, calc(10px / var(--zoom)));
+  line-height: 1.05;
+  white-space: normal;
+}
+
+/* ---- The foot: "Export all" ---- */
+
+.map-tools {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  margin-top: auto;
+  padding: 10px 28px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.map-problem {
+  flex: none;
+  padding: 6px 28px;
+  background: var(--surface);
+}
+
+/* ---- "New item": the ghost card on the board, and the form that stands from it (ui/map/NewItemForm.tsx) ---- */
+
+.map-ghost {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 14px;
+  border: 2px dashed var(--line-2);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.map-ghost:hover,
+.map-ghost[aria-expanded='true'] {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.map-ghost-plus {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 28px;
+  line-height: 1;
+}
+
+.map-board[data-far] .map-ghost {
+  font-size: max(20px, calc(10px / var(--zoom)));
+  line-height: 1.2;
+  text-align: center;
+}
+
+.map-board[data-far] .map-ghost-plus {
+  width: 1.6em;
+  height: 1.6em;
+  font-size: max(28px, calc(12px / var(--zoom)));
+}
+
+.item-new {
+  display: grid;
+  gap: 10px;
+}
+
+.item-new-title {
+  font-size: 17px;
+}
+
+.item-new-kinds {
+  display: grid;
+  gap: 4px;
+  max-height: min(260px, 34vh);
+  overflow-y: auto;
+}
+
+.item-new-kind {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 9px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.item-new-kind > :not(b, .item-new-how) {
+  grid-row: 1 / span 2;
+}
+
+.item-new-kind input {
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.item-new-kind b,
+.item-new-how {
+  grid-column: 3;
+}
+
+.item-new-how {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.item-new-kind:has(input:checked) {
+  border-color: var(--ink);
+  background: var(--sunk);
+}
+
+.item-new-kind:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.item-new-id {
+  width: 100%;
+}
+
+.item-new-note {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.item-new-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---- A card's menu, and its handle for a link: both shown while the card is pointed at or has the keys ---- */
+
+.map-menu {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: var(--shadow-tag);
+  color: var(--ink-2);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.map-item:hover .map-menu,
+.map-item:focus-within .map-menu,
+.map-menu[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.map-menu:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+/* A tag's: beside it in the page, and laid over its corner. */
+.map-link-menu {
+  z-index: 1;
+  right: auto;
+}
+
+.map-link:hover + .map-link-menu,
+.map-link:focus-visible + .map-link-menu,
+.map-link-menu:hover {
+  opacity: 1;
+}
+
+/* Over the wires. Not drawn until then, so that nothing of a card reaches past it at rest. */
+.map-handle {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  right: -10px;
+  display: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  padding: 0;
+  border: 3px solid var(--raised);
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: var(--shadow-tag);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.map-item:hover .map-handle,
+.map-item:focus-within .map-handle,
+.map-item[data-drop='source'] .map-handle {
+  display: block;
+}
+
+.map-menu-card {
+  padding: 6px;
+}
+
+.map-menu-list {
+  display: grid;
+}
+
+.map-menu-item {
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  cursor: pointer;
+}
+
+.map-menu-item kbd {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* ---- "Link to…" (ui/map/LinkFinder.tsx) ---- */
+
+.link-finder {
+  display: grid;
+  gap: 8px;
+}
+
+.link-finder .molda-field {
+  width: 100%;
+}
+
+.link-options {
+  max-height: min(240px, 34vh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+}
+
+.link-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.link-option[aria-selected='true'] {
+  background: var(--sunk);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.link-option-id {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.link-option-kind,
+.link-finder-count {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+/* ---- A new link's tag with its words open (ui/map/LinkWords.tsx) ---- */
+
+.map-link-naming {
+  z-index: 3;
+  gap: 4px;
+  padding: 8px 10px;
+  cursor: auto;
+}
+
+.map-link-field {
+  flex: none;
+  width: 100%;
+  height: 30px;
+}
+
+.map-link-keys {
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.map-board[data-far] .map-link-field {
+  font-size: max(18px, calc(10px / var(--zoom)));
+}
+
+.map-board[data-far] .map-link-keys {
+  font-size: max(16px, calc(10px / var(--zoom)));
+}
+
+/* ---- A link as it is dragged out of a card's handle (ui/map/useLinkDrag.ts) ---- */
+
+.map-board[data-linking] {
+  cursor: grabbing;
+}
+
+.map-world .map-item[data-drop='source'] {
+  outline: 2px dashed var(--ink);
+  outline-offset: 4px;
+}
+
+/* The card a release would link to lights. */
+.map-world .map-item[data-drop='target'] {
+  box-shadow: var(--shadow-tag), 0 0 0 2px var(--ink), 0 0 0 11px var(--accent-soft);
+}
+
+.map-live {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.map-live-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 7 6;
+}
+
+.map-live-end {
+  fill: var(--ink);
+}
+
+.map-live-end:last-child {
+  fill: var(--accent);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.map-drag-words {
+  position: absolute;
+  z-index: 3;
+  bottom: 14px;
+  left: 14px;
+  max-width: calc(100% - 400px);
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: var(--raised);
+  box-shadow: var(--shadow-tag);
+  font-size: 12.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* ---- The wires (ui/map/Wires.tsx), in two svgs laid over the tags: what is read, and the cables over that ---- */
+
+/* A cable with no way is drawn straight over whatever is between, so the wires are over the tags. */
+.map-cables,
+.map-reads {
+  position: absolute;
+  z-index: 2;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* What an item reads or stands on: dots of ink with a head, which no cable is. */
+
+.map-read-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+}
+
+.map-read-line {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 0 6;
+}
+
+.map-read-head {
+  fill: var(--ink-2);
+}
+
+.molda-cable path {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.molda-cable path.molda-cable-jacket {
+  stroke: var(--steel);
+  stroke-width: 9;
+}
+
+.molda-cable path.molda-cable-shine {
+  stroke: var(--surface);
+  stroke-opacity: 0.25;
+  stroke-width: 2;
+}
+
+.molda-cable-saddle {
+  fill: var(--raised);
+  stroke: var(--line-2);
+  stroke-width: 1.2;
+}
+
+.molda-cable-screw {
+  fill: var(--steel);
+}
+
+.molda-cable-plug {
+  fill: var(--steel);
+  stroke: var(--steel-edge);
+  stroke-width: 1;
+}
+
+.molda-cable-band {
+  fill: var(--ok);
+  stroke: var(--surface);
+  stroke-width: 1;
+}
+
+.molda-cable[data-state='failing'] .molda-cable-band {
+  fill: var(--fail);
+}
+
+/* The break: the jacket cut through, with the two torn edges across the gap. */
+.molda-cable-break-cut {
+  fill: var(--ground);
+}
+
+.molda-cable path.molda-cable-break-edge {
+  stroke: var(--fail);
+  stroke-linecap: round;
+  stroke-width: 3;
+}
+
+/* Not checked: a thin dashed run, and plugs that are open. */
+.molda-cable[data-state='unchecked'] path.molda-cable-jacket {
+  stroke-dasharray: 6 6;
+  stroke-width: 5;
+}
+
+.molda-cable[data-state='unchecked'] .molda-cable-plug {
+  fill: var(--raised);
+  stroke: var(--steel);
+  stroke-width: 1.5;
+}
+
+/* ---- Lighting (ui/map/lighting.ts): what is pointed at or focused, its cables and what they reach, shown by weight,
+   thicker, darker and outlined in ink, while the rest goes quiet. ---- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-world .molda-cable,
+  .map-world .map-read {
+    transition: opacity 140ms;
+  }
+}
+
+.map-world[data-lighting] .map-item:not([data-lit]),
+.map-world[data-lighting] .map-ghost,
+.map-world[data-lighting] .map-link:not([data-lit]) {
+  opacity: 0.34;
+}
+
+.map-world[data-lighting] .molda-cable:not([data-lit]),
+.map-world[data-lighting] .map-read:not([data-lit]) {
+  opacity: 0.16;
+}
+
+.molda-cable[data-lit] path.molda-cable-jacket {
+  stroke: var(--steel-edge);
+  stroke-width: 12;
+}
+
+.molda-cable[data-state='unchecked'][data-lit] path.molda-cable-jacket {
+  stroke-width: 7;
+}
+
+.map-read[data-lit] .map-read-line {
+  stroke: var(--ink);
+  stroke-width: 4.5;
+}
+
+.map-read[data-lit] .map-read-head {
+  fill: var(--ink);
+}
+
+.map-world .map-item[data-lit],
+.map-world .map-link[data-lit] {
+  box-shadow: var(--shadow-tag), 0 0 0 1.5px var(--ink-2);
+}
+
+.map-world .map-item[data-lit='source'],
+.map-world .map-link[data-lit='source'] {
+  box-shadow: var(--shadow-tag), 0 0 0 3px var(--ink);
+}
+
+/* One whose last build failed keeps its ring of the failure's colour, inside the outline. */
+.map-world .map-item.molda-tag-failed[data-lit] {
+  box-shadow: var(--shadow-tag), 0 0 0 2px var(--fail), 0 0 0 3.5px var(--ink-2);
+}
+
+.map-world .map-item.molda-tag-failed[data-lit='source'] {
+  box-shadow: var(--shadow-tag), 0 0 0 2px var(--fail), 0 0 0 5px var(--ink);
+}
+
+/* ---- The open marks, under the page ---- */
+
+.marks {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  max-height: 20vh;
+  overflow-y: auto;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.marks-title {
+  font-family: var(--font-name);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.mark-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mark {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  overflow-wrap: anywhere;
+}
+
+.item-problem-word {
+  color: var(--warn);
+}
+
+.mark-field {
+  width: min(360px, 100%);
+}

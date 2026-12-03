@@ -1,0 +1,15 @@
+---
+// One of the model's still pictures, drawn from the same triangles as the live model (`demo/model.mjs`). It stands
+// where the model would until that has arrived, and for good where it doesn't: with no script, no WebGL, or less
+// motion asked for.
+interface Props {
+  view: string
+  alt: string
+  first?: boolean
+}
+const { view, alt, first } = Astro.props
+---
+<picture class="still">
+  <source media="(prefers-color-scheme: dark)" srcset={`/model/still-${view}-dark.png`} />
+  <img src={`/model/still-${view}-light.png`} width="1200" height="960" alt={alt} loading={first ? 'eager' : 'lazy'} fetchpriority={first ? 'high' : undefined} decoding="async" />
+</picture>

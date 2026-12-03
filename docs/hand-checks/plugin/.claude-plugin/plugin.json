@@ -1,0 +1,5 @@
+{
+  "name": "hand-check",
+  "version": "0.0.1",
+  "description": "A throwaway plugin for checking by hand how Claude Code loads a plugin's agents."
+}

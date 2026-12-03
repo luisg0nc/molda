@@ -1,0 +1,54 @@
+---
+// A toolkit's chapter of the manual, as the toolkit writes it in `manual/index.md`, at the version the build has. Of
+// one of the three that is not here, the chapter stands aside: its address answers, and the page says why (`aside.mjs`).
+import { getCollection, render } from 'astro:content'
+import Chapter from '../layouts/Chapter.astro'
+import { notHere } from '../aside.mjs'
+import { TOOLKITS } from '../site.mjs'
+
+export async function getStaticPaths() {
+  const chapters = await getCollection('chapters')
+  const here = Object.keys(import.meta.glob('../../../toolkits/*/toolkit.json'))
+  const aside = TOOLKITS.filter(({ id }) => !here.includes(`../../../toolkits/${id}/toolkit.json`))
+  return [
+    ...chapters.map((entry) => ({ params: { chapter: entry.id }, props: { entry } })),
+    ...aside.map(({ id }) => ({ params: { chapter: id }, props: {} }))
+  ]
+}
+
+const manifests = import.meta.glob('../../../toolkits/*/toolkit.json', { eager: true, import: 'default' }) as Record<string, any>
+const icons = import.meta.glob('../../../toolkits/*/icons/*.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+
+const id = Astro.params.chapter!
+const { entry } = Astro.props
+const chapter = entry && (await render(entry))
+const manifest = entry && manifests[`../../../toolkits/${id}/toolkit.json`]
+const icon = manifest && icons[`../../../toolkits/${id}/${manifest.icon.light}`]
+// Without it the chapter's first heading would be missing from the browser's tab.
+const title = `${manifest?.name ?? id} in the MOLDA manual`
+---
+{
+  chapter ? (
+    <Chapter title={title} description={`${manifest.description}. What it needs, how to set it up and a worked example.`} name={manifest.name} contents={chapter.headings.filter((one) => one.depth === 2)}>
+      <chapter.Content />
+      <Fragment slot="aside">
+        <img src={icon} alt="" width="56" height="56" />
+        <h3>{manifest.name}</h3>
+        <p>{manifest.description}.</p>
+        <dl>
+          <dt>This chapter is of version</dt>
+          <dd>{manifest.version}</dd>
+          <dt>It makes</dt>
+          <dd>{manifest.items.map((item: { name: string }) => item.name).join(', ')}</dd>
+          <dt>It builds on</dt>
+          <dd>{manifest.dependsOn.length ? manifest.dependsOn.join(', ') : 'No other toolkit'}</dd>
+        </dl>
+      </Fragment>
+    </Chapter>
+  ) : (
+    <Chapter title={title} description={`The ${id} chapter of the MOLDA manual, which this build of the site left out.`} name={id} contents={[]}>
+      <h1>{id}</h1>
+      <p>This chapter was not built: {notHere(id)}</p>
+    </Chapter>
+  )
+}

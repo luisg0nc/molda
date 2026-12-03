@@ -1,0 +1,365 @@
+// What every repository that goes public must hold. Run it on a repository's folder:
+//
+//   node scripts/community/workflows.test.mjs <a checkout of a toolkit's repository>
+//
+// Under `node --test`, which passes no argument to a file, COMMUNITY_TARGET names the folder. With neither, it checks
+// the toolkits that are in this tree. MOLDA's own root is checked on what a push would send, by
+// scripts/audit/no-plans.test.mjs.
+
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { readdir, readFile } from 'node:fs/promises'
+import { basename, join, relative, resolve } from 'node:path'
+import { describe, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+/** Folders that are installed, built or private to a checkout, so no part of what is pushed. */
+const NOT_PUSHED = new Set([
+  '.git', 'node_modules', 'dist', 'out', 'dist-package', '.venv', '__pycache__', '.pytest_cache', '.worktrees', '.superpowers'
+])
+const EMAIL = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
+/** Domains reserved so that nobody can have them (RFC 2606): a made-up identity in a test is no address. */
+const NOBODYS = /[@.](?:invalid|test|example|localhost|example\.(?:com|net|org))$/i
+/** A picture at twice the size, such as icon@2x.png, which only looks like an address. */
+const PICTURE = /@\d+x\.(?:png|jpe?g|webp|svg)$/i
+/** A lock file is the package manager's, and quotes what a dependency's registry entry says, its authors' too. */
+const LOCKS = new Set(['pnpm-lock.yaml', 'uv.lock'])
+
+const SETTINGS = fileURLToPath(new URL('settings.sh', import.meta.url))
+
+function targets() {
+  const named = process.argv[2] ?? process.env.COMMUNITY_TARGET
+  if (named) return [resolve(named)]
+  // A toolkit that `pnpm install` fetched from the lock is no repository of ours to check: it holds no workflow.
+  return ['torno', 'pino', 'limite']
+    .map((id) => fileURLToPath(new URL(`../../toolkits/${id}/`, import.meta.url)))
+    .filter((dir) => existsSync(join(dir, '.github')))
+}
+
+async function files(root, dir = root) {
+  const found = []
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      if (!NOT_PUSHED.has(entry.name)) found.push(...(await files(root, path)))
+    } else if (entry.isFile()) found.push(path)
+  }
+  return found
+}
+
+async function workflows(root) {
+  const dir = join(root, '.github', 'workflows')
+  const names = (await readdir(dir).catch(() => [])).filter((n) => /\.ya?ml$/.test(n)).sort()
+  return Promise.all(names.map(async (name) => ({ name, text: await readFile(join(dir, name), 'utf8') })))
+}
+
+/** The lines under a top-level key, without comments and blank lines. */
+function block(text, key) {
+  const lines = text.split('\n')
+  const at = lines.indexOf(`${key}:`)
+  if (at < 0) return null
+  const under = []
+  for (const line of lines.slice(at + 1)) {
+    if (/^\s*(#.*)?$/.test(line)) continue
+    if (!line.startsWith(' ')) break
+    under.push(line)
+  }
+  return under
+}
+
+/** Each entry of dependabot.yml's `updates`, as its text. */
+function updates(text) {
+  return text.split(/^ {2}- (?=package-ecosystem:)/m).slice(1)
+}
+
+const field = (entry, name) => new RegExp(`^\\s*${name}: ["']?([^"'\\n]+?)["']?\\s*$`, 'm').exec(entry)?.[1]
+
+/** Each job of a workflow as its lines, by its key. */
+function jobBlocks(text) {
+  const jobs = new Map()
+  let lines
+  for (const line of block(text, 'jobs') ?? []) {
+    const key = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line)
+    if (key) jobs.set(key[1], (lines = []))
+    else lines?.push(line)
+  }
+  return jobs
+}
+
+/** A job's own `permissions`, as its lines, or null where it takes the workflow's. */
+function jobPermissions(lines) {
+  const at = lines.indexOf('    permissions:')
+  if (at < 0) return /^ {4}permissions:/m.test(lines.join('\n')) ? ['written on one line'] : null
+  const end = lines.findIndex((line, i) => i > at && !line.startsWith('      '))
+  return lines.slice(at + 1, end < 0 ? undefined : end).sort()
+}
+
+/**
+ * The lines of a workflow that a stranger's pull request could turn against the repository: a trigger that runs with a
+ * token that can write, or a secret other than GITHUB_TOKEN. A comment line is passed over, but for one with an
+ * expression, which GitHub fills in inside a `run:` block too.
+ */
+function unsafe(text) {
+  return text
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line) || line.includes('${{'))
+    .filter((line) => {
+      const rest = line.replace(/\bsecrets(\.GITHUB_TOKEN(?![\w-])|\[\s*'GITHUB_TOKEN'\s*\])/gi, '')
+      return /\b(pull_request_target|workflow_run)\b/.test(line) || /\bsecrets\s*[.[):},]/i.test(rest)
+    })
+    .map((line) => line.trim())
+}
+
+/** What settings.sh asks of a repository's protected branches, read from what its dry run would send. */
+function protection(repo) {
+  const run = spawnSync('bash', [SETTINGS, `owner/${repo}`, 'after'], { encoding: 'utf8', env: { ...process.env, GH: 'echo' } })
+  assert.equal(run.status, 0, run.stderr)
+  const sent = [...run.stdout.matchAll(/^ {2}body: (.+)$/gm)].map((m) => JSON.parse(m[1]))
+  const ruleset = sent.find((body) => body.target === 'branch')
+  assert.ok(ruleset, 'settings.sh sends no ruleset for a branch')
+  const required = ruleset.rules.find((rule) => rule.type === 'required_status_checks')
+  return {
+    branches: ruleset.conditions.ref_name.include.map((ref) => ref.replace(/^refs\/heads\//, '')),
+    contexts: required.parameters.required_status_checks.map((check) => check.context)
+  }
+}
+
+/**
+ * The check names that a pull request into each of `branches` reports, one for each job of a workflow it starts, and
+ * why one of them might not be reported by that name. A required check that is never reported blocks every merge. A job
+ * skipped by its `if:` reports success, so an `if:` is no fault.
+ */
+function onPullRequests(found, branches) {
+  const names = []
+  const faults = []
+  for (const { name: file, text } of found) {
+    const on = block(text, 'on') ?? []
+    const at = on.indexOf('  pull_request:')
+    if (at < 0) continue
+    const end = on.findIndex((line, i) => i > at && !line.startsWith('    '))
+    // A filter on paths or types leaves a pull request with no run at all, and its required checks waiting.
+    const filters = on.slice(at + 1, end < 0 ? undefined : end)
+    if (filters.length > 0) {
+      const listed = filters.length === 1 ? /^ {4}branches: \[(.*)\]$/.exec(filters[0])?.[1] : undefined
+      const into = listed?.split(',').map((branch) => branch.trim())
+      if (!into || !branches.every((branch) => into.includes(branch))) {
+        faults.push(`${file}: pull_request may not start for every pull request into ${branches.join(' and ')}`)
+      }
+    }
+    for (const [key, lines] of jobBlocks(text)) {
+      const named = lines.map((line) => /^ {4}name: (.+?)\s*$/.exec(line)?.[1]).find(Boolean) ?? key
+      names.push(named)
+      // GitHub adds a matrix's values to the name, names a called workflow's jobs after both, and fills an expression.
+      const other = lines.some((line) => /^ {4}(strategy|uses):/.test(line)) || named.includes('${{')
+      if (other) faults.push(`${file}: ${key} reports another name than ${named}`)
+    }
+  }
+  return { names, faults }
+}
+
+test('a required check that would never report by its name is found', () => {
+  const ci = (on, job) => [{ name: 'ci.yml', text: `on:\n${on}\njobs:\n  checks:\n${job}\n    runs-on: x\n` }]
+  const plain = '    name: Unit'
+  const into = (on, job = plain) => onPullRequests(ci(on, job), ['main', 'dev'])
+  for (const on of [
+    '  pull_request:\n    branches: [dev, main]',
+    '  pull_request:\n    branches: [main, dev]\n  workflow_dispatch:',
+    '  pull_request:\n  push:\n    branches: [main]'
+  ]) {
+    assert.deepEqual(into(on), { names: ['Unit'], faults: [] }, on)
+  }
+  // A job skipped by its `if:` reports success, so it blocks nothing.
+  assert.deepEqual(into('  pull_request:', `${plain}\n    if: github.base_ref == 'main'`).faults, [])
+  const both = '  pull_request:\n    branches: [dev, main]'
+  for (const [on, job] of [
+    ['  pull_request:\n    branches: [main]', plain],
+    ['  pull_request:\n    branches:\n      - main\n      - dev', plain],
+    ['  pull_request:\n    paths: [src/**]', plain],
+    ['  pull_request:\n    branches: [dev, main]\n    paths-ignore: [docs/**]', plain],
+    ['  pull_request:\n    types: [closed]', plain],
+    [both, `${plain}\n    strategy:\n      matrix:\n        node: [22]`],
+    [both, `${plain}\n    uses: ./.github/workflows/other.yml`],
+    [both, '    name: Unit on ${{ runner.os }}']
+  ]) {
+    assert.equal(into(on, job).faults.length, 1, `${on}\n${job}`)
+  }
+})
+
+const here = targets()
+// Without a word, a tree with no toolkit of its own would pass with nothing looked at.
+if (here.length === 0) test('no toolkit in this tree has a repository to check', { skip: true }, () => {})
+
+test('what a fork could turn against the repository is found, however it is written', () => {
+  for (const text of [
+    'on: pull_request_target',
+    'on: [push, pull_request_target]',
+    'on:\n  workflow_run:\n    workflows: [CI]',
+    'env:\n  A: ${{ secrets.NPM_TOKEN }}',
+    "env:\n  A: ${{ secrets['NPM_TOKEN'] }}",
+    'env:\n  A: ${{ SECRETS.NPM_TOKEN }}',
+    'env:\n  A: ${{ toJSON(secrets) }}',
+    'env:\n  A: ${{ secrets.GITHUB_TOKEN_OF_ANOTHER }}',
+    '    secrets: inherit',
+    'run: |\n  # ${{ secrets.NPM_TOKEN }}'
+  ]) {
+    assert.equal(unsafe(text).length, 1, text)
+  }
+  for (const text of [
+    '# Never pull_request_target, and no secrets.NAME.',
+    'on:\n  pull_request:\n  workflow_dispatch:',
+    '# No job needs a secret.',
+    'env:\n  A: ${{ secrets.GITHUB_TOKEN }}',
+    "env:\n  A: ${{ secrets['GITHUB_TOKEN'] }}"
+  ]) {
+    assert.deepEqual(unsafe(text), [], text)
+  }
+})
+
+for (const root of here) {
+  const label = relative(process.cwd(), root) || '.'
+  const packageName = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).name
+  const repo = packageName.replace(/^molda-toolkit-/, '')
+
+  describe(label, () => {
+    test('every workflow has top-level permissions contents read', async () => {
+      const found = await workflows(root)
+      assert.ok(found.length > 0, 'there is no workflow')
+      for (const { name, text } of found) {
+        assert.deepEqual(block(text, 'permissions'), ['  contents: read'], name)
+      }
+    })
+
+    // Both triggers run with a token that can write, whoever opened the pull request, and no job needs a secret.
+    test('no workflow uses pull_request_target or workflow_run, or names a secret but GITHUB_TOKEN', async () => {
+      const found = await workflows(root)
+      assert.ok(found.length > 0, 'there is no workflow')
+      assert.deepEqual(found.flatMap(({ name, text }) => unsafe(text).map((line) => `${name}: ${line}`)), [])
+    })
+
+    test('every uses is pinned to a 40-hex SHA', async () => {
+      const found = await workflows(root)
+      assert.ok(found.length > 0, 'there is no workflow')
+      const loose = []
+      for (const { name, text } of found) {
+        for (const line of text.split('\n')) {
+          if (!/^\s*(- )?uses:/.test(line)) continue
+          if (!/uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(line)) loose.push(`${name}: ${line.trim()}`)
+        }
+      }
+      assert.deepEqual(loose, [])
+    })
+
+    test('dependency review runs on pull requests', async () => {
+      const review = (await workflows(root)).find((w) => w.name === 'dependency-review.yml')
+      assert.ok(review, 'there is no dependency-review.yml')
+      assert.match(review.text, /^ {2}pull_request:$/m)
+      assert.match(review.text, /uses: actions\/dependency-review-action@/)
+    })
+
+    test('dependabot.yml names npm, github-actions and, where there is an engine, uv at /engine', async () => {
+      const text = await readFile(join(root, '.github', 'dependabot.yml'), 'utf8')
+      assert.match(text, /^version: 2$/m)
+      const entries = updates(text)
+      const named = entries.map((e) => `${field(e, '- package-ecosystem') ?? field(e, 'package-ecosystem')} ${field(e, 'directory')}`)
+      const expected = ['npm /', 'github-actions /']
+      if (existsSync(join(root, 'engine', 'pyproject.toml'))) expected.push('uv /engine')
+      assert.deepEqual(named.sort(), expected.sort())
+      for (const entry of entries) {
+        assert.equal(field(entry, 'interval'), 'weekly')
+        assert.equal(field(entry, 'open-pull-requests-limit'), '5')
+        assert.match(entry, /patterns: \["\*"\]\n\s+update-types: \[minor, patch\]/)
+      }
+    })
+
+    test("every version update goes into dev, and CONTRIBUTING.md says so", async () => {
+      const entries = updates(await readFile(join(root, '.github', 'dependabot.yml'), 'utf8'))
+      assert.ok(entries.length > 0, 'there is no update entry')
+      for (const entry of entries) assert.equal(field(entry, 'target-branch'), 'dev', entry.split('\n')[0])
+      const contributing = (await readFile(join(root, 'CONTRIBUTING.md'), 'utf8')).replace(/\s+/g, ' ')
+      assert.match(contributing, /Dependabot's version updates go into `dev` too\./)
+      assert.match(contributing, /security updates go to the default branch/)
+    })
+
+    test('three and @types/three are ignored', async () => {
+      const text = await readFile(join(root, '.github', 'dependabot.yml'), 'utf8')
+      const npm = updates(text).find((e) => e.startsWith('package-ecosystem: npm\n'))
+      assert.ok(npm, 'there is no npm entry')
+      const ignored = npm.slice(npm.indexOf('    ignore:\n'))
+      assert.match(ignored, /^ {6}- dependency-name: three$/m)
+      assert.match(ignored, /^ {6}- dependency-name: "@types\/three"$/m)
+      const electron = /- dependency-name: electron\n\s+update-types: \["version-update:semver-major"\]/
+      if (repo === 'molda') assert.match(ignored, electron)
+      else assert.doesNotMatch(ignored, /dependency-name: electron/)
+      // A toolkit's SDK is a file on a release, named by its address: a newer one is taken by hand.
+      if (repo !== 'molda') assert.match(ignored, /^ {6}- dependency-name: "@molda\/sdk"$/m)
+    })
+
+    test('the community files are there', () => {
+      const wanted = [
+        'SECURITY.md',
+        'CONTRIBUTING.md',
+        'CODE_OF_CONDUCT.md',
+        '.github/ISSUE_TEMPLATE/bug.yml',
+        '.github/ISSUE_TEMPLATE/idea.yml',
+        '.github/ISSUE_TEMPLATE/config.yml',
+        '.github/pull_request_template.md'
+      ]
+      assert.deepEqual(wanted.filter((path) => !existsSync(join(root, path))), [])
+    })
+
+    // Only what runs on a pull request can be required of one: a check that never reports would block every merge.
+    test("the settings script's required checks are the jobs that run on a pull request, by their names", async () => {
+      const { branches, contexts } = protection(repo)
+      const { names, faults } = onPullRequests(await workflows(root), branches)
+      assert.deepEqual(faults, [])
+      assert.deepEqual(contexts.sort(), names.sort())
+    })
+
+    // A push starts no CI run, and a release waits for one on the commit it tags.
+    test('CI can be run by hand', async () => {
+      const ci = (await workflows(root)).find((w) => w.name === 'ci.yml')
+      assert.ok(ci, 'there is no ci.yml')
+      assert.ok(block(ci.text, 'on')?.includes('  workflow_dispatch:'), 'on: has no workflow_dispatch')
+    })
+
+    test('a site/ folder is published to GitHub Pages as it is, and only a site/ folder', async () => {
+      const pages = (await workflows(root)).find((w) => w.name === 'pages.yml')
+      if (!existsSync(join(root, 'site', 'index.html'))) {
+        assert.equal(pages, undefined, 'pages.yml publishes a site/ that is not there')
+        return
+      }
+      assert.ok(pages, 'there is a site/ and no pages.yml')
+      assert.deepEqual(block(pages.text, 'on'), ['  push:', '    branches: [main]'])
+      // No install and no build: nothing runs but the actions.
+      assert.doesNotMatch(pages.text, /^\s*(- )?run:/m)
+      const actions = [...pages.text.matchAll(/^\s*(?:- )?uses: ([\w./-]+)@/gm)].map((m) => m[1])
+      assert.deepEqual(actions, ['actions/checkout', 'actions/upload-pages-artifact', 'actions/deploy-pages'])
+      assert.deepEqual(pages.text.match(/^ +path: .+$/gm)?.map((line) => line.trim()), ['path: site'])
+      // Left to itself the upload drops every file whose name starts with a dot.
+      assert.match(pages.text, /^ +include-hidden-files: true$/m)
+
+      // The job that holds the repository's files may only read; the one that may publish checks nothing out.
+      const jobs = [...jobBlocks(pages.text).values()]
+      const publishing = jobs.filter((lines) => lines.some((line) => line.includes('actions/deploy-pages@')))
+      assert.equal(publishing.length, 1)
+      assert.deepEqual(jobPermissions(publishing[0]), ['      id-token: write', '      pages: write'])
+      assert.ok(!publishing[0].some((line) => line.includes('actions/checkout@')), 'the publishing job checks out')
+      assert.ok(publishing[0].includes('      name: github-pages'), 'it names no github-pages environment')
+      for (const lines of jobs) if (lines !== publishing[0]) assert.equal(jobPermissions(lines), null)
+    })
+
+    test('no file names an email address', async () => {
+      const naming = []
+      for (const path of await files(root)) {
+        if (LOCKS.has(basename(path))) continue
+        const bytes = await readFile(path)
+        if (bytes.includes(0)) continue
+        for (const [address] of bytes.toString('utf8').matchAll(EMAIL)) {
+          if (!NOBODYS.test(address) && !PICTURE.test(address)) naming.push(`${relative(root, path)}: ${address}`)
+        }
+      }
+      assert.deepEqual(naming, [])
+    })
+  })
+}

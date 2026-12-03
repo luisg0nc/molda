@@ -1,0 +1,10 @@
+{
+  "id": "reader",
+  "name": "Reader",
+  "version": "1.0.0",
+  "sdk": "^1.0.0",
+  "description": "A fixture whose items are built from what other items' builds made.",
+  "items": [{ "kind": "note", "name": "Reading note" }, { "kind": "slow", "name": "Slow item" }],
+  "dependsOn": [],
+  "main": "main.mjs"
+}

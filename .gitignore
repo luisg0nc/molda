@@ -1,0 +1,21 @@
+.superpowers/
+# The specs and plans are no part of the public tree: they are a repository of their own, checked out here. Where this
+# one still tracks them, a new file takes `git add -f`.
+docs/superpowers/
+node_modules/
+out/
+dist/
+sdk/dist/
+host/build/bin/
+host/dist-package/
+host/e2e/.results/
+host/e2e-packaged/.results/
+.worktrees/
+.claude/worktrees/
+.claude/settings.local.json
+# The example is this repository's own toolkit. What else is here came by toolkits.lock.json, as `pnpm install` fetched it.
+/toolkits/*
+!/toolkits/example/
+site/.astro/
+# The run folder of `site/demo/build.mjs`: the toolkits' environments and the demo's builds.
+site/.demo-run/

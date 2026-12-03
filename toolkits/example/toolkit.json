@@ -1,0 +1,15 @@
+{
+  "id": "example",
+  "name": "Example",
+  "version": "1.0.0",
+  "sdk": "^1.0.0",
+  "description": "Shows what a toolkit can do",
+  "items": [{ "kind": "note", "name": "Note" }, { "kind": "clip", "name": "Clip" }, { "kind": "fixture", "name": "Fixture" }],
+  "dependsOn": [],
+  "main": "dist/main.js",
+  "ui": "dist/ui.js",
+  "views": [{ "id": "text", "kind": "note", "name": "Text" }],
+  "panels": [{ "id": "lines", "kind": "note", "name": "Lines" }],
+  "skill": "skill",
+  "agents": "agents"
+}

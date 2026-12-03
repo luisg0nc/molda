@@ -1,0 +1,11 @@
+---
+// `docs/toolkits.md`, the guide to writing a toolkit, as it is.
+import { getEntry, render } from 'astro:content'
+import Chapter from '../layouts/Chapter.astro'
+
+const guide = (await getEntry('docs', 'toolkits'))!
+const { Content, headings } = await render(guide)
+---
+<Chapter title="Write a toolkit for MOLDA" description="The guide to the contract between MOLDA and a toolkit: the manifest, the main module, the UI module, builds, checks and packing." name="Write a toolkit" contents={headings.filter((one) => one.depth === 2)}>
+  <Content />
+</Chapter>

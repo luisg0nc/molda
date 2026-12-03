@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "name": "sim-panel",
+  "toolkits": ["torno", "pino", "limite"],
+  "items": [
+    { "id": "box", "toolkit": "torno", "kind": "part", "folder": "box", "frame": { "position": [0, 0, 0], "rotation": [0, 0, 0] } },
+    { "id": "buttons", "toolkit": "pino", "kind": "board", "folder": "buttons", "frame": { "position": [0, 0, 8], "rotation": [0, 0, 0] } },
+    { "id": "arm", "toolkit": "torno", "kind": "part", "folder": "arm", "frame": { "position": [0, 0, 0], "rotation": [0, 0, 0] } },
+    { "id": "arm-load", "toolkit": "limite", "kind": "study", "folder": "arm-load" }
+  ],
+  "links": [{ "id": "fit", "a": "buttons", "b": "box", "says": "sits in" }]
+}

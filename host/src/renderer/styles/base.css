@@ -1,0 +1,102 @@
+/* What every page starts from: the resets, the type scale and the pegboard. Colours and faces are tokens.css's. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Every scroller follows the theme: a thin bar, never the native light one in the dark. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus {
+  outline: none;
+}
+
+/* In ink: a thin ring of the accent would not show on a light surface. */
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* ---- Type ---- */
+
+body {
+  font: 400 14.5px / 1.45 var(--font-ui);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/* Names and headings. The face comes in 600 and 700. */
+h1,
+h2,
+h3 {
+  font-family: var(--font-name);
+  font-weight: 700;
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* Every number and name made with one is set in the monospace face, which is wide: it runs a little smaller. */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92em;
+}
+
+.selectable {
+  user-select: text;
+  cursor: text;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* ---- The pegboard: the ground with its grid of dots (ui/kit/Pegboard.tsx) ---- */
+
+.molda-pegboard {
+  background-color: var(--ground);
+  background-image: radial-gradient(circle at center, var(--dot) 1.5px, transparent 1.8px);
+  background-position: calc(var(--grid) / 2) calc(var(--grid) / 2);
+  background-size: var(--grid) var(--grid);
+}

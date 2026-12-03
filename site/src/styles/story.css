@@ -1,0 +1,125 @@
+/* "How it works", the home page's section: what is on the pegboard is the app's own: tags, state lights, cables, the
+   chat. As built it is the last frame, laid out to be read, with the cards in rows. `.playing` pins the window and puts
+   the cards on the board, which the scroll then plays. */
+@import './iso.css';
+
+/* Its address lands it at the window's top: the page's `scroll-padding-top` (`base.css`) is taken back. With any of the
+   chapter above left in view, the browser holds the scroll by that chapter, and when it shrinks as the fonts arrive the
+   section ends up off by as much (`test/story.test.mjs`). */
+.how { position: relative; padding-bottom: 32px; scroll-margin-top: -24px; }
+.how .card { margin: 0; background: var(--raised); border-radius: var(--radius); box-shadow: var(--shadow-tag); }
+
+/* It stands in the header's frame, as every stop of the page does (`base.css`). */
+.how .intro { display: grid; grid-template-columns: 1.35fr 1fr; gap: 48px; align-items: end; padding: 80px var(--edge) 36px; }
+.how .intro h2 { font-size: clamp(48px, 6.4vw, 100px); line-height: .94; letter-spacing: -.012em; margin: 0; }
+.how .intro p { font-size: var(--body); color: var(--ink-2); max-width: 28em; }
+.how .intro p.act { margin: 0; }
+
+.how .stage { padding: 0 var(--edge); }
+.how .window { display: grid; grid-template-columns: minmax(0, 1fr) 328px; grid-template-rows: auto auto; border: 1px solid var(--line-2); border-radius: 18px; overflow: hidden; background: var(--ground); box-shadow: 0 40px 70px -40px rgba(20, 24, 27, .55); font-size: 14px; line-height: 1.45; }
+.how .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--line); overflow: hidden; }
+.how .bar b { font: 700 19px var(--font-name); margin-right: 8px; }
+.how .pill { padding: 4px 12px; border-radius: 999px; font-weight: 600; }
+.how .pill.on { background: var(--ink); color: var(--ground); }
+.how .bar-item { display: inline-flex; align-items: center; gap: 7px; font: 500 13px var(--font-mono); }
+
+.how .map { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-content: start; padding: 18px; background-image: radial-gradient(circle, var(--dot) 1.4px, transparent 1.8px); background-size: 24px 24px; }
+.how .cables { display: none; }
+.how .cable { fill: none; stroke: var(--steel); stroke-width: 2.5; stroke-linecap: round; }
+.how .cable.later { stroke-width: 2; stroke-dasharray: 2 6; }
+
+/* The Map's head, one line as the app's: the words cut to it, what waits, the brief's count and the way to it. Only where
+   it has no room for 80 px of words beside the rest does it take a second row. */
+.how .line { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; padding: 7px 8px 7px 16px; border-radius: 16px; }
+.how .line .words { flex: 1 1 80px; min-width: 80px; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
+.how .caret { display: none; width: 2px; height: 1em; margin-left: 2px; vertical-align: -.12em; background: var(--ink); }
+.how .unsaid { display: none; font-weight: 600; }
+.how .typed:empty ~ .unsaid { display: inline; }
+.how .typed:empty + .caret { display: none; }
+.how .line .due, .how .line .open { display: inline-flex; align-items: center; height: 28px; padding: 0 14px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.how .line .due { background: var(--accent); color: var(--on-accent); }
+.how .line .open { margin-left: auto; background: var(--ink); color: var(--ground); }
+.how .line .count { color: var(--ink-2); font-weight: 600; font-size: 13.5px; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.how .line .unchecked { padding: 2px 10px; border: 1px dashed var(--muted); border-radius: 999px; font-weight: 600; font-size: 12px; white-space: nowrap; }
+.how .line [hidden], .how.answered .line .due { display: none; }
+
+.how .item { height: 250px; padding: 10px; display: flex; flex-direction: column; transform-origin: 50% -30px; }
+.how .pic { flex: 1; min-height: 0; border-radius: 12px; background: var(--surface); padding: 8px; }
+.how .pic img { width: 100%; height: 100%; object-fit: contain; }
+.how .item h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 24px; padding: 8px 6px 0; }
+.how .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 999px; background: var(--sunk); font: 600 12px var(--font-ui); }
+.how .chip img { width: 18px; height: 18px; }
+.how .state { display: flex; align-items: center; gap: 8px; margin: 6px 6px 2px; font-weight: 600; font-size: 13px; }
+.how .link { grid-column: 2 / -1; padding: 10px 16px; }
+.how .link p { margin: 0 0 2px; }
+.how .link .small { color: var(--ink-2); font-size: 13px; }
+.how .link .state { margin: 4px 0 0; }
+
+.how .chat { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-left: 1px solid var(--line); }
+.how .chat h3 { font-size: 19px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+.how .log { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; padding: 0 16px 6px; }
+.how .msg { flex: none; margin-top: 12px; }
+.how .msg.you { align-self: flex-end; max-width: 90%; padding: 9px 13px; border-radius: 16px 16px 4px 16px; background: var(--sunk); }
+.how .msg.tool { display: flex; align-items: center; gap: 9px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 10px; }
+.how .msg.tool span { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; }
+/* After the kinds of message, whose own `display` would else show one not yet said. */
+.how .log .msg[hidden] { display: none; }
+/* Claude's question takes the chat's foot, over the box: raised, with a bar of the accent along its top. */
+.how .ask { flex: none; margin: 6px 12px 0; padding: 16px 14px 10px; border-radius: var(--radius) var(--radius) 0 0; background: linear-gradient(var(--accent), var(--accent)) top / 100% 5px no-repeat var(--raised); box-shadow: var(--shadow-tag), 0 0 0 1px var(--line-2); }
+.how .ask[hidden] { display: none; }
+.how .ask h4 { font: 600 12px var(--font-ui); color: var(--muted); }
+.how .ask p { margin: 4px 0 6px; font-weight: 600; font-size: 15px; }
+.how .ask button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; font-weight: 600; text-align: left; }
+.how .ask button:hover { background: var(--sunk); }
+.how .ask button small { color: var(--muted); font: 500 11px var(--font-mono); }
+.how.answered .ask { background-image: none; }
+.how.answered .ask .answers { padding: 4px 8px; border-radius: var(--radius-control); background: var(--sunk); font-weight: 600; }
+.how .composer { display: flex; align-items: center; justify-content: space-between; margin: 12px; padding: 8px 8px 8px 16px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--raised); color: var(--muted); }
+.how .composer span { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); }
+
+.how .steps ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 22px 0 0; padding: 0; list-style: none; }
+.how .steps button { padding: 0; border: 0; background: none; text-align: left; font: 700 19px/1.15 var(--font-name); cursor: default; }
+.how .steps li p { margin: 6px 0 0; color: var(--ink-2); font-size: 15px; }
+.how .rail, .how .caption { display: none; }
+.how .sketch { margin: 18px 0 0; padding: 0 var(--edge); color: var(--muted); font-size: 14px; }
+
+/* ---- Played: a tall box whose stage stays in view while the scroll plays it ---- */
+.how .playing { height: 520vh; }
+.how .playing .stage { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 14px; padding-top: 18px; padding-bottom: 18px; }
+.how .playing .window { flex: 1; min-height: 0; grid-template-rows: 52px minmax(0, 1fr); }
+.how .playing .map { display: block; min-height: 0; padding: 0; }
+.how .playing .map .card { position: absolute; }
+.how .playing .cables { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.how .playing .map .line { left: 3%; right: 3%; top: 4%; }
+.how .playing .caret { display: inline-block; }
+.how .playing .item { top: 24%; width: 29%; height: 45%; }
+.how .playing [data-item="arm"] { left: 3%; }
+.how .playing [data-item="box"] { left: 35.5%; }
+.how .playing [data-item="buttons"] { left: 68%; }
+.how .playing .link { left: 49%; top: 79%; width: 40%; }
+.how .playing .steps ol { margin: 0; }
+.how .playing .steps button { color: var(--muted); cursor: pointer; transition: color .2s; }
+.how .playing .steps li.now button { color: var(--ink); }
+.how .playing .steps li p { display: none; }
+.how .playing .rail { display: block; height: 6px; margin: 8px 0 6px; border-radius: 6px; background: var(--sunk); overflow: hidden; }
+.how .playing .rail div { height: 100%; width: 100%; background: var(--ink); transform-origin: left; transform: scaleX(0); }
+.how .playing .caption { display: block; margin: 0; min-height: 1.55em; color: var(--ink-2); text-align: center; }
+/* Until the story has arrived the board is empty, not its last frame. */
+.how .waiting .map .card, .how .waiting .cables, .how .waiting .log, .how .waiting .ask { visibility: hidden; }
+
+/* In a short window the link's card, whose words wrap in a narrow one, stands on the board's foot. */
+@media (max-height: 719px) {
+  .how .playing .link { top: auto; bottom: 6px; }
+}
+
+@media (max-width: 920px) {
+  .how .intro { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 40px; }
+  .how .intro h2 { font-size: 48px; }
+  .how .window { display: block; }
+  .how .bar .pill { display: none; }
+  .how .map { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+  .how .link { grid-column: auto; }
+  .how .chat { border-left: 0; border-top: 1px solid var(--line); }
+  .how .log { padding-bottom: 12px; }
+  .how .steps ol { grid-template-columns: minmax(0, 1fr); }
+}

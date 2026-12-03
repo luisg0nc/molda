@@ -1,0 +1,34 @@
+import type { Bridge, OpenResult } from '../shared/bridge'
+import type { AddResult, AddSource } from '../shared/toolkits'
+import type { ComparedScene, PicturedScene, SceneReport } from './state/testHooks'
+import type { Pick } from './scene/Scene'
+import type { AppState } from './state/store'
+
+declare global {
+  interface Window {
+    /** Exposed by the preload script (`APP.bridge`); see src/shared/bridge.ts. */
+    molda: Bridge
+    /** Only when main runs under test (`APP.testHook`): what the e2e specs read and ask (`state/testHooks.ts`). */
+    __moldaTest?: {
+      /** What a fixture's or the example's UI module leaves here for a spec to read, each under a name of its own. */
+      probes: Record<string, unknown>
+      state(): AppState
+      /** Opens a folder as the person would, with no dialog; undefined while another change is under way. */
+      open(dir: string): Promise<OpenResult | undefined>
+      /** Shows the Toolkits room and asks to add the toolkit of this source: it answers once the question is answered. */
+      addToolkit(source: AddSource): Promise<AddResult | null | undefined>
+      /** The scene on show, in the Assembly or an item's 3D view; null for none. `problem` is why it draws nothing. */
+      scene(): SceneReport | null
+      /** The scenes of Compare's two sides, as they draw now: each is drawn when asked, for `painted`. */
+      compared(): ComparedScene[]
+      /** What the last picture of a 3D view drew; null while none was taken. */
+      pictured(): PicturedScene | null
+      /** Draws the scene on show, and answers how many pixels of it something is on. */
+      painted(): number
+      /** Where the middle of a ref is in the scene on show, in the pixels of its canvas from the top left. */
+      point(ref: string): { x: number; y: number } | null
+      /** A click at that point of the scene on show: what is there, which it selects. */
+      pick(x: number, y: number): Pick | null
+    }
+  }
+}

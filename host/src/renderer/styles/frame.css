@@ -1,0 +1,881 @@
+/* The frame every page sits in: the shell, the bar, the window's controls, the buttons and menus, what floats, what
+   Claude shows and the status line. Colours and faces are tokens.css's. */
+
+/* ---- Shell: the bar, the body, and on a project the status line ---- */
+
+.shell {
+  display: grid;
+  grid-template-rows: 60px auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+}
+
+.shell-project {
+  grid-template-rows: 60px auto minmax(0, 1fr) 34px;
+}
+
+/* ---- What main has to tell the person, under the bar until dismissed; it takes no room when there is nothing ---- */
+
+.notices {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px 8px 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
+}
+
+/* A mark of its own beside the words, so a notice does not stand out by its colour alone. */
+.notice::before {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--warn);
+  content: '';
+  transform: rotate(45deg);
+}
+
+.notice-body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notice-text {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+/* What the person can do about it, with room to read it once they open it. */
+.notices:has(.notice-how[open]) {
+  max-height: 60vh;
+}
+
+.notice-how > summary {
+  width: fit-content;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.notice-how > p,
+.notice-how > div {
+  max-width: 90ch;
+  margin-top: 8px;
+}
+
+/* One click takes the whole of it, to be copied. */
+.notice-commands {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  user-select: all;
+  cursor: text;
+}
+
+/* ---- The bar. It is the window's drag region; every control and link in it is not ---- */
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-width: 0;
+  padding: 0 12px 0 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  -webkit-app-region: drag;
+}
+
+/* The project's name too: its tooltip is the folder, and a drag region hears no pointer. */
+.title-row button,
+.title-row a,
+.title-row nav,
+.title-row .title-project {
+  -webkit-app-region: no-drag;
+}
+
+.title-brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+/* The mark is a picture with its own tile (`assets/molda-16.svg`), the same in both themes: the sheet only places it. */
+.title-mark {
+  flex: none;
+}
+
+.title-name {
+  font-family: var(--font-name);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+}
+
+/* The open project, in a pill of its own before its pages. */
+.title-project {
+  flex: 0 1 auto;
+  min-width: 80px;
+  max-width: 240px;
+  overflow: hidden;
+  padding: 4px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  font-family: var(--font-name);
+  font-size: 19px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title-grow {
+  flex: 1;
+  min-width: 0;
+  margin-left: -24px;
+}
+
+.title-rename {
+  flex: none;
+  height: 30px;
+  margin-left: -12px;
+}
+
+.title-close {
+  flex: none;
+  height: 30px;
+  margin-right: -12px;
+}
+
+.title-row .molda-theme-toggle {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-right: -12px;
+  border-color: var(--line-2);
+}
+
+.title-row .molda-theme-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* The three rooms: a track, and the one on show a yellow pill in it. */
+.bar-rooms {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--sunk);
+}
+
+.bar-room {
+  padding: 5px 16px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.bar-room:hover {
+  color: var(--ink);
+}
+
+.bar-room[aria-current='page'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 1px 2px var(--line-2);
+}
+
+/* A project's pages. They have all the room the bar has left, which drags the window where the row does not reach.
+   The row never scrolls: it holds what fits (`ui/useRowFit.ts`), and the padding keeps a focus ring whole. */
+.bar-pages-room {
+  position: relative;
+  display: flex;
+  flex: 1 1 420px;
+  align-items: center;
+  min-width: 0;
+  margin-left: -8px;
+}
+
+.bar-pages {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px;
+}
+
+/* The one on show is in the row however little room there is: its id is cut short. */
+.bar-pages > .bar-page-item[aria-current='page'] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.bar-pages > .bar-page-item > .num {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The button at the row's end, for the items it does not hold. */
+.bar-more {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.bar-more:hover,
+.bar-more[aria-expanded='true'] {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+/* The item picker (`ui/ItemPicker.tsx`). It opens over the bar, and is no part of the window's drag region. */
+.item-picker {
+  -webkit-app-region: no-drag;
+  display: grid;
+  gap: 10px;
+}
+
+.item-picker-field {
+  width: 100%;
+}
+
+.item-picker-list {
+  max-height: min(56vh, 520px);
+  overflow-y: auto;
+}
+
+.item-picker-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item-picker-part {
+  margin: 0;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-weight: 700;
+}
+
+.item-picker-group:first-child > .item-picker-part {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.item-picker-toolkit {
+  margin: 0;
+  padding: 6px 8px 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.item-picker-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, auto) auto 10px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* The row Enter takes. */
+.item-picker-row[data-chosen] {
+  background: var(--sunk);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.item-picker-id,
+.item-picker-last {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-picker-id {
+  max-width: 200px;
+  font-weight: 600;
+}
+
+.item-picker-row[aria-current='page'] .item-picker-id {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.item-picker-row .bar-dot {
+  justify-self: center;
+}
+
+.item-picker-kind,
+.item-picker-last,
+.item-picker-none,
+.item-picker-foot {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.item-picker-none,
+.item-picker-foot {
+  margin: 0;
+  padding: 0 8px;
+}
+
+/* What the row is measured by: it takes no room and is never seen. */
+.bar-ruler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.bar-ruler-line {
+  display: flex;
+  width: max-content;
+}
+
+.bar-ruler-logo {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.bar-ruler-words::before {
+  content: attr(data-words);
+}
+
+.bar-page {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bar-page:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.bar-page[aria-current='page'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.bar-pages-rule {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 8px;
+  background: var(--line-2);
+}
+
+/* How an item stands, by shape as by colour: a dot; a diamond when it is wrong; an open ring while it is built; a
+   dash when its toolkit is off. The link says it in words too. */
+.bar-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--steel);
+}
+
+.bar-dot[data-tone='failed'] {
+  border-radius: 1px;
+  background: var(--fail);
+  transform: rotate(45deg);
+}
+
+.bar-dot[data-tone='running'] {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--steel);
+  border-top-color: transparent;
+  background: transparent;
+}
+
+/* A question waits: larger, a fill of the accent in its halo. The link's title says it. */
+.bar-dot[data-tone='waiting'] {
+  width: 10px;
+  height: 10px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.bar-dot[data-tone='off'] {
+  height: 2px;
+  border-radius: 1px;
+}
+
+/* A toolkit's logo, in its own colours, contained in its square box. Nothing here tints or fades one: it says whose a
+   thing is, and never how it stands. */
+.toolkit-logo {
+  flex: none;
+  object-fit: contain;
+}
+
+/* With no logo: the toolkit's initial. The letter is generated here, so that it is no text of what is beside it. */
+.toolkit-logo-neutral {
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--ink-2);
+  font-family: var(--font-name);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.toolkit-logo-neutral::before {
+  content: attr(data-initial);
+}
+
+/* The pill of the page on show is the theme turned over, and a logo is drawn for the theme: it keeps the theme's
+   surface behind it there. */
+.bar-page[aria-current='page'] .toolkit-logo {
+  border-radius: 4px;
+  background-color: var(--surface);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* On the pill of ink, a rim of the surface keeps the dot apart from it. */
+.bar-page[aria-current='page'] .bar-dot:not([data-tone='running']) {
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* The controls the platform gives none of. */
+.window-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.window-control {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.window-control:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.window-control svg {
+  width: 10px;
+  height: 10px;
+}
+
+/* ---- A chevron, and a row of a menu. Buttons are the kit's ---- */
+
+.chevron {
+  width: 11px;
+  height: 11px;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  background: var(--sunk);
+}
+
+/* ---- A card that stands from a button, with a stem to it (ui/Popover.tsx), and the question asked in one ---- */
+
+/* None is part of the window's drag region, where a press goes to the window manager and never to the page: one drawn
+   in the bar would be by what reaches it from the bar, and one drawn elsewhere may lie over the bar. */
+.popover {
+  -webkit-app-region: no-drag;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  max-width: calc(100vw - 16px);
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-tag);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+/* The stem: a square turned on its corner, on the edge the card hangs from, as far along as the anchor is. */
+.popover-stem {
+  position: absolute;
+  left: var(--stem, 50%);
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  background: var(--raised);
+  transform: rotate(45deg);
+}
+
+.popover[data-side='below'] > .popover-stem {
+  top: -6px;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.popover[data-side='above'] > .popover-stem {
+  bottom: -6px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.confirm {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+}
+
+.confirm-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+}
+
+/* One thing of a list in what a question says. */
+.confirm-line {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* Go back's question: what it would write and remove, which may be long. */
+.go-back {
+  display: grid;
+  gap: 10px;
+}
+
+.go-back-files {
+  max-height: 24vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.go-back-refusal {
+  overflow-wrap: anywhere;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.confirm-accept {
+  border-color: var(--fail);
+  color: var(--fail);
+}
+
+.confirm-accept:hover {
+  border-color: var(--fail);
+  background: var(--fail);
+  color: var(--raised);
+}
+
+/* ---- What Claude shows: a pill of ink over the page. What it offers while the person is busy: a line under the chat ---- */
+
+.show-pill {
+  display: flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100% - 24px);
+  margin: 10px 12px;
+  padding: 5px 5px 5px 18px;
+  border-radius: 999px;
+  background: var(--ink);
+  box-shadow: var(--shadow-tag);
+  color: var(--surface);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* Still: a dot that beat for ever would keep the window drawing while nobody looks. */
+.show-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+/* The ref: a chip of the accent, which reads on the pill in either theme as no yellow words would. */
+.show-ref {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.show-pill .show-pill-back {
+  flex: none;
+  height: 30px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.show-pill .show-pill-back:hover {
+  background: var(--raised);
+}
+
+/* The ring of ink would not show on the pill. */
+.show-pill .show-pill-back:focus-visible {
+  outline-color: var(--surface);
+}
+
+.show-offer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--accent-soft);
+  overflow-wrap: anywhere;
+}
+
+.show-offer .molda-button {
+  color: var(--ink);
+}
+
+/* ---- Status line ---- */
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-width: 0;
+  padding: 0 10px 0 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.status-session {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--steel);
+}
+
+/* Still, as every mark here is: an open ring says it is at work. */
+.status-session[data-status='working'] .status-dot {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--steel);
+  border-top-color: transparent;
+  background: transparent;
+}
+
+.status-session[data-status='idle'] .status-dot {
+  background: var(--ok);
+}
+
+.status-session[data-status='needs_input'] {
+  color: var(--warn);
+  font-weight: 700;
+}
+
+/* It wants the person: yellow, with a halo. */
+.status-session[data-status='needs_input'] .status-dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.status-session[data-status='exited'] .status-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+
+.status-build-open {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.status-build-open[data-failed='true'] {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+.status-build-open:hover {
+  background: var(--sunk);
+}
+
+/* The long jobs that run: they give way before what is at either end does, a job's last line first. */
+.status-jobs {
+  display: flex;
+  gap: 16px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.status-job {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.status-job-name {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+/* A long build's name opens its item: it reads as a job's name does. */
+.status-job-name .status-build-open {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.status-job-line {
+  min-width: 0;
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-job-cancel {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.status-job-cancel:hover:enabled {
+  background: var(--sunk);
+}
+
+.status-job-cancel:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.status-notice {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--warn);
+  text-overflow: ellipsis;
+}
+
+.usage-meter {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.usage-meter:hover,
+.usage-meter[aria-expanded='true'] {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.usage-meter-bar {
+  width: 68px;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--sunk);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.usage-meter-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ink-2);
+}
+
+.usage-meter-share {
+  margin-left: -4px;
+  color: var(--ink-2);
+  font-weight: 500;
+}

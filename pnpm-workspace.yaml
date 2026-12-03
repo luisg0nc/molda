@@ -1,0 +1,11 @@
+packages:
+  - host
+  - sdk
+  - site
+  - toolkits/example
+# The example, which authors copy, names the SDK by its release's address. In this workspace that is `sdk/` too.
+overrides:
+  'molda-toolkit-example>@molda/sdk': 'workspace:*'
+onlyBuiltDependencies:
+  - electron
+  - esbuild

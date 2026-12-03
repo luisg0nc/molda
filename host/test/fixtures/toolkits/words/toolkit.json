@@ -1,0 +1,10 @@
+{
+  "id": "words",
+  "name": "Words",
+  "version": "1.0.0",
+  "sdk": "^1.0.0",
+  "description": "A fixture that uses what the example toolkit publishes.",
+  "items": [],
+  "dependsOn": ["example"],
+  "main": "main.mjs"
+}

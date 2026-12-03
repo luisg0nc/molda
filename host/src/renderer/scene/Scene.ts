@@ -1,0 +1,896 @@
+// The shared scene: the items of a project, each at its place, with the camera, the controls, picking, the highlight
+// of what is selected and the toolkits' layers. The Assembly, an item's own 3D view and a picture are each a Scene.
+// Z is up and a unit is a millimetre. With no WebGL it draws nothing and says so; all else of it works.
+
+import type { Mark, ProjectRef, Ref, SceneControls, Vec3 } from '@molda/sdk'
+import { Box3, Group, type Material, MathUtils, OrthographicCamera, PerspectiveCamera, Plane, Raycaster, Scene as World, Sphere, Vector2, Vector3, WebGLRenderer } from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import type { AlternateName } from '../../shared/alternates'
+import { APP_TITLE } from '../../shared/app'
+import { clipOf, hiddenWhole } from '../../shared/controls'
+import { legendsShown, type SceneLegends } from '../../shared/legend'
+import { parseRef } from '../../shared/ref'
+import { type CameraState, CameraMove } from './cameraMoves'
+import { type Drawn, loadGlb, type LoadContent, type SceneItem, SceneItems, type SceneStatus } from './content'
+import { applyControls, isCutAway, isDrawn, offsetInProject } from './controls'
+import { Fader } from './fade'
+import { Highlight } from './highlight'
+import { type LayerBuilds, type LayerKind, SceneLayers } from './layers'
+import { aimKeyLight, makeLights } from './lights'
+import { MarkPins } from './marks'
+import { partsIn, type ScenePart } from './parts'
+import { contentMeshes, partsOfRef, refOfHit, type Part } from './picking'
+
+export type { CameraState } from './cameraMoves'
+export type { SceneItem } from './content'
+
+export const FOV = 30
+/** Where the camera first looks from: a direction from the middle of what is drawn. */
+const FIRST_FROM = new Vector3(0.6, -0.8, 0.65).normalize()
+/** Where each standard view looks from, as a direction from the middle of what is drawn. Z is up: the front is -Y. */
+const SIDES = {
+  top: [0, 0, 1],
+  front: [0, -1, 0],
+  right: [1, 0, 0],
+  iso: [1, -1, 1],
+  back: [0, 1, 0],
+  left: [-1, 0, 0],
+  bottom: [0, 0, -1]
+} as const
+export type StandardView = keyof typeof SIDES
+export type Projection = 'perspective' | 'ortho'
+/** The size of a scene nothing has told one, as a picture's before it asks for another. */
+const FIRST_SIZE = { width: 1280, height: 800 }
+/** A press that moves less than this many pixels is a click; more of it turned or panned the view. */
+const CLICK_SLOP = 4
+/** For where the window's stylesheet is not. */
+const ACCENT = '#F5C400'
+
+export interface Pick {
+  /** Null where nothing is, or where the item's ref map says nothing. */
+  ref: Ref | null
+  item: string | null
+  /** In the project's frame. */
+  point: Vec3 | null
+  /** The build of the item's content that was picked in, of one that is drawn from a build. */
+  build?: number
+}
+
+export interface SceneOptions {
+  /** What the layers are told they are drawn in. */
+  project: ProjectRef
+  /** How content is read, for tests. */
+  load?: LoadContent
+  /** The builds the layers are told to draw; none unless said. */
+  builds?: LayerBuilds
+}
+
+const GROUND = '#DCE0E2'
+
+/** A value of the window's stylesheet as it is now. */
+export const tokenNow = (name: string, without: string): string =>
+  typeof document === 'undefined' ? without : getComputedStyle(document.documentElement).getPropertyValue(name).trim() || without
+
+export class Scene {
+  /** Why nothing is drawn, in words for the person; null when it draws. */
+  readonly problem: string | null = null
+
+  private readonly world = new World()
+  private readonly held = new Group()
+  private readonly perspective = new PerspectiveCamera(FOV, FIRST_SIZE.width / FIRST_SIZE.height, 1, 10_000)
+  private readonly flat = new OrthographicCamera()
+  /** The camera it is drawn with: one of the two. */
+  private eye: PerspectiveCamera | OrthographicCamera = this.perspective
+  private readonly target = new Vector3()
+  private readonly projectionListeners = new Set<(projection: Projection) => void>()
+  /** The selection the last Fit framed, so that the next one frames all; null once anything else moved the camera. */
+  private fitted: string | null = null
+  private readonly lights = makeLights()
+  private readonly items: SceneItems
+  private readonly layers: SceneLayers
+  private readonly highlight = new Highlight()
+  private readonly fader = new Fader()
+  /** The opacity of each part that is drawn to be seen through, by its ref. */
+  private opacity: Readonly<Record<Ref, number>> = {}
+  private readonly marks = new MarkPins()
+  private readonly move = new CameraMove()
+  private renderer: WebGLRenderer | null = null
+  private controls: OrbitControls | null = null
+  private size = { ...FIRST_SIZE }
+  private selected: Ref[] = []
+  /** What each item's content is cut, moved or hidden by here, by item id. */
+  private dressed: Readonly<Record<string, SceneControls>> = {}
+  /** The clip of each item that has one, in the project's frame, as its content is cut now. */
+  private readonly clips = new Map<string, Plane>()
+  /** The camera has been put somewhere: what is read from now on does not move it. */
+  private placed = false
+  /**
+   * A frame asked for while content was still being read, or before there was any item: the way the camera looked then,
+   * and whether it had been put somewhere. Undefined for none.
+   */
+  private toFrame: { ref: Ref | null; from: Vector3; placed: boolean; told: Array<(drawn: boolean) => void> } | undefined
+  /** How far from the origin what is drawn reaches, for how far the camera sees. */
+  private reach = 0
+  private tick = 0
+  /**
+   * The press there is on the view. `captured`: a layer took hold of it, so the camera stays until it is over.
+   * `onTarget`: it began on a layer's target, so it is no click.
+   */
+  private pressed: { x: number; y: number; button: number; pointer: number; captured: boolean; onTarget: boolean } | null = null
+  /** The item a press that the layers heard began on. */
+  private pressedItem: string | null = null
+  /** The item the pointer was last told to as being over. */
+  private overItem: string | null = null
+  /** Where in the view the pointer was last told of. */
+  private lastAt = { x: 0, y: 0 }
+  /** The press being told of was captured by a layer: its up is that layer's alone, and nobody's once cancelled. */
+  private gripped = false
+  /** The last press told of began on a layer's target. */
+  private beganOnTarget = false
+  private isBusy = false
+  private disposed = false
+  private readonly busyListeners = new Set<(busy: boolean) => void>()
+  private readonly changeListeners = new Set<() => void>()
+  private readonly clickListeners = new Set<(pick: Pick) => void>()
+  private readonly offDom: Array<() => void> = []
+
+  /** `canvas` null is a scene off the screen, for pictures: it is drawn when `render` is called, and nothing moves it. */
+  constructor(
+    private readonly canvas: HTMLCanvasElement | null,
+    { project, load = loadGlb, builds }: SceneOptions
+  ) {
+    this.flat.up.set(0, 0, 1)
+    this.eye.up.set(0, 0, 1)
+    this.eye.position.copy(FIRST_FROM).multiplyScalar(200)
+    this.eye.lookAt(this.target)
+    const { sky, key } = this.lights
+    this.world.add(sky, key, key.target, this.held)
+    this.layers = new SceneLayers(project, () => this.invalidate(), builds)
+    this.items = new SceneItems(this.held, load, {
+      shown: ({ item, group, alternate }) => this.layers.show({ id: item.id, toolkit: item.toolkit, kind: item.kind, ...(alternate ? { alternate: alternate.name } : {}) }, group),
+      hidden: (id) => this.layers.hide(id),
+      replacing: () => {
+        this.highlight.clear()
+        this.fader.drop()
+      },
+      changed: () => this.changed()
+    })
+    try {
+      if (typeof document === 'undefined') throw new Error('no document')
+      // A picture is read from the canvas after it is drawn, so one off the screen keeps what it drew.
+      this.renderer = new WebGLRenderer({ canvas: canvas ?? document.createElement('canvas'), antialias: true, alpha: true, preserveDrawingBuffer: canvas === null })
+      // For the clip of an item, which is on its content's materials alone.
+      this.renderer.localClippingEnabled = true
+    } catch (e) {
+      if (typeof document !== 'undefined') console.error(e)
+      this.problem = `This computer gives ${APP_TITLE} no WebGL, so the 3D view cannot be drawn.`
+    }
+    if (canvas && this.renderer) this.listen(canvas)
+  }
+
+  /** The controls of a scene on the screen, and what is heard of the pointer. */
+  private listen(canvas: HTMLCanvasElement): void {
+    const controls = (this.controls = new OrbitControls(this.eye, canvas))
+    controls.addEventListener('change', () => {
+      this.target.copy(controls.target)
+      this.lens()
+      this.invalidate()
+    })
+    // The person takes the camera: it is theirs from where it is.
+    controls.addEventListener('start', () => {
+      this.move.drop()
+      this.placed = true
+      this.fitted = null
+    })
+    const on = <K extends 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'pointerleave' | 'keydown' | 'blur'>(
+      from: HTMLElement | Window,
+      type: K,
+      fn: (e: HTMLElementEventMap[K]) => void,
+      capture = false
+    ): void => {
+      from.addEventListener(type, fn as EventListener, capture)
+      this.offDom.push(() => from.removeEventListener(type, fn as EventListener, capture))
+    }
+    const at = (e: PointerEvent): [number, number] => {
+      const box = canvas.getBoundingClientRect()
+      return [e.clientX - box.left, e.clientY - box.top]
+    }
+    /** The camera is the person's again, once a press that was captured is over. */
+    const letGo = (): void => {
+      controls.enabled = true
+    }
+    /** The pointer is lost: no release of this press is to come. */
+    const lost = (): void => {
+      const from = this.pressed
+      if (!from) return
+      this.cancelPointer()
+      this.pressed = null
+      this.pressedItem = null
+      this.busy(false)
+      if (!from.captured) return
+      letGo()
+      // The camera's controls, which heard the press, are told it is over: they would turn with the next move.
+      canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId: from.pointer }))
+    }
+    /** Of another pointer than the one a layer holds, nothing is heard. */
+    const another = (e: PointerEvent): boolean => this.pressed?.captured === true && e.pointerId !== this.pressed.pointer
+    on(canvas, 'pointerdown', (e) => {
+      if (another(e)) return
+      this.pressed = { x: e.clientX, y: e.clientY, button: e.button, pointer: e.pointerId, captured: false, onTarget: false }
+      this.busy(true)
+      this.pointer('down', ...at(e), e.button === 0)
+      this.pressed.onTarget = this.pressedTarget
+      if (!this.holding) return
+      this.pressed.captured = true
+      // After the camera's controls heard the press, which come before this: they turn nothing while they are off.
+      controls.enabled = false
+    })
+    on(canvas, 'pointermove', (e) => {
+      if (another(e)) return
+      // A button held that is held no more: its release went somewhere that told nobody.
+      if (this.pressed?.captured && e.buttons === 0) lost()
+      this.pointer('move', ...at(e))
+    })
+    on(canvas, 'pointerleave', (e) => this.pointerLeft(...at(e)))
+    // Heard on the window: a press may be let go anywhere.
+    on(window, 'pointerup', (e) => {
+      const from = this.pressed
+      if (!from || another(e)) return
+      this.pressed = null
+      this.busy(false)
+      this.pointer('up', ...at(e))
+      // A captured press was the layer's, cancelled or not: it is no click.
+      if (from.captured) return letGo()
+      // A handle is its layer's and not content: a press that began on one selects nothing and places no pin.
+      if (from.onTarget || from.button !== 0 || e.target !== canvas || Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_SLOP) return
+      this.click(...at(e))
+    })
+    on(window, 'pointercancel', (e) => {
+      if (!another(e)) lost()
+    })
+    // Lost by the system, the focus gone to another window with it.
+    on(window, 'blur', () => {
+      if (this.pressed?.captured) lost()
+    })
+    // Before anything else hears it: it is the drag that Escape ends, and nothing more. The camera stays until the
+    // button is let go.
+    on(
+      window,
+      'keydown',
+      (e) => {
+        if (e.key !== 'Escape' || !this.cancelPointer()) return
+        e.preventDefault()
+        e.stopImmediatePropagation()
+      },
+      true
+    )
+  }
+
+  setItems(items: SceneItem[]): void {
+    if (!this.disposed) this.items.set(items)
+  }
+
+  /** Draws these refs in the accent colour, and no others. Those of nothing drawn here are kept for when it is. */
+  select(refs: Ref[]): void {
+    this.selected = [...refs]
+    this.paint()
+    this.invalidate()
+  }
+
+  /** Draws these parts to be seen through, by ref, each from 0 to 1 of its own opacity, and every other as it is. */
+  setOpacity(byRef: Readonly<Record<Ref, number>>): void {
+    if (this.disposed) return
+    this.opacity = { ...byRef }
+    this.paint()
+    this.invalidate()
+  }
+
+  private fade(): void {
+    const wanted = new Map<Part['mesh'], number>()
+    for (const [ref, opacity] of Object.entries(this.opacity)) {
+      if (opacity < 1) for (const { mesh } of this.partsOf(ref)?.parts ?? []) wanted.set(mesh, opacity)
+    }
+    this.fader.apply(wanted)
+  }
+
+  /** The opacity of each part that is drawn to be seen through, as its material has it: for tests. */
+  faded(): Record<Ref, number> {
+    const found: Record<Ref, number> = {}
+    const parts = this.parts()
+    for (const { ref } of parts) {
+      if (parts.some((one) => one.parent === ref)) continue
+      for (const { mesh } of this.partsOf(ref)?.parts ?? []) {
+        const [material] = ([] as Material[]).concat(mesh.material)
+        if (material?.transparent && material.opacity < 1) found[ref] = Math.round(material.opacity * 100) / 100
+      }
+    }
+    return found
+  }
+
+  private paint(): void {
+    this.highlight.clear()
+    // Under the highlight, which then keeps a faded part faded.
+    this.fade()
+    const accent = tokenNow('--accent', ACCENT)
+    for (const ref of this.selected) for (const part of this.partsOf(ref)?.parts ?? []) this.highlight.add(part, accent)
+    // Taking the highlight off puts materials back, and putting it on makes more: all are cut as they now stand.
+    this.dress()
+  }
+
+  /**
+   * What each item's content is cut, moved or hidden by from now on, by item id: an item it does not name has none.
+   * The camera stays where it is.
+   */
+  setControls(byItem: Readonly<Record<string, SceneControls>>): void {
+    if (this.disposed) return
+    this.dressed = structuredClone(byItem)
+    this.dress()
+    this.measure()
+    // After the content is as they say, which a layer that hears of them may look at.
+    this.layers.setControls(this.dressed)
+    this.invalidate()
+  }
+
+  private controlsOf(id: string): SceneControls | undefined {
+    return Object.hasOwn(this.dressed, id) ? this.dressed[id] : undefined
+  }
+
+  private dress(): void {
+    this.items.cover((id) => this.controlsOf(id)?.hidden ?? [])
+    this.clips.clear()
+    for (const { item, root, refs } of this.items.all()) {
+      if (!root || !refs) continue
+      const controls = this.controlsOf(item.id)
+      let clip: Plane | null = null
+      if (controls?.clip) {
+        const { normal, constant } = clipOf(controls.clip, item.frame)
+        this.clips.set(item.id, (clip = new Plane(new Vector3(...normal), constant)))
+      }
+      applyControls(root, refs, clip, controls)
+    }
+  }
+
+  private partsOf(ref: Ref): { drawn: Drawn; parts: Part[] } | null {
+    const parsed = parseRef(ref)
+    if (!parsed) return null
+    const drawn = this.items.get(parsed.item)
+    // An alternate has no refs, the item's own neither.
+    if (!drawn?.root || !drawn.refs || drawn.alternate) return null
+    return { drawn, parts: partsOfRef(drawn.root, drawn.refs, parsed.rest) }
+  }
+
+  /** What is drawn in the accent colour, each part named as a click on it would, in order: for tests. */
+  highlighted(): Ref[] {
+    const named = this.highlight.parts().map(({ mesh, spans }) => {
+      const drawn = this.items.all().find((one) => one.root && contentMeshes(one.root).includes(mesh))!
+      const id = drawn.item.id
+      return refOfHit(id, drawn.refs!, { object: mesh, faceIndex: spans === 'all' ? 0 : spans[0][0] }) ?? id
+    })
+    return [...new Set(named)].sort()
+  }
+
+  /** The box of a ref as it is drawn, or of everything for null; null for nothing drawn. */
+  private boxOf(ref: Ref | null): Box3 | null {
+    this.world.updateMatrixWorld()
+    const box = new Box3()
+    if (ref === null) {
+      for (const { item, root, covered } of this.items.all()) {
+        if (!root || covered) continue
+        // What is hidden is not drawn, so with any of that the box is of what is left.
+        if (!this.dressed[item.id]?.hidden.length) box.expandByObject(root)
+        else for (const mesh of contentMeshes(root)) if (isDrawn(mesh, root)) box.expandByObject(mesh)
+      }
+    } else {
+      const found = this.partsOf(ref)
+      if (!found) return null
+      for (const { mesh, spans } of found.parts) {
+        if (!isDrawn(mesh, found.drawn.root!)) continue
+        const points = mesh.geometry.getAttribute('position')
+        const { index } = mesh.geometry
+        const corners = index ?? points
+        for (const [from, to] of spans === 'all' ? [[0, corners.count / 3]] : spans) {
+          for (let i = from * 3; i < Math.min(to * 3, corners.count); i++) {
+            box.expandByPoint(new Vector3().fromBufferAttribute(points, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld))
+          }
+        }
+      }
+      // A ref only its toolkit knows the place of: its item.
+      if (found.parts.length === 0) box.expandByObject(found.drawn.root!)
+    }
+    return box.isEmpty() ? null : box
+  }
+
+  /** Brings the camera to a ref, or to the whole scene for null, still looking the way it did. */
+  frame(ref: Ref | null): Promise<boolean> {
+    return this.bring(ref, this.eye.position.clone().sub(this.target))
+  }
+
+  /** Turns the camera to a standard view of all that is drawn. */
+  setView(view: StandardView): void {
+    void this.bring(null, new Vector3(...SIDES[view]))
+  }
+
+  /** Frames what is selected and drawn here; with nothing of it, or asked again for the same, all that is drawn. */
+  fit(): void {
+    const refs = this.selected.filter((ref) => this.draws(ref))
+    const key = refs.join(' ')
+    if (refs.length === 0 || key === this.fitted || this.items.status().loading) return void this.frame(null)
+    const box = new Box3()
+    for (const ref of refs) box.union(this.boxOf(ref)!)
+    this.placed = true
+    this.dropFrame()
+    this.fitted = key
+    this.goBox(box, this.eye.position.clone().sub(this.target))
+  }
+
+  /** Frames what is at a point of the view, as a double click asks; nothing where nothing is, or on a layer's target. */
+  frameAt(x: number, y: number): void {
+    if (this.beganOnTarget) return
+    const { ref, item } = this.pick(x, y)
+    if (item !== null) void this.frame(ref ?? item)
+  }
+
+  /** A frame that will not happen: those that asked are told it is not known whether anything was drawn. */
+  private dropFrame(): void {
+    const told = this.toFrame?.told ?? []
+    this.toFrame = undefined
+    for (const tell of told) tell(true)
+  }
+
+  /**
+   * Brings the camera to a ref, or to all for null, to look from a direction: once what is awaited is read. Answers
+   * whether there was something of the ref to go to, once that is known (true where the frame is dropped).
+   */
+  private bring(ref: Ref | null, from: Vector3): Promise<boolean> {
+    const told = this.toFrame?.told ?? []
+    const placed = this.toFrame?.placed ?? this.placed
+    this.placed = true
+    this.fitted = null
+    // Of an item the scene is yet to be given, as one switched on for this: it is waited for as one being read is.
+    const awaited = ref !== null && !this.items.all().some((one) => one.item.id === parseRef(ref)?.item)
+    return new Promise((answer) => {
+      told.push(answer)
+      if (this.items.status().loading || this.items.all().length === 0 || awaited) this.toFrame = { ref, from, placed, told }
+      else {
+        this.toFrame = undefined
+        const went = this.goTo(ref, from)
+        for (const tell of told) tell(went)
+      }
+    })
+  }
+
+  /** Whether there was something of the ref to go to. */
+  private goTo(ref: Ref | null, from: Vector3, swing = true): boolean {
+    const box = this.boxOf(ref)
+    if (!box) return false
+    this.goBox(box, from, swing)
+    return true
+  }
+
+  private goBox(box: Box3, from: Vector3, swing = true): void {
+    const sphere = box.getBoundingSphere(new Sphere())
+    const { fov, aspect } = this.perspective
+    const half = MathUtils.degToRad(fov / 2)
+    const distance = (Math.max(sphere.radius, 0.5) * 0.98) / Math.sin(Math.atan(Math.tan(half) * Math.min(1, aspect)))
+    const to: CameraState = {
+      position: sphere.center.clone().addScaledVector(from.clone().normalize(), distance).toArray(),
+      target: sphere.center.toArray(),
+      fov,
+      // An orthographic camera as far, at no zoom, takes in as much.
+      ...(this.projection === 'ortho' ? { zoom: 1 } : {})
+    }
+    if (swing && this.controls) this.move.begin(this.camera(), to, performance.now())
+    else this.put(to)
+    this.invalidate()
+  }
+
+  camera(): CameraState {
+    return {
+      position: this.eye.position.toArray(),
+      target: this.target.toArray(),
+      fov: this.perspective.fov,
+      ...(this.eye === this.flat ? { zoom: this.flat.zoom } : {})
+    }
+  }
+
+  setCamera(camera: CameraState): void {
+    this.move.drop()
+    this.placed = true
+    this.dropFrame()
+    this.fitted = null
+    this.put(camera)
+    this.invalidate()
+  }
+
+  get projection(): Projection {
+    return this.eye === this.flat ? 'ortho' : 'perspective'
+  }
+
+  /**
+   * Draws in perspective or orthographic from now on, with what is looked at as large as it was: an orthographic camera
+   * comes closer by its zoom, one in perspective by coming closer. A camera on its way goes there at once.
+   */
+  setProjection(projection: Projection): void {
+    if (this.disposed || projection === this.projection) return
+    const { position, target, fov, zoom = 1 } = this.move.goal ?? this.camera()
+    this.move.drop()
+    if (projection === 'ortho') this.put({ position, target, fov, zoom: 1 })
+    else this.put({ position: position.map((n, i) => target[i]! + (n - target[i]!) / zoom) as Vec3, target, fov })
+    this.invalidate()
+  }
+
+  /** Told when the projection becomes another, whoever asked. */
+  onProjection(fn: (projection: Projection) => void): () => void {
+    this.projectionListeners.add(fn)
+    return () => void this.projectionListeners.delete(fn)
+  }
+
+  private put({ position, target, fov, zoom }: CameraState): void {
+    const was = this.eye
+    this.eye = zoom === undefined ? this.perspective : this.flat
+    this.target.fromArray(target)
+    this.eye.position.fromArray(position)
+    this.perspective.fov = fov
+    this.flat.zoom = zoom ?? 1
+    // An orbit that keeps Z up says nothing of a camera looking straight along Z: it is leant by a hair.
+    const offset = this.eye.position.clone().sub(this.target)
+    const distance = offset.length()
+    if (distance > 0 && Math.abs(offset.z) > distance * (1 - 1e-10)) this.eye.position.y -= distance * 1e-5
+    this.eye.lookAt(this.target)
+    this.lens()
+    if (this.controls) {
+      this.controls.object = this.eye
+      this.controls.target.copy(this.target)
+      this.controls.update()
+    }
+    if (this.eye !== was) for (const listener of [...this.projectionListeners]) listener(this.projection)
+  }
+
+  /** Sets how far the camera sees, and of the orthographic one how much it takes in, for where it stands. */
+  private lens(): void {
+    const distance = this.eye.position.distanceTo(this.target) || 1
+    const far = 2 * (distance + this.reach + this.target.length()) + 100
+    if (this.eye === this.flat) {
+      const half = distance * Math.tan(MathUtils.degToRad(this.perspective.fov / 2))
+      this.flat.top = half
+      this.flat.bottom = -half
+      this.flat.right = half * this.perspective.aspect
+      this.flat.left = -this.flat.right
+      // It sees behind itself too: zoomed in, it may stand among what is drawn.
+      this.flat.near = -far
+    } else this.eye.near = distance / 100
+    this.eye.far = far
+    this.eye.updateProjectionMatrix()
+  }
+
+  /** Draws the pins of these marks, and no others. Those on nothing drawn here are kept for when it is. */
+  setMarks(marks: Mark[]): void {
+    if (this.disposed) return
+    this.marks.set(marks)
+    this.syncMarks()
+    this.invalidate()
+  }
+
+  /** The pins drawn here, each with where it is in the project. */
+  pins(): Array<{ id: string; point: Vec3 }> {
+    this.world.updateMatrixWorld()
+    return this.marks.all().map(([id, sprite]) => ({ id, point: sprite.getWorldPosition(new Vector3()).toArray() }))
+  }
+
+  /** A point of the project, in the frame of an item that is here; null for one that is not. */
+  inItemFrame(item: string, point: Vec3): Vec3 | null {
+    const group = this.items.get(item)?.group
+    if (!group) return null
+    this.world.updateMatrixWorld()
+    return group.worldToLocal(new Vector3(...point)).toArray()
+  }
+
+  private changed(): void {
+    this.paint()
+    this.syncMarks()
+    const whole = this.measure()
+    const { loading } = this.items.status()
+    if (this.toFrame !== undefined) {
+      if (!loading && whole) {
+        // A scene nothing has put a camera in, asked for what it does not draw, shows all it draws.
+        const { ref, from, placed, told } = this.toFrame
+        const went = this.goTo(ref, from, false)
+        if (!went && !placed) this.goTo(null, FIRST_FROM, false)
+        this.toFrame = undefined
+        for (const tell of told) tell(went)
+      }
+    } else if (!this.placed && whole) {
+      // Until all is read, each that comes is brought into view: one that is slow holds none of the others out of it.
+      this.goTo(null, FIRST_FROM, false)
+      this.placed = !loading
+    }
+    this.invalidate()
+    for (const listener of [...this.changeListeners]) listener()
+  }
+
+  /** A pin is a place in the main content: none is drawn on an alternate. */
+  private syncMarks(): void {
+    this.marks.sync(this.items.all().filter((one) => !one.alternate))
+  }
+
+  /** The items drawn here as an alternate, each with which. */
+  alternates(): Array<{ item: string } & AlternateName> {
+    return this.items.all().flatMap(({ item, root, alternate }) => (root && alternate ? [{ item: item.id, ...alternate }] : []))
+  }
+
+  /** The box of all that is drawn, and with it how far the camera has to see. */
+  private measure(): Box3 | null {
+    const whole = this.boxOf(null)
+    this.reach = whole ? Math.max(whole.min.length(), whole.max.length()) : 0
+    return whole
+  }
+
+  status(): SceneStatus {
+    return this.items.status()
+  }
+
+  /** The parts of what is read here, item by item (`parts.ts`). */
+  parts(): ScenePart[] {
+    return this.items.all().flatMap(({ item, root, refs, covered, build }) => (root && refs ? partsIn(root, refs, item.id, covered === true, build) : []))
+  }
+
+  /** The ids of the items whose content is not drawn because a follower's covers it. */
+  covered(): string[] {
+    return this.items.all().flatMap(({ item, root, covered }) => (root && covered ? [item.id] : []))
+  }
+
+  /**
+   * The legends of what is drawn now: none for a content a follower's covers, nor for one hidden whole, as covering
+   * says it too. A clip takes none away.
+   */
+  legends(): SceneLegends {
+    return legendsShown(
+      this.items.all().flatMap(({ item, root, refs, legend, covered }) =>
+        root && refs && legend && !covered && !hiddenWhole(item.id, refs, this.controlsOf(item.id)?.hidden ?? []) ? [{ id: item.id, legend }] : []
+      )
+    )
+  }
+
+  /** Answers once each item draws or says why not: what a picture waits for. */
+  settled(): Promise<void> {
+    return this.items.settled()
+  }
+
+  /** Told when an item draws, stops or says why not. */
+  onChange(fn: () => void): () => void {
+    this.changeListeners.add(fn)
+    return () => void this.changeListeners.delete(fn)
+  }
+
+  setLayerKinds(byKind: ReadonlyMap<string, LayerKind[]>): void {
+    if (!this.disposed) this.layers.setKinds(byKind)
+  }
+
+  /** How many layers are attached to an item here. */
+  layerCount(item: string): number {
+    return this.layers.count(item)
+  }
+
+  resize(width: number, height: number, pixelRatio = 1): void {
+    if (!(width > 0 && height > 0)) return
+    this.size = { width, height }
+    this.perspective.aspect = width / height
+    this.lens()
+    this.renderer?.setPixelRatio(pixelRatio)
+    this.renderer?.setSize(width, height, false)
+    // The canvas is cleared by its new size, so it is drawn at once rather than a frame later.
+    if (this.canvas) this.render()
+  }
+
+  /** Draws it as it stands. */
+  render(): void {
+    if (!this.renderer || this.disposed) return
+    this.lens()
+    this.marks.scaleBy(this.eye === this.flat ? this.eye.position.distanceTo(this.target) / this.flat.zoom : 1)
+    aimKeyLight(this.lights.key, this.eye, this.target)
+    this.renderer.render(this.world, this.eye)
+  }
+
+  /** Draws it at the next frame: nothing is drawn unless something changed. */
+  private invalidate(): void {
+    if (!this.canvas || !this.renderer || this.disposed || this.tick) return
+    this.tick = requestAnimationFrame((now) => {
+      this.tick = 0
+      const at = this.move.step(now)
+      if (at) this.put(at)
+      this.render()
+      if (this.move.under) this.invalidate()
+    })
+  }
+
+  private ray(x: number, y: number): Raycaster {
+    this.world.updateMatrixWorld()
+    this.eye.updateMatrixWorld()
+    this.lens()
+    const ray = new Raycaster()
+    ray.setFromCamera(new Vector2((x / this.size.width) * 2 - 1, 1 - (y / this.size.height) * 2), this.eye)
+    // An orthographic ray starts where the camera stands: it is taken back to where the camera begins to see.
+    if (this.eye === this.flat) ray.ray.origin.addScaledVector(ray.ray.direction, this.flat.near)
+    return ray
+  }
+
+  /**
+   * What is at a point of the view, in its pixels from the top left. The toolkits' layers are not picked, nor what is
+   * hidden or cut away. What is drawn moved is answered where it was built.
+   */
+  pick(x: number, y: number): Pick {
+    const ray = this.ray(x, y)
+    // What a follower covers is not drawn, so a click there is on the follower. Nothing in an alternate is picked.
+    const drawn = this.items.all().filter((one) => one.root && !one.covered && !one.alternate)
+    const owner = new Map(drawn.flatMap((one) => contentMeshes(one.root!).map((mesh) => [mesh, one] as const)))
+    const seen = [...owner].filter(([mesh, one]) => isDrawn(mesh, one.root!)).map(([mesh]) => mesh)
+    const ownerOf = (object: unknown): Drawn => owner.get(object as Parameters<typeof owner.get>[0])!
+    const hit = ray.intersectObjects(seen, false).find((one) => !isCutAway(this.clips.get(ownerOf(one.object).item.id) ?? null, one.point))
+    if (!hit) return { ref: null, item: null, point: null }
+    const one = ownerOf(hit.object)
+    const point = hit.point.clone().sub(offsetInProject(hit.object, one.item.frame))
+    return { ref: refOfHit(one.item.id, one.refs!, hit), item: one.item.id, point: point.toArray(), ...(one.build === undefined ? {} : { build: one.build }) }
+  }
+
+  /** Whether anything of a ref, or of anything at all for null, is drawn here. */
+  draws(ref: Ref | null): boolean {
+    return this.boxOf(ref) !== null
+  }
+
+  /**
+   * The scene as it stands, drawn and read as a PNG of its size, on the window's ground colour, with what `over` paints
+   * on it, which is told the PNG's size in pixels.
+   */
+  async png(over?: (on: CanvasRenderingContext2D, width: number, height: number) => void): Promise<Uint8Array> {
+    if (!this.renderer) throw new Error(this.problem ?? 'The scene is gone.')
+    this.render()
+    const drawn = this.renderer.domElement
+    const paper = document.createElement('canvas')
+    paper.width = drawn.width
+    paper.height = drawn.height
+    const on = paper.getContext('2d')!
+    // What is drawn has no ground of its own, and a picture with none is read on whatever its reader has.
+    on.fillStyle = tokenNow('--ground', GROUND)
+    on.fillRect(0, 0, paper.width, paper.height)
+    on.drawImage(drawn, 0, 0)
+    over?.(on, paper.width, paper.height)
+    const blob = await new Promise<Blob | null>((done) => paper.toBlob(done, 'image/png'))
+    if (!blob) throw new Error('The picture could not be read.')
+    return new Uint8Array(await blob.arrayBuffer())
+  }
+
+  /** Where the middle of a ref is in the view, in its pixels; null for nothing drawn, or behind the camera. */
+  screenPoint(ref: Ref): { x: number; y: number } | null {
+    const box = this.boxOf(ref)
+    if (!box) return null
+    this.eye.updateMatrixWorld()
+    this.lens()
+    const at = box.getCenter(new Vector3()).project(this.eye)
+    return at.z > 1 ? null : { x: ((at.x + 1) / 2) * this.size.width, y: ((1 - at.y) / 2) * this.size.height }
+  }
+
+  /** A click at a point of the view: whoever listens is told what is there. */
+  click(x: number, y: number): Pick {
+    const picked = this.pick(x, y)
+    for (const listener of [...this.clickListeners]) listener(picked)
+    return picked
+  }
+
+  onClick(fn: (pick: Pick) => void): () => void {
+    this.clickListeners.add(fn)
+    return () => void this.clickListeners.delete(fn)
+  }
+
+  /**
+   * Tells the layers of the pointer: those of the item under it, with the ref and the point in the item's frame. It is
+   * under an item where one of that item's layers has a target there, whatever else is, and else where what is picked
+   * there is. One whose item was pressed hears the release wherever it is, with neither when it is off the item. One the
+   * pointer moves off hears one move with neither. A press by another button than the first (`first` false) takes hold
+   * of no target. A layer that captured a press hears it alone, wherever the pointer is.
+   */
+  pointer(type: 'down' | 'move' | 'up', x: number, y: number, first = true): void {
+    this.lastAt = { x, y }
+    if (type === 'down') {
+      // One still held had its release lost.
+      this.layers.cancel()
+      this.gripped = false
+      this.beganOnTarget = false
+    }
+    const held = this.layers.holds
+    if (type === 'up' && this.gripped) {
+      this.gripped = false
+      // Cancelled: the layer that held it has heard the end of it.
+      if (held === null) return
+    }
+    if (held !== null) return this.heldPointer(held, type, x, y)
+    if (!this.layers.listening()) return void (this.pressedItem = this.overItem = null)
+    const picked = this.pick(x, y)
+    const caster = this.ray(x, y)
+    const noTargets = type === 'down' && !first ? ({ noTargets: true } as const) : {}
+    const ofTarget = noTargets.noTargets ? null : this.layers.over(caster)
+    if (type === 'down') this.beganOnTarget = ofTarget !== null
+    const over = ofTarget ?? picked.item
+    if (type === 'move') {
+      if (this.overItem !== over) this.pointerLeft(x, y)
+      this.overItem = over
+    }
+    const began = type === 'up' ? this.pressedItem : null
+    if (type !== 'move') this.pressedItem = type === 'down' ? over : null
+    const to = began ?? over
+    if (to === null) return
+    this.layers.pointer(to, { type, ...this.pickedOn(to, picked), ...noTargets }, caster)
+    if (type === 'down') this.gripped = this.layers.holds !== null
+  }
+
+  /** What of a pick is of one item: the ref and the point in its frame, and neither when the pick is not on it. */
+  private pickedOn(item: string, picked: Pick): { ref: Ref | null; point: Vec3 | null } {
+    const group = picked.item === item ? this.items.get(item)?.group : undefined
+    return group ? { ref: picked.ref, point: group.worldToLocal(new Vector3(...picked.point!)).toArray() } : { ref: null, point: null }
+  }
+
+  /** A move or the up of a captured press: for the item whose layer holds it, wherever the pointer is. */
+  private heldPointer(item: string, type: 'down' | 'move' | 'up', x: number, y: number): void {
+    // So that once it is let go, a move off the item tells its layers that the pointer went.
+    this.overItem = item
+    if (type === 'up') this.pressedItem = null
+    this.layers.pointer(item, { type, ...this.pickedOn(item, this.pick(x, y)) }, this.ray(x, y))
+  }
+
+  /** Whether the last press began on a layer's target, captured or not. */
+  get pressedTarget(): boolean {
+    return this.beganOnTarget
+  }
+
+  /** Whether a layer holds the pointer: the camera is not the person's to move while one does. */
+  get holding(): boolean {
+    return this.layers.holds !== null
+  }
+
+  /** Ends a capture, as when the person presses Escape or the pointer is lost. Says whether there was one. */
+  cancelPointer(): boolean {
+    if (!this.layers.cancel()) return false
+    this.pressedItem = null
+    return true
+  }
+
+  /** The pointer is over no item: the one it was over hears it, once. With no place, it went from where it last was. */
+  pointerLeft(x = this.lastAt.x, y = this.lastAt.y): void {
+    const from = this.overItem
+    if (from === null || this.holding) return
+    this.overItem = null
+    this.layers.pointer(from, { type: 'move', ref: null, point: null, noTargets: true }, this.ray(x, y))
+  }
+
+  /** Whether a pointer button is down in the view. */
+  busy(busy: boolean): void {
+    if (busy === this.isBusy) return
+    this.isBusy = busy
+    for (const listener of [...this.busyListeners]) listener(busy)
+  }
+
+  onPointerBusy(fn: (busy: boolean) => void): () => void {
+    this.busyListeners.add(fn)
+    return () => void this.busyListeners.delete(fn)
+  }
+
+  dispose(): void {
+    if (this.disposed) return
+    this.busy(false)
+    this.disposed = true
+    this.move.drop()
+    if (this.tick) cancelAnimationFrame(this.tick)
+    for (const off of this.offDom.splice(0)) off()
+    this.controls?.dispose()
+    this.busyListeners.clear()
+    this.changeListeners.clear()
+    this.clickListeners.clear()
+    this.projectionListeners.clear()
+    this.highlight.clear()
+    this.marks.dispose()
+    this.items.clear()
+    this.layers.dispose()
+    this.renderer?.dispose()
+    this.renderer?.forceContextLoss()
+    this.renderer = null
+  }
+}

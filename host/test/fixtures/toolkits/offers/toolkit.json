@@ -1,0 +1,10 @@
+{
+  "id": "offers",
+  "name": "Offers",
+  "version": "1.0.0",
+  "sdk": "^1.0.0",
+  "description": "A fixture that knows the same folder the example does.",
+  "items": [{ "kind": "sheet", "name": "Sheet" }],
+  "dependsOn": [],
+  "main": "main.mjs"
+}

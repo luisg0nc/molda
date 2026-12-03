@@ -1,0 +1,162 @@
+#!/bin/sh
+# Start MOLDA: scripts/molda [folder]
+#
+# Works from any directory. Installs the dependencies if they are missing,
+# builds the toolkits and the app if they have not been built since their
+# sources changed, then starts Electron on the app. A folder given as the argument is opened as the project;
+# with none, MOLDA opens the one that was open last. `--` ends the options.
+#
+# MOLDA_OZONE=wayland or x11 has Electron told which platform to draw on;
+# unset, Electron chooses. --print-command says what would be started and
+# starts nothing. Nothing is written outside the repository.
+set -eu
+
+# The app's name, as host/src/shared/app.ts says it (a test holds the two equal): this file cannot import it.
+app_name=molda
+
+# The repository is the parent of this file's folder, also when called through a symlink.
+self=$0
+while [ -L "$self" ]; do
+  target=$(readlink "$self")
+  case $target in
+    /*) self=$target ;;
+    *) self=$(dirname "$self")/$target ;;
+  esac
+done
+root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd -P)
+app=$root/host
+
+complain() {
+  echo "$app_name: $1" >&2
+}
+
+usage() {
+  echo "usage: $app_name [folder]"
+  echo "       $app_name --print-command [folder]"
+  echo "  folder               a folder to open as the project (default: what was open last)"
+  echo "  --print-command      print the command that would be started, one argument a line, and start nothing"
+  echo "  MOLDA_OZONE          wayland or x11, the platform Electron is told to draw on (default: Electron chooses)"
+}
+
+# How it is used, whatever else is asked or set: the help is where MOLDA_OZONE is explained.
+case ${1-} in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+esac
+
+# The platform is passed on only when it is asked for by name. Read before anything is checked, installed,
+# built or written. Never headless: Electron crashes with it. And none at all under MOLDA_TEST=1.
+ozone=
+case ${MOLDA_OZONE-} in
+  '') ;;
+  wayland | x11)
+    [ "${MOLDA_TEST-}" = 1 ] || ozone=--ozone-platform=$MOLDA_OZONE
+    ;;
+  *)
+    complain "MOLDA_OZONE must be wayland or x11 (headless is not supported: Electron crashes with it)"
+    exit 2
+    ;;
+esac
+
+print_only=
+if [ "${1-}" = --print-command ]; then
+  print_only=1
+  shift
+fi
+# What follows `--` is a folder, whatever it begins with.
+if [ "${1-}" = -- ]; then
+  shift
+else
+  case ${1-} in
+    --*)
+      complain "unknown option: $1"
+      usage >&2
+      exit 2
+      ;;
+  esac
+fi
+if [ $# -gt 1 ]; then
+  complain "expected at most one argument, a project folder"
+  exit 2
+fi
+project_given=0
+if [ $# -eq 1 ]; then
+  project_given=1
+  if [ ! -d "$1" ]; then
+    complain "not a folder: $1"
+    exit 2
+  fi
+  MOLDA_PROJECT=$(CDPATH= cd -- "$1" && pwd -P)
+  export MOLDA_PROJECT
+fi
+
+# The command, made once: what --print-command prints is what is started. The folder is not an argument of
+# it: it goes in the environment, as MOLDA_PROJECT.
+set -- "$app/node_modules/.bin/electron" "$app"
+[ -z "$ozone" ] || set -- "$@" "$ozone"
+if [ -n "$print_only" ]; then
+  # All of what is started: the folder goes in the environment, and is said first when there is one.
+  [ $project_given = 0 ] || printf 'MOLDA_PROJECT=%s\n' "$MOLDA_PROJECT"
+  printf '%s\n' "$@"
+  exit 0
+fi
+
+for tool in node pnpm; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    complain "'$tool' was not found on PATH"
+    exit 1
+  fi
+done
+
+# A toolkit with a build of its own (`build.mjs`) needs its dependencies installed, and has its result in `dist/`.
+lacks() {
+  for recipe in "$root"/toolkits/*/build.mjs; do
+    [ ! -f "$recipe" ] || [ -d "${recipe%/*}/$1" ] || return 0
+  done
+  return 1
+}
+
+if [ ! -d "$root/node_modules" ] || [ ! -d "$app/node_modules" ] || lacks node_modules; then
+  echo "$app_name: installing dependencies" >&2
+  (cd "$root" && pnpm install) >&2 || {
+    complain "installing the dependencies failed"
+    exit 1
+  }
+fi
+
+# Built once (`pnpm build`: the toolkits, then the app), and again whenever what a
+# source or the build's own configuration holds is other than at the last build that succeeded. The stamp is a hash of those files, their paths and their contents, not a time: a checkout
+# or a touch that leaves every one as it was builds nothing, and any change of one, a file added, removed or renamed
+# among them, builds again. The build's own files will not do as a stamp, since the main bundle is written before the
+# renderer is compiled, and a build that then fails would leave it looking fresh. Tests and notes are not built.
+# The hash tool, chosen once: sha256sum (coreutils), else shasum. Both print `<hash>  <name>`.
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256=sha256sum
+elif command -v shasum >/dev/null 2>&1; then
+  sha256='shasum -a 256'
+else
+  complain "neither sha256sum nor shasum was found on PATH"
+  exit 1
+fi
+sources() {
+  (cd "$root" && find host/src host/package.json host/electron.vite.config.ts host/tsconfig.json sdk/src sdk/package.json toolkits pnpm-lock.yaml \
+    \( -name node_modules -o -name dist \) -prune -o \
+    -type f ! -name '*.test.ts' ! -name '*.test.tsx' ! -name '*.md' -print0 |
+    LC_ALL=C sort -z | xargs -0 $sha256 | $sha256 | cut -d ' ' -f 1)
+}
+stamp=$app/out/.built
+held=$(sources)
+if [ ! -f "$stamp" ] || [ ! -f "$app/out/main/index.js" ] || [ ! -f "$app/out/preload/index.js" ] || [ ! -f "$app/out/renderer/index.html" ] || lacks dist ||
+  [ "$(cat "$stamp")" != "$held" ]; then
+  echo "$app_name: building the app" >&2
+  # The stamp is of what the sources held when the build began: one saved while it ran is a change.
+  (cd "$root" && pnpm build) >&2 || {
+    complain "building the app failed"
+    exit 1
+  }
+  printf '%s\n' "$held" >"$stamp.tmp" && mv -f -- "$stamp.tmp" "$stamp"
+fi
+
+exec "$@"

@@ -1,0 +1,30 @@
+{
+  "molda": {
+    "description": "A Linux workbench where an AI coding agent builds parts, boards and their checks with toolkits",
+    "topics": ["molda", "cad", "pcb", "electron", "linux", "claude-code", "mcp"],
+    "website": "https://molda.luisg.me",
+    "languages": ["javascript-typescript", "actions"],
+    "checks": ["Unit, typecheck, guard", "E2E", "SDK tarball", "Package", "Dependency review"]
+  },
+  "torno": {
+    "description": "torno for MOLDA: parts written in Python with build123d and built on your computer",
+    "topics": ["molda-toolkit", "cad", "build123d", "python", "3d-printing"],
+    "website": "https://molda.luisg.me/torno/",
+    "languages": ["javascript-typescript", "python", "actions"],
+    "checks": ["Unit, typecheck, pack", "Engine", "Dependency review"]
+  },
+  "pino": {
+    "description": "pino for MOLDA: circuit boards written in Python and built with KiCad",
+    "topics": ["molda-toolkit", "pcb", "kicad", "electronics", "python"],
+    "website": "https://molda.luisg.me/pino/",
+    "languages": ["javascript-typescript", "python", "actions"],
+    "checks": ["Unit, typecheck, pack", "Engine", "Dependency review"]
+  },
+  "limite": {
+    "description": "limite for MOLDA: strength checks of torno parts, meshed with gmsh and solved with CalculiX",
+    "topics": ["molda-toolkit", "fea", "calculix", "gmsh", "python"],
+    "website": "https://molda.luisg.me/limite/",
+    "languages": ["javascript-typescript", "python", "actions"],
+    "checks": ["Unit, typecheck, pack", "Engine", "Dependency review"]
+  }
+}

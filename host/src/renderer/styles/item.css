@@ -1,0 +1,1658 @@
+/* A project's two columns, the page of an item and of the Assembly, Compare, and the shared scene. */
+
+/* ---- A project: the page that is open on the left, and the chat on the right ---- */
+
+.project-screen {
+  display: grid;
+  /* The chat's width is the person's or the default, set by code (shared/chatWidth.ts). */
+  grid-template-columns: minmax(0, 1fr) var(--chat-width);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  background: var(--surface);
+}
+
+.project-page,
+.project-chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* What stands over the open page, such as the drawer of a scope (brief.css), stands within it. */
+.project-page {
+  position: relative;
+}
+
+.project-chat {
+  position: relative;
+  border-left: 1px solid var(--line);
+}
+
+/* The handle astride a column's inner edge (ui/columnResize.tsx): the chat's and an item's panels'. A bar of ink-2
+   shows it under the pointer and with the focus. */
+.column-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.chat-resizer {
+  left: -4px;
+}
+
+.panels-resizer {
+  right: -4px;
+}
+
+.column-resizer::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 3px;
+  content: '';
+}
+
+.column-resizer:hover::after {
+  background: var(--line-2);
+}
+
+.column-resizer:focus-visible {
+  outline: none;
+}
+
+.column-resizer:focus-visible::after,
+.column-resizer:active::after {
+  background: var(--ink-2);
+}
+
+/* ---- The page of one item, or the Assembly: its head, and under it the view with its columns ---- */
+
+.item-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.item-page-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.item-page-built-with {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.item-back {
+  flex: none;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px 0 10px;
+  border-color: transparent;
+  background: var(--sunk);
+}
+
+.item-back:hover {
+  border-color: var(--line-2);
+}
+
+.item-page-title {
+  min-width: 0;
+  font-size: 18px;
+}
+
+/* One made with an item's id is set as ids are. */
+.item-page-title.num {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* On an item's own page a long id is cut short: its whole is its title's. Compare's says its builds after it. */
+.item-page:not(.compare-page) .item-page-title.num {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The panels, the view on show, and what applies. */
+.item-page-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---- The item's builds, at the foot of its page: one line, and open a table of them by day (BuildStrip.tsx) ---- */
+
+.build-strip {
+  container-type: inline-size;
+  flex: none;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12.5px;
+}
+
+/* The whole line is the press that opens and folds it. */
+.build-strip-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.build-strip-bar:focus-visible {
+  outline-offset: -2px;
+}
+
+.build-strip-bar:hover {
+  background: var(--sunk);
+}
+
+.build-strip-bar .chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.build-strip-bar[aria-expanded='false'] .chevron {
+  transform: rotate(-90deg);
+}
+
+.build-strip-name {
+  flex: none;
+  font-weight: 600;
+}
+
+/* The sentence about the newest build: its number set large, the rest cut where the line ends. */
+.build-strip-newest {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.build-strip-head {
+  flex: none;
+  font-family: var(--font-name);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.build-strip-head[data-tone='failed'] {
+  color: var(--fail);
+}
+
+.build-strip-head[data-tone='errors'] {
+  color: var(--warn);
+}
+
+.build-strip-said {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+}
+
+/* A bar for each of the last builds, the newest at the right. How one came out is its height as well as its colour. */
+.build-trail {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 3px;
+  height: 22px;
+}
+
+.build-trail-bar {
+  display: block;
+  width: 6px;
+  height: 22px;
+  border-radius: 2px;
+}
+
+.build-trail-ok {
+  background: var(--ok);
+}
+
+.build-trail-errors {
+  height: 16px;
+  background: var(--warn);
+}
+
+.build-trail-failed {
+  height: 10px;
+  background: var(--fail);
+}
+
+.build-trail-running {
+  box-sizing: border-box;
+  border: 2px solid var(--ink);
+}
+
+/* How a build came out, as a shape as well as a colour: a disc, a diamond, a square, and a ring for one that runs. */
+.build-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  color: var(--raised);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.build-mark-ok {
+  background: var(--ok);
+}
+
+.build-mark-errors {
+  border-radius: 7px 2px;
+  background: var(--warn);
+}
+
+.build-mark-failed {
+  border-radius: 3px;
+  background: var(--fail);
+}
+
+.build-mark-running {
+  box-sizing: border-box;
+  border: 2px dashed var(--ink);
+}
+
+.build-strip-problem {
+  margin: 0;
+  padding: 0 14px 6px;
+}
+
+/* The table, the newest at the top, in a height that leaves the view most of the page. */
+.build-strip-body {
+  max-height: min(210px, 30vh);
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  background: var(--raised);
+}
+
+.build-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.build-table th,
+.build-table td {
+  padding: 5px 8px;
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.build-table th:first-child,
+.build-table td:first-child {
+  padding-left: 14px;
+}
+
+.build-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--raised);
+  box-shadow: 0 1px 0 var(--line-2);
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.build-table .build-day th {
+  background: var(--surface);
+  color: var(--ink-2);
+  font-family: var(--font-name);
+  font-size: 13px;
+}
+
+.build-table .build-row {
+  border-bottom: 1px solid var(--line);
+  /* A row the keys bring into sight comes out from under the headings. */
+  scroll-margin-top: 56px;
+}
+
+.build-table .build-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.build-table .build-row:focus-within {
+  background: var(--sunk);
+}
+
+.build-table td:nth-child(2) {
+  width: 30%;
+}
+
+.build-table td:nth-child(3) {
+  width: 26%;
+}
+
+.build-table td:nth-child(4) {
+  width: 20%;
+}
+
+.build-cell-number,
+.build-cell-when,
+.build-cell-actions {
+  white-space: nowrap;
+}
+
+/* A mark stands at the left of its words. */
+.build-table .build-mark,
+.build-table .build-by {
+  float: left;
+  margin: 2px 6px 0 0;
+}
+
+.build-table .build-by {
+  width: 14px;
+  height: 14px;
+}
+
+/* What is said at length is held to a few lines, and scrolls: all of it is there for the keys and a reader of the screen. */
+.build-table .build-row-head,
+.build-table .build-row-why,
+.build-table .build-row-changed {
+  max-height: 3lh;
+  overflow-y: auto;
+}
+
+.build-table .build-row-foot {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+/* On a narrow page each build folds back to a row of its own, with no headings over it. */
+@container (max-width: 700px) {
+  .build-table,
+  .build-table tbody,
+  .build-table .build-day,
+  .build-table .build-day th {
+    display: block;
+  }
+
+  .build-table thead {
+    display: none;
+  }
+
+  .build-table .build-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    padding: 4px 6px 4px 14px;
+  }
+
+  .build-table .build-row td {
+    width: auto;
+    min-width: 0;
+    padding: 1px 8px 1px 0;
+  }
+
+  .build-table .build-row td:empty {
+    display: none;
+  }
+
+  /* With no heading over it, a version says whose it is. */
+  .build-table td[data-of]::before {
+    content: attr(data-of) ' ';
+  }
+
+  .build-table .build-cell-actions {
+    margin-left: auto;
+  }
+}
+
+/* The column of the item's panels: tags on the pegboard, which scrolls when there are more than fit. */
+.item-panels {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  /* The person's width or the default, set by code (shared/columns.ts). */
+  width: var(--panels-width, 236px);
+  min-height: 0;
+  border-right: 1px solid var(--line);
+}
+
+.item-panels-board {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 12px 24px;
+}
+
+.item-panel {
+  flex: none;
+  min-width: 0;
+}
+
+.item-panel-name {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+
+/* The name is the button that folds the panel: the chevron points aside while it is folded. */
+.item-panel-name button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item-panel-name .chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.item-panel-name button[aria-expanded='false'] {
+  margin-bottom: -8px;
+}
+
+.item-panel-name button[aria-expanded='false'] .chevron {
+  transform: rotate(-90deg);
+}
+
+.item-panel-body[hidden] {
+  display: none;
+}
+
+.item-panel-body {
+  overflow-x: auto;
+  font-size: 13px;
+}
+
+.item-view {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px;
+}
+
+/* A view with the bar of its tools on it. */
+.view-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Down the left edge of the view, halfway: a view's own corners are its to use. */
+.view-tools {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transform: translateY(-50%);
+}
+
+/* Each group is a pill of its own; an empty one is not there to be seen. */
+.view-tools-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2), var(--shadow-tag);
+}
+
+.view-tools-group:empty {
+  display: none;
+}
+
+.view-tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.view-tool:hover {
+  background: var(--sunk);
+}
+
+/* A tool its toolkit says is off for this item: dimmed, with its words in the tip, and no press does anything. */
+.view-tool[aria-disabled='true'] {
+  cursor: default;
+}
+
+/* The face alone: its tip stays as it is, since the words in it are why. */
+.view-tool[aria-disabled='true'] > :not(.view-tip) {
+  opacity: 0.4;
+}
+
+.view-tool[aria-disabled='true']:hover {
+  background: transparent;
+}
+
+/* The tool in hand, filled as a held toggle is. */
+.view-tool[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+/* What a button of a view is, beside it, while the pointer or the keys are on it. */
+.view-tip {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 10px);
+  z-index: 4;
+  display: grid;
+  visibility: hidden;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: center;
+  gap: 2px 8px;
+  width: max-content;
+  max-width: 240px;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2), var(--shadow-tag);
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.view-tool:hover > .view-tip,
+.view-tool:focus-visible > .view-tip {
+  visibility: visible;
+}
+
+.view-tip-name {
+  font-weight: 600;
+}
+
+.view-tip-does {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+
+/* The view takes the focus for the keys of its tools, with no ring of its own: what is in it has its own. */
+.view-stage:focus {
+  outline: none;
+}
+
+/* ---- A toolkit's scene tools, in their place of the bar, and the cards of the active ones (SceneToolBar.tsx) ---- */
+
+/* The icon is the toolkit's shape alone, filled with the button's ink. */
+.scene-tool-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
+/* A tool with no icon that can be drawn has its name: as wide as that, to a limit. Its tip is not cut with it. */
+.view-tool.view-tool-named {
+  width: auto;
+  min-width: 32px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.scene-tool-name {
+  display: block;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A choice's button, and beside it the menu of its options. */
+.scene-tool-choice {
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+
+.view-menu.scene-tool-menu {
+  right: auto;
+  left: calc(100% + 10px);
+  z-index: 4;
+  width: max-content;
+  max-width: 240px;
+}
+
+.view-menu.scene-tool-menu button[aria-current='true'] {
+  font-weight: 700;
+}
+
+/*
+ * The host's width and place, whatever a card draws: at the top left, beside the bar, clear of the camera's controls
+ * on the right and the legends under them. One that is taller scrolls with the others.
+ */
+.scene-tool-cards {
+  position: absolute;
+  top: 12px;
+  left: 60px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 260px;
+  max-width: calc(100% - 72px);
+  max-height: 55%;
+  overflow-y: auto;
+}
+
+.scene-tool-card {
+  flex: none;
+  overflow-x: auto;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2), var(--shadow-tag);
+  font-size: 13px;
+}
+
+/* ---- "Applies here": a column, or where the page has little room a rail until it is opened (shared/columns.ts) ---- */
+
+.applies {
+  flex: none;
+  width: 276px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 14px;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.applies-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px 4px;
+}
+
+.applies-name {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 15px;
+}
+
+.applies-of {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.applies-count {
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* What the person may add, at the head of the column: an entry, and with a part selected a note pinned on it. */
+.applies-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.applies-actions > .entry-add,
+.applies-actions > .entry-form {
+  width: 100%;
+}
+
+.applies-fold {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.applies-fold:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.applies[data-folded] {
+  width: 56px;
+  overflow: hidden;
+  padding: 12px 0;
+}
+
+.applies-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.applies-icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.applies-icon:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+/* It waits for the person: filled with the accent. Its title says it too. */
+.applies-icon[data-tone='q-wait'],
+.applies-icon[data-tone='q-wait']:hover {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* A verdict: a mark at its corner, round for passing and square for failing. */
+.applies-icon[data-tone='pass']::after,
+.applies-icon[data-tone='fail']::after {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--ok);
+  content: '';
+}
+
+.applies-icon[data-tone='fail']::after {
+  border-radius: 2px;
+  background: var(--fail);
+}
+
+.applies-more {
+  flex: none;
+  min-width: 38px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sunk);
+  color: var(--ink-2);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+/* Read from the foot up. */
+.applies-rail-name {
+  max-height: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+  font-family: var(--font-name);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+@media (max-width: 1340px) {
+  .applies:not([data-folded]) {
+    width: 248px;
+  }
+}
+
+/* ---- Compare: two builds side by side, and under them what changed ---- */
+
+.compare-sides {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.compare-side {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.compare-side + .compare-side {
+  border-left: 2px solid var(--line-2);
+}
+
+.compare-side-name {
+  margin: 0;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--sunk);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Each side has half the room: its panels give way to its view. */
+.compare-side .item-panels {
+  width: min(208px, 40%);
+}
+
+.compare-lines {
+  flex: none;
+  max-height: 25vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.compare-note {
+  margin: 0;
+  padding: 8px 16px;
+}
+
+/* ---- The Assembly's items that are not placed yet: a strip under its head ---- */
+
+.unplaced {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.unplaced-name {
+  font-size: 14px;
+}
+
+.unplaced-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unplaced-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* ---- The shared scene, which takes all the room of its view ---- */
+
+.item-view.item-scene {
+  overflow: hidden;
+  padding: 0;
+}
+
+/* The canvas draws no ground of its own: this one shows through it, and is the theme's as the theme changes. */
+.scene-view {
+  position: relative;
+  height: 100%;
+  background-color: var(--sunk);
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-position: -1px -1px;
+  background-size: 32px 32px;
+}
+
+.scene-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* The size is the room's, whatever the pixels it is drawn with. */
+.scene-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* A scene with nothing built in it: one line on the page's ground, in the place of the grid. */
+.scene-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.scene-no-gl {
+  position: relative;
+  padding: 8px 16px;
+  color: var(--warn);
+}
+
+/* The lower left, filled from the bottom up. It lets the pointer through to the view, but for the list. */
+.scene-corner {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  bottom: 28px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+/* The legends of what is drawn. `shared/legend.ts` has the same measures, which a picture is painted by. */
+.scene-legends {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.scene-legend {
+  width: 176px;
+  margin: 0;
+  padding: 10px;
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 14px;
+  overflow-wrap: anywhere;
+}
+
+.scene-legend p {
+  margin: 0;
+}
+
+.scene-legend .scene-legend-id {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A text of the scale is placed by its middle, so half a line of it is past each end of the bar. */
+.scene-legend-scale {
+  position: relative;
+  height: 120px;
+  margin: 15px 0 7px;
+}
+
+.scene-legend-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 14px;
+}
+
+.scene-legend-text {
+  position: absolute;
+  right: 0;
+  left: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+/* A line of ink with the card's colour on both sides of it reads on any colour of a ramp. */
+.scene-legend-line {
+  position: absolute;
+  left: 0;
+  width: 18px;
+  height: 1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--raised);
+  transform: translateY(-50%);
+}
+
+/* Padding, not a margin, which would be one with the scale's: the picture counts both. */
+.scene-legend .scene-legend-note {
+  padding-top: 4px;
+  color: var(--muted);
+}
+
+.scene-legend.scene-legend-more {
+  width: 80px;
+  color: var(--muted);
+}
+
+.scene-problems {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  pointer-events: auto;
+  max-width: 70%;
+  max-height: 50%;
+  overflow-y: auto;
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2);
+  color: var(--warn);
+  font-size: 12px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.scene-hint {
+  position: absolute;
+  right: 12px;
+  bottom: 6px;
+  left: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+  pointer-events: none;
+}
+
+/* What the scene controls do to an item here, each with its way off. Over the line of an empty scene too. */
+.scene-controls {
+  position: absolute;
+  top: 12px;
+  /* Beside the camera's controls, which have the corner. */
+  right: 192px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 70%;
+  max-height: 50%;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.scene-controls li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 3px 3px 6px;
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+
+/* ---- The camera's controls, in the top right of a scene: the cube, the projection and Fit ---- */
+
+.view-camera {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.view-cube {
+  position: relative;
+  width: 96px;
+  height: 96px;
+}
+
+.view-cube svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.view-cube polygon {
+  fill: var(--raised);
+  stroke: var(--line-2);
+  stroke-linejoin: round;
+}
+
+/* The three faces are told apart by their shade, as a lit cube's are. */
+.view-cube g[data-face='front'] polygon {
+  fill: var(--surface);
+}
+
+.view-cube g[data-face='right'] polygon {
+  fill: var(--sunk);
+}
+
+.view-cube text {
+  fill: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.view-cube text.view-cube-key {
+  fill: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+}
+
+.view-cube circle {
+  fill: var(--ink-2);
+  stroke: var(--raised);
+  stroke-width: 2;
+}
+
+/* The picture under the face the pointer or the keys are on is filled. */
+.view-cube:has(.view-cube-face[data-face='top']:is(:hover, :focus-visible)) g[data-face='top'] polygon,
+.view-cube:has(.view-cube-face[data-face='front']:is(:hover, :focus-visible)) g[data-face='front'] polygon,
+.view-cube:has(.view-cube-face[data-face='right']:is(:hover, :focus-visible)) g[data-face='right'] polygon {
+  fill: var(--accent);
+}
+
+.view-cube:has(.view-cube-face:is(:hover, :focus-visible)[data-face='top']) g[data-face='top'] text,
+.view-cube:has(.view-cube-face:is(:hover, :focus-visible)[data-face='front']) g[data-face='front'] text,
+.view-cube:has(.view-cube-face:is(:hover, :focus-visible)[data-face='right']) g[data-face='right'] text {
+  fill: var(--on-accent);
+}
+
+.view-cube button {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* The button is cut to its face, and an outline would be cut with it: the fill shows where the keys are. */
+.view-cube-face:focus-visible {
+  outline: none;
+}
+
+.view-cube-corner {
+  top: calc(52% - 9px);
+  left: calc(50% - 9px);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+.view-more {
+  position: relative;
+}
+
+.view-more-button,
+.view-pill,
+.view-menu {
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2), var(--shadow-tag);
+}
+
+.view-more-button {
+  width: 34px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.view-menu {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 6px);
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: var(--radius-control);
+}
+
+.view-menu button {
+  padding: 4px 14px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.view-pill {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+}
+
+.view-pill button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.view-menu button:hover,
+.view-menu button:focus-visible,
+.view-more-button:hover,
+.view-pill button:hover {
+  background: var(--sunk);
+}
+
+.view-pill button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.view-pill button[aria-pressed='true'] kbd {
+  color: var(--ink);
+}
+
+/* Where the camera's controls stand: the view's top right corner. */
+.view-side {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 3;
+  max-width: calc(100% - 24px);
+}
+
+/* ---- The tree of parts, the app's own panel of the left column (PartsTree.tsx) ---- */
+
+.parts-list {
+  font-size: 12px;
+}
+
+.parts-list h4 {
+  margin: 6px 0 2px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.parts-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* In the Assembly: what stands on an item, and why one of them cannot be drawn. */
+.parts-on,
+.parts-list li > ul {
+  margin-left: 8px;
+  padding-left: 7px;
+  border-left: 1px solid var(--line);
+}
+
+.parts-kind {
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 11px;
+}
+
+.parts-why {
+  margin: 0 0 2px 19px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* A row: the fold, the colour, the name, and at its end the opacity, "show only" and the eye. */
+.parts-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 2px;
+  border-radius: var(--radius-control);
+}
+
+.parts-row:hover {
+  background: var(--sunk);
+}
+
+/* What is selected: the accent as a fill. */
+.parts-row[data-selected] {
+  background: var(--accent-soft);
+}
+
+.parts-row[data-hidden] .parts-name,
+.parts-row[data-hidden] .parts-swatch {
+  opacity: 0.45;
+}
+
+.parts-gap,
+.parts-icon,
+.parts-eye {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.parts-gap {
+  width: 14px;
+}
+
+.parts-icon {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.parts-icon:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.parts-tool .scene-tool-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* A switch of an item's toolkit that is on: the ink, as the bar's tools are, never the accent. */
+.parts-tool[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.parts-tool[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.parts-tool .scene-tool-name {
+  max-width: 3.5ch;
+  font-size: 9px;
+}
+
+.parts-fold {
+  width: 14px;
+}
+
+.parts-fold .chevron {
+  width: 12px;
+  height: 12px;
+}
+
+.parts-fold[aria-expanded='false'] .chevron {
+  transform: rotate(-90deg);
+}
+
+.parts-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+
+/* The name takes what is left, and with it a press on the row. In a narrow column the slider gives it room. */
+.parts-name {
+  flex: 1 1 0;
+  align-self: stretch;
+  min-width: 7ch;
+  overflow: hidden;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The slider has its room at all times, and is seen on the row in hand and where it is set. */
+.parts-opacity {
+  flex: 0 1 58px;
+  width: 58px;
+  min-width: 36px;
+  margin: 0;
+  accent-color: var(--ink-2);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.parts-row:hover .parts-opacity,
+.parts-row:focus-within .parts-opacity,
+.parts-opacity[data-set] {
+  opacity: 1;
+}
+
+/* The eye is a switch: the box itself is not seen, and lies over its picture. */
+.parts-eye {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--ink-2);
+}
+
+.parts-eye input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.parts-eye svg {
+  pointer-events: none;
+}
+
+.parts-eye:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.parts-eye:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.parts-eye:has(input:disabled) {
+  opacity: 0.4;
+}
+
+.parts-all {
+  margin: 4px 2px 0;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--line-2);
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.parts-all:hover {
+  background: var(--sunk);
+}
+
+/* In the place of the rows, of an item drawn as an alternate: which it is, and the way back. */
+.parts-alternate {
+  margin: 2px 4px;
+  line-height: 2;
+}
+
+/* ---- The sheet of keys, over the window ---- */
+
+.view-keys-layer {
+  /* It covers the bar, which is the window's drag region: a press on it there has to reach the page. */
+  -webkit-app-region: no-drag;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.view-keys {
+  width: min(520px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 14px 18px 18px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2), var(--shadow-tag);
+  font-size: 13px;
+}
+
+.view-keys header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.view-keys h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.view-keys h4 {
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+
+.view-keys dl {
+  margin: 8px 0 0;
+}
+
+.view-keys dl div {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.view-keys dt {
+  font-weight: 600;
+}
+
+.view-keys dd {
+  margin: 0;
+}
+
+/* The toolkit's view draws into an element that has all the room there is. */
+.view-body {
+  height: 100%;
+}
+
+.view-words {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* The Assembly's Explode: its amount, in a card of the bar's cards (ExplodeTool.tsx). */
+.explode-amount {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.explode-amount input {
+  min-width: 0;
+  accent-color: var(--ink);
+}

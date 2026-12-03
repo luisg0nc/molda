@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- MOLDA: the four corners of a frame around a piece, on a tile of its signal yellow. One file for both themes. -->
+  <rect x="2" y="2" width="60" height="60" rx="13" fill="#F5C400"/>
+  <path d="M12 12h16v6H18v10h-6z" fill="#1E2427"/>
+  <path d="M52 12H36v6h10v10h6z" fill="#1E2427"/>
+  <path d="M12 52h16v-6H18V36h-6z" fill="#1E2427"/>
+  <path d="M52 52H36v-6h10V36h6z" fill="#1E2427"/>
+  <path d="M32 23l9 9-9 9-9-9z" fill="#FFFFFF"/>
+</svg>

@@ -1,0 +1,39 @@
+---
+import Quickstart from '../layouts/Quickstart.astro'
+---
+<Quickstart title="First run of MOLDA" description="What MOLDA shows the first time you start it, how a project begins, and what is on the screen once it is open.">
+  <h1>First run</h1>
+  <p class="lede">On the first start nothing is set up yet. MOLDA says so, and none of it is an error.</p>
+
+  <section id="ready" data-lit="claude uv torno pino limite" data-say="What has to be ready before a project is any use.">
+    <h2>See what's ready</h2>
+    <p>Open the Toolkits room. Its first line is about Claude Code: <b>Claude Code is ready</b>, or that it wasn't found. Under it is each toolkit. Until you've made a toolkit's environment, it says <b>Not set up yet</b>.</p>
+    <p>Press <b>Make it now</b> under each toolkit you want. MOLDA shows what the setup prints, and you can cancel it. If you're offline, the setup fails and says so. Connect, then press <b>Make it now</b> again.</p>
+    <p>The <a href="/install/#toolkits">install page</a> says what each one fetches and what you install yourself.</p>
+  </section>
+
+  <section id="project" data-lit="molda" data-say="A project is a folder of yours.">
+    <h2>Start a project</h2>
+    <p>With no projects yet, MOLDA opens on one question: <b>What are you making?</b> Later, it's behind <b>New project</b> in the Projects room.</p>
+    <ol>
+      <li>Write what you're making in your own words: what it has to do or fit, and what you have already, such as sizes or parts.</li>
+      <li>Check the toolkits under the box. The ones that come with MOLDA and are ready start switched on.</li>
+      <li>Drop in photos, PDFs or STEP files if you have them. They're kept with the project as references.</li>
+      <li>Press <b>Start</b>, choose where the project's folder goes, name it and press <b>Create</b>.</li>
+    </ol>
+    <p>Your words become the first entry of the project's brief and the first thing Claude is sent. If you already have a folder, press <b>Open a folder</b> instead.</p>
+  </section>
+
+  <section id="screen" data-lit="molda claude" data-say="You and Claude work in the same window.">
+    <h2>What's on the screen</h2>
+    <p>The chat with Claude stays beside the page you're on. The head of the chat has the project's toolkits, with a light that says how they stand. A chat that's already running keeps the toolkits it started with.</p>
+    <p>The chat has a mode. In <b>Ask before edits</b>, MOLDA shows you a card before Claude does something that writes your files, such as making an item. <b>Accept edits</b> lets it get on with them. <b>Plan first</b> lets it plan and change nothing.</p>
+    <p>The <b>Map</b> is the project on one board: a line with your words and how many questions are waiting for you, a card for each item and the links between them. The <b>Assembly</b> draws every placed item together in one 3D view.</p>
+  </section>
+
+  <section id="folder" data-lit="molda" data-say="Plain files, in a folder you chose.">
+    <h2>What's in the folder</h2>
+    <p>Each item is a folder of the project, and <code>molda.json</code> lists them. Under <code>.molda/</code>, MOLDA keeps the brief and each build's record and sources. Saved exports go to <code>exports/</code>. MOLDA never runs git, so what you put under version control is up to you.</p>
+    <p class="next"><a class="btn primary" href="/part-and-board/">Next: From nothing to a part and a board</a></p>
+  </section>
+</Quickstart>

@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "process": "print",
+  "material": "PETG",
+  "print": { "down": "-z", "walls_mm": 1.2, "top_bottom_mm": 1.0, "infill": { "percent": 20, "pattern": "gyroid" }, "layer_mm": 0.2 },
+  "parts": { "lid": { "print": { "down": "-z" } } },
+  "note": "Assumed: PETG. The tub prints on its floor and the lid flat."
+}

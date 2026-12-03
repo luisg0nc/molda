@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "next": 3,
+  "seq": 2,
+  "entries": [
+    {
+      "id": "E1",
+      "kind": "words",
+      "scope": { "on": "project" },
+      "text": "A panel for a flight sim: six buttons in a printed box, held off the desk on a clamp arm.",
+      "by": "person",
+      "madeAt": "2026-11-30T12:00:00.000Z",
+      "seq": 1
+    },
+    {
+      "id": "E2",
+      "kind": "requirement",
+      "scope": { "on": "link", "link": "fit" },
+      "text": "The board fits inside the box with at least 1 mm to spare.",
+      "by": "person",
+      "madeAt": "2026-11-30T12:01:00.000Z",
+      "seq": 2,
+      "check": { "test": "fits-inside", "a": "buttons/board", "b": "box/tub/F22", "mm": 1 }
+    }
+  ]
+}

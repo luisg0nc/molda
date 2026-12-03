@@ -1,0 +1,13 @@
+---
+// "How it works" is a section of the home page. This address was a page of its own and still answers: it leads there,
+// with no script, and is in no header.
+import Base from '../layouts/Base.astro'
+---
+<Base title="How MOLDA works" description="This address leads to the home page, which shows how MOLDA works on one project, from the first sentence to two parts that fit." canonical="/">
+  <meta slot="head" http-equiv="refresh" content="0; url=/#how-it-works" />
+  <main id="main" style="max-width: 640px; margin: 0 auto; padding: 80px 16px;">
+    <h1 style="font-size: 56px; margin-bottom: 20px;">How it works</h1>
+    <p>It's on the home page now.</p>
+    <p><a class="btn primary" href="/#how-it-works">See how it works</a></p>
+  </main>
+</Base>

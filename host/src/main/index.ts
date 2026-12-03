@@ -1,0 +1,1067 @@
+import { existsSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { app, BrowserWindow, dialog, Menu, nativeImage, type NativeImage, nativeTheme, protocol, shell } from 'electron'
+import { APP, APP_TITLE, envName, toolName, WM_CLASS } from '../shared/app'
+import type { CompareAnswer, CompareAsk } from '../shared/compare'
+import type { LookAnswer } from '../shared/look'
+import type { ProjectInfo } from '../shared/project'
+import type { Theme } from '../shared/theme'
+import { Checker, newestGood } from './brief/checks'
+import { briefDesk } from './brief/desk'
+import { briefPrompt } from './brief/promptLine'
+import { Questions } from './brief/questions'
+import { answerElsewhere, BriefStore } from './brief/store'
+import { Builds } from './builds'
+import { followGoodBuilds } from './builds/followed'
+import { SessionBuilds } from './builds/hold'
+import { Carry, type StampDeps } from './carry'
+import { compareBuilds } from './compare'
+import { openConfig } from './configStore'
+import { failedExit } from './failedExit'
+import { firstPaint, followTheme, frameOptions, MIN_WINDOW, windowSize } from './frame'
+import { GoBackDesk } from './goBack'
+import { HostDomain, lookingLine } from './hostDomain'
+import { startHttp } from './http'
+import { registerIpc } from './ipc'
+import { createFor, newItem } from './createFor'
+import { Exporter } from './exports/run'
+import { SavedExports } from './exports/saved'
+import { ExportStore } from './exports/store'
+import { Folders } from './folders'
+import { Items } from './items'
+import { Jobs } from './jobs'
+import { applyLoginPath } from './loginPath'
+import { ItemRemoval } from './itemRemoval'
+import { Links } from './links'
+import { MarkStore, marksLine } from './marks'
+import { type OfferedCheck, registerBriefTools } from './mcp/briefTools'
+import { exportTools } from './mcp/exportTools'
+import { registerHostTools } from './mcp/hostTools'
+import { ToolRegistry } from './mcp/registry'
+import { mountMcp } from './mcp/server'
+import { libraryTool } from './mcp/libraryTool'
+import { shelfTools } from './mcp/shelfTools'
+import { LibraryDesk } from './library/desk'
+import { librariesOf } from './library/registry'
+import { forgetWhenReadinessChanges } from './previews/again'
+import { Previews } from './previews/queue'
+import { DRAW_TIMEOUT_MS, type DrawRequest, PREVIEW_SIZE } from '../shared/preview'
+import { ShelfStore } from './shelf/store'
+import { recognizersOf } from './toolkits/hostParts/folders'
+import { shelfKindsOf } from './toolkits/hostParts/shelf'
+import { Notices, secondLaunch, tellNotOwn } from './notices'
+import { Pictures } from './pictures'
+import { type Opened, openedHolder } from './opened'
+import { renameProject } from './rename'
+import { agentConfigDir, builtInToolkitsDir, bundledUv, cacheDir,configDir, installedToolkitsDir, placeElectron, shelfDir, testCacheDir, toolkitCacheDir, userDataDir, windowIconFile } from './paths'
+import { placerBeside } from './placeBeside'
+import { createWith } from './project'
+import { ProjectBook } from './projectFile'
+import { drawnBox } from './refCentre'
+import { unplacedLine } from '../shared/place'
+import { registerSchemes, serveProtocols } from './protocols'
+import { leaveOnce, QUIT_LIMIT_MS, quitGate } from './quit'
+import { SceneDesk } from './sceneContent'
+import { pinOnRef } from './pinRef'
+import { selectionLine, selectionOver, selectionSaid } from './selection'
+import { agentEnv } from './sessions/agentEnv'
+import { findCommand } from './sessions/choice'
+import { agentReplaced, mainAdapter } from './sessions/claude'
+import { Sessions } from './sessions/manager'
+import { listPrompts } from './sessions/prompts'
+import { KnownModels } from './sessions/models'
+import { makeTestProfile, removeTestProfileAfterExit } from './testProfile'
+import { ToolCalls } from './toolkits/calls'
+import { Engines } from './toolkits/engine'
+import { Loader, type LoaderDeps } from './toolkits/loader'
+import { locate } from './toolkits/locate'
+import { activated, cannotUse, captureOptionsOf, checkOf, checksOf, exportsOf, type HostParts, kindsOf, makeMainHost, release } from './toolkits/mainHost'
+import { ReadinessBook } from './toolkits/readiness'
+import { toolkitsDesk } from './toolkits/room'
+import { agentWords, sessionToolkits, toolkitStates } from './toolkits/states'
+import { projectToolkitsDesk, SessionSwitches } from './toolkits/switches'
+import { Trust } from './trust'
+import { UiCalls } from './uiCalls'
+import { resolveShow } from './show'
+import { heedSandbox, programPath } from './sandbox'
+import { sceneViews } from './sceneViews'
+import { ViewDesk, windowAsker } from './window'
+
+// Environment switches:
+//   MOLDA_TEST=1             the window is created hidden and never shown, the profile is a temporary folder, any
+//                            number of copies may run, no dialog is shown, and the test hooks are there
+//   MOLDA_PROJECT=<path>     a folder to open at start, instead of the one open last
+//   MOLDA_CONFIG=<path>      the config file to use instead of `config.json` in MOLDA's settings folder (`paths.ts`;
+//                            under test there is none unless one is named)
+//   MOLDA_AGENT_CMD=<cmd>    the command to run for a session instead of `claude`, split on spaces; under test there
+//                            is no session without it
+//   MOLDA_TOOLKITS=<dir>     the folder of the toolkits that come with MOLDA (`paths.ts`)
+//   MOLDA_TEST_PROFILE=<dir> under test, the profile in this folder, kept after the run: two launches share it
+//   MOLDA_TEST_SIZE=<w>x<h>  under test, the window's size
+//   MOLDA_TEST_PARENT=<dir>  under test, the folder the dialog for where a new project goes answers with
+//   MOLDA_TEST_FILE=<path>   under test, the file the dialog for a toolkit's new item answers with
+//   MOLDA_TEST_SHELF=<dir>   under test, the folder the dialog for the shelf's folder answers with
+//   MOLDA_DEBUG=1            print where the MCP server is, and the command line and the hooks of every session
+
+// Whose window this is, said outright and before the app is ready: the desktop finds MOLDA's entry and icon by it
+// (the Wayland app id, the X11 class).
+app.setName(WM_CLASS)
+;(app as unknown as { setDesktopName?: (name: string) => void }).setDesktopName?.(`${WM_CLASS}.desktop`)
+
+const env = (name: string): string | undefined => process.env[envName(name)]
+const isTest = env('TEST') === '1'
+const isDebug = env('DEBUG') === '1'
+
+/** Where a failure MOLDA cannot go on from ends: the actions, sessions and engines first, as `will-quit` is skipped. */
+const fail = failedExit({
+  ends: [() => cancelActions?.(), () => jobs.close(), () => sessions?.killAll(), () => engines.killAll()],
+  exit: (code) => app.exit(code)
+})
+
+// Where Electron keeps its own, said before anything reads it (the single-instance lock is in `userData`): MOLDA's
+// data folder and its cache folder (`paths.ts`). Under test it keeps nothing under the person's home: its profile
+// (data, cache, crash dumps) is a folder of this run in the temporary folder (`testProfile.ts`), removed once the
+// process has gone.
+if (isTest) {
+  // With a listener of ours Electron shows no error dialog, which would come up on the desktop of whoever runs the tests.
+  process.on('uncaughtException', fail)
+  const named = env('TEST_PROFILE')
+  const profile = named ?? makeTestProfile()
+  placeElectron(app, profile, profile)
+  if (!named) app.on('quit', () => removeTestProfileAfterExit(profile))
+} else placeElectron(app, userDataDir(), cacheDir())
+
+// The two protocols the window reads toolkits' and projects' files by (`protocols.ts`): Electron takes their schemes
+// only before it is ready. They are answered in `start`.
+registerSchemes(protocol)
+
+// A hidden window stops getting frame callbacks from the compositor. Once a repaint coincides with input, Chromium
+// then waits a second for each frame, so every mouse move in a test takes a second. Without the frame-rate limit its
+// frames come as fast as they are asked for, so the window holds its own to 60 a second under test
+// (`renderer/state/pacedFrames.ts`). Never set for a visible window.
+if (isTest) app.commandLine.appendSwitch('disable-frame-rate-limit')
+
+// Under test WebGL is drawn by SwiftShader, which is Chromium's own and needs no GPU or system driver: a CI runner's
+// gives the window no context under xvfb, and a test then draws alike on every computer. Chromium asks that its use
+// for WebGL be said outright. Never set for a visible window.
+if (isTest) {
+  app.commandLine.appendSwitch('use-angle', 'swiftshader')
+  app.commandLine.appendSwitch('enable-unsafe-swiftshader')
+  // A 2D canvas is drawn by the CPU as it is. Through SwiftShader, a toolkit's drawing of a few thousand paths took
+  // over 4 s to be there to be read, which left a spec's wait of 5 s nothing under load.
+  app.commandLine.appendSwitch('disable-accelerated-2d-canvas')
+}
+
+/** The folder named at this start, whole: what a second copy hands to the first. */
+const askedAtStart = env('PROJECT') ? resolve(env('PROJECT')!) : undefined
+
+// One MOLDA at a time: two would each run an agent in the same folders and write the same files. A second launch
+// hands the first the folder it was given, if any, and exits. Not under test: test runs launch side by side.
+const isFirst = isTest || app.requestSingleInstanceLock({ project: askedAtStart ?? null })
+if (!isFirst) {
+  const handed = askedAtStart ? `; it was asked to open ${askedAtStart}` : ''
+  console.error(`${APP_TITLE} is already running: its window was brought to the front${handed}`)
+  app.quit()
+}
+
+// No menu: with one, even hidden, a lone press of Alt shows the menu bar and the view is resized under the pointer.
+// Text fields keep copy, paste, select all and undo without it.
+Menu.setApplicationMenu(null)
+
+// The projects opened before, and the one open last, are remembered in `config.json` in MOLDA's settings folder. A
+// test run neither reads nor writes the person's own file: only one it names itself.
+const configPath: string | null = env('CONFIG') ?? (isTest ? null : join(configDir(), 'config.json'))
+
+let mainWindow: BrowserWindow | null = null
+let sessions: Sessions | undefined
+let opened: Opened | undefined
+/** A line of a toolkit's, or about one, for whoever reads MOLDA's own log. */
+const toolkitLog = (id: string, message: string): void => console.error(`[${APP.name}] ${id}: ${message}`)
+/** The processes of the toolkits: none outlives the app. */
+const engines = new Engines({ bundled: () => bundledUv() })
+/** The long jobs of items: their signals abort with the app. */
+const jobs = new Jobs({ log: toolkitLog })
+/** The calls of toolkits' tools under way: their signals abort with a switch and with a project that closes. */
+const calls = new ToolCalls()
+/** What main has to tell the person, in the window and in MOLDA's own log. */
+const notices = new Notices((line) => console.error(`[${APP.name}] ${line}`))
+/** What is still being written of the config. */
+let configWriting: () => Promise<void> | null = () => null
+/** And of a project's marks. */
+let marksWriting: () => Promise<void> | null = () => null
+/** And of a brief, the open project's or one answered from outside it. */
+let briefWriting: () => Promise<unknown> | null = () => null
+/** And of the record of a project's exports. */
+let exportsWriting: () => Promise<unknown> | null = () => null
+/** Under test, what "Show in folder" was asked to show. */
+const revealed: string[] = []
+/** The toolkits, once MOLDA has started. */
+let toolkitLoader: Loader | undefined
+/** The builds of the open project. */
+let builds: Builds | undefined
+/** Aborts the readiness actions under way: their signals, before the engines they may use go. */
+let cancelActions: (() => void) | undefined
+
+/** What each folder dialog asks for, and what its button says. */
+const DIALOGS = {
+  open: ['Open a folder', 'Open'],
+  parent: ['Choose where the new project goes', 'Choose'],
+  toolkit: ["Choose the toolkit's folder", 'Choose'],
+  shelf: ["Choose the shelf's folder", 'Choose']
+} as const
+
+/**
+ * The folder dialog. Under test none is shown, and nothing is chosen but where a new project goes and the shelf's
+ * folder, when the run names them: a spec names the other folders by the page's test hook.
+ */
+async function pickFolder(purpose: keyof typeof DIALOGS): Promise<string | null> {
+  if (isTest) return (purpose === 'parent' ? env('TEST_PARENT') : purpose === 'shelf' ? env('TEST_SHELF') : undefined) ?? null
+  const [title, buttonLabel] = DIALOGS[purpose]
+  const options: Electron.OpenDialogOptions = {
+    title,
+    buttonLabel,
+    defaultPath: homedir(),
+    properties: ['openDirectory', 'createDirectory']
+  }
+  return choose(options)
+}
+
+/** The dialog for a toolkit's archive. Under test none is shown, and nothing is chosen. */
+async function pickArchive(): Promise<string | null> {
+  if (isTest) return null
+  return choose({
+    title: "Choose the toolkit's archive",
+    buttonLabel: 'Choose',
+    defaultPath: homedir(),
+    filters: [{ name: "A toolkit's archive (.tgz)", extensions: ['tgz'] }],
+    properties: ['openFile']
+  })
+}
+
+/** The one path the person chose in a dialog, or null. */
+async function choose(options: Electron.OpenDialogOptions): Promise<string | null> {
+  const chosen = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+  return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
+}
+
+/**
+ * The dialog for the file a toolkit's new item is made from, with the title the toolkit gave it. Under test none is
+ * shown, and what is chosen is the file the run names, if it names one.
+ */
+async function pickFile({ title, extensions }: { title: string; extensions: string[] }): Promise<string | null> {
+  if (isTest) return env('TEST_FILE') ?? null
+  const options: Electron.OpenDialogOptions = {
+    title,
+    defaultPath: homedir(),
+    properties: ['openFile'],
+    ...(extensions.length ? { filters: [{ name: extensions.join(', '), extensions }] } : {})
+  }
+  const chosen = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+  return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
+}
+
+/** The window's icon (`paths.ts`), when it is there: one that is not is no error. */
+function windowIcon(): NativeImage | undefined {
+  const file = windowIconFile()
+  if (!existsSync(file)) return undefined
+  const icon = nativeImage.createFromPath(file)
+  return icon.isEmpty() ? undefined : icon
+}
+
+/** The theme the setting asks for, as `prefers-color-scheme` says it in every page from now on. */
+function themeSource(theme: Theme): string {
+  nativeTheme.themeSource = theme
+  return firstPaint(theme, nativeTheme.shouldUseDarkColors)
+}
+
+function createWindow(theme: Theme): BrowserWindow {
+  const icon = windowIcon()
+  const win = new BrowserWindow({
+    ...windowSize(isTest, env('TEST_SIZE')),
+    // The size is the page's, as there is no native frame.
+    useContentSize: true,
+    show: false,
+    title: APP_TITLE,
+    ...(icon ? { icon } : {}),
+    // The window's own background, painted before the renderer's first frame; no native frame (`frame.ts`).
+    backgroundColor: firstPaint(theme, nativeTheme.shouldUseDarkColors),
+    ...frameOptions(nativeTheme.shouldUseDarkColors),
+    minWidth: MIN_WINDOW.width,
+    minHeight: MIN_WINDOW.height,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+      preload: join(__dirname, '../preload/index.js')
+    }
+  })
+
+  if (!isTest) win.once('ready-to-show', () => win.show())
+
+  // The window draws its own controls (`registerIpc` hears them), and is told when it is maximised.
+  const told = (): void => {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('window:state', { maximized: win.isMaximized() })
+  }
+  win.on('maximize', told)
+  win.on('unmaximize', told)
+  win.webContents.on('did-finish-load', told)
+  win.on('closed', () => {
+    mainWindow = null
+  })
+
+  // The renderer is a single local page: it opens no windows and goes nowhere else. It may reload itself, which is
+  // how the dev server applies a change it cannot hot-swap.
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (event, url) => {
+    if (url !== win.webContents.getURL()) event.preventDefault()
+  })
+
+  // electron-vite serves the renderer from its dev server under `pnpm dev`.
+  // `?test=1` tells the renderer to expose its test hook (window.__moldaTest).
+  const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+  if (devUrl) void win.loadURL(isTest ? `${devUrl}?test=1` : devUrl)
+  else void win.loadFile(join(__dirname, '../renderer/index.html'), isTest ? { query: { test: '1' } } : {})
+  return win
+}
+
+/** Another copy was started: come to the front, and open the folder it was given if no project is open here. */
+app.on('second-instance', (_event, _argv, _cwd, data) => {
+  void secondLaunch((data as { project?: unknown } | null)?.project, mainWindow, opened, notices)
+})
+
+async function start(): Promise<void> {
+  // A start from a desktop entry may have a PATH without `claude`: the login shell is asked, before any session.
+  await applyLoginPath()
+  const config = await openConfig(configPath)
+  configWriting = config.writing
+  // Said at every start the window's sandbox is off, whoever switched it off. Where the config requires it, MOLDA goes
+  // no further than the dialog (`sandbox.ts`).
+  const goOn = await heedSandbox({
+    hasSwitch: (name) => app.commandLine.hasSwitch(name),
+    underTest: isTest,
+    required: config.read().requireSandbox === true,
+    program: programPath(process.env, process.execPath),
+    notify: (id, words, how) => notices.notify(id, words, how),
+    refuse: async (title, words) => {
+      // In the log too, from which a command can be copied where the dialog's words cannot.
+      console.error(`[${APP.name}] ${title}\n${words}`)
+      await dialog.showMessageBox({ type: 'error', title: APP_TITLE, message: title, detail: words, buttons: ['Quit'] })
+    }
+  })
+  if (!goOn) return app.quit()
+  // Before there is a window: its first frame and its page are in the person's theme.
+  themeSource(config.read().theme)
+  // The files an agent is given by path (its MCP server's, which holds no secret): what a run that crashed left is of no use.
+  const configDir = agentConfigDir()
+  rmSync(configDir, { recursive: true, force: true })
+  // Kept in MOLDA's own data; under test, in the run's temporary profile. So Electron is asked where that is.
+  const dataDir = app.getPath('userData')
+  const trust = new Trust(join(dataDir, 'trusted.json'))
+  const models = new KnownModels(join(dataDir, 'models.json'))
+  // What the agent's CLI talks to: its hooks, and the MCP server through which it asks MOLDA.
+  const http = await startHttp()
+  /** The open project of this id, for the MCP server and the toolkits. */
+  const openProject = (id: string): ProjectInfo | undefined => {
+    const project = opened?.project()
+    return project?.id === id ? project : undefined
+  }
+  // What the window's scene is given of the open project's items (`items`, below).
+  // An item that builds is drawn by what its last good build answered (`builds`, below).
+  const scene = new SceneDesk(
+    (project, itemId) => items.find(project, itemId),
+    (projectId, itemId, build) => building.drawn(projectId, itemId, build)
+  )
+  // The toolkits switched on in the open project, and what its running session was given of them.
+  const switches = new SessionSwitches({
+    file: (id) => (openProject(id) ? opened?.book()?.get().toolkits : undefined),
+    running: (id) => sessions?.underWay(id) ?? false
+  })
+  const switchedOn = (id: string): Set<string> | undefined => switches.of(id)
+  // How a selected ref is named, to the session and in the window's chip alike (`selectionSaid`). `items` is made below.
+  const describeSelected = (project: ProjectInfo) => (ref: string) => items.describe(project, ref, switches.of(project.id))
+  // What passes between a toolkit's two sides. Each is named as the loader (below) lists it.
+  const uiCalls = new UiCalls({
+    name: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id,
+    project: () => opened?.project() ?? null
+  })
+  // The toolkits and what they register.
+  const parts: HostParts = {
+    registry: new ToolRegistry(),
+    readiness: new ReadinessBook({ log: toolkitLog }),
+    // The host's own lines of a prompt. Each selected ref is named as `items` (below) describes it to the session.
+    domain: new HostDomain({
+      log: toolkitLog,
+      switchedOn,
+      own: async (project) => {
+        const selected = await selectionLine(selection.get(project.id), describeSelected(project))
+        // Taken once all else is ready, and said first, so that the cut of a long selection never takes it.
+        return [folders.takeLine(project.id), lookingLine(views.looking(project.id)), unplacedLine(items.unplaced(project)), selected].filter(Boolean).join('\n')
+      },
+      // What the session hears of the builds, the hold of a turn for them, and what a turn built. `heard` is made below, with the builds.
+      builds: {
+        turnBegins: (id) => heard.turnBegins(id),
+        lines: (id) => heard.lines(id),
+        hold: (id) => heard.hold(id),
+        turnBuilds: (id, since) => heard.turnBuilds(id, since)
+      },
+      // `goBackDesk` is made below.
+      wentBack: (id) => goBackDesk.takeLines(id),
+      jobs: (id) => jobs.takeLines(id),
+      // The brief's news and how it stands (`brief/promptLine.ts`). `brief` is made below.
+      brief: (project) => briefLineOf(project),
+      // The person's drafts go with the next prompt, and are sent from then on.
+      marks: (project) => {
+        const sent = marks.takeDrafts(project.id)
+        return { text: marksLine(sent, (id) => items.has(project, id)), ids: sent.map((mark) => mark.id) }
+      }
+    }),
+    ui: uiCalls,
+    engines,
+    // Under test in the run's profile, which is where Electron says its data folder is then.
+    cacheOf: (id) => toolkitCacheDir(id, isTest ? testCacheDir(dataDir) : cacheDir()),
+    jobs,
+    calls,
+    project: openProject,
+    items: (project) => items.all(project),
+    switchedOn: (project, toolkit) => items.switchedOn(project).includes(toolkit),
+    // The exports are made below.
+    // `items` is made below.
+    itemFrame: (project, itemId) => items.frame(project, itemId),
+    placeItem: (project, itemId, frame, toolkit) => items.place(project, itemId, frame, toolkit),
+    // The sessions are made below.
+    turnNow: (projectId) => sessions?.turnNow(projectId),
+    // `builds` is made below, with the items it follows.
+    builds: {
+      latest: (itemId, most) => building.latest(itemId, most),
+      request: (itemId, why, cause) => building.request(itemId, why, cause),
+      standing: (itemId) => building.standing(itemId),
+      current: (itemId, record) => building.current(itemId, record),
+      hold: (itemId, fn) => building.hold(itemId, fn),
+      out: (itemId, number) => building.out(itemId, number)
+    },
+    sceneChanged: (projectId, itemId) => scene.changed(projectId, itemId),
+    // The brief and its checks are made below.
+    brief: {
+      list: (projectId) => brief.list(projectId),
+      links: (project) => linkList(project),
+      checkAgain: (project, itemId) => checker.soon(project, { item: itemId })
+    },
+    log: toolkitLog
+  }
+  const loader = new Loader({
+    hostFor: (manifest, dir) => makeMainHost(manifest, dir, parts),
+    activated: (id) => activated(id, parts),
+    released: (id) => release(id, parts),
+    log: toolkitLog
+  })
+  toolkitLoader = loader
+  const { registry, readiness } = parts
+  cancelActions = () => readiness.cancelAll()
+  /** What the session being started is given of the toolkits that are loaded then. */
+  let given: Awaited<ReturnType<typeof sessionToolkits>>
+  const running = (sessions = new Sessions({
+    http,
+    prepare: async (project) => {
+      const on = switches.take(project.id)
+      // Under the folder of the agent's files, so under test in the run's profile; replaced whole at each start.
+      given = await sessionToolkits(loader, join(configDir, 'plugin'), { on, subagents: mainAdapter(process.env).subagents, log: toolkitLog })
+    },
+    adapter: () => mainAdapter(process.env, given.plugin),
+    configDir,
+    env: process.env,
+    domain: parts.domain,
+    trust,
+    models,
+    kept: () => {
+      const { agentModel, agentEffort } = config.read()
+      return { ...(agentModel ? { model: agentModel } : {}), ...(agentEffort ? { effort: agentEffort } : {}) }
+    },
+    systemPrompt: () => given.prompt,
+    // Claude's asks are questions of the brief, answered by the chat's card or by a list (`brief/questions.ts`, below).
+    onAsk: (sessionId, projectId, ask) => questions.asked(sessionId, projectId, ask),
+    onAskEnded: (sessionId, requestId, how, answers) => questions.ended(sessionId, requestId, how, answers),
+    heldAnswers: (sessionId, requestId) => questions.chosen(sessionId, requestId),
+    // What a yes on the card of a write of the shelf's does, and whether a put is of a new entry, by what the shelf holds (made below).
+    cardOf: (project, tool, input) => shelf.card(project, tool, input),
+    ...(isDebug ? { debug: (line: string) => console.error(`[${APP.name}] ${line}`) } : {})
+  }))
+  // The items of the open project. Its book is asked for each time: it is another after the project is.
+  const items = new Items({
+    book: (project) => (openProject(project.id) ? (opened?.book() ?? null) : null),
+    toolkits: loader,
+    kinds: (id) => kindsOf(id, parts),
+    // What each kind that builds says its items read, which the builds ask (`builds`, below).
+    placedWith: (projectId, itemId) => builds?.placedWith(projectId, itemId) ?? null,
+    reads: (projectId, itemId) => builds?.reads(projectId, itemId) ?? [],
+    log: toolkitLog
+  })
+  loader.onChange(() => items.changed())
+  // As builds do, jobs follow `molda.json`: those of an item that has left it, and of a toolkit it has switched off, are
+  // cancelled. A tool's call under way hears of its toolkit's switch too.
+  items.onChange(() => {
+    const project = opened?.project()
+    if (!project) return
+    jobs.keepItems(project.id, (id) => items.has(project, id))
+    const on = new Set(items.switchedOn(project))
+    jobs.keepOwners(project.id, (toolkit) => on.has(toolkit))
+    calls.keepOwners(project.id, (toolkit) => on.has(toolkit))
+  })
+  // The items that build are watched, and built when their sources change, for as long as their project is open.
+  // The previews wait for builds of their toolkit: one that ends lets them look again (`previews` is made above).
+  const building = (builds = new Builds({
+    items,
+    toolkitName: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id,
+    toolkitVersion: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.version,
+    log: (line) => console.error(`[${APP.name}] ${line}`),
+    // Where an item stands may be another: the window lists them again, and the checks run. `checkSoon` is made below.
+    placedWithChanged: () => {
+      items.changed()
+      checkSoon()
+    },
+    // What the Map draws between items: the window lists them again.
+    readsChanged: () => items.changed(),
+    // `carryItem` is made below, with the stores that hold refs.
+    carry: (project, itemId, to) => carryItem(project, itemId, to),
+    // For each build's cause: the turn that runs, and the files Claude's writes and edits named.
+    turnNow: (projectId) => running.turnNow(projectId)?.prompt,
+    namedBy: (projectId, path) => running.namedBy(projectId, path)
+  }))
+  const heard = new SessionBuilds(building)
+  /** Two builds of an item of the open project: for the window, and for a session, with what it was given. */
+  const compare = (project: ProjectInfo, ask: CompareAsk, on?: ReadonlySet<string>): Promise<CompareAnswer> =>
+    compareBuilds(
+      {
+        items,
+        builds: building,
+        toolkitName: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id,
+        log: (line) => console.error(`[${APP.name}] ${line}`)
+      },
+      project,
+      ask,
+      on
+    )
+  /** The build a ref named now is of, which is kept beside it. `carrier` is made below, with what holds refs. */
+  const stamps: StampDeps = {
+    builtOf: (projectId, ref, drawn) => {
+      const project = openProject(projectId)
+      return project ? carrier.builtOf(project, ref, drawn) : undefined
+    },
+    latestGood: (projectId, itemId) => (openProject(projectId) ? building.newestGood(itemId) : null),
+    // A pick the window made on the build before: carried to the newest one now, not at the next build.
+    overtaken: (projectId, itemId) => {
+      const project = openProject(projectId)
+      const to = project ? building.newestGood(itemId) : null
+      if (project && to !== null) void carryItem(project, itemId, to)
+    }
+  }
+  building.onChange(() => previews.check())
+  const goBackDesk = new GoBackDesk({
+    items,
+    builds: building,
+    turn: (id) => running.atWork(id),
+    job: (id, itemId) => jobs.state(id, itemId)?.label ?? null,
+    log: (line) => console.error(`[${APP.name}] ${line}`)
+  })
+  // The exports of the open project: the record read as it is opened, the sets made and pruned, and the saved ones.
+  const exportStore = new ExportStore({ project: openProject, notices })
+  const exporter = new Exporter({
+    store: exportStore,
+    items,
+    exportsOf: (id) => exportsOf(id, parts),
+    toolkitName: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id,
+    builds: building,
+    jobs,
+    log: (line) => console.error(`[${APP.name}] ${line}`)
+  })
+  const savedExports = new SavedExports({ exporter, store: exportStore, jobs, builds: building, log: (line) => console.error(`[${APP.name}] ${line}`) })
+  exportsWriting = () => exportStore.writing()
+  // The marks of the open project, read as it is opened.
+  const marks = new MarkStore({ project: openProject, items: (project) => items.list(project), notices, ...stamps })
+  marksWriting = () => marks.writing()
+  /** The links of the open project as `molda.json` lists them, and the ids that an entry may be on. */
+  const linkList = (project: ProjectInfo) => (openProject(project.id) ? (opened?.book()?.get().links ?? []) : [])
+  const scopes = (project: ProjectInfo): { items: Set<string>; links: Set<string> } => ({
+    items: new Set(items.all(project).map((item) => item.id)),
+    links: new Set(linkList(project).map((link) => link.id))
+  })
+  // The brief of the open project, read as it is opened, its links and the checks of its requirements.
+  const brief = new BriefStore({
+    project: openProject,
+    scopes,
+    notices,
+    namedBy: (project, scope, check) => carrier.namedBy(project, scope, check),
+    ofOneBuild: (project, scope, check) => carrier.ofOneBuild(project, scope, check)
+  })
+  const links = new Links({ book: (id) => (openProject(id) ? (opened?.book() ?? undefined) : undefined), items: (project) => items.list(project), brief })
+  const itemRemoval = new ItemRemoval({ book: (id) => (openProject(id) ? (opened?.book() ?? undefined) : undefined), brief })
+  const toolkitName = (id: string): string => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id
+  const checker = new Checker({
+    brief,
+    links: (project) => links.list(project),
+    items: (project) => items.list(project),
+    info: (project, itemId) => items.all(project).find((one) => one.id === itemId) ?? null,
+    features: (project, ref, build, signal) => items.features(project, ref, build, signal),
+    toolkitCheck: (toolkit, check) => checkOf(toolkit, parts, check),
+    latestGood: (project, itemId) => (openProject(project.id) ? newestGood(building, itemId) : null),
+    carries: (project, itemId) => openProject(project.id) !== undefined && building.carries(itemId),
+    // The file's switches, not what a session was given: a check is the project's, with a session or none.
+    switchedOn: (id) => {
+      const project = openProject(id)
+      return new Set(project ? items.switchedOn(project) : [])
+    },
+    toolkitName
+  })
+  /** The checks of the open project run again: all of them, or those of an item. */
+  const checkSoon = (what?: { item: string }): void => {
+    const project = opened?.project()
+    if (project) checker.soon(project, what)
+  }
+  const briefLineOf = briefPrompt({ brief, session: (id) => running.current(id)?.sessionId, scopes })
+  /** The answers on their way to projects that are not open, which a quit waits for too. */
+  const elsewhere = new Set<Promise<unknown>>()
+  const questions = new Questions({
+    brief,
+    sessions: running,
+    projectOf: openProject,
+    openDir: () => opened?.project()?.dir ?? null,
+    scopes,
+    notices,
+    answerElsewhere: (...args) => {
+      const answered = answerElsewhere(...args)
+      elsewhere.add(answered)
+      void answered.finally(() => elsewhere.delete(answered))
+      return answered
+    }
+  })
+  briefWriting = () => {
+    const under = [brief.writing(), ...elsewhere].filter((one) => one !== null)
+    return under.length ? Promise.allSettled(under) : null
+  }
+  // A verdict is read from builds, features and places: each of these that may be another runs the checks again. Not
+  // the brief's own change, which a verdict is: a check whose words change each time would run for ever.
+  building.onRecord((_projectId, { item, status }) => {
+    if (status === 'ok') checkSoon({ item })
+  })
+  loader.onChange(() => checkSoon())
+  // The window takes the pictures of a project, as it takes a `look`'s. `views` is made below.
+  const pictures = new Pictures({
+    look: async (request) => {
+      const answer = (await views.look(request)) as LookAnswer
+      if ('error' in answer) throw new Error(answer.error)
+      return answer.picture
+    },
+    open: () => opened?.project() ?? null,
+    up: (projectId) => mainWindow !== null && views.looking(projectId) !== null,
+    log: (line) => console.error(`[${APP.name}] ${line}`)
+  })
+  // What the toolkits know of a folder with no project file, which the person may take.
+  const folders = new Folders({
+    recognizers: () => recognizersOf(parts),
+    book: (project) => (openProject(project.id) ? (opened?.book() ?? null) : null),
+    brief,
+    marks,
+    checks: (toolkit) => checksOf(toolkit, parts),
+    checkSoon: (project) => {
+      if (openProject(project.id)) checker.soon(project)
+    },
+    notify: (id, words) => notices.notify(id, words),
+    log: toolkitLog
+  })
+  // The pictures of shelf entries and library entries their toolkits make: one at a time over the app, behind builds, in
+  // the cache folder (under test the run's profile). The window draws a `.glb`: it alone has WebGL.
+  const previews = new Previews({
+    root: () => (isTest ? testCacheDir(dataDir) : cacheDir()),
+    // A build of that toolkit runs or waits, in the open project: the one project that builds anything.
+    busy: (toolkit) => {
+      const project = opened?.project()
+      if (!project || !builds) return false
+      const mine = new Set(items.all(project).filter((item) => item.toolkit === toolkit).map((item) => item.id))
+      return builds.underWay(project.id).some((one) => mine.has(one.item))
+    },
+    draw: async (glb, space, signal) => {
+      const request: DrawRequest = { glb, ...(space ? { space } : {}), size: PREVIEW_SIZE }
+      const answer = await asker.askWindow<{ data: Uint8Array }>('preview', request, DRAW_TIMEOUT_MS)
+      signal.throwIfAborted()
+      return new Uint8Array(answer.data)
+    },
+    log: (id, line) => toolkitLog(id, line)
+  })
+  parts.previews = previews
+  // What gave no picture is asked for again once its toolkit may make it: what it needs is found otherwise, or its
+  // environment is made again.
+  forgetWhenReadinessChanges(readiness, () => loader.loaded().map((one) => one.manifest.id), previews)
+  engines.onSynced((toolkit) => previews.forget(toolkit))
+  // The libraries of the toolkits: asked as the window and the agent's tool ask, each answer held to its limits.
+  const toolkitNameOf = (id: string): string => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id
+  const libraries = new LibraryDesk({
+    libraries: (toolkit) => librariesOf(toolkit, parts),
+    toolkits: () => loader.loaded().map((one) => ({ id: one.manifest.id, name: one.manifest.name, version: one.manifest.version })),
+    cannotUse: (toolkit, library) => cannotUse(`The library ${library.name}`, library.needs, readiness, toolkit, toolkitNameOf(toolkit)),
+    previews,
+    log: (id, line) => toolkitLog(id, line)
+  })
+  parts.libraries = libraries
+  // The sections are another when a toolkit loads or unloads, and when what a library needs is found otherwise.
+  loader.onChange(() => libraries.changed())
+  readiness.onChange(() => libraries.changed())
+  // What the person keeps to use again, across projects, in a folder of its own.
+  const shelf = new ShelfStore({
+    toolkitVersion: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.version,
+    previews,
+    dir: () => shelfDir(config.read().shelf),
+    items,
+    kinds: (toolkit) => shelfKindsOf(toolkit, parts),
+    toolkitName,
+    pickFolder: () => pickFolder('shelf'),
+    keepFolder: (dir) => config.save({ ...config.read(), shelf: dir }),
+    log: toolkitLog
+  })
+  // One project is open at a time, so every session there is, or is being started, is of the one that is left.
+  const holder = (opened = openedHolder({
+    // With no `molda.json`, a project has on every toolkit that is loaded when it opens.
+    openBook: async (project) => {
+      const book = await ProjectBook.open(project, { notices, loadedToolkits: () => loader.loaded().map((one) => one.manifest.id) })
+      book.onChange(() => {
+        // A folder with a project file is offered no more.
+        folders.fileWritten(project)
+        items.changed()
+        // A link, an item's place or a switch: any of them. The book being read now is not the open one yet.
+        checkSoon()
+      })
+      await marks.open(project)
+      await brief.open(project)
+      await exportStore.open(project)
+      savedExports.open(project.id)
+      checker.open(project.id)
+      return book
+    },
+    // Not waited for: the project is open whatever the toolkits know of its folder.
+    ask: (project) => void folders.ask(project).catch((e: unknown) => console.error(e)),
+    // The builds after the sessions, and waited for: their records are written before the project can be opened again.
+    // While it is still the open one: the window can still draw it.
+    beforeLeave: (project) => pictures.leaving(project.id),
+    beforeClose: async (project) => {
+      // First: no export that waits for a job starts as the jobs are cancelled.
+      savedExports.close(project.id)
+      // Not waited for: one that does not heed its signal is given up on by itself.
+      jobs.cancelProject(project.id)
+      // Before the sessions are asked to go, so that a tool that heeds its signal does not hold one up.
+      calls.cancelProject(project.id)
+      // Before the builds are waited for: one that ends meanwhile asks for checks, which are refused from here.
+      checker.close(project.id)
+      try {
+        await running.stopAll()
+        await building.stop()
+      } catch (e) {
+        // The project stays open (`opened.ts`), and is checked again.
+        savedExports.open(project.id)
+        checker.open(project.id)
+        throw e
+      }
+    }
+  }))
+  // Before `registerIpc`, so that a selection is cleared before the window is told of another project.
+  const selection = selectionOver(holder, stamps)
+  followGoodBuilds(building, { selection, scene })
+  // What carries the refs held in the selection, the marks and the brief to a new build, by the item's kind.
+  const carrier = new Carry({
+    // The file's switches, as with a check: what is held is the project's, with a session or none.
+    kinds: (item) => {
+      const project = opened?.project()
+      return project ? items.withKinds(project).find((one) => one.item.id === item.id && one.item.toolkit === item.toolkit)?.kind : undefined
+    },
+    info: (project, itemId) => items.all(project).find((one) => one.id === itemId) ?? null,
+    latestGood: (project, itemId) => (openProject(project.id) ? building.newestGood(itemId) : null),
+    check: (toolkit, check) => checkOf(toolkit, parts, check),
+    selection,
+    marks,
+    brief,
+    out: (project, itemId, number) => (openProject(project.id) ? building.out(itemId, number) : null),
+    log: (line) => console.error(`[${APP.name}] ${line}`)
+  })
+  const carryItem = async (project: ProjectInfo, itemId: string, to: number): Promise<void> => {
+    const item = items.all(project).find((one) => one.id === itemId)
+    if (!item) return
+    const { carried, lost } = await carrier.carryTo(project, item, to)
+    // A check that waited for its refs, or has lost one, is read again.
+    if (lost.length || Object.keys(carried).length) checker.soon(project, { item: itemId })
+  }
+  /** Carries what is held of the open project's items, of one toolkit or of all, to each one's newest good build. */
+  const carryAll = (toolkit?: string): void => {
+    const project = opened?.project()
+    if (!project) return
+    for (const { item } of items.withKinds(project)) {
+      if (toolkit !== undefined && item.toolkit !== toolkit) continue
+      const to = building.newestGood(item.id)
+      if (to !== null) void carryItem(project, item.id, to)
+    }
+  }
+  // A toolkit that is loaded again while a project is open: what was held while it was away is carried.
+  loader.onStarted(carryAll)
+  // After the scene is told of the build, so that the picture is of it.
+  building.onRecord((projectId, { item, status }) => {
+    if (status === 'ok') pictures.after(projectId, item)
+  })
+  holder.onChange((project) => marks.keepOnly(project?.id ?? null))
+  holder.onChange((project) => brief.keepOnly(project?.id ?? null))
+  holder.onChange((project) => folders.keepOnly(project?.id ?? null))
+  holder.onChange((project) => exportStore.keepOnly(project?.id ?? null))
+  // What is kept up to date is exported after each good build, as a job of its item: it holds no turn.
+  building.onRecord((projectId, { item, status }) => {
+    const project = openProject(projectId)
+    if (project && status === 'ok') savedExports.after(project, item)
+  })
+  // Not waited for: the builds of a project go on behind the window. Left projects were stopped as they closed.
+  holder.onChange((project) => {
+    if (!project) return
+    // The checks once each item has been looked at: before that no build is known. Not for a project left meanwhile.
+    void building.start(project).then(() => {
+      if (holder.project()?.id !== project.id) return
+      // What a run before this one left uncarried, as when the app quit or a toolkit did not load.
+      carryAll()
+      checker.soon(project)
+    })
+  })
+  // What main asks of the window, and what is kept of the view it shows.
+  const asker = windowAsker(() => mainWindow)
+  const views = new ViewDesk(asker.askWindow, selection)
+  // And what a toolkit asks of the same views (`host.scene.look` and `show`), by the rules of the agent's tools.
+  parts.viewing = sceneViews({
+    items,
+    builds: building,
+    jobs,
+    sessionToolkits: switchedOn,
+    captureOptions: (id, kind, viewId) => captureOptionsOf(id, parts, kind, viewId),
+    show: (request) => views.show(request),
+    look: (request) => views.look(request)
+  })
+  /** The requirement checks of the toolkits switched on: those a session was given, or else the file's. */
+  const offeredChecks = (project: ProjectInfo, on?: ReadonlySet<string>): OfferedCheck[] =>
+    items.switchedOn(project, on).flatMap((toolkit) => [...checksOf(toolkit, parts).values()].map((def) => ({ toolkit, def })))
+  registerHostTools(registry, {
+    selection,
+    marks,
+    scene,
+    items,
+    itemRemoval,
+    builds: building,
+    compare,
+    jobs,
+    followingExports: (project, itemId) => savedExports.followingLines(project, itemId),
+    show: (request) => views.show(request),
+    look: (request) => views.look(request),
+    captureOptions: (id, kind, viewId) => captureOptionsOf(id, parts, kind, viewId),
+    sessionToolkits: switchedOn,
+    checks: offeredChecks,
+    sessionMode: (id) => running.mode(id),
+    toolkits: async () => (await toolkitStates({ loader, registry, readiness })).map((t) => ({ id: t.id, name: t.name, state: agentWords(t) }))
+  })
+  registerBriefTools(registry, {
+    brief,
+    links,
+    checker,
+    scopes,
+    linkList,
+    itemKind: (project, itemId) => items.all(project).find((one) => one.id === itemId),
+    checks: offeredChecks,
+    sessionToolkits: switchedOn,
+    turnNow: (id) => running.turnNow(id),
+    prompts: (project) => listPrompts(project.dir)
+  })
+  // The host's tools that have a file of their own.
+  for (const tool of [...exportTools({ exporter, saved: savedExports, sessionMode: (id) => running.mode(id) }), ...shelfTools({ shelf, sessionToolkits: switchedOn, sessionMode: (id) => running.mode(id) }), ...libraryTool({ library: libraries, sessionToolkits: switchedOn })]) registry.add(tool)
+  // A download is saved in the cache while it is added: under test in the run's profile.
+  const desk = toolkitsDesk({
+    loader, registry, readiness, into: installedToolkitsDir(), downloads: join(isTest ? testCacheDir(dataDir) : cacheDir(), 'downloads'),
+    pickFolder: () => pickFolder('toolkit'), pickFile: pickArchive,
+    notify: (id, text) => notices.notify(id, text)
+  })
+  // The files of the loaded toolkits and of the open project's `.molda/`, for the window.
+  serveProtocols(protocol, {
+    toolkit: (id) => loader.loaded().find((toolkit) => toolkit.manifest.id === id)?.dir,
+    icons: (id) => desk.icons(id),
+    project: (id) => openProject(id)?.dir
+  })
+  mountMcp(http, {
+    project: openProject,
+    registry,
+    switchedOn,
+    toolkitName: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id,
+    // Kept here, where they were answered, for the tool's card: the chat never reads a file the CLI names.
+    pictures: (projectId, toolUseId, pictures) => running.keepToolPictures(projectId, toolUseId, pictures),
+    instructions: () => `The tools of ${APP_TITLE}, for the project that is open. Call ${toolName('project')} to learn what this project is.`
+  })
+  if (isDebug) console.error(`[${APP.name}] listening at ${http.url('/')}`)
+  // A folder of a project that MOLDA may not write into is said once.
+  tellNotOwn(notices)
+  /** The brief and the links as the window asks of them. */
+  const briefOfWindow = briefDesk({
+    project: openProject,
+    openProject: () => holder.project(),
+    knownDirs: () => config.read().projects.map((one) => one.dir),
+    brief,
+    links,
+    linkList,
+    scopes,
+    checker,
+    questions,
+    items,
+    itemKind: (project, itemId) => items.all(project).find((one) => one.id === itemId),
+    checks: (project) => offeredChecks(project)
+  })
+  /** Each notice of a new project is shown once, by an id of its own. */
+  let toldOfNew = 0
+  // One question about a new item at a time, whichever way it was asked for: a toolkit's UI or the window's form.
+  const toolkitCreate = createFor({ items, pickFile, ask: (request) => asker.askWindow('confirm', request, request.timeoutMs) })
+  // Before any project is opened: it records opens and closes (`opened.onChange`).
+  registerIpc({
+    opened: holder,
+    config,
+    sessions: running,
+    trust,
+    models,
+    showTheme: (theme) => {
+      const ground = themeSource(theme)
+      // What shows behind the page, as the window is made larger.
+      mainWindow?.setBackgroundColor(ground)
+    },
+    window: () => mainWindow,
+    pickFolder,
+    selection,
+    pinOnRef: async (project, ref) => {
+      const pinned = await pinOnRef({ items, scene, marks }, project, ref, '', 'person')
+      if (!pinned.ok) throw new Error(pinned.problem)
+      return pinned.mark
+    },
+    selectionSaid: async (id) => {
+      const project = openProject(id)
+      return project ? selectionSaid(selection.get(id), describeSelected(project)) : { entries: [], more: 0 }
+    },
+    resolveShow: (project, asked) => resolveShow({ items, builds: building, jobs }, project, asked),
+    views: {
+      takeAnswer: asker.takeAnswer,
+      tellLooking: (id, view) => {
+        views.tellLooking(id, view)
+        pictures.shown(id)
+      },
+      selectShown: (id, ref) => views.selectShown(id, ref)
+    },
+    marks,
+    brief: briefOfWindow,
+    createWith: (spec) =>
+      createWith(spec, {
+        opened: holder,
+        addWords: (id, words) => brief.add(id, { kind: 'words', scope: { on: 'project' }, text: words }, { by: 'person' }),
+        asPrompt: (id, entryId) => brief.asPrompt(id, entryId),
+        addReferences: (id, paths) => briefOfWindow.addReferences(id, { on: 'project' }, paths),
+        startSession: (project) => running.start(project),
+        send: (sessionId, text) => running.send(sessionId, { text }),
+        say: (project, words) => notices.notify(`new-project:${project.dir}:${++toldOfNew}`, words)
+      }),
+    pictures,
+    hostReady: async () => ({
+      claude: findCommand(mainAdapter(process.env).probe.command, agentEnv(process.env).PATH) !== null,
+      agentReplaced: agentReplaced(process.env)
+    }),
+    toolkits: desk,
+    scene,
+    uiCalls,
+    projectToolkits: projectToolkitsDesk({
+      book: () => holder.book(),
+      states: () => toolkitStates({ loader, registry, readiness }),
+      running: () => {
+        const project = holder.project()
+        return project !== null && running.underWay(project.id)
+      },
+      given: () => {
+        const project = holder.project()
+        return project ? switches.of(project.id) : undefined
+      },
+      switchedOn: carryAll
+    }),
+    notices,
+    items,
+    newItem: newItem({ items, createFor: toolkitCreate }),
+    itemRemoval,
+    createFor: toolkitCreate,
+    placeBeside: placerBeside({
+      items,
+      box: async (project, itemId) => {
+        const drawing = await scene.drawing(project, itemId)
+        return drawing.ok ? drawnBox(drawing.glb, drawing.refs, drawing.space) : null
+      }
+    }),
+    builds: building,
+    compare,
+    goBack: goBackDesk,
+    jobs,
+    exports: {
+      store: exportStore,
+      exporter,
+      saved: savedExports,
+      onBuild: (fn) => void building.onRecord(fn),
+      // Under test no file manager is opened: what would be shown is kept for a spec to read.
+      reveal: (path) => (isTest ? void revealed.push(path) : shell.showItemInFolder(path))
+    },
+    shelf,
+    library: libraries,
+    folders,
+    rename: (dir, name) => renameProject(dir, name, { opened: holder, known: () => config.read().projects.map((one) => one.dir), offering: (projectId) => folders.offers(projectId) !== null }),
+    underTest: isTest
+  })
+  // What a spec needs of main that it cannot reach through the window.
+  if (isTest) {
+    const mcpFor = (projectId: string): { url: string; token: string } => ({ url: http.url(`/mcp/${projectId}`), token: http.grant([`/mcp/${projectId}`]) })
+    // A loader of its own, as the bundle has it, for a spec that loads the same folder twice.
+    const newLoader = (deps: LoaderDeps): Loader => new Loader(deps)
+    Object.assign(globalThis, { [APP.mainHook]: { mcpFor, loader: newLoader, revealed } })
+  }
+
+  // Before the window: the first session is given what they register. One that fails or hangs does not stop the start.
+  // After the desk has swept, which may put a toolkit back.
+  await desk.swept
+  await loader.loadAll(await locate({ builtIn: builtInToolkitsDir(), installed: installedToolkitsDir() }))
+
+  // The folder named at this start, else the project open last. One that cannot be opened leaves the Projects room.
+  const first = askedAtStart ?? config.read().last
+  if (first !== undefined) await holder.open(first).catch((e: Error) => console.error(e.message))
+  mainWindow = createWindow(config.read().theme)
+  followTheme(nativeTheme, () => mainWindow)
+  // Not waited for: a check may take as long as it is given.
+  void readiness.runAll()
+}
+
+void app.whenReady().then(async () => {
+  if (!isFirst) return
+  // With no window there is nothing to close, so a start that fails would leave a process nobody sees.
+  await start().catch(fail)
+})
+
+// Sessions are ended, each loaded toolkit is deactivated and the toolkits' engines are ended, in that order (`quit.ts`),
+// and the quit waits until they have gone: a session that will not leave is killed two seconds after it is asked to.
+// The quit waits once, `QUIT_LIMIT_MS` at most, and what is still there then is killed with it. The open project is not
+// closed: it is opened again at the next start.
+const quitWaits = quitGate(QUIT_LIMIT_MS)
+const leave = leaveOnce(() => ({ sessions, toolkits: toolkitLoader, engines }))
+
+app.on('before-quit', (event) => {
+  // First, and at once: a build is aborted before its engine goes, so that it leaves no record.
+  void builds?.stop()
+  cancelActions?.()
+  jobs.close()
+  // A job that does not heed its signal is waited for until it is given up on.
+  const wait = quitWaits([leave(), jobs.ending(), configWriting(), marksWriting(), briefWriting(), exportsWriting(), builds?.writing() ?? null])
+  if (!wait) return
+  event.preventDefault()
+  void wait.then(() => app.quit())
+})
+app.on('will-quit', () => {
+  void builds?.stop()
+  jobs.close()
+  sessions?.killAll()
+  engines.killAll()
+})
+
+// Closing the window ends the app: sessions do not outlive it.
+app.on('window-all-closed', () => app.quit())
