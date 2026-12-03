@@ -18,7 +18,7 @@ import { systemPrompt } from '../prompt'
 import { Trust } from '../trust'
 import { claudeAdapter } from './claude'
 import { NO_DOMAIN, type SessionDomain } from './domain'
-import { Sessions, type SessionsDeps, type StartResult } from './manager'
+import { notFoundWords, Sessions, type SessionsDeps, type StartResult } from './manager'
 import { KnownModels } from './models'
 
 /** While a test holds it, no write of a chat log gets any further: a disk that is slow. */
@@ -33,7 +33,7 @@ vi.mock('./chatlog', async (original) => {
 })
 
 const FAKE = resolve(__dirname, '../../../test/fake-agent.mjs')
-const NOT_FOUND = 'Claude Code was not found on PATH. Install it, or start MOLDA from a terminal where claude runs.'
+const NOT_FOUND = notFoundWords()
 
 let root: string
 let home: string
@@ -1240,6 +1240,17 @@ describe('Sessions', () => {
     await trust.accept(project.dir)
     await started(sessions)
     expect(pids).toHaveLength(1)
+  })
+
+  it('on linux says that Claude Code was not found in the words it had', () => {
+    expect(notFoundWords('linux')).toBe('Claude Code was not found on PATH. Install it, or start MOLDA from a terminal where claude runs.')
+  })
+
+  it('on darwin names the folders that were looked in too', () => {
+    expect(notFoundWords('darwin')).toBe(
+      'Claude Code was not found on PATH. Install it, or start MOLDA from a terminal where claude runs. ' +
+        "Looked on your login shell's PATH and in ~/.local/bin, /usr/local/bin, /opt/homebrew/bin and ~/.claude/local."
+    )
   })
 
   it('says in plain words that Claude Code was not found, and starts nothing', async () => {

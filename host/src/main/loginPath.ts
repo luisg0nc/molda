@@ -8,16 +8,26 @@ const MARK = `__${envName('PATH')}__`
 /** How long the login shell has to answer before it is killed. */
 export const SHELL_TIMEOUT_MS = 5000
 
-/** Where the tools MOLDA starts are usually found, though a start from a desktop entry may not have them on its PATH. */
-export function fallbackDirs(home: string): string[] {
-  return [join(home, '.local', 'bin'), '/usr/local/bin', join(home, '.claude', 'local')]
+/**
+ * Where the tools MOLDA starts are usually found, though a start from a desktop entry, or from Finder, may not have
+ * them on its PATH. A Mac's Homebrew has a folder of its own.
+ */
+export function fallbackDirs(home: string, platform: NodeJS.Platform = process.platform): string[] {
+  const homebrew = platform === 'darwin' ? ['/opt/homebrew/bin'] : []
+  return [join(home, '.local', 'bin'), '/usr/local/bin', ...homebrew, join(home, '.claude', 'local')]
 }
 
 /**
  * The shell's entries first, then those of the current PATH it lacks, then those of the fallbacks it still lacks
  * and that exist. No entry comes twice, and none is empty or relative.
  */
-export function mergedPath(fromShell: string | null, current: string, home: string, exists: (dir: string) => boolean): string {
+export function mergedPath(
+  fromShell: string | null,
+  current: string,
+  home: string,
+  exists: (dir: string) => boolean,
+  platform: NodeJS.Platform = process.platform
+): string {
   const seen = new Set<string>()
   const out: string[] = []
   const add = (dir: string, needExist: boolean): void => {
@@ -27,7 +37,7 @@ export function mergedPath(fromShell: string | null, current: string, home: stri
   }
   for (const dir of (fromShell ?? '').split(delimiter)) add(dir, false)
   for (const dir of current.split(delimiter)) add(dir, false)
-  for (const dir of fallbackDirs(home)) add(dir, true)
+  for (const dir of fallbackDirs(home, platform)) add(dir, true)
   return out.join(delimiter)
 }
 
