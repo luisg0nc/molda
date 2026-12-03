@@ -508,9 +508,14 @@ describe('which uv is run', () => {
 
   test('the version is the one scripts/uv.json pins', () => {
     expect(BUNDLED_UV_VERSION).toBe(pin.version)
-    expect(pin.url).toBe(`https://github.com/astral-sh/uv/releases/download/${pin.version}/uv-x86_64-unknown-linux-musl.tar.gz`)
-    expect(pin.sha256).toMatch(/^[0-9a-f]{64}$/)
-    expect(pin.binarySha256).toMatch(/^[0-9a-f]{64}$/)
+    const targets = { 'linux-x64': 'x86_64-unknown-linux-musl', 'darwin-arm64': 'aarch64-apple-darwin' } as const
+    expect(Object.keys(pin.platforms)).toEqual(Object.keys(targets))
+    for (const [platform, target] of Object.entries(targets)) {
+      const one = pin.platforms[platform as keyof typeof targets]
+      expect(one.url).toBe(`https://github.com/astral-sh/uv/releases/download/${pin.version}/uv-${target}.tar.gz`)
+      expect(one.sha256).toMatch(/^[0-9a-f]{64}$/)
+      expect(one.binarySha256).toMatch(/^[0-9a-f]{64}$/)
+    }
   })
 
   test('a uv on PATH older than the bundled one is passed over', async () => {
