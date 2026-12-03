@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { ChatItem } from '../../shared/chat'
 import type { ProjectInfo } from '../../shared/project'
 import { type HttpRouter, SESSION_HEADER, startHttp } from '../http'
@@ -82,7 +82,7 @@ const strays: number[] = []
 const made: Sessions[] = []
 
 beforeEach(async () => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'molda-sessions-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'molda sessions-')))
   home = join(root, 'home')
   configDir = join(root, 'config', 'agent')
   const dir = join(home, 'projects', 'desk lamp')
@@ -1279,7 +1279,10 @@ describe('Sessions', () => {
   })
 
   it('ends what the agent started along with it, even an agent that will not leave', async () => {
-    const wrapper = join(root, 'wrapper.sh')
+    // A folder with no space in its name: MOLDA_AGENT_CMD, a developer's switch, is split on spaces (`claude.ts`).
+    const bin = realpathSync(mkdtempSync(join(tmpdir(), 'molda-wrapper-')))
+    onTestFinished(() => rmSync(bin, { recursive: true, force: true }))
+    const wrapper = join(bin, 'wrapper.sh')
     const child = join(root, 'child.pid')
     // A process of the agent's group that ignores the hangup, as a tool the agent runs might.
     writeFileSync(wrapper, `#!/bin/sh\nsh -c 'trap "" HUP TERM; exec sleep 60' >/dev/null 2>&1 &\necho $! > '${child}'\nexec node '${FAKE}' "$@"\n`)

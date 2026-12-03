@@ -8,6 +8,7 @@ import { useBuilds } from '../state/builds'
 import { shownAt } from '../state/home'
 import { useItems } from '../state/items'
 import { navActions, useNav } from '../state/nav'
+import { isMac } from '../state/platform'
 import { projects } from '../state/projects'
 import { actions, useStore } from '../state/store'
 import { questionsOn } from './brief/applies'
@@ -23,13 +24,14 @@ import { WindowControls } from './WindowControls'
  * The window's bar, across the top (a drag region; every control and link in it is no-drag, and the project's name,
  * whose tooltip is its folder): MOLDA's mark and name,
  * then the three rooms, or the open project's name and its pages; at the right "Close project", the theme's button and
- * the window controls.
+ * the window controls. A Mac draws its own controls at the left, where the bar leaves their room.
  */
 export function TitleBar() {
   const project = useStore((s) => s.project)
   const busy = useStore((s) => s.busy)
+  const mac = isMac()
   return (
-    <header className="title-row" data-region="title">
+    <header className={mac ? 'title-row title-row-mac' : 'title-row'} data-region="title">
       <span className="title-brand">
         <img className="title-mark" src={mark} alt={APP_TITLE} width={20} height={20} draggable={false} />
         <span className="title-name" aria-hidden="true">
@@ -58,7 +60,7 @@ export function TitleBar() {
         </button>
       )}
       <ThemeToggle />
-      <WindowControls />
+      {!mac && <WindowControls />}
     </header>
   )
 }

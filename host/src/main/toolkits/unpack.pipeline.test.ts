@@ -2,7 +2,7 @@
 // A refusal is the reader's own, whatever `pipeline` rejects with. On some versions of Node, a throw from the function
 // that reads the unzipped bytes comes back as the abort of the other streams, so here every failure does.
 
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as Streams from 'node:stream/promises'
@@ -22,7 +22,7 @@ vi.mock('node:stream/promises', async (real) => {
 let root: string
 let into: string
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'molda-unpack-'))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda unpack-')))
   into = join(root, 'into')
   await mkdir(into)
 })
