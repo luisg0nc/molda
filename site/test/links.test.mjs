@@ -1,10 +1,11 @@
 // What every page of the built site holds to: its links, its head, that it names nobody's computer and that it asks
 // no other server for anything.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { posix } from 'node:path'
+import { join, posix } from 'node:path'
 import { test } from 'node:test'
-import { files, pages, read, root, tags, words } from './pages.mjs'
+import { dist, files, pages, read, root, tags, words } from './pages.mjs'
 
 const SITE = 'https://molda.luisg.me'
 const all = pages()
@@ -129,6 +130,26 @@ test('every page has a title and a description', () => {
     assert(description.length > 30 && description.length < 200, `${page.path}'s description is ${description.length} characters`)
     assert(!titles.has(title), `${page.path} and ${titles.get(title)} have one title`)
     titles.set(title, page.path)
+  }
+})
+
+test('every page gives a link to it a picture of 1200 x 630 that is in the site', () => {
+  for (const page of all) {
+    const metas = tags(page.html).filter((tag) => tag.name === 'meta')
+    const said = (name) => metas.find((tag) => (tag.attrs.property ?? tag.attrs.name) === name)?.attrs.content
+    const image = said('og:image')
+    assert(image?.startsWith(`${SITE}/`), `${page.path}'s og:image is ${image}`)
+    const file = fileOf(new URL(image).pathname)
+    assert(file, `${page.path}: ${image} is not in the site`)
+    // A PNG's first chunk is IHDR: its width and height are the two numbers from byte 16.
+    const bytes = readFileSync(join(dist, file))
+    assert.equal(bytes.toString('latin1', 1, 4), 'PNG', `${file} is no PNG`)
+    assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [1200, 630], `${file} is another size`)
+    assert.deepEqual([said('og:image:width'), said('og:image:height')], ['1200', '630'], page.path)
+    assert(said('og:image:alt'), `${page.path}'s picture has no words`)
+    assert.equal(said('twitter:card'), 'summary_large_image', page.path)
+    const own = tags(page.html).find((tag) => tag.attrs.rel === 'canonical')?.attrs.href ?? `${SITE}/404.html`
+    assert.equal(said('og:url'), own, page.path)
   }
 })
 
