@@ -557,6 +557,12 @@ aside). `run.ts` makes a set as a job of its item, `prune.ts` owns the sets' fol
   `orphans`) with the SHA-256 it still has. The new hash is recorded before the renames (`next`), and both are accepted
   until the run ends. For the same pieces the names must be the same. Of two saved exports naming one file, the first
   to write it has it. A departed piece's file stays.
+- Two file names that are one file on any computer MOLDA runs on are one name on all of them: `sameFile` of
+  `shared/fileNames.ts` (NFC, lower case with no locale), which whatever compares export names asks, and the brief's
+  reference files and the shelf's note too. Two chosen pieces
+  whose ids are one name refuse the export before `make`; two such files a `make` names make no set. `exports.json`
+  keeps names as written. What stands at a name is judged by the disk, and a record under another spelling is dropped
+  only where the disk has one file for both (`respelled` of `exports/publish.ts`).
 - Saved exports of an item run one after another. Another job of the item refuses "Export"; "Keep up to date" waits for
   it, takes the newest good build then, and holds no turn.
 - `export` writes into the project, so the CLI asks before it as before `item_new`, and the mode answers
@@ -600,7 +606,8 @@ change at a time; `shelf/copy.ts` is the one code that writes the shelf or a cop
 - `shelf_use` writes `.shelf.json` (`entry`, `version`, `copiedAt`, `hash` of the files) beside the files, and replaces an
   older copy of the same entry whole. It refuses, in words, a copy whose files differ from the version it names (the
   `hash`; one with none is compared only when it names the shelf's version), unless the call has `replace`. Over any
-  other folder or file it is refused. No link is followed on the way to it.
+  other folder or file it is refused. No link is followed on the way to it. Where a folder to be marked, or an entry,
+  holds a file that is `.shelf.json` on some computer and is not (`noteIsFree`), the put or the use is refused.
 - An entry is updated only from a copy of it (a folder whose `.shelf.json` names it, at the shelf's version) or by a put
   with `replaces: <version>`; any other put of a taken id is refused. Either way the person is asked in every mode, since
   the version that goes cannot be given back. The folder an update was put from gets a `.shelf.json` for the new version (`writeBeside`, which never
@@ -893,7 +900,7 @@ time for a project.
 | Under `<project>/.molda/` | Holds | In git |
 |---|---|---|
 | `brief.json` | The entries, the next id's number and `seq` | Kept |
-| `brief/files/` | The references' files, named by a hash of their bytes; one goes with the last entry that names it | Kept |
+| `brief/files/` | The references' files, named by a hash of their bytes; one goes with the last entry that names it, by `sameFile`, and a new entry takes a name that is there | Kept |
 | `brief-state.json` | What is derived: verdicts, and what the prompts have been told | Ignored (`ignored.ts`) |
 
 - What a prompt has told of the person's entries is kept by entry id, each with a mark of what it then said and when

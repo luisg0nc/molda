@@ -9,6 +9,7 @@ import { lstat, mkdir, mkdtemp, open, readdir, readlink, realpath, rename, rm, w
 import { createHash, randomBytes } from 'node:crypto'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { APP_TITLE } from '../../shared/app'
+import { sameFile } from '../../shared/fileNames'
 import { isFinderFile } from '../../shared/finderFiles'
 import { MAX_SHELF_ENTRY_BYTES } from '../../shared/shelf'
 
@@ -92,6 +93,15 @@ export async function fingerprint(root: string, skip: readonly string[] = []): P
 }
 
 /**
+ * Refuses, in words, a folder that holds something whose name is `name` on some computer and is not `name`: writing
+ * the app's note there would write over it.
+ */
+export async function noteIsFree(dir: string, name: string): Promise<void> {
+  const other = (await readdir(dir)).find((one) => one !== name && sameFile(one, name))
+  if (other !== undefined) throw new Error(`${other} is in the way: ${APP_TITLE} keeps its note of a copy under the name ${name}, and some computers take the two for one file. Rename or move it. Nothing was written.`)
+}
+
+/**
  * Writes the file `name` in the real folder `dir`, whole or not at all, over a plain file of that name. Over a link or a
  * folder of that name it writes nothing and says so (false): what it leads to is not ours to change.
  */
@@ -99,6 +109,7 @@ export async function writeBeside(dir: string, name: string, text: string): Prom
   const path = join(dir, name)
   const was = await standing(path)
   if (was && !was.isFile()) return false
+  if (!(await noteIsFree(dir, name).then(() => true, () => false))) return false
   const aside = join(dir, `.${name}-${randomBytes(4).toString('hex')}`)
   try {
     await writeFile(aside, text, { flag: 'wx' })
@@ -167,6 +178,7 @@ export async function stage(from: string, beside: string, { under: sub, skip = [
     files: target,
     write: async (name, text) => {
       if (name !== basename(name) || name === '.' || name === '..') throw new Error(`${JSON.stringify(name)} is not the name of a file`)
+      await noteIsFree(dir, name)
       const path = join(dir, name)
       await rm(path, { recursive: true, force: true })
       await writeFile(path, text, { flag: 'wx' })

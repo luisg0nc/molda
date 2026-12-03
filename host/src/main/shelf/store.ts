@@ -8,6 +8,7 @@ import { mkdir, readdir, readFile, rmdir } from 'node:fs/promises'
 import { constants, lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ItemInfo, ShelfEntry, ShelfKindDef } from '@molda/sdk'
+import { sameFile } from '../../shared/fileNames'
 import { APP_TITLE, toolName } from '../../shared/app'
 import { ITEM_ID } from '../../shared/ref'
 import { everyMode, type ShelfCard } from '../sessions/itemNew'
@@ -39,7 +40,7 @@ import {
 import { said, within } from '../../shared/within'
 import type { Items } from '../items'
 import type { Previews } from '../previews/queue'
-import { fingerprint, removeWhole, stage, standing, walkDown, writeBeside } from './copy'
+import { fingerprint, noteIsFree, removeWhole, stage, standing, walkDown, writeBeside } from './copy'
 import { type Sought, usesAmong } from './uses'
 
 export interface ShelfDeps {
@@ -266,7 +267,7 @@ export class ShelfStore {
       if (item.toolkit !== file.toolkit || !kind.into.includes(item.kind)) return []
       try {
         const names = this.placeOf(kind, entry, item)
-        if (join(item.dir, ...names) === from) return []
+        if (from !== null && sameFile(join(item.dir, ...names), from)) return []
         const copy = this.copyNow(item.dir, names)
         return copy?.entry === file.id && copy.version === file.version ? [item.id] : []
       } catch {
@@ -554,6 +555,9 @@ export class ShelfStore {
         )
       }
     }
+
+    // An update marks the folder it was put from: where that would write over a file of the person's, nothing is put.
+    if (there) await noteIsFree(source.path, COPY_FILE)
 
     await mkdir(dir, { recursive: true })
     const staged = await stage(source.path, dir, { under: SHELF_FILES, skip: [COPY_FILE] })
