@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="196" viewBox="0 0 800 196" role="img" aria-labelledby="title desc">
+  <title id="title">The loop</title>
+  <desc id="desc">You say what you want or point at it; MOLDA tells Claude Code; Claude Code edits the item's sources; the item's toolkit builds it; MOLDA draws it and runs the checks; you look, and the loop starts again.</desc>
+  <style>
+    text { font-family: Barlow, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+    .title { font-size: 13px; font-weight: 600; fill: #1E2427; }
+    .sub { font-size: 11.5px; fill: #515B61; }
+    .box { fill: #F8F9F9; stroke: #B9C0C4; stroke-width: 1.5; }
+    .badge { fill: #F5C400; }
+    .num { font-size: 11px; font-weight: 700; fill: #1E2427; }
+    /* Outside the boxes, on whatever ground the page has: one grey that reads on a light one and a dark one. */
+    .arrow { fill: none; stroke: #7D8590; stroke-width: 1.5; }
+    .head { fill: #7D8590; }
+    .outside { font-size: 12px; fill: #7D8590; }
+    @media (prefers-color-scheme: dark) {
+      .title { fill: #E6EAEC; }
+      .sub { fill: #98A2A8; }
+      .box { fill: #2C3338; stroke: #4A545A; }
+    }
+  </style>
+
+  <!-- The five steps: 136 wide, 22 apart. -->
+  <rect class="box" x="16" y="16" width="136" height="104" rx="12"/>
+  <circle class="badge" cx="37" cy="39" r="10"/>
+  <text class="num" x="37" y="43" text-anchor="middle">1</text>
+  <text class="title" x="28" y="68">You ask, or</text>
+  <text class="title" x="28" y="85">point at it</text>
+  <text class="sub" x="28" y="106">a prompt, a pin</text>
+
+  <rect class="box" x="174" y="16" width="136" height="104" rx="12"/>
+  <circle class="badge" cx="195" cy="39" r="10"/>
+  <text class="num" x="195" y="43" text-anchor="middle">2</text>
+  <text class="title" x="186" y="68">MOLDA tells</text>
+  <text class="title" x="186" y="85">Claude Code</text>
+  <text class="sub" x="186" y="106">what you selected</text>
+
+  <rect class="box" x="332" y="16" width="136" height="104" rx="12"/>
+  <circle class="badge" cx="353" cy="39" r="10"/>
+  <text class="num" x="353" y="43" text-anchor="middle">3</text>
+  <text class="title" x="344" y="68">Claude Code</text>
+  <text class="title" x="344" y="85">edits the item</text>
+  <text class="sub" x="344" y="106">its source files</text>
+
+  <rect class="box" x="490" y="16" width="136" height="104" rx="12"/>
+  <circle class="badge" cx="511" cy="39" r="10"/>
+  <text class="num" x="511" y="43" text-anchor="middle">4</text>
+  <text class="title" x="502" y="68">The toolkit</text>
+  <text class="title" x="502" y="85">builds it</text>
+  <text class="sub" x="502" y="106">on every save</text>
+
+  <rect class="box" x="648" y="16" width="136" height="104" rx="12"/>
+  <circle class="badge" cx="669" cy="39" r="10"/>
+  <text class="num" x="669" y="43" text-anchor="middle">5</text>
+  <text class="title" x="660" y="68">MOLDA draws</text>
+  <text class="title" x="660" y="85">and checks it</text>
+  <text class="sub" x="660" y="106">views, links</text>
+
+  <path class="arrow" d="M152 68 H168 M310 68 H326 M468 68 H484 M626 68 H642"/>
+  <path class="head" d="M174 68 l-7 -4 v8 z M332 68 l-7 -4 v8 z M490 68 l-7 -4 v8 z M648 68 l-7 -4 v8 z"/>
+
+  <!-- And back to the start: the person looks, and asks again. -->
+  <path class="arrow" d="M716 120 V160 Q716 176 700 176 H506 M294 176 H100 Q84 176 84 160 V128"/>
+  <path class="head" d="M84 121 l-4 7 h8 z"/>
+  <text class="outside" x="400" y="180" text-anchor="middle">look, and ask for the next thing</text>
+</svg>
