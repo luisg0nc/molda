@@ -2,7 +2,28 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Theme } from '../shared/theme'
-import { firstPaint, followTheme, MIN_WINDOW, standingFrame, standsOn,SURFACE, WINDOW, windowSize } from './frame'
+import { firstPaint, followTheme, frameOptions, MIN_WINDOW, standingFrame, standsOn,SURFACE, TITLE_BAR_HEIGHT, WINDOW, windowSize } from './frame'
+
+describe("the window's frame", () => {
+  it('on linux is unchanged: no native frame, and nothing said of any buttons', () => {
+    for (const dark of [false, true]) expect(frameOptions(dark, 'linux')).toEqual({ titleBarStyle: 'hidden' })
+  })
+
+  it('on darwin has the lights sit centred in the 60 px bar', () => {
+    // A light's button is 14 px high.
+    expect(frameOptions(false, 'darwin')).toEqual({ titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 23 } })
+    expect(23 + 14 / 2).toBe(TITLE_BAR_HEIGHT / 2)
+  })
+
+  it('has the bar as high as the sheet draws it, with a project and with none', () => {
+    const css = readFileSync(resolve(__dirname, '../renderer/styles/frame.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const rows = [...css.matchAll(/^(\.shell(?:-project)?) \{[^}]*?grid-template-rows:\s*(\S+)/gm)].map((m) => [m[1], m[2]])
+    expect(rows).toEqual([
+      ['.shell', `${TITLE_BAR_HEIGHT}px`],
+      ['.shell-project', `${TITLE_BAR_HEIGHT}px`]
+    ])
+  })
+})
 
 it("stands an item at its own frame, and nowhere when it is not placed", () => {
   const own = { position: [1, 2, 3] as [number, number, number], rotation: [0, 0, 90] as [number, number, number] }
