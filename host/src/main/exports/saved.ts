@@ -3,7 +3,8 @@
 // build. Their files are written to `<project>/exports/<item>/` (`publish.ts`).
 
 import { APP_TITLE } from '../../shared/app'
-import { EXPORT_WORDS, EXPORTS_FOLDER, type ExportPiece, type ExportReport, type ExportSet, failedSince, type FileOffer, fromWords, inTheWayWords, MOST_SAVED_EXPORTS, optionsKey, type SavedNote, type SavedPieces, type SavedStand, type SavedView, sameFile } from '../../shared/exports'
+import { EXPORT_WORDS, EXPORTS_FOLDER, type ExportPiece, type ExportReport, type ExportSet, failedSince, type FileOffer, fromWords, inTheWayWords, MOST_SAVED_EXPORTS, optionsKey, type SavedNote, type SavedPieces, type SavedStand, type SavedView } from '../../shared/exports'
+import { sameFile } from '../../shared/fileNames'
 import type { ProjectInfo } from '../../shared/project'
 import { said } from '../../shared/within'
 import type { Builds } from '../builds'

@@ -5,6 +5,7 @@
 // again with a press, whose files go to `<project>/exports/<item>/` under the same names every time.
 
 import { APP_TITLE } from './app'
+import { apartIn } from './fileNames'
 
 /** Files one export of a toolkit made from one build. The host makes its folder, keeps its record, and prunes it. */
 export interface ExportSet {
@@ -134,30 +135,6 @@ export function safeName(name: unknown): name is string {
   if (typeof name !== 'string' || name === '' || name.length > 500 || /[\u0000-\u001f\\]/.test(name)) return false
   return name.split('/').every((step) => step !== '' && step !== '.' && step !== '..' && step.length <= 255)
 }
-
-// Two names that are one file on any computer MOLDA runs on are one name on every computer: some take names that differ
-// only in capitals, or in how an accented letter is stored, for one file. Whatever compares the names of exported files
-// asks here. A record keeps a name as it was written.
-
-/** A file's name as every computer tells it from another's. It takes no locale. */
-export const fileKey = (name: string): string => name.normalize('NFC').toLowerCase().normalize('NFC')
-
-/** Whether the two names are one file somewhere. */
-export const sameFile = (one: string, other: string): boolean => fileKey(one) === fileKey(other)
-
-/** The first two of these that are one file; null when each is its own. */
-export function oneFileTwice(names: readonly string[]): [string, string] | null {
-  const seen = new Map<string, string>()
-  for (const name of names) {
-    const before = seen.get(fileKey(name))
-    if (before !== undefined) return [before, name]
-    seen.set(fileKey(name), name)
-  }
-  return null
-}
-
-/** What sets apart two names that are one file, in words. */
-export const apartIn = (one: string, other: string): string => (one.normalize('NFC') === other.normalize('NFC') ? 'in how an accented letter is stored' : 'in capital letters')
 
 /** Why an export of both of these pieces is refused. */
 export const samePiecesWords = (one: string, other: string): string =>

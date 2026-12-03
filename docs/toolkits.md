@@ -1473,7 +1473,8 @@ go through `.molda`, `.git` or a link.
   folder, but refuses, in words, when its files differ from the version it names, unless the call has `replace: true`,
   which loses those changes. To keep them, put them on the shelf first. A copy with no `hash` is compared only when it names the
   shelf's version. Any other folder or file at that path stops the copy. `shelf_put` leaves out a `.shelf.json` at the
-  top of the folder it copies.
+  top of the folder it copies. A file there whose name differs from `.shelf.json` only in capitals is the person's, and
+  where MOLDA would write its note over it on some computers, the put or the use is refused and nothing is written.
 
 A `ShelfEntry` has an `id` (small letters, digits and `_`, a letter first, 2 to 48 characters, unique on the shelf),
 its `toolkit` and `kind`, a `name`, a `version` that starts at 1 and goes up each time the entry is put again, and

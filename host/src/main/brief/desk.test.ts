@@ -173,6 +173,27 @@ describe('references dropped on the window', () => {
     expect(copies()).toHaveLength(2)
   })
 
+  // Some computers take names that differ only in capitals for one file, so no new pair of them is made.
+  test('the same bytes under a name that differs only in capitals take the copy that is there, by its name as written', async () => {
+    const [first] = await desk.addReferences(id(), { on: 'project' }, [file('Photo.png', 'bytes')])
+    const [second] = await desk.addReferences(id(), { on: 'project' }, [file('photo.png', 'bytes')])
+    expect(second!.reference).toMatchObject({ file: first!.reference!.file, name: 'photo.png' })
+    expect(copies()).toEqual([expect.stringMatching(/-Photo\.png$/)])
+  })
+
+  test('an add that fails leaves a copy that another entry names in other capitals', async () => {
+    const add = brief.add.bind(brief)
+    const spy = vi.spyOn(brief, 'add').mockImplementationOnce(async (projectId, wanted, who) => {
+      // Another entry came to name the same file in other capitals while this one was being added, and this one fails.
+      const reference = wanted.reference!
+      await add(projectId, { ...wanted, reference: { ...reference, file: reference.file.toLowerCase() } }, who)
+      throw new Error('The entry was not added.')
+    })
+    await expect(desk.addReferences(id(), { on: 'project' }, [file('Photo.png', 'bytes')])).rejects.toThrow('The entry was not added.')
+    spy.mockRestore()
+    expect(copies()).toEqual([expect.stringMatching(/-Photo\.png$/)])
+  })
+
   test('one that is refused is said, and the others are kept', async () => {
     await expect(desk.addReferences(id(), { on: 'project' }, [file('photo.png'), file('notes.txt')])).rejects.toThrow('Only photos, PDFs and STEP files are references: notes.txt is none.')
     expect(desk.list(id()).map((entry) => entry.text)).toEqual(['photo.png'])
