@@ -6,6 +6,7 @@ import { lstat, mkdir, open, readdir, rmdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CheckBuild, Description, Feature, Frame, ItemInfo, KindDef, ToolkitManifest, Vec3 } from '@molda/sdk'
 import { z, type ZodRawShape } from 'zod'
+import { isFinderFile } from '../shared/finderFiles'
 import { APP_TITLE } from '../shared/app'
 import type { ItemSpec, ItemState, KindInput, MakeableKind } from '../shared/items'
 import { featuresProblem } from '../shared/linkChecks'
@@ -614,7 +615,7 @@ export class Items {
   private async freeFolder(dir: string, id: string): Promise<void> {
     const there = await standing(dir)
     if (there && !there.isDirectory()) throw new Error(`${id} is there already and is not a folder.`)
-    if (there && (await readdir(dir)).length > 0) throw new Error(`The folder ${id} is there already and is not empty.`)
+    if (there && (await readdir(dir)).some((name) => !isFinderFile(name))) throw new Error(`The folder ${id} is there already and is not empty.`)
   }
 
   /** The first `<kind>-<n>` that no item or link has, and whose folder is not there or is empty. */

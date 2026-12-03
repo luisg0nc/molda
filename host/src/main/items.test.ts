@@ -307,6 +307,15 @@ describe('create', () => {
     expect(fileText()).toBeNull()
   })
 
+  test("takes a folder that holds Finder's own files and nothing else, and gives its id as free", async () => {
+    mkdirSync(at('todo'))
+    writeFileSync(at('todo', '.DS_Store'), 'Finder')
+    writeFileSync(at('todo', '._todo'), 'Finder')
+    await make()
+    expect(readdirSync(at('todo'))).toEqual(expect.arrayContaining(['.DS_Store', '._todo']))
+    expect(fileText()).toContain('"todo"')
+  })
+
   test('refuses a file or a link of that name, and writes nothing through the link', async () => {
     writeFileSync(at('todo'), 'keep')
     await expect(make()).rejects.toThrow('todo is there already and is not a folder.')

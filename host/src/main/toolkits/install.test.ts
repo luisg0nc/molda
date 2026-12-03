@@ -84,6 +84,12 @@ test('a good folder is copied whole without .git and node_modules', async () => 
   expect(await tree(from)).toContain('node_modules/a/index.js')
 })
 
+test("Finder's own files in a folder are not added", async () => {
+  const from = await folder({}, { '.DS_Store': 'Finder', '._toolkit.json': 'Finder', 'sub/.DS_Store': 'Finder', 'sub/._kept.txt': 'Finder', 'sub/kept.txt': 'kept' })
+  await install(from, into)
+  expect(await tree(join(into, 'kit'))).toEqual(['sub', 'sub/kept.txt', 'toolkit.json'])
+})
+
 test('a folder named by a link is copied from where the link leads', async () => {
   const from = await folder()
   await symlink(from, join(root, 'linked'))
