@@ -1,7 +1,7 @@
 {
   "molda": {
-    "description": "A Linux workbench where an AI coding agent builds parts, boards and their checks with toolkits",
-    "topics": ["molda", "cad", "pcb", "electron", "linux", "claude-code", "mcp"],
+    "description": "A Linux desktop workbench where an AI coding agent, Claude Code, builds CAD parts, circuit boards and their strength checks with toolkits",
+    "topics": ["molda", "ai-agent", "claude-code", "mcp", "cad", "pcb", "fea", "build123d", "kicad", "calculix", "3d-printing", "electronics", "electron", "threejs", "typescript", "linux", "desktop-app"],
     "website": "https://molda.luisg.me",
     "languages": ["javascript-typescript", "actions"],
     "checks": ["Unit, typecheck, guard", "E2E", "SDK tarball", "Package", "Dependency review"]
