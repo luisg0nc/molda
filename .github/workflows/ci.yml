@@ -66,7 +66,7 @@ jobs:
       # 1920 x 1080: the default screen is 1280 wide, and a window never opens larger than its screen.
       # `test:e2e` builds the app first.
       - run: xvfb-run -a -s '-screen 0 1920x1080x24' pnpm test:e2e
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: molda-e2e-results
@@ -98,7 +98,7 @@ jobs:
       # no shell has no pipefail, and a failed sum would pass.
       - run: sha256sum molda-sdk-*.tgz > SHA256SUMS && cat SHA256SUMS
         working-directory: ${{ runner.temp }}/molda-sdk
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: molda-sdk
           path: |
@@ -141,7 +141,7 @@ jobs:
       - run: sha256sum MOLDA-*.AppImage MOLDA-*.tar.gz > SHA256SUMS
         if: steps.lock.outputs.empty != 'true'
         working-directory: host/dist-package
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.lock.outputs.empty != 'true'
         with:
           name: molda-package
