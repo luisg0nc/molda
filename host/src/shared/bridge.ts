@@ -82,6 +82,8 @@ export type RenameResult = { ok: true } | { ok: false; problem: string }
 
 /** Each area with a file of its own, in `bridge/`, adds its part. */
 export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBackBridge, FoldersBridge {
+  /** The platform the app runs on, as Node names it (`process.platform`). The window asks it in `state/platform.ts`. */
+  platform: 'linux' | 'darwin' | 'win32' | string
   window: {
     minimize(): void
     toggleMaximize(): void

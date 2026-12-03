@@ -23,11 +23,15 @@ const bridge = seen.exposed.get('molda') as Bridge
 
 /** Every function of the bridge by its path. */
 function paths(of: object, under = ''): string[] {
-  return Object.entries(of).flatMap(([key, value]) => (typeof value === 'function' ? [`${under}${key}`] : paths(value as object, `${under}${key}.`)))
+  return Object.entries(of).flatMap(([key, value]) => {
+    if (typeof value === 'function') return [`${under}${key}`]
+    // A fact the bridge says, such as the platform, is no function and has none below it.
+    return typeof value === 'object' ? paths(value as object, `${under}${key}.`) : []
+  })
 }
 
 it('is window.molda, with what the renderer may ask and nothing else', () => {
-  expect(Object.keys(bridge).sort()).toEqual(['brief', 'builds', 'chat', 'exports', 'files', 'folders', 'goBack', 'items', 'jobs', 'layout', 'library', 'links', 'marks','notices', 'pictures', 'project', 'projects', 'ready', 'scene', 'selection', 'session', 'shelf', 'theme', 'toolkitUi', 'toolkits', 'usage', 'view', 'window'])
+  expect(Object.keys(bridge).sort()).toEqual(['brief', 'builds', 'chat', 'exports', 'files', 'folders', 'goBack', 'items', 'jobs', 'layout', 'library', 'links', 'marks','notices', 'pictures', 'platform', 'project','projects', 'ready', 'scene', 'selection', 'session', 'shelf', 'theme', 'toolkitUi', 'toolkits', 'usage', 'view', 'window'])
   expect(paths(bridge.window).sort()).toEqual(['close', 'minimize', 'onState', 'toggleMaximize'])
   expect(paths(bridge.exports).sort()).toEqual(['item', 'keep', 'keepUpToDate', 'make', 'onChange', 'page', 'remove', 'removeFile', 'replace', 'replaceAll', 'run', 'save', 'saved', 'show', 'unsave', 'usual'])
   expect(paths(bridge.projects).sort()).toEqual(['close', 'createWith', 'current', 'forget', 'known', 'onChange', 'open', 'pickFolder', 'pickParent', 'rename', 'summaries'])
@@ -57,6 +61,11 @@ it('is window.molda, with what the renderer may ask and nothing else', () => {
   expect(paths(bridge.folders).sort()).toEqual(['leave', 'offers', 'onOffers', 'take'])
   expect(paths(bridge.files)).toEqual(['pathOf'])
   expect(bridge.files.pathOf('a.png' as never)).toBe('/dropped/a.png')
+})
+
+it('says which platform it runs on, as a string', () => {
+  expect(typeof bridge.platform).toBe('string')
+  expect(bridge.platform).toBe(process.platform)
 })
 
 it('says it listens for notices only once it does, so that none said before is lost', () => {

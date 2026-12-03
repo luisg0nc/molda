@@ -15,6 +15,7 @@ const bridge: Bridge = {
   ...libraryBridge,
   ...goBackBridge,
   ...foldersBridge,
+  platform: process.platform,
   window: {
     minimize: () => ipcRenderer.send('window:minimize'),
     toggleMaximize: () => ipcRenderer.send('window:toggleMaximize'),
