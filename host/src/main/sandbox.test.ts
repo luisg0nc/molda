@@ -11,24 +11,41 @@ const commandsOf = (program: string): string[] => sandboxHow({ path: program, ap
 
 describe('what is done at a start', () => {
   test('with the sandbox on, nothing', () => {
-    expect(sandboxChoice({ off: false, underTest: false })).toBe('nothing')
+    expect(sandboxChoice({ off: false, underTest: false, platform: 'linux' })).toBe('nothing')
   })
 
   test('with the switch seen, the person is told', () => {
-    expect(sandboxChoice({ off: true, underTest: false })).toBe('notice')
+    expect(sandboxChoice({ off: true, underTest: false, platform: 'linux' })).toBe('notice')
   })
 
   test('under test, neither, whatever the switch and the config say', () => {
-    expect(sandboxChoice({ off: true, underTest: true })).toBe('nothing')
-    expect(sandboxChoice({ off: true, underTest: true, required: true })).toBe('nothing')
+    expect(sandboxChoice({ off: true, underTest: true, platform: 'linux' })).toBe('nothing')
+    expect(sandboxChoice({ off: true, underTest: true, required: true, platform: 'linux' })).toBe('nothing')
   })
 
   test('where the config requires the sandbox and it is off, MOLDA quits', () => {
-    expect(sandboxChoice({ off: true, underTest: false, required: true })).toBe('quit')
+    expect(sandboxChoice({ off: true, underTest: false, required: true, platform: 'linux' })).toBe('quit')
   })
 
   test('where it is required and on, nothing', () => {
-    expect(sandboxChoice({ off: false, underTest: false, required: true })).toBe('nothing')
+    expect(sandboxChoice({ off: false, underTest: false, required: true, platform: 'linux' })).toBe('nothing')
+  })
+
+  test.each([false, true])('on darwin the sandbox notice is never sent and no AppArmor or sysctl word can show (required: %s)', async (required) => {
+    const notify = vi.fn()
+    const refuse = vi.fn(async () => {})
+    const goOn = await heedSandbox({
+      hasSwitch: () => true,
+      underTest: false,
+      required,
+      program: { path: '/Applications/MOLDA.app/Contents/MacOS/MOLDA', appImage: false },
+      notify,
+      refuse,
+      platform: 'darwin'
+    })
+    expect(goOn).toBe(true)
+    expect(notify).not.toHaveBeenCalled()
+    expect(refuse).not.toHaveBeenCalled()
   })
 
   test("a start that requires it shows the notice's words, and that MOLDA quits, sends no notice and does not go on", async () => {
@@ -41,7 +58,8 @@ describe('what is done at a start', () => {
       required: true,
       program,
       notify,
-      refuse: async (title, text) => void shown.push({ title, text })
+      refuse: async (title, text) => void shown.push({ title, text }),
+      platform: 'linux'
     })
     expect(goOn).toBe(false)
     expect(notify).not.toHaveBeenCalled()
@@ -51,7 +69,7 @@ describe('what is done at a start', () => {
     expect(shown[0].text).toContain('"requireSandbox": true, so MOLDA will quit.')
   })
 
-  test('a start asks for the switch no-sandbox, and sends the notice with how to turn the sandbox on', async () => {
+  test('on linux a start asks for the switch no-sandbox, and sends the notice with how to turn the sandbox on', async () => {
     const asked: string[] = []
     const notify = vi.fn()
     const goOn = await heedSandbox({
@@ -62,7 +80,8 @@ describe('what is done at a start', () => {
       notify,
       refuse: async () => {
         throw new Error('no dialog where nothing is required')
-      }
+      },
+      platform: 'linux'
     })
     expect(asked).toEqual(['no-sandbox'])
     expect(goOn).toBe(true)

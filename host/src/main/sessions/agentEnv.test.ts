@@ -31,18 +31,25 @@ describe('in an AppImage', () => {
 
   it("gives nothing MOLDA starts the mount's folders or the runtime's variables", () => {
     const said = { PATH: '/usr/bin:/bin', XDG_DATA_DIRS: '/usr/share/gnome:/usr/share/' }
-    expect(withoutSession(MOUNTED)).toEqual(said)
-    expect(agentEnv(MOUNTED)).toEqual(said)
+    expect(withoutSession(MOUNTED, 'linux')).toEqual(said)
+    expect(agentEnv(MOUNTED, 'linux')).toEqual(said)
+  })
+
+  it.each(['darwin', 'win32'] as const)('APPIMAGE handling runs on linux alone: on %s nothing of it is touched', (platform) => {
+    expect(withoutSession(MOUNTED, platform)).toEqual(MOUNTED)
+    expect(agentEnv(MOUNTED, platform)).toEqual(MOUNTED)
   })
 
   it("keeps the person's own entries, and a folder that only begins with the mount's name", () => {
-    expect(withoutSession({ APPDIR, LD_LIBRARY_PATH: `${APPDIR}/usr/lib:/opt/lib:${APPDIR}-other` })).toEqual({ LD_LIBRARY_PATH: `/opt/lib:${APPDIR}-other` })
+    expect(withoutSession({ APPDIR, LD_LIBRARY_PATH: `${APPDIR}/usr/lib:/opt/lib:${APPDIR}-other` }, 'linux')).toEqual({
+      LD_LIBRARY_PATH: `/opt/lib:${APPDIR}-other`
+    })
   })
 
   it('changes nothing outside an AppImage', () => {
     for (const appdir of [undefined, '', '/']) {
       const env = { PATH: '/usr/bin:', LD_LIBRARY_PATH: '/opt/lib:', ARGV0: 'zsh', OWD: '/o', ...(appdir === undefined ? {} : { APPDIR: appdir }) }
-      expect(withoutSession(env)).toEqual(env)
+      expect(withoutSession(env, 'linux')).toEqual(env)
     }
   })
 })
