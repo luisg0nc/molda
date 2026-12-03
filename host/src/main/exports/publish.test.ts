@@ -169,6 +169,17 @@ test('a later file that changes while the new ones are staged refuses the whole,
   expect(h.files('exports', 'todo')).toEqual(['a.txt', 'b.txt'])
 })
 
+// Pinned for macOS, where Finder writes these: only the names an export writes are looked at.
+test('a ._x file in exports/ is not a file MOLDA did not write', async () => {
+  await save('words')
+  mkdirSync(h.path('exports', 'todo'), { recursive: true })
+  writeFileSync(h.path('exports', 'todo', '._note.txt'), 'Finder')
+  writeFileSync(h.path('exports', 'todo', '.DS_Store'), 'Finder')
+  expect((await press())[0]!.ok).toBe(true)
+  expect((await h.saved.views(h.project, 'todo'))[0]!.offers).toEqual([])
+  expect(readdirSync(h.path('exports', 'todo')).sort()).toEqual(['.DS_Store', '._note.txt', 'note.txt'])
+})
+
 test('a file that is gone is written again', async () => {
   await save('words')
   await press()

@@ -1466,8 +1466,8 @@ go through `.molda`, `.git` or a link.
   same, and only from a copy of the entry (a folder whose `.shelf.json` names it, at the version the shelf has) or
   with `replaces: <version>`, the version the shelf has. From any other folder MOLDA refuses and says so. The folder an update was put from is marked as a copy of the new version; other copies stay
   behind until `shelf_use`, and the Shelf room's "Used in" says which.
-- A copy holds plain files and folders, up to 64 MiB and 5000 of them. `.git`, `node_modules` and links that stay
-  inside the folder are left out. A link that leads out of it stops the whole copy. The shelf holds 500 entries.
+- A copy holds plain files and folders, up to 64 MiB and 5000 of them. `.git`, `node_modules`, links that stay
+  inside the folder and the files macOS's Finder leaves (`.DS_Store`, names that start with `._`) are left out. A link that leads out of it stops the whole copy. The shelf holds 500 entries.
 - `shelf_use` writes the entry's files into your `place`, with a `.shelf.json` beside them that holds `entry`,
   `version`, `copiedAt` and a `hash` of the files. If a copy of the same entry is there, MOLDA replaces the whole
   folder, but refuses, in words, when its files differ from the version it names, unless the call has `replace: true`,
@@ -3110,7 +3110,7 @@ you say yes to is that copy, so a later change to your folder or file doesn't ch
 copy becomes `toolkits/<id>/` and MOLDA loads it right away. If you say no, MOLDA deletes it. A toolkit that doesn't
 start is still added, and the room shows "Did not load" with the reason.
 
-A copy of a folder leaves out `.git` and `node_modules` at any depth, so whatever your main module and engines import
+A copy of a folder leaves out `.git`, `node_modules`, `.DS_Store` and names that start with `._` at any depth, so whatever your main module and engines import
 from `node_modules` has to be bundled into them. It also leaves out links that point inside the folder. An archive is
 unpacked as it is.
 

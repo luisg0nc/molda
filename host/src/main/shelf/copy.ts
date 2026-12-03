@@ -10,6 +10,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { APP_TITLE } from '../../shared/app'
 import { sameFile } from '../../shared/fileNames'
+import { isFinderFile } from '../../shared/finderFiles'
 import { MAX_SHELF_ENTRY_BYTES } from '../../shared/shelf'
 
 /** What is an author's own and no part of an entry, at any depth: neither copied nor looked into. */
@@ -46,7 +47,7 @@ async function contents(root: string, skip: ReadonlySet<string>): Promise<{ fold
   let bytes = 0
   const walk = async (inside: string): Promise<void> => {
     for (const name of (await readdir(join(root, inside))).sort()) {
-      if (SKIPPED.has(name) || (inside === '' && skip.has(name))) continue
+      if (SKIPPED.has(name) || isFinderFile(name) || (inside === '' && skip.has(name))) continue
       const path = join(inside, name)
       const what = await lstat(join(root, path))
       if (what.isSymbolicLink()) {
