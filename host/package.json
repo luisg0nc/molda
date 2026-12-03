@@ -38,7 +38,7 @@
     "animejs": "4.5.0",
     "electron": "^44.10.2",
     "electron-builder": "26.18.0",
-    "electron-vite": "^5.0.0",
+    "electron-vite": "^6.0.0",
     "esbuild": "^0.28.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
