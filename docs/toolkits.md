@@ -1323,6 +1323,10 @@ host.exports.register({
 - File names must not contain the build number or a time. With the same options and pieces they stay the same from one
   build to the next, because MOLDA writes a saved export's files under those names every time. If a saved export is
   asked for the same pieces as last time and the names differ, MOLDA writes nothing and says which names came and went.
+- Two names that differ only in capital letters, or in how an accented letter is stored, are one name to MOLDA, since
+  some computers take them for one file. If two of the chosen pieces have such ids, `make` isn't called and MOLDA says
+  which two. This holds for an export that puts every piece into one file too. If `files` names two such files, there's
+  no set. Two saved exports that name them name the same file.
 - `make` runs as a [job](#hostjobs) of the item, with "Cancel", and `signal` aborts as a job's does. If it throws, if
   it's cancelled, or if `files` names something that isn't a file in `out`, there's no set: MOLDA deletes the folder,
   and the job ends with the reason.

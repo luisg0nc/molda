@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, renameSync, rmdirSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { type ExportSet, MOST_EXPORT_RECORDS,safeName, setFolder, setId, setKey, toPrune } from '../../shared/exports'
+import { type ExportSet, MOST_EXPORT_RECORDS, oneFileTwice, safeName, sameNamesWords, setFolder, setId, setKey, toPrune } from '../../shared/exports'
 import type { ProjectInfo } from '../../shared/project'
 import { FOLDER, ownFolderSync, whyNotOwnSync } from '../own'
 import type { ExportStore } from './store'
@@ -98,6 +98,8 @@ export function checkMade(folder: string, files: unknown): string[] {
     if (!plainFile(folder, name)) throw new Error(`It named ${name}, and ${name} is not a file in the set's folder.`)
     named.add(name)
   }
+  const twins = oneFileTwice([...named])
+  if (twins) throw new Error(sameNamesWords(...twins))
   return [...named]
 }
 

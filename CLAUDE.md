@@ -556,6 +556,11 @@ aside). `run.ts` makes a set as a job of its item, `prune.ts` owns the sets' fol
   `orphans`) with the SHA-256 it still has. The new hash is recorded before the renames (`next`), and both are accepted
   until the run ends. For the same pieces the names must be the same. Of two saved exports naming one file, the first
   to write it has it. A departed piece's file stays.
+- Two file names that are one file on any computer MOLDA runs on are one name on all of them: `sameFile` of
+  `shared/exports.ts` (NFC, lower case with no locale), which whatever compares export names asks. Two chosen pieces
+  whose ids are one name refuse the export before `make`; two such files a `make` names make no set. `exports.json`
+  keeps names as written. What stands at a name is judged by the disk, and a record under another spelling is dropped
+  only where the disk has one file for both (`respelled` of `exports/publish.ts`).
 - Saved exports of an item run one after another. Another job of the item refuses "Export"; "Keep up to date" waits for
   it, takes the newest good build then, and holds no turn.
 - `export` writes into the project, so the CLI asks before it as before `item_new`, and the mode answers

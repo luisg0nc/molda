@@ -8,7 +8,7 @@ import { constants, lstatSync, mkdirSync, type Stats } from 'node:fs'
 import { copyFile, open, readdir, rename, rm, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { APP_TITLE } from '../../shared/app'
-import { EXPORTS_FOLDER } from '../../shared/exports'
+import { apartIn, EXPORTS_FOLDER, oneFileTwice, sameFile, sameNamesWords } from '../../shared/exports'
 import type { ProjectInfo } from '../../shared/project'
 import { plainFile } from './prune'
 import type { ExportRecords, ExportStore, SavedExport, SavedFile } from './store'
@@ -121,13 +121,36 @@ export interface Publish {
 
 const same = (a: string[], b: string[]): boolean => a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n')
 
+/** The record of this name among `records`: the one spelled the same, else one that is the same file somewhere. */
+const recordOf = <T extends { name: string }>(records: readonly T[], name: string): T | undefined =>
+  records.find((one) => one.name === name) ?? records.find((one) => sameFile(one.name, name))
+
+const has = (names: readonly string[], name: string): boolean => names.some((one) => sameFile(one, name))
+
+/**
+ * The recorded names that a run writing `files` takes the place of under another spelling, as the disk stands now: what
+ * is there under the old name is the very file at the new one, or nothing. Where the disk tells the two apart, the old
+ * file is another and stays recorded.
+ */
+function respelled(dir: string, item: string, recorded: readonly string[], files: readonly string[]): Set<string> {
+  const gone = recorded.filter((old) => {
+    const name = files.find((one) => sameFile(one, old))
+    if (name === undefined || files.includes(old)) return false
+    const was = standing(pathOf(dir, item, old))
+    if (was === null) return true
+    const now = standing(pathOf(dir, item, name))
+    return now !== null && now.ino === was.ino && now.dev === was.dev
+  })
+  return new Set(gone)
+}
+
 /** For the same pieces as the last time, the files have the same names. */
 function checkNames(saved: SavedExport, files: string[], pieces: string[]): void {
   const { last } = saved
   if (!last || last.build === 0 || !same(last.pieces, pieces)) return
   const before = last.files.filter((file) => !file.left).map((file) => file.name)
-  const came = files.filter((name) => !before.includes(name)).sort()
-  const went = before.filter((name) => !files.includes(name)).sort()
+  const came = files.filter((name) => !has(before, name)).sort()
+  const went = before.filter((name) => !has(files, name)).sort()
   if (came.length === 0 && went.length === 0) return
   const changes = [came.length ? `${listed(came)} came` : '', went.length ? `${listed(went)} went` : ''].filter(Boolean).join(', ')
   throw new NotWritten(
@@ -156,8 +179,12 @@ async function clearStaged(folder: string): Promise<void> {
 function checkOwners({ saved }: ExportRecords, mine: SavedExport, files: string[], nameOf: Publish['nameOf']): void {
   for (const other of saved) {
     if (other.id === mine.id || other.item !== mine.item) continue
-    const taken = files.find((name) => other.last?.files.some((file) => file.name === name))
-    if (taken !== undefined) throw new NotWritten(`${shownAs(mine.item, taken)} is written by the saved export ${other.id} (${nameOf(other)}), so nothing was exported.`)
+    for (const name of files) {
+      const theirs = recordOf(other.last?.files ?? [], name)?.name
+      if (theirs === undefined) continue
+      const also = theirs === name ? '' : `, and ${name} differs from it only ${apartIn(theirs, name)}`
+      throw new NotWritten(`${shownAs(mine.item, theirs)} is written by the saved export ${other.id} (${nameOf(other)})${also}, so nothing was exported.`)
+    }
   }
 }
 
@@ -181,6 +208,9 @@ export async function publish(run: Publish): Promise<SavedFile[]> {
   const records = store.read(project.id)
   const saved = savedIn(records, savedId)
   const { item } = saved
+  // A set an older MOLDA made may hold two such files.
+  const twins = oneFileTwice(files)
+  if (twins) throw new NotWritten(sameNamesWords(...twins))
   checkNames(saved, files, pieces)
   checkOwners(records, saved, files, nameOf)
 
@@ -192,18 +222,23 @@ export async function publish(run: Publish): Promise<SavedFile[]> {
     const found = await lookAt(project.dir, item, name)
     there.set(name, found)
     if (found.sha256 === null) continue
-    const own = saved.last?.files.find((file) => file.name === name)
+    const own = saved.last?.files.filter((file) => sameFile(file.name, name)) ?? []
     const mine =
-      own?.sha256 === found.sha256 ||
-      own?.next?.sha256 === found.sha256 ||
-      records.orphans.some((one) => one.item === item && one.name === name && one.sha256 === found.sha256) ||
-      allow.get(name) === found.sha256
+      own.some((file) => file.sha256 === found.sha256 || file.next?.sha256 === found.sha256) ||
+      records.orphans.some((one) => one.item === item && sameFile(one.name, name) && one.sha256 === found.sha256) ||
+      [...allow].some(([allowed, seen]) => sameFile(allowed, name) && seen === found.sha256)
     if (!mine) foreign.push({ name, seen: found.sha256 })
   }
   if (foreign.length > 0) throw new NotWritten(foreignWords(item, foreign.map((one) => one.name)), foreign)
 
   const folder = folderAt(project.dir, [EXPORTS_FOLDER, item], false)
   if (folder !== null) await clearStaged(folder)
+
+  // Asked before the renames, while what stands at both names is what was there.
+  const recorded = [...(saved.last?.files ?? []), ...records.orphans.filter((one) => one.item === item)].map((one) => one.name)
+  const replaced = respelled(project.dir, item, recorded, files)
+  /** Whether a record of this name is of a file this run writes. */
+  const written = (name: string): boolean => files.includes(name) || replaced.has(name)
 
   const staged: Array<{ name: string; temp: string; sha256: string }> = []
   try {
@@ -231,7 +266,7 @@ export async function publish(run: Publish): Promise<SavedFile[]> {
       const last = (mine.last ??= { build: 0, pieces: [], files: [] })
       for (const { name, sha256 } of staged) {
         const was = there.get(name)!.sha256
-        const entry = last.files.find((file) => file.name === name)
+        const entry = last.files.find((file) => file.name === name) ?? last.files.find((file) => replaced.has(file.name) && sameFile(file.name, name))
         if (!entry) {
           last.files.push({ name, sha256, build })
           continue
@@ -260,7 +295,7 @@ export async function publish(run: Publish): Promise<SavedFile[]> {
   // What earlier runs wrote and this one did not make stays, unless it is gone by hand.
   const rest: SavedFile[] = []
   for (const entry of savedIn(store.read(project.id), savedId).last?.files ?? []) {
-    if (files.includes(entry.name)) continue
+    if (written(entry.name)) continue
     const found = await lookAt(project.dir, item, entry.name).catch(() => null)
     if (found && found.sha256 === null) continue
     const half = entry.next && found?.sha256 === entry.next.sha256 ? entry.next : null
@@ -268,7 +303,7 @@ export async function publish(run: Publish): Promise<SavedFile[]> {
   }
   await store.change(project.id, (next) => {
     savedIn(next, savedId).last = { build, pieces: [...pieces], files: [...staged.map(({ name, sha256 }) => ({ name, sha256, build })), ...rest] }
-    next.orphans = next.orphans.filter((one) => !(one.item === item && files.includes(one.name)))
+    next.orphans = next.orphans.filter((one) => !(one.item === item && written(one.name)))
   })
   return rest
 }

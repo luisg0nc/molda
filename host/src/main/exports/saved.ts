@@ -3,7 +3,7 @@
 // build. Their files are written to `<project>/exports/<item>/` (`publish.ts`).
 
 import { APP_TITLE } from '../../shared/app'
-import { EXPORT_WORDS, EXPORTS_FOLDER, type ExportPiece, type ExportReport, type ExportSet, failedSince, type FileOffer, fromWords, inTheWayWords, MOST_SAVED_EXPORTS, optionsKey, type SavedNote, type SavedPieces, type SavedStand, type SavedView } from '../../shared/exports'
+import { EXPORT_WORDS, EXPORTS_FOLDER, type ExportPiece, type ExportReport, type ExportSet, failedSince, type FileOffer, fromWords, inTheWayWords, MOST_SAVED_EXPORTS, optionsKey, type SavedNote, type SavedPieces, type SavedStand, type SavedView, sameFile } from '../../shared/exports'
 import type { ProjectInfo } from '../../shared/project'
 import { said } from '../../shared/within'
 import type { Builds } from '../builds'
@@ -418,8 +418,9 @@ export class SavedExports {
   private async offers(project: ProjectInfo, saved: SavedExport): Promise<FileOffer[]> {
     const offers: FileOffer[] = []
     const offer = async (name: string, why: FileOffer['why'], says: string): Promise<void> => {
-      if (offers.some((one) => one.name === name)) return
       const found = await lookAt(project.dir, saved.item, name).catch(() => null)
+      // Once for a file, under the first of its names: one that tells no capitals apart shows it under both.
+      if (offers.some((one) => one.name === name || (sameFile(one.name, name) && one.seen === found?.sha256))) return
       if (found?.sha256) offers.push({ file: shownAs(saved.item, name), name, why, says, seen: found.sha256 })
     }
     for (const { name } of this.problems.get(`${project.id} ${saved.id}`)?.foreign ?? []) {

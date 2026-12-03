@@ -135,6 +135,38 @@ export function safeName(name: unknown): name is string {
   return name.split('/').every((step) => step !== '' && step !== '.' && step !== '..' && step.length <= 255)
 }
 
+// Two names that are one file on any computer MOLDA runs on are one name on every computer: some take names that differ
+// only in capitals, or in how an accented letter is stored, for one file. Whatever compares the names of exported files
+// asks here. A record keeps a name as it was written.
+
+/** A file's name as every computer tells it from another's. It takes no locale. */
+export const fileKey = (name: string): string => name.normalize('NFC').toLowerCase().normalize('NFC')
+
+/** Whether the two names are one file somewhere. */
+export const sameFile = (one: string, other: string): boolean => fileKey(one) === fileKey(other)
+
+/** The first two of these that are one file; null when each is its own. */
+export function oneFileTwice(names: readonly string[]): [string, string] | null {
+  const seen = new Map<string, string>()
+  for (const name of names) {
+    const before = seen.get(fileKey(name))
+    if (before !== undefined) return [before, name]
+    seen.set(fileKey(name), name)
+  }
+  return null
+}
+
+/** What sets apart two names that are one file, in words. */
+export const apartIn = (one: string, other: string): string => (one.normalize('NFC') === other.normalize('NFC') ? 'in how an accented letter is stored' : 'in capital letters')
+
+/** Why an export of both of these pieces is refused. */
+export const samePiecesWords = (one: string, other: string): string =>
+  `The pieces "${one}" and "${other}" differ only ${apartIn(one, other)}. Some computers take two file names that differ only like that for one file, so one piece's file would replace the other's. Rename one of the two, then export again. Nothing was written.`
+
+/** Why files of these two names are not made or written. */
+export const sameNamesWords = (one: string, other: string): string =>
+  `It named ${one} and ${other}, which differ only ${apartIn(one, other)}. Some computers take two such names for one file. Nothing was written.`
+
 type Newest = { number: number; status: 'ok' | 'failed' } | undefined
 
 /** The number of a build newer than the exported one that failed; null for none, and for what was never exported. */

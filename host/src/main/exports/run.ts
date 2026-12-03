@@ -3,7 +3,7 @@
 
 import type { BuildRecord, CheckBuild, ExportDef, ItemInfo, JobEnd } from '@molda/sdk'
 import { z } from 'zod'
-import { EXPORT_WORDS, type ExportOffered, type ExportPiece, type ExportSet,MOST_EXPORT_RECORDS, setFolder, setId, setKey, type SetView, type UsualAnswer } from '../../shared/exports'
+import { EXPORT_WORDS, type ExportOffered, type ExportPiece, type ExportSet,MOST_EXPORT_RECORDS, setFolder, setId, setKey, type SetView, type UsualAnswer, oneFileTwice, samePiecesWords } from '../../shared/exports'
 import type { ProjectInfo } from '../../shared/project'
 import { said, within } from '../../shared/within'
 import type { Builds } from '../builds'
@@ -281,6 +281,10 @@ export class Exporter {
     if (lacked !== undefined) throw new Error(`#${build.number} of ${info.id} has no piece ${JSON.stringify(lacked)}.`)
     const wanted = spec.pieces ? ids.filter((id) => spec.pieces!.includes(id)) : ids
     if (listed !== null && wanted.length === 0) throw new Error(`There is no piece of #${build.number} of ${info.id} to export.`)
+
+    // Before anything is made: a make writes a file for a piece, and one of two such files would replace the other.
+    const twins = oneFileTwice(wanted)
+    if (twins) throw new Error(samePiecesWords(...twins))
 
     const segments = setFolder(info.toolkit, info.id, build.number, held.def.id, setKey(options, wanted))
     const id = segments.join('/')
