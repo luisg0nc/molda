@@ -1,6 +1,6 @@
 // What the Shelf room and the shelf over a project both say of an entry of the shelf, and the filter over it.
 
-import { hint } from '../../../shared/keys'
+import { hint } from '../../state/keys'
 import type { ShelfRow, ShelfUse } from '../../../shared/shelf'
 import { shownAt, shownWords } from '../../state/home'
 import { Chip } from '../kit/Chip'

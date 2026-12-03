@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 // The drawing made for 20 px and under, which is what the bar draws.
 import mark from '../../assets/molda-16.svg'
 import { APP_TITLE } from '../../shared/app'
-import { hint } from '../../shared/keys'
+import { hint } from '../state/keys'
 import { useBrief } from '../state/brief'
 import { useBuilds } from '../state/builds'
 import { shownAt } from '../state/home'

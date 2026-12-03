@@ -2,7 +2,8 @@
 // answers (`shared/keys.ts`), and what the pointer does in 3D. While it is up the keys are its own.
 
 import { useEffect, useRef } from 'react'
-import { KEYS, pressed } from '../../shared/keys'
+import { KEYS } from '../../shared/keys'
+import { hint, pressed } from '../state/keys'
 
 const POINTER: ReadonlyArray<readonly [string, string]> = [
   ['Click', 'In 3D: take what is under the pointer, or with Pin held put a pin there'],
@@ -59,7 +60,7 @@ export function ViewKeySheet({ onClose }: { onClose: () => void }) {
           {KEYS.filter((row) => row.scope === 'view').map((row) => (
             <div key={row.id}>
               <dt>
-                <kbd>{row.keys[0]}</kbd>
+                <kbd>{hint(row.id)}</kbd>
               </dt>
               <dd>{row.does}</dd>
             </div>

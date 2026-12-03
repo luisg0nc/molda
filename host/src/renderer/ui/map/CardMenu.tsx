@@ -3,7 +3,7 @@
 // the key that does the same on the card or the tag.
 
 import { useEffect } from 'react'
-import { hint, type KeyId } from '../../../shared/keys'
+import { hint, type KeyId } from '../../state/keys'
 import { Popover } from '../Popover'
 import { useMenu } from '../useMenu'
 

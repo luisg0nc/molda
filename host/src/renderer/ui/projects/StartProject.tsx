@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import { MAX_ENTRY_TEXT } from '../../../shared/brief'
-import { pressed } from '../../../shared/keys'
+import { pressed } from '../../state/keys'
 import { mayStartOn, startsOn } from '../../../shared/newProject'
 import { MAX_PROJECT_NAME, projectNameProblem, proposedName } from '../../../shared/projectName'
 import type { ToolkitState } from '../../../shared/toolkits'
