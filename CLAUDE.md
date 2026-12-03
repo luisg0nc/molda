@@ -521,9 +521,10 @@ newest good ones as they change, a side of Compare its side's, a picture's the n
 - `main/toolkits/engine.ts` owns every engine process and the toolkit's `uv sync`: each leads its own process group
   and is ended at release, quit and failed exit. An engine's pipes are the toolkit's to speak over; its last 200 lines
   of stderr are kept.
-- uv comes with a package of MOLDA, at `<resources>/bin/uv` (`bundledUv` of `paths.ts`): `scripts/uv.json` pins it
-  and `node scripts/fetch-uv.mjs` puts it at `host/build/bin/uv` (ignored), keeping one that is there only when it has
-  the pin's `binarySha256`: a new version pins both hashes. The one on `PATH` runs when it says, within
+- uv comes with a package of MOLDA, at `<resources>/bin/uv` (`bundledUv` of `paths.ts`): `scripts/uv.json` pins one
+  version, with an archive for each platform (`linux-x64`, `darwin-arm64`), and `node scripts/fetch-uv.mjs` puts that of
+  the platform it runs on at `host/build/bin/uv` (ignored), keeping one that is there only when it has
+  that pin's `binarySha256`: a new version pins both hashes of each platform. The one on `PATH` runs when it says, within
   3 s, a version at least the pinned one; from source there is no other. `Engines` makes the choice (`uvCommand`), and
   every spawn of uv uses it. No environment keeps a path of its toolkit's folder, which in an AppImage is another at
   each start: syncs pass `--no-install-project`, and `host.engine.python` puts the project's `src/` (or its folder) on
