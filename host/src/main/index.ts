@@ -32,6 +32,7 @@ import { Folders } from './folders'
 import { Items } from './items'
 import { Jobs } from './jobs'
 import { applyLoginPath } from './loginPath'
+import { macMenuTemplate } from './macMenu'
 import { ItemRemoval } from './itemRemoval'
 import { Links } from './links'
 import { MarkStore, marksLine } from './marks'
@@ -104,10 +105,15 @@ import { ViewDesk, windowAsker } from './window'
 //   MOLDA_TEST_SHELF=<dir>   under test, the folder the dialog for the shelf's folder answers with
 //   MOLDA_DEBUG=1            print where the MCP server is, and the command line and the hooks of every session
 
-// Whose window this is, said outright and before the app is ready: the desktop finds MOLDA's entry and icon by it
-// (the Wayland app id, the X11 class).
-app.setName(WM_CLASS)
-;(app as unknown as { setDesktopName?: (name: string) => void }).setDesktopName?.(`${WM_CLASS}.desktop`)
+const isMac = process.platform === 'darwin'
+
+// Whose window this is, said outright and before the app is ready. A Linux desktop finds MOLDA's entry and icon by it
+// (the Wayland app id, the X11 class). A Mac shows it to the person, in the menu, the Dock and About.
+if (isMac) app.setName(APP_TITLE)
+else {
+  app.setName(WM_CLASS)
+  ;(app as unknown as { setDesktopName?: (name: string) => void }).setDesktopName?.(`${WM_CLASS}.desktop`)
+}
 
 const env = (name: string): string | undefined => process.env[envName(name)]
 const isTest = env('TEST') === '1'
@@ -165,9 +171,9 @@ if (!isFirst) {
   app.quit()
 }
 
-// No menu: with one, even hidden, a lone press of Alt shows the menu bar and the view is resized under the pointer.
-// Text fields keep copy, paste, select all and undo without it.
-Menu.setApplicationMenu(null)
+// No menu on Linux: with one, even hidden, a lone press of Alt shows the menu bar and the view is resized under the
+// pointer. Text fields keep copy, paste, select all and undo without it, which on a Mac they do not (`macMenu.ts`).
+Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate(macMenuTemplate()) : null)
 
 // The projects opened before, and the one open last, are remembered in `config.json` in MOLDA's settings folder. A
 // test run neither reads nor writes the person's own file: only one it names itself.
