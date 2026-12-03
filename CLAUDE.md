@@ -122,6 +122,11 @@ there or names none of those missing, those specs and the site's build fail with
   in `/install/`. A relative link of those files becomes a link to the file on GitHub (`src/rewriteLinks.mjs`).
 - Nothing is fetched from another origin, and there are no analytics or cookies. `test/links.test.mjs` holds that, the
   links and their anchors, each page's title and description, and that no page or file names a local path.
+- The header's link to the repository has its star count, read once at build from GitHub's public API with no token
+  (`src/stars.mjs`, 3 s at most) and written as text: with no answer, or zero, there is no number. `MOLDA_SITE_STARS`
+  (a number, or `none`) is taken in its place and GitHub is not asked: CI's step that runs `pnpm test:site` and the
+  builds of `test/stars.test.mjs` set it, and no `site` script ever does, since a deploy's build has to ask. Run
+  `MOLDA_SITE_STARS=none pnpm test:site` by hand.
 - With `prefers-reduced-motion`, and with no script, a page is whole and still: the model is never fetched, the scroll
   drives nothing and the word stands in the mascot's place. What moves is started through `whenMotion` alone.
 - "How it works" is a section of the home page, `/#how-it-works` (`components/Story.astro`), before the last screen.

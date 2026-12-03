@@ -22,6 +22,9 @@ MOLDA's site (site/) draws Claude Code's mascot, a redrawing of the same mark (s
 each toolkit on its home page, in the scenes the torno and pino sites drew it in. The mascot is Anthropic's, used only
 to name the agent. The Apache License gives no right to it. MOLDA is not affiliated with Anthropic.
 
+The site's header draws GitHub's mark (site/src/layouts/Base.astro). It is a trademark of GitHub's, used only for the
+link to MOLDA's repository there. The Apache License gives no right to it.
+
 The site carries the same three typefaces, and three.js and anime.js under the MIT License; their licences are in its
 third-party-licenses.txt. Its 3D model and still pictures are built from the demonstration project in site/demo/, whose
 board's part models are from KiCad's 3D model library (CC-BY-SA 4.0 with the KiCad library exception).
