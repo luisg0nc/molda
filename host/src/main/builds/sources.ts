@@ -4,8 +4,9 @@
 import { createHash } from 'node:crypto'
 import { constants, type Dirent } from 'node:fs'
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { basename, dirname, join, relative, sep } from 'node:path'
 import type { BuildRecord } from '@molda/sdk'
+import { spelled } from '../exactName'
 
 /** Folders that hold what tools make, never an item's sources. Every name that starts with a dot is passed over too. */
 const PASSED_OVER = new Set(['__pycache__', 'node_modules', '.venv'])
@@ -137,7 +138,8 @@ async function largeHashOf(path: string): Promise<string | null> {
  */
 export async function readSources(dir: string, globs: readonly string[], keep?: KeepFile, shared?: SharedRead, most = MOST_SOURCE_FILES): Promise<Sources | null> {
   const standing = await lstat(dir).catch(() => null)
-  if (!standing?.isDirectory()) return null
+  // One that is there only in other capitals, as some computers answer for it, is not there.
+  if (!standing?.isDirectory() || !(await spelled(dirname(dir), basename(dir))).exact) return null
   const found: Sources = { sources: {}, shared: {}, skipped: [] }
   /** `into` is the map the file is for, which says whose its path is: the item's sources or the shared files. */
   const skip = (into: Record<string, string>, path: string, why: string): void => void found.skipped.push({ path, why, ...(into === found.shared ? { shared: true as const } : {}) })

@@ -1552,7 +1552,7 @@ All recognizers are asked at once, after the project has opened, and have 10 sec
 is passed over, with a line in the log. MOLDA doesn't ask about a project it has just made for the person.
 
 An offer needs at least one item. MOLDA drops the whole offer, and tells the person why, if an item's folder isn't
-there (a link doesn't count), if an id isn't an item id or is [reserved](#reserved-ids) or repeated, or if a kind
+there (a link doesn't count) or isn't spelled exactly as the id, capitals too, if an id isn't an item id or is [reserved](#reserved-ids) or repeated, or if a kind
 isn't in your manifest. The person sees the offers in the order of the toolkits' ids, each with a toggle, and picks
 "Make them items" or "Open it empty". Opening it empty writes nothing. Taking an offer adds its items and your toolkit
 to `molda.json`, and then MOLDA calls `adopt`. If `adopt` fails, the items stay.

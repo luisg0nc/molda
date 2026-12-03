@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk } from '../exactName'
 import { ignoredName, MAX_SOURCE_BYTES, readSources, sourceMatcher } from './sources'
 
 let temp: string
@@ -21,6 +22,15 @@ beforeEach(async () => {
   await mkdir(dir)
 })
 afterEach(() => rm(temp, { recursive: true, force: true }))
+
+test('an item’s folder that is there only in other capitals is read as not there', async () => {
+  await put('a.md', 'a')
+  const list = disk.list
+  const spy = vi.spyOn(disk, 'list').mockImplementation(async (folder) => (await list(folder)).map((name) => (name === 'todo' ? 'Todo' : name)))
+  expect(await readSources(dir, ['**/*.md'])).toBeNull()
+  spy.mockRestore()
+  expect(await readSources(dir, ['**/*.md'])).not.toBeNull()
+})
 
 describe('sourceMatcher', () => {
   const matches = (glob: string, path: string): boolean => sourceMatcher([glob])(path)
