@@ -79,6 +79,21 @@ test('the molda profile ignores electron majors and names no uv', async () => {
   assert.doesNotMatch(dependabot, /package-ecosystem: uv/)
 })
 
+// The build chain moves together, and chokidar waits for an audit of the watcher.
+test('the molda profile leaves the majors of the build chain and of chokidar alone, and a toolkit does not', async () => {
+  const molda = await repo('molda')
+  assert.equal(apply(molda, 'molda').status, 0)
+  const ours = await readFile(join(molda, '.github/dependabot.yml'), 'utf8')
+  const toolkit = await repo('molda-toolkit-torno')
+  assert.equal(apply(toolkit, 'toolkit').status, 0)
+  const theirs = await readFile(join(toolkit, '.github/dependabot.yml'), 'utf8')
+  for (const name of ['vite', '"@vitejs/plugin-react"', 'electron-vite', 'astro', 'chokidar']) {
+    const held = new RegExp(`^ {6}- dependency-name: ${name}\\n {8}update-types: \\["version-update:semver-major"\\]$`, 'm')
+    assert.match(ours, held)
+    assert.doesNotMatch(theirs, held)
+  }
+})
+
 test('a second run changes nothing and succeeds', async () => {
   const dir = await repo('molda-toolkit-pino', { engine: true })
   apply(dir, 'toolkit')
