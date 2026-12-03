@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -13,7 +13,7 @@ let root: string
 let to: string
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'molda-download-'))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda download-')))
   to = join(root, 'kit.tgz')
 })
 afterEach(async () => {

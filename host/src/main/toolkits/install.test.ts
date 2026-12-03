@@ -21,7 +21,7 @@ const told = (id: string, text: string): void => void notices.push([id, text])
 
 beforeEach(async () => {
   notices = []
-  root = await realpath(await mkdtemp(join(tmpdir(), 'molda-install-')))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda install-')))
   into = join(root, 'data', 'toolkits')
   downloads = join(root, 'cache', 'downloads')
   asked = []

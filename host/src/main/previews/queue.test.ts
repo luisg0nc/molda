@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -39,7 +39,7 @@ function later<T = void>(): { promise: Promise<T>; done(value: T): void } {
 const tick = (ms = 20): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'molda-previews-'))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda previews-')))
   logs = []
   busy = new Set()
   drawn = 0

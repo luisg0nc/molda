@@ -51,7 +51,7 @@ async function putTwice(): Promise<void> {
 }
 
 beforeEach(async () => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'molda-uses-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'molda uses-')))
   shelf = join(root, 'shelf')
   kinds = new Map([['snippet', snippet]])
   const deps: ShelfDeps = {

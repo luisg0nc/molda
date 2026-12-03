@@ -23,7 +23,7 @@ let logged: string[]
 let loader: Loader
 
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), 'molda-loader-')))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda loader-')))
   await mkdir(join(root, 'built-in'))
   await mkdir(join(root, 'installed'))
   Object.assign(globalThis, { moldaFixture: { said: [], hosts: {}, gates: {} } satisfies Fixture })

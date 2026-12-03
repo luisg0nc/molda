@@ -69,7 +69,7 @@ const put = (over: Partial<{ item: string; folder: string; id: string; name: str
 const shelfJson = (id = 'm3_insert') => JSON.parse(readFileSync(join(shelf, id, 'shelf.json'), 'utf8'))
 
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'molda-shelf-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'molda shelf-')))
   shelf = join(root, 'shelf')
   project = { id: 'p000000000000', dir: join(root, 'lamp'), name: 'lamp' }
   ids = ['a', 'b']

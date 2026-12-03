@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { APP } from '../shared/app'
@@ -8,7 +8,8 @@ import { APP } from '../shared/app'
 // cache, crash dumps) is a folder of the run in the temporary folder. Without it every test launch would write
 // into MOLDA's own data and cache folders (`paths.ts`).
 
-const PREFIX = `${APP.name}-test-`
+// With a space in it, as MOLDA's folders have on a Mac ("Application Support"): every run's paths are held to one.
+const PREFIX = `${APP.name} test-`
 const NAMED = new RegExp(`^${PREFIX}(\\d+)-`)
 
 function alive(pid: number): boolean {
@@ -21,10 +22,12 @@ function alive(pid: number): boolean {
 }
 
 /**
- * Makes the profile folder of this run, `<tmp>/molda-test-<pid>-<random>`, and clears away those of runs whose
- * process is gone (one that was killed removed nothing). Returns the folder.
+ * Makes the profile folder of this run, `<tmp>/molda test-<pid>-<random>`, and clears away those of runs whose
+ * process is gone (one that was killed removed nothing). Returns the folder, by its real path: macOS's temporary
+ * folder is behind a link.
  */
-export function makeTestProfile(temp = tmpdir()): string {
+export function makeTestProfile(under = tmpdir()): string {
+  const temp = realpathSync(under)
   for (const name of readdirSync(temp)) {
     const pid = Number(NAMED.exec(name)?.[1])
     if (pid > 0 && pid !== process.pid && !alive(pid)) rmSync(join(temp, name), { recursive: true, force: true })

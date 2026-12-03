@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -7,7 +7,7 @@ import { KnownModels, modelsOf, startChoice } from './models'
 
 const dirs: string[] = []
 const temp = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), 'molda-models-'))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'molda models-')))
   dirs.push(dir)
   return dir
 }
