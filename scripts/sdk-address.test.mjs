@@ -44,7 +44,7 @@ const ofTree = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'u
 test('the example names the address as one that stands alone does, and the workspace links it to sdk/', () => {
   const example = JSON.parse(ofTree('toolkits/example/package.json'))
   assert.equal(sdkManifestProblem(example), null)
-  // The one override, for the example alone: with it, no install in this workspace asks a server for the SDK.
+  // The SDK's override, for the example alone: with it, no install in this workspace asks a server for the SDK.
   assert.ok(ofTree('pnpm-workspace.yaml').includes(`\noverrides:\n  '${example.name}>@molda/sdk': 'workspace:*'\n`))
   const lock = ofTree('pnpm-lock.yaml')
   assert.match(lock, /\n  toolkits\/example:\n    devDependencies:\n      '@molda\/sdk':\n        specifier: workspace:\*\n        version: link:\.\.\/\.\.\/sdk\n/)

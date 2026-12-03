@@ -41,8 +41,9 @@ may be empty ("An empty lock", under "Tests"), and then MOLDA comes with the exa
 `@molda/sdk` is not on npm, and the `@molda` name there belongs to someone else: no install of a toolkit may ask a
 registry for it. A toolkit's `package.json` names the file on the SDK's release, by its address, as the dependency
 itself, with no range and no override, and its `main/sdkPin.test.ts` holds the version in the address to the `sdk` range
-of `toolkit.json`. The one override of `pnpm-workspace.yaml`, for `molda-toolkit-example` alone, links the example to
+of `toolkit.json`. The override of `pnpm-workspace.yaml` for `molda-toolkit-example` alone links the example to
 `sdk/`, so no install here asks for the address and no line of the root lock names it (`scripts/sdk-address.test.mjs`).
+Its other overrides hold Astro 6's `esbuild` and `sharp` past their security advisories.
 
 For a toolkit's own repository: `node scripts/standalone-check.mjs <id> --from <folder>` copies it to a temporary folder
 and there installs from its own lock, typechecks, tests and packs it; it refuses a range or an override for `@molda/sdk`
