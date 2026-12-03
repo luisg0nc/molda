@@ -3,7 +3,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ItemState } from '../../../shared/items'
-import { pressed } from '../../../shared/keys'
+import { pressed } from '../../state/keys'
 import { stepPick } from '../pickerList'
 import { Popover } from '../Popover'
 import { ToolkitLogo } from '../ToolkitLogo'

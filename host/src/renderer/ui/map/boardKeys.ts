@@ -1,7 +1,7 @@
 // Which of the Map's keys for making and joining a press is, with the focus where it is. The board's keys for moving over
 // it are `useSurface.ts`'s; those are heard anywhere on the board, and these only where each means something.
 
-import { type KeyPress, pressed } from '../../../shared/keys'
+import { type KeyPress, pressed } from '../../state/keys'
 
 export type BoardAsk = 'new' | 'link' | 'rebuild' | 'menu' | 'words'
 

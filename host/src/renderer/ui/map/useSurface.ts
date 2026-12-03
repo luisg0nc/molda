@@ -1,9 +1,10 @@
-// The Map's board as a surface the person moves over: Ctrl+scroll and a pinch zoom at the pointer, a scroll moves, a
-// drag on the ground pans, and the keys zoom and move while the focus is on the board. What the keys go to is brought
-// into sight. The arithmetic is `view.ts`'s.
+// The Map's board as a surface the person moves over: Ctrl+scroll (Cmd+scroll on a Mac) and a pinch zoom at the
+// pointer, a scroll moves, a drag on the ground pans, and the keys zoom and move while the focus is on the board. What
+// the keys go to is brought into sight. The arithmetic is `view.ts`'s.
 
 import { type FocusEvent, type KeyboardEvent, type PointerEvent, type RefObject, type UIEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { pressed, which } from '../../../shared/keys'
+import { pressed, which } from '../../state/keys'
+import { isMac } from '../../state/platform'
 import type { Point, Rect } from './geometry'
 import { fitZoom, hold, pan, PAN_STEP, place, reveal, type Size, type View, ZOOM_STEP, zoomAt } from './view'
 
@@ -18,6 +19,9 @@ const MOVES: ReadonlyArray<readonly [number, number]> = [
   [0, PAN_STEP],
   [0, -PAN_STEP]
 ]
+
+/** Whether a scroll zooms: with Ctrl, as a pinch comes on every platform, and on a Mac with Cmd too. */
+export const wheelZooms = (e: { ctrlKey: boolean; metaKey: boolean }, mac: boolean): boolean => e.ctrlKey || (mac && e.metaKey)
 
 /** What stands on the board, where a press of the pointer is its own and no drag of the ground. */
 const BOXES = '.map-item, .map-link, .map-link-menu, .map-ghost'
@@ -94,7 +98,7 @@ export function useSurface({ board, view, setView, bounds, head, kept, onZoom }:
     const el = board.current
     if (!el) return
     const wheel = (e: WheelEvent): void => {
-      if (e.ctrlKey) {
+      if (wheelZooms(e, isMac())) {
         e.preventDefault()
         const box = el.getBoundingClientRect()
         const factor = Math.min(MOST_OF_ONE, Math.max(1 / MOST_OF_ONE, Math.exp(-e.deltaY * PINCH)))

@@ -1,5 +1,5 @@
 import { type DragEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { hint, pressed, which } from '../../../shared/keys'
+import { hint, pressed, which } from '../../state/keys'
 import { useChat } from '../../state/chat'
 import { composerInsert, spliced } from '../../state/composerInsert'
 import { navActions } from '../../state/nav'

@@ -5,7 +5,7 @@
 
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { hint } from '../../shared/keys'
+import { hint } from '../state/keys'
 import type { LibraryRow, LibrarySection } from '../../shared/library'
 import { lostChangesWords, type ShelfRow, type ShelfUseResult, type ShelfUses } from '../../shared/shelf'
 import { useItems } from '../state/items'

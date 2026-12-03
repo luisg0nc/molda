@@ -41,8 +41,9 @@ may be empty ("An empty lock", under "Tests"), and then MOLDA comes with the exa
 `@molda/sdk` is not on npm, and the `@molda` name there belongs to someone else: no install of a toolkit may ask a
 registry for it. A toolkit's `package.json` names the file on the SDK's release, by its address, as the dependency
 itself, with no range and no override, and its `main/sdkPin.test.ts` holds the version in the address to the `sdk` range
-of `toolkit.json`. The one override of `pnpm-workspace.yaml`, for `molda-toolkit-example` alone, links the example to
+of `toolkit.json`. The override of `pnpm-workspace.yaml` for `molda-toolkit-example` alone links the example to
 `sdk/`, so no install here asks for the address and no line of the root lock names it (`scripts/sdk-address.test.mjs`).
+Its other overrides hold Astro 6's `esbuild` and `sharp` past their security advisories.
 
 For a toolkit's own repository: `node scripts/standalone-check.mjs <id> --from <folder>` copies it to a temporary folder
 and there installs from its own lock, typechecks, tests and packs it; it refuses a range or an override for `@molda/sdk`
@@ -824,6 +825,9 @@ project has opened. A project made by "What are you making?" is not.
   Compare, has the camera's controls (`ui/ViewControls.tsx`), and its parts are listed in the left column ("The tree of
   parts").
   The projection chosen holds for the run; a `CameraState` with a `zoom` is orthographic.
+- A row of `shared/keys.ts` that has `Ctrl` says its form on a Mac too (`mac`), none of them a key macOS or the app's
+  menu owns (`shared/keys.test.ts` holds the list). What removes with `Delete` takes `Backspace` there too. The window
+  asks the table through `renderer/state/keys.ts` alone, which tells it the platform.
 - A view's keys are rows of scope `view` in `shared/keys.ts`, which is what the sheet on `?` (`ui/ViewKeySheet.tsx`)
   lists. A handler of one asks `ui/viewKeys.ts` first, so none is heard while something is typed, or in a menu or a
   dialog. A toolkit's own keys are not in the table.
@@ -1074,7 +1078,7 @@ board is in `ui/map/`, and items and links are made on it.
   the gaps, not over the router's limit.
 - **When it runs** (`useMapLayout.ts`): only when what it is given changes, never at each draw. A card is
   `CARD.width` wide, and at least `CARD.height` tall; a taller one is measured, and its height is an input.
-- **The surface** (`view.ts`, `useSurface.ts`): 20 to 150 % by Ctrl+scroll, a pinch, the corner's buttons and the
+- **The surface** (`view.ts`, `useSurface.ts`): 20 to 150 % by Ctrl+scroll (Cmd+scroll too on a Mac), a pinch, the corner's buttons and the
   `board.*` keys, which are heard with the focus on the board or on what is on it; a scroll and a drag on the ground
   pan. It is never scrolled: a scroll the page makes of it, to show what took the focus, is made a pan. Anything drawn
   outside its card, as "Go back" is, is a portal: the board is transformed and clips.

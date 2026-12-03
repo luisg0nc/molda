@@ -7,7 +7,7 @@ import { causeWords } from '../../shared/buildCause'
 import { madeWithErrors, outcomeWords } from '../../shared/builds'
 import { type BuildSummary, defaultPair } from '../../shared/compare'
 import { count } from '../../shared/format'
-import { hint } from '../../shared/keys'
+import { hint } from '../state/keys'
 
 type Changes = Pick<BuildSummary, 'changed' | 'changedShared' | 'changedMore'>
 

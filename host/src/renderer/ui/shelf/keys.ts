@@ -2,7 +2,7 @@
 // question and a list of tabs have their own keys, and a field that is not the shelf's filter keeps all it is typed.
 
 import { flushSync } from 'react-dom'
-import { pressed, which } from '../../../shared/keys'
+import { pressed, which } from '../../state/keys'
 import { stepChosen } from './rules'
 
 export interface ShelfKeys {

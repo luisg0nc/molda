@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type MutableRefObject, createContext, memo, useContext, useEffect, useRef, useState } from 'react'
 import { APP_TITLE, TOOL_PREFIX } from '../../../shared/app'
 import type { ChatAnswer, ChatItem } from '../../../shared/chat'
-import { pressed, which } from '../../../shared/keys'
+import { pressed, which } from '../../state/keys'
 import { numbered } from '../numbered'
 import { giveKeysBack } from '../typing'
 import { useChosen } from '../../state/brief'

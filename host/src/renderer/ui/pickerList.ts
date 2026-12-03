@@ -1,6 +1,6 @@
 // What the item picker lists, and when its key is heard (`ItemPicker.tsx`).
 
-import { pressed } from '../../shared/keys'
+import { pressed } from '../state/keys'
 import type { ItemState } from '../../shared/items'
 import { isTextField } from '../state/nav'
 
