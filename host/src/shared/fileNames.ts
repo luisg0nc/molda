@@ -21,3 +21,6 @@ export function oneFileTwice(names: readonly string[]): [string, string] | null 
 
 /** What sets apart two names that are one file, in words. */
 export const apartIn = (one: string, other: string): string => (one.normalize('NFC') === other.normalize('NFC') ? 'in how an accented letter is stored' : 'in capital letters')
+
+/** The first of `names` that is the same file as `name` somewhere and is not spelled as it; null for none. */
+export const otherSpelling = (names: readonly string[], name: string): string | null => names.find((one) => one !== name && sameFile(one, name)) ?? null

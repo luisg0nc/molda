@@ -739,6 +739,10 @@ project has opened. A project made by "What are you making?" is not.
 
 ## Items, the scene and marks
 
+- An item's folder is spelled exactly as its id (`main/exactName.ts` asks the listing, since some computers answer a
+  `stat` for any capitals). A new item is refused where an entry of the project's folder is its id in other capitals,
+  so is a folder's offer, and a listed item whose folder is there only so is `folder-missing`, which says how it is
+  spelled, and is not built. MOLDA renames nothing.
 - A scene content's `.glb` is `mm-z-up` (the default) or `gltf` (`SceneContent.space`). `shared/space.ts` has the one
   matrix that takes it into the item's frame, put at the content's root by the window (`renderer/scene/content.ts`) and
   by main where it reads the file (`refCentre.ts`). All else is millimetres, Z up. A field added to a content has to be

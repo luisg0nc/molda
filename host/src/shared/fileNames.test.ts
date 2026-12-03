@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { apartIn, fileKey, sameFile } from './fileNames'
+import { apartIn, fileKey, otherSpelling, sameFile } from './fileNames'
 
 describe('two names that are one file', () => {
   test.each([
@@ -28,4 +28,11 @@ describe('two names that are one file', () => {
     expect(apartIn('Lid', 'lid')).toBe('in capital letters')
     expect(apartIn('caf\u00e9', 'cafe\u0301')).toBe('in how an accented letter is stored')
   })
+})
+
+test('the other spelling of a name among others: the one that is the same file and is not it', () => {
+  expect(otherSpelling(['a', 'Todo', 'b'], 'todo')).toBe('Todo')
+  expect(otherSpelling(['todo', 'TODO'], 'todo')).toBe('TODO')
+  expect(otherSpelling(['todo', 'todos'], 'todo')).toBeNull()
+  expect(otherSpelling([], 'todo')).toBeNull()
 })
