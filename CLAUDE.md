@@ -813,8 +813,8 @@ project has opened. A project made by "What are you making?" is not.
   parts").
   The projection chosen holds for the run; a `CameraState` with a `zoom` is orthographic.
 - A row of `shared/keys.ts` that has `Ctrl` says its form on a Mac too (`mac`), none of them a key macOS or the app's
-  menu owns (`shared/keys.test.ts` holds the list). The window asks the table through `renderer/state/keys.ts` alone,
-  which tells it the platform.
+  menu owns (`shared/keys.test.ts` holds the list). What removes with `Delete` takes `Backspace` there too. The window
+  asks the table through `renderer/state/keys.ts` alone, which tells it the platform.
 - A view's keys are rows of scope `view` in `shared/keys.ts`, which is what the sheet on `?` (`ui/ViewKeySheet.tsx`)
   lists. A handler of one asks `ui/viewKeys.ts` first, so none is heard while something is typed, or in a menu or a
   dialog. A toolkit's own keys are not in the table.

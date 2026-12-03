@@ -8,7 +8,8 @@
  *
  * A row that has `Ctrl` says its form on a Mac too (darwin), which is read there in place of `keys`: `Cmd` where
  * that is the Mac's habit, `Ctrl` kept where `Cmd` would take a key of macOS or of the app's menu (`keys.test.ts`
- * has the list). The functions here are told the platform; in the window `renderer/state/keys.ts` tells them.
+ * has the list). A row that removes with `Delete` takes `Backspace` there too, which is what the key marked delete
+ * on a Mac sends. The functions here are told the platform; in the window `renderer/state/keys.ts` tells them.
  */
 
 /**
@@ -38,7 +39,7 @@ interface Row<Id extends string> {
   /** What the key does. */
   does: string
   scope: KeyScope
-  /** The keys on a Mac, where they are others: as many as `keys`, each in the place of the one it stands for. */
+  /** The keys on a Mac, where they are others: one in the place of each of `keys`, and any a Mac has more after them. */
   mac?: readonly string[]
 }
 
@@ -111,7 +112,7 @@ const ROWS = [
   row('brief.next', ['J'], 'Brief page: the next entry', 'brief'),
   row('brief.previous', ['K'], 'Brief page: the entry before', 'brief'),
   row('entry.edit', ['E'], 'On an entry of the brief: edit its words, when they are yours', 'entry'),
-  row('entry.remove', ['Delete'], 'On an entry of the brief: remove it, after a yes', 'entry'),
+  row('entry.remove', ['Delete'], 'On an entry of the brief: remove it, after a yes', 'entry', ['Delete', 'Backspace']),
   row('entry.adopt', ['M'], "On an entry of the brief that is Claude's, but a question: make it yours", 'entry'),
   row('form.add', ['Ctrl+Enter'], 'New entry of the brief: add it', 'form', ['Cmd+Enter']),
   row('form.close', ['Esc'], 'New entry of the brief: close the form', 'form'),
@@ -121,7 +122,7 @@ const ROWS = [
   row('shelf.next', ['Down'], 'Shelf: the next entry, from the filter or the list', 'shelf'),
   row('shelf.previous', ['Up'], 'Shelf: the entry before', 'shelf'),
   row('shelf.enter', ['Enter'], 'Shelf, in the filter or on an entry: in the room, into the pane; in the drawer, its "Put into…" or "Use in…"', 'shelf'),
-  row('shelf.remove', ['Delete'], 'Shelf room, on an entry: remove it, after a yes', 'shelf'),
+  row('shelf.remove', ['Delete'], 'Shelf room, on an entry: remove it, after a yes', 'shelf', ['Delete', 'Backspace']),
   row('shelf.back', ['Esc'], "Shelf: clear the filter's words; then, in the drawer, put it away, and in the room, back to the list", 'shelf'),
   row('shelf.place', ['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7', 'Ctrl+8', 'Ctrl+9'], 'Shelf: the shelf, or the library of that number', 'shelf', ['Cmd+1', 'Cmd+2', 'Cmd+3', 'Cmd+4', 'Cmd+5', 'Cmd+6', 'Cmd+7', 'Cmd+8', 'Cmd+9']),
   row('rail.next', ['Down'], "Shelf room's rail: the next place", 'rail'),

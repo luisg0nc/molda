@@ -180,9 +180,20 @@ it('on darwin each row that has Ctrl on Linux says its own form', () => {
     ['shelf.place', 'Cmd+1 Cmd+2 Cmd+3 Cmd+4 Cmd+5 Cmd+6 Cmd+7 Cmd+8 Cmd+9']
   ])
   expect(held.filter((r) => r.mac === undefined).map((r) => r.id)).toEqual([])
-  // A handler goes by a key's place in its row, so both forms have as many keys, and a row with no Ctrl has one form.
-  for (const r of KEYS) expect([r.id, keysOn(r, 'darwin').length]).toEqual([r.id, r.keys.length])
-  expect(KEYS.filter((r) => r.mac !== undefined && !held.includes(r)).map((r) => r.id)).toEqual([])
+  // A handler goes by a key's place in its row, so each place has its key on a Mac too, and more only after them.
+  for (const r of held) expect([r.id, keysOn(r, 'darwin').length]).toEqual([r.id, r.keys.length])
+})
+
+it('on darwin what removes with Delete removes with Backspace too, which is what the delete key of a Mac sends', () => {
+  const others = KEYS.filter((r) => r.mac !== undefined && !r.keys.some((key) => key.includes('Ctrl+')))
+  expect(others.map((r) => [r.id, r.keys.join(' '), keysOn(r, 'darwin').join(' ')])).toEqual([
+    ['entry.remove', 'Delete', 'Delete Backspace'],
+    ['shelf.remove', 'Delete', 'Delete Backspace']
+  ])
+  for (const id of ['entry.remove', 'shelf.remove'] as const) {
+    expect([pressed({ key: 'Delete' }, id, 'darwin'), pressed({ key: 'Backspace' }, id, 'darwin'), pressed({ key: 'Backspace' }, id, 'linux')]).toEqual([true, true, false])
+    expect(pressed({ key: 'Backspace', metaKey: true }, id, 'darwin')).toBe(false)
+  }
 })
 
 it('on darwin a chord is heard as it is shown', () => {
