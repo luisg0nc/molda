@@ -2,7 +2,7 @@
 // press on the handle that does not move is no drag. Escape and a release on bare board let go of it. Cards never move.
 
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from 'react'
-import { pressed } from '../../../shared/keys'
+import { pressed } from '../../state/keys'
 import type { Point } from './geometry'
 
 /** How far the pointer moves before a press on a handle is a drag, in px of the screen. */

@@ -1,7 +1,7 @@
 // The keys of the Export page, which are heard where the focus is: on a row of its table, or in the item under it. The
 // rows of `shared/keys.ts` in the scope `export`.
 
-import { pressed } from '../../shared/keys'
+import { pressed } from '../state/keys'
 
 /** What a press on a row of the table asks for; null for nothing. */
 export function rowKey(e: KeyboardEvent): 'next' | 'previous' | 'usual' | null {

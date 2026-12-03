@@ -4,7 +4,7 @@
 import type { SceneToolDef } from '@molda/sdk/ui'
 import { type CSSProperties, type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react'
 import type { ItemState } from '../../shared/items'
-import { keyName } from '../../shared/keys'
+import { keyName } from '../state/keys'
 import { type RegisteredTool, sceneTools, type ToolTarget } from '../state/sceneTools'
 import { store } from '../state/store'
 import { mountCard, uiViews } from '../toolkits/views'
