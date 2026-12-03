@@ -13,7 +13,7 @@ let root: string
 let engines: Engines
 
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), 'molda-engine-')))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda engine-')))
   engines = new Engines({ envs: () => join(root, 'envs') })
 })
 

@@ -47,7 +47,7 @@ const record = { item: 'todo', number: 1, status: 'ok' as const, startedAt: '', 
 let dir: string
 
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), 'molda-mainhost-')))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda mainhost-')))
   dir = join(root, 'toolkit')
   await mkdir(dir)
   await mkdir(join(root, 'lamp'))

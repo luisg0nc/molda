@@ -16,9 +16,12 @@ process.on('exit', () => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-/** A folder of this run in the temporary folder, by its real path, which is how a process sees its cwd. */
+/**
+ * A folder of this run in the temporary folder, by its real path, which is how a process sees its cwd. Its name has a
+ * space, as MOLDA's folders have on a Mac ("Application Support"): every run's paths are held to one.
+ */
 export function tempFolder(label: string): string {
-  const dir = mkdtempSync(join(realpathSync(tmpdir()), `molda-e2e-${label}-`))
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), `molda e2e ${label}-`))
   made.push(dir)
   return dir
 }
