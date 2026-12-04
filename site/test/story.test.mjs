@@ -242,6 +242,27 @@ describe('"How it works" on the home page', { skip }, () => {
     })
   }
 
+  // A browser puts a reloaded page's scroll back about when it has loaded, and holds it from then on by what is in view:
+  // what is above shrinks as its fonts arrive, and the reader moves by as much (106 px at 1280 by 800). `load` waits for
+  // every font asked for from the head, and not always for one first asked for as the page is laid out.
+  for (const [width, height, reducedMotion] of [[1280, 800, 'no-preference'], [390, 844, 'reduce']]) {
+    test(`at ${width} by ${height} (${reducedMotion}), the home page asks for each font it draws with from its head, and for no other`, async () => {
+      const asks = []
+      const page = await open(browser, '/#how-it-works', { width, height, reducedMotion, asks })
+      if (reducedMotion === 'no-preference') await played(page)
+      await settled(page)
+      await page.evaluate(() => document.fonts.ready)
+      const early = await page.evaluate(() => [...document.head.querySelectorAll('link[rel="preload"][as="font"]')].map((link) => [link.getAttribute('href'), link.type, link.crossOrigin]))
+      await page.close()
+      const asked = asks.filter((path) => path.endsWith('.woff2')).sort()
+      assert(asked.length > 0, 'the page asked for no font')
+      assert.deepEqual(early.map(([href]) => href).sort(), [...new Set(asked)])
+      // A font asked for early with no `crossorigin` is asked for again by the page that draws with it.
+      assert.deepEqual(asked, [...new Set(asked)])
+      for (const [href, type, crossOrigin] of early) assert.deepEqual([type, crossOrigin], ['font/woff2', 'anonymous'], href)
+    })
+  }
+
   test('opened already scrolled to the middle of it, as a reload leaves it, it shows the frame that scrolling there reaches', async () => {
     const reached = await story()
     await scrollTo(reached, 0.5)
@@ -254,51 +275,10 @@ describe('"How it works" on the home page', { skip }, () => {
     await reached.reload()
     await played(reached)
     await settled(reached)
-    // The browser now and then puts the page back a little short of where it was (76 px, seen about one time in five),
-    // so the frame is held to the one that scrolling to where it landed reaches.
     const landed = await reached.evaluate(() => scrollY)
-    assert(Math.abs(landed - left) <= 100, `left at ${left} px, the reload put the page at ${landed} px`)
-    const there = await story()
-    await there.evaluate((y) => scrollTo(0, y), landed)
-    await settled(there)
-    assert.equal(await there.evaluate(() => scrollY), landed)
-    assert.deepEqual(await frame(reached), landed === left ? wanted : await frame(there))
-    await there.close()
+    assert.equal(landed, left, `left at ${left} px, the reload put the page at ${landed} px`)
+    assert.deepEqual(await frame(reached), wanted)
     await reached.close()
-  })
-
-  test('PROBE, temporary: forty reloads part way down, with what moved the scroll', async () => {
-    const seen = {}
-    for (let i = 0; i < 40; i++) {
-      const page = await story()
-      await scrollTo(page, 0.5)
-      await page.addInitScript(() => {
-        const log = []
-        window.__log = log
-        let last = ''
-        const say = (what) => {
-          const how = document.getElementById('how-it-works')
-          const high = (selector) => document.querySelector(selector)?.offsetHeight
-          const rest = [Math.round(scrollY), document.documentElement?.scrollHeight, how?.offsetTop, how?.offsetHeight, high('main > .chapter.right:has(+ .how)'), high('.how .intro h2'), high('.chapter.first .copy'), document.fonts.status, [...document.fonts].filter((f) => f.status === 'loading').map((f) => f.family.replace(/\W/g, '') + f.weight + f.unicodeRange.slice(0, 6)).join(','), document.querySelector('.story')?.className].join(' ')
-          if (what !== 'frame' || rest !== last) log.push([Math.round(performance.now()), what, rest].join(' '))
-          last = rest
-        }
-        for (const name of ['scroll', 'DOMContentLoaded', 'load', 'pageshow']) addEventListener(name, () => say(name))
-        document.fonts.addEventListener('loadingdone', () => say('fontsdone'))
-        let n = 0
-        const frames = () => { say('frame'); if (n++ < 200) requestAnimationFrame(frames) }
-        requestAnimationFrame(frames)
-      })
-      const left = await page.evaluate(() => scrollY)
-      await page.reload()
-      await played(page)
-      await settled(page)
-      const off = left - (await page.evaluate(() => scrollY))
-      seen[off] = (seen[off] ?? 0) + 1
-      if (seen[off] <= 2) console.log(`PROBE ${i} off ${off}\n` + (await page.evaluate(() => window.__log)).map((line) => 'PROBELOG ' + line).join('\n'))
-      await page.close()
-    }
-    console.log('PROBE off -> times', JSON.stringify(seen))
   })
 
   /** What the Map's line and the chat's question say, of what shows. */
