@@ -80,14 +80,15 @@ It runs on Apple silicon Macs with macOS 13 or later. An Intel Mac cannot run it
 
 From the [latest release](https://github.com/luisg0nc/molda/releases/latest), take `MOLDA-1.1.0-arm64.dmg` and
 `SHA256SUMS`. `MOLDA-1.1.0-arm64.zip` is the same app, if you prefer a zip. In the folder you downloaded to, print the
-file's hash and the one the release gives for it:
+hash of the file you took, and the release's hashes for the Mac files (if you took the zip, put its name in the first
+command):
 
 ```sh
 shasum -a 256 MOLDA-1.1.0-arm64.dmg
-grep arm64.dmg SHA256SUMS
+grep arm64 SHA256SUMS
 ```
 
-The two have to be the same. If they differ, delete the file and download it again.
+The hash has to be the same as the one on your file's line. If they differ, delete the file and download it again.
 
 Open the disk image and drag MOLDA into Applications, or unzip the zip and move MOLDA there. Move it before you start
 it for the first time.

@@ -14,8 +14,8 @@ Nothing here runs from a test. Allow about half an hour, plus the first download
    and under limite (gmsh's wheel, about 100 MB).
 3. Press **Check again** under limite.
 
-**Pass:** limite reads **Ready**, and its row shows the versions of limite's engine, gmsh and CalculiX. If gmsh does
-not start, the row names the system library it needs (such as `libGLU.so.1`). Install that and check again.
+**Pass:** limite reads **Ready**, and its row shows the versions of limite's engine, gmsh and CalculiX. On Linux, if
+gmsh does not start, the row names the system library it needs (such as `libGLU.so.1`). Install that and check again.
 
 ## The bracket
 

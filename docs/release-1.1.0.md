@@ -61,11 +61,12 @@ window's sandbox off and says so, and the `.tar.gz` refuses to start. The last s
 
 ## On a Mac
 
-Check the file you took, and compare the two hashes:
+Check the file you took, the dmg or the zip (for the zip, put its name in the first command). Its hash has to be the
+same as the one on its line of `SHA256SUMS`:
 
 ```sh
 shasum -a 256 MOLDA-1.1.0-arm64.dmg
-grep arm64.dmg SHA256SUMS
+grep arm64 SHA256SUMS
 ```
 
 Move MOLDA into Applications before you start it. The app is signed ad hoc and Apple has not notarized it, so macOS

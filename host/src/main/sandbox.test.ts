@@ -143,9 +143,14 @@ describe('the words', () => {
   })
 })
 
+// The manual is of the version there is now, so its row reads the root's; a release's notes keep their own.
+const { version: current } = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as {
+  version: string
+}
+
 // The manual's install page and the release notes give what the notice gives, with a stand-in for the person's path.
 describe.each([
-  ['manual/install.md', '1.1.0'],
+  ['manual/install.md', current],
   ['release-1.0.0.md', '1.0.0'],
   ['release-1.1.0.md', '1.1.0']
 ])('docs/%s', (file, version) => {
