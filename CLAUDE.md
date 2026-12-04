@@ -138,6 +138,10 @@ there or names none of those missing, those specs and the site's build fail with
   top, where its view draws nothing, and the story (`story.mjs`) leaves its first frame only below it. The story's script
   and its drawings (files of their own, `pages/story/`) are fetched when the section is near (`story-start.mjs`); the room it takes played is made at once.
   `test/story.test.mjs` holds all of this, and that the last screen is reached with nothing held.
+- The home page asks for each font it draws with from its head (`pages/index.astro`): `load` then waits for them, and a
+  reload part way down ends where it was left. A font first asked for as the page is laid out may come after the browser
+  has put the scroll back, and the reader then moves by as much as the page above shrinks. `test/story.test.mjs` holds
+  that the head's list is what the page asks for: a face added to or dropped from the page changes it.
 - `test/links.test.mjs` lists every address the site ever had, and each still answers.
 - The home page's model is a real MOLDA build of `site/demo/sim-panel/`, kept in `public/model/` and made by hand
   (`site/demo/README.md`). `test/model.test.mjs` holds its size and that it was made from the demo as it is: change a
