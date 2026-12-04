@@ -101,7 +101,7 @@ export function watchSources(root: string, onChange: (item: string, path: string
   const eyes = platform === 'darwin' ? looking() : following()
 
   function looking() {
-    const watcher = lookWatch(root, () => rules.passedOver, changed, log, listen)
+    const watcher = lookWatch(root, () => rules.passedOver, changed, log, { listen })
     // What comes into sight is looked at without a word, and what is not there yet is seen when it is made.
     return { folders: () => watcher.look(), ready: watcher.ready, close: watcher.close }
   }
