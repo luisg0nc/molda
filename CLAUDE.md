@@ -74,12 +74,14 @@ test; run all of the above before a commit, and `pnpm test:e2e` too: it builds t
 against it in a hidden window (`host/e2e/launch.ts` is the one way a spec starts it). `pnpm start`, which is
 `scripts/molda`, starts the app itself, with a window.
 
-Under test WebGL is drawn by SwiftShader (`host/src/main/index.ts`), so no GPU is needed. A spec that needs WebGL says
+Under test WebGL is drawn by SwiftShader (`host/src/main/testGraphics.ts`), so no GPU is needed; on a Mac it is not
+asked for, and WebGL is what the computer gives. A spec that needs WebGL says
 so with `needsWebGL` (`host/e2e/helpers.ts`), never with a `test.skip` of its own: it is skipped on a computer that
 gives none, and fails under `CI=true`. The hidden window has no frame-rate limit, without which it gets next to no
 frames, so under test it holds its own `requestAnimationFrame` to 60 a second (`renderer/state/pacedFrames.ts`):
 unheld, a camera's move drew thousands of frames a second, and what next waited for the GPU waited seconds for them.
-A 2D canvas is drawn by the CPU under test, never through SwiftShader, where the first read of one could take seconds.
+A 2D canvas is drawn by the CPU under test on every platform, never through SwiftShader, where the first read of one
+could take seconds.
 
 A spec file that runs torno, pino or limite names them at its top with `needsToolkits` (`scripts/lock-words.test.mjs`
 holds it), and reads nothing of theirs while it loads, so that the other specs still run where they are not in
