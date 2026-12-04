@@ -22,7 +22,9 @@ async function toolsOf(page: Page): Promise<string> {
   await say(page, 'tools')
   await expect(lines).toHaveCount(before + 1)
   await expect(status(page)).toHaveText('Idle')
-  return lines.last().innerText()
+  // The text of the node, not the drawn text: a group of the chat that Chromium has not drawn yet
+  // (`content-visibility: auto`) has an empty `innerText`.
+  return (await lines.last().textContent()) ?? ''
 }
 
 test('a toolkit switched off is not given to the next session, and the one that runs keeps it, which the list says', async () => {
