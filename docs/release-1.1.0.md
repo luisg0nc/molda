@@ -7,9 +7,9 @@ on a Mac". MOLDA is a desktop workbench where an AI coding agent, Claude Code, b
 
 - MOLDA 1.1.0 for x86-64 Linux, and as a preview for Apple silicon Macs with macOS 13 or later. An Intel Mac cannot run
   it.
-- torno TORNO_VERSION_TO_FILL_IN for parts, written in Python with build123d.
-- pino PINO_VERSION_TO_FILL_IN for circuit boards, written in Python and built with KiCad.
-- limite LIMITE_VERSION_TO_FILL_IN for strength checks of torno parts, meshed with gmsh and solved with CalculiX.
+- torno 1.1.0 for parts, written in Python with build123d.
+- pino 1.1.0 for circuit boards, written in Python and built with KiCad.
+- limite 1.1.0 for strength checks of torno parts, meshed with gmsh and solved with CalculiX.
 - uv, which makes each toolkit's Python environment.
 
 You bring [Claude Code](https://code.claude.com/docs), installed and signed in with your own account. pino also needs
