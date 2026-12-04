@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ProjectInfo } from '../../shared/project'
 import { MAX_SHELF_ENTRY_BYTES, MOST_SHELF_ENTRIES, SHELF_READ_TIMEOUT_MS } from '../../shared/shelf'
 import type { PreviewKey, PreviewPicture } from '../../shared/preview'
+import { ONE_FILE_HERE, tellsCapitalsApart } from '../../test/disk'
 import { type ShelfDeps, ShelfStore } from './store'
 
 let root: string
@@ -135,8 +136,8 @@ describe('what the card of a call says a yes does', () => {
   test('does not say a copy stays when it is the folder put from, written in other capitals', async () => {
     await put()
     await copyIn('b')
-    // As on a computer that takes the two for one folder, where such a path leads to the copy.
-    cpSync(join(project.dir, 'b', 'box'), join(project.dir, 'b', 'Box'), { recursive: true, force: true })
+    // On a computer that takes the two for one folder, such a path leads to the copy; elsewhere a second folder stands for that.
+    if (tellsCapitalsApart(root)) cpSync(join(project.dir, 'b', 'box'), join(project.dir, 'b', 'Box'), { recursive: true, force: true })
     expect(words(PUT, { ...input, item: 'b', folder: 'Box/shelf/m3_insert', replaces: 1 })).toBe(`A yes replaces m3_insert v1 on the shelf with b/Box/shelf/m3_insert, which becomes v2. ${GONE(1)}`)
   })
 
@@ -238,7 +239,8 @@ describe('putting a folder on the shelf', () => {
     })
 
     // Some computers take .Shelf.json and .shelf.json for one file, so MOLDA's note would be written over it.
-    test('over a folder with a file of the person’s named like the note in other capitals is refused, and nothing is written', async () => {
+    test('over a folder with a file of the person’s named like the note in other capitals is refused, and nothing is written', async (ctx) => {
+      if (!tellsCapitalsApart(root)) ctx.skip(ONE_FILE_HERE)
       write('b', 'box/shelf/m3_insert', 'second\n')
       writeFileSync(join(project.dir, copyOf, '.Shelf.json'), 'theirs')
       const note = copyFile()

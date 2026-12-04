@@ -21,6 +21,7 @@ die() {
 unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_NAMESPACE \
   GIT_ALTERNATE_OBJECT_DIRECTORIES
 
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source=$(git rev-parse --show-toplevel) || die "run it from a checkout"
 commit=$(git -C "$source" rev-parse --verify --quiet HEAD) || die "the checkout has no commit"
 git -C "$source" rev-parse --verify --quiet "$commit:docs/superpowers" >/dev/null ||
@@ -32,7 +33,8 @@ pending=$(git -C "$source" status --porcelain --untracked-files=all --ignored --
 [[ -z $pending ]] || die "these are not committed, so they would be left behind (a new one takes git add -f):
 $pending"
 
-out=$(realpath -m -- "$1")
+# macOS's realpath has no -m, so node says the same there.
+out=$(realpath -m -- "$1" 2>/dev/null || node "$here/whole-path.mjs" "$1")
 [[ $out/ != "$source"/* ]] || die "$1 is inside the checkout: name a folder outside it"
 if [[ -e $out ]]; then
   [[ -d $out && -z $(ls -A -- "$out") ]] || die "$1 is there already and is not an empty folder"

@@ -4,7 +4,7 @@
 // audit runs on the repository it lives in.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { after, test } from 'node:test'
@@ -542,13 +542,13 @@ const REHEARSAL = 'a'.repeat(64)
 const EMPTY_LOCK = '{ "format": 1, "toolkits": {} }\n'
 const CLEAN_GITLEAKS = fakeGitleaks("echo '[]'")
 
-function runScript(name, cwd, args) {
+function runScript(name, cwd, args, first = []) {
   const env = gitEnv({
     GIT_AUTHOR_NAME: 'Owner',
     GIT_AUTHOR_EMAIL: OWNER,
     GIT_COMMITTER_NAME: 'Owner',
     GIT_COMMITTER_EMAIL: OWNER,
-    PATH: [CLEAN_GITLEAKS, process.env.PATH].join(delimiter)
+    PATH: [...first, CLEAN_GITLEAKS, process.env.PATH].join(delimiter)
   })
   delete env.MOLDA_AUDIT_WORDS
   const done = spawnSync('bash', [join(SCRIPTS, name), ...args], { cwd, encoding: 'utf8', env })
@@ -689,6 +689,37 @@ test('the candidate is never made over anything, inside the checkout or of a ref
   // An empty folder that is there is taken.
   assert.equal(runScript('public-candidate.sh', source.dir, [folder('empty')]).status, 0)
 })
+
+/** A folder whose `realpath` refuses `-m`, as macOS's does. */
+function realpathOfAMac() {
+  const dir = folder('bsd')
+  writeFileSync(join(dir, 'realpath'), '#!/bin/sh\necho "realpath: illegal option -- m" >&2\nexit 1\n')
+  chmodSync(join(dir, 'realpath'), 0o755)
+  return dir
+}
+
+for (const [which, first] of [['has -m', []], ['has no -m, as on macOS', [realpathOfAMac()]]]) {
+  test(`where realpath ${which}, both repositories are made, and never inside the checkout by any way to it`, () => {
+    const source = makeSource()
+    source.git(['switch', '-q', 'dev'])
+    const links = folder('links')
+    symlinkSync(source.dir, join(links, 'checkout'))
+    symlinkSync(join(source.dir, 'docs'), join(links, 'docs'))
+    for (const name of ['public-candidate.sh', 'plans-repo.sh']) {
+      // Not yet there, folders on the way included, beside a link and a `..` after one, which is the target's parent.
+      const out = `${folder('made')}/new/./deeper`
+      const made = runScript(name, source.dir, [out], first)
+      assert.equal(made.status, 0, made.out + made.err)
+      assert.equal(gitIn(out, 'rev-list', '--all', '--count'), '1')
+      for (const inside of [`${source.dir}/out`, `${source.dir}/new/deeper`, `${links}/checkout/out`, `${links}/docs/../out`, 'out']) {
+        const refused = runScript(name, source.dir, [inside], first)
+        assert.equal(refused.status, 2, `${inside}: ${refused.out}${refused.err}`)
+        assert.match(refused.err, /is inside the checkout/, inside)
+      }
+      assert.deepEqual(readdirSync(source.dir).filter((entry) => entry === 'out' || entry === 'new'), [])
+    }
+  })
+}
 
 function plans(source) {
   const out = join(folder('plans'), 'out')
