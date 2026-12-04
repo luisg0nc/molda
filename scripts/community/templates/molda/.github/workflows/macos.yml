@@ -1,13 +1,18 @@
 name: macOS
 
 # MOLDA on an Apple silicon Mac, apart from CI: its jobs are no required check, so a Mac never blocks a pull request. One
-# job typechecks, runs the unit tests, makes the dmg and the zip, reads them and runs the packaged app, and keeps both
-# with their sums as an artifact of the run. The other runs the whole e2e suite. It runs when asked by hand, on a pull
-# request into main and once a week. The runner is named by its version, so that the weekly run does not change by
-# itself. Nothing is released, and no job needs a secret.
+# job typechecks, runs the unit tests, makes the dmg and the zip, reads them, installs KiCad and CalculiX as the manual
+# says and runs the packaged app, and keeps both with their sums as an artifact of the run. The other runs the whole e2e
+# suite. It runs when asked by hand, on a pull request into main and once a week. The runner is named by its version, so
+# that the weekly run does not change by itself. Nothing is released, and no job needs a secret.
 
 on:
   workflow_dispatch:
+    inputs:
+      outside_programs:
+        description: Install KiCad and CalculiX, and run the packaged specs that need them
+        type: boolean
+        default: true
   pull_request:
     branches: [main]
   schedule:
@@ -27,7 +32,11 @@ jobs:
   macos:
     name: macOS
     runs-on: macos-26
-    timeout-minutes: 45
+    # KiCad's cask is a download of more than a gigabyte.
+    timeout-minutes: 60
+    env:
+      # `off` only in a run asked for by hand that leaves the outside programs out. The packaged specs read it too.
+      MOLDA_OUTSIDE_PROGRAMS: ${{ github.event_name == 'workflow_dispatch' && !inputs.outside_programs && 'off' || 'on' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: lock
@@ -51,6 +60,36 @@ jobs:
           # electron-builder signs nothing in a pull request's run unless this is set, since a certificate could be taken
           # by a fork's code. There is none here: the app is signed ad hoc.
           CSC_FOR_PULL_REQUEST: 'true'
+      # The outside programs, word for word as the manual tells a person to install them, so that the packaged specs
+      # prove what a person has. After the package, which needs neither.
+      - run: brew install --cask kicad
+        if: steps.lock.outputs.empty != 'true' && env.MOLDA_OUTSIDE_PROGRAMS != 'off'
+      - name: kicad-cli is KiCad 10's
+        if: steps.lock.outputs.empty != 'true' && env.MOLDA_OUTSIDE_PROGRAMS != 'off'
+        run: |
+          said="$(kicad-cli version)"
+          echo "$said"
+          case "$said" in
+            10.*) ;;
+            *) echo "pino needs KiCad 10, and kicad-cli says $said"; exit 1 ;;
+          esac
+      # CalculiX: Homebrew has no formula for it, so it comes from conda-forge into an environment of its own, and its
+      # ccx is linked into a folder MOLDA looks in.
+      - run: brew install micromamba
+        if: steps.lock.outputs.empty != 'true' && env.MOLDA_OUTSIDE_PROGRAMS != 'off'
+      - run: micromamba create --yes --prefix "$HOME/.local/share/calculix" --channel conda-forge calculix=2.24
+        if: steps.lock.outputs.empty != 'true' && env.MOLDA_OUTSIDE_PROGRAMS != 'off'
+      - if: steps.lock.outputs.empty != 'true' && env.MOLDA_OUTSIDE_PROGRAMS != 'off'
+        run: |
+          mkdir -p ~/.local/bin
+          ln -s "$HOME/.local/share/calculix/bin/ccx" ~/.local/bin/ccx
+      # With no environment activated and nothing of the shell's. `ccx -v` exits 201, so its words are what tell.
+      - name: The linked ccx starts, finds its libraries and says 2.24
+        if: steps.lock.outputs.empty != 'true' && env.MOLDA_OUTSIDE_PROGRAMS != 'off'
+        run: |
+          said="$(env -i HOME="$HOME" PATH=/usr/bin:/bin "$HOME/.local/bin/ccx" -v 2>&1)" || true
+          echo "$said"
+          grep -q 'Version 2\.24' <<<"$said"
       # What the package's files are, then the packaged specs, which run the packaged app in a hidden window.
       - run: pnpm -C host test:package
         if: steps.lock.outputs.empty != 'true'

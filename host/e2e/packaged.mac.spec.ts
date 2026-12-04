@@ -1,17 +1,20 @@
 // The packaged app on a Mac (`pnpm package` first; run by `pnpm -C host test:package`, not by `test:e2e`): a copy of the
 // `.app` whose resources nothing may write in, as an app opened where macOS put it aside has them. The window is hidden,
-// the agent and the engines of the builds are stand-ins, and no screenshot is taken. The one real sync is pino's, whose
-// engine needs little.
+// the agent and the engines of the builds are stand-ins, and no screenshot is taken. The real syncs are of pino's and
+// limite's engines, which need little beside torno's. The last test needs KiCad and CalculiX installed as the manual
+// says (`scripts/outside-programs.mjs`), and runs their real programs through the two engines' own checks.
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron, expect, type Page, test } from '@playwright/test'
-import { calls, goToRoom, needsToolkits, needsWebGL, newSession } from './helpers'
+import { ccxLink, outsideStanding } from '../../scripts/outside-programs.mjs'
+import { calls, goToRoom, needsToolkits, needsWebGL, newSession, toolkitList } from './helpers'
 import { drawn, type Launched, type LaunchOptions, runEnv, tempFolder, tempProject } from './launch'
 
 test.skip(process.platform !== 'darwin', 'the packaged app of a Mac')
 
-needsToolkits('torno', 'pino')
+needsToolkits('torno', 'pino', 'limite')
 
 const PACKAGED = resolve(__dirname, '../dist-package/mac-arm64/MOLDA.app')
 // The package carries no toolkit's test folder: the stand-in engine is the fetched one of the repository.
@@ -41,14 +44,27 @@ test.afterEach(() => {
   for (const app of [...copies]) discard(app)
 })
 
-async function launchCopy(copy: string, opts: LaunchOptions = {}): Promise<Launched> {
-  const home = tempFolder('home')
+/** Starts a copy in the environment of a run, or in what `from` makes of it. */
+async function launchCopy(copy: string, opts: LaunchOptions = {}, home = tempFolder('home'), from = (env: Record<string, string>) => env): Promise<Launched> {
   const config = opts.config ?? join(tempFolder('config'), 'config.json')
-  const app = await electron.launch({ executablePath: join(copy, 'Contents', 'MacOS', 'MOLDA'), args: [], cwd: home, env: runEnv(opts, home, config) })
+  const app = await electron.launch({ executablePath: join(copy, 'Contents', 'MacOS', 'MOLDA'), args: [], cwd: home, env: from(runEnv(opts, home, config)) })
   return { app, page: await drawn(app), config, home }
 }
 
 const scene = (page: Page) => page.evaluate(() => window.__moldaTest!.scene())
+
+const toolkit = (page: Page, id: string) => page.evaluate(async (wanted) => (await window.molda.toolkits.list()).find((one) => one.id === wanted), id)
+const checkOf = async (page: Page, id: string, check: string) => (await toolkit(page, id))?.readiness.checks.find((one) => one.id === check)
+const row = (page: Page, id: string) => page.locator(`.toolkit-row[data-toolkit="${id}"]`)
+
+/** Makes a toolkit's environment in the Toolkits room, as a person does: it fetches from the network. */
+async function makeEnvironment(page: Page, id: string): Promise<void> {
+  await expect(row(page, id).locator('.toolkit-status')).toHaveText('Not set up yet', { timeout: 30_000 })
+  await row(page, id).getByRole('button', { name: 'Make it now', exact: true }).click()
+  await expect.poll(async () => (await toolkit(page, id))?.action?.running, { timeout: 10 * 60_000, intervals: [1000] }).toBe(false)
+  const said = JSON.stringify((await toolkit(page, id))?.action)
+  await expect.poll(async () => (await checkOf(page, id, 'environment'))?.ok, { message: said, timeout: 60_000 }).toBe(true)
+}
 
 test('the packaged app opens a project, a build ends and the scene draws', async () => {
   const copy = copyOfApp('packaged')
@@ -81,19 +97,13 @@ test('started from a copy at a second path, the app uses the environment made at
   // The sync fetches from the network, and a Python too on a computer with none that will do.
   test.setTimeout(15 * 60_000)
   const profile = tempFolder('profile')
-  const toolkit = (page: Page) => page.evaluate(async () => (await window.molda.toolkits.list()).find((one) => one.id === 'pino'))
-  const environment = async (page: Page) => (await toolkit(page))?.readiness.checks.find((check) => check.id === 'environment')
-  const row = (page: Page) => page.locator('.toolkit-row[data-toolkit="pino"]')
+  const environment = (page: Page) => checkOf(page, 'pino', 'environment')
 
   const first = copyOfApp('first')
   const made = await launchCopy(first, { profile })
   try {
     await goToRoom(made.page, 'Toolkits')
-    await expect(row(made.page).locator('.toolkit-status')).toHaveText('Not set up yet', { timeout: 30_000 })
-    await row(made.page).getByRole('button', { name: 'Make it now', exact: true }).click()
-    await expect.poll(async () => (await toolkit(made.page))?.action?.running, { timeout: 10 * 60_000, intervals: [1000] }).toBe(false)
-    const said = JSON.stringify((await toolkit(made.page))?.action)
-    await expect.poll(async () => (await environment(made.page))?.ok, { message: said, timeout: 60_000 }).toBe(true)
+    await makeEnvironment(made.page, 'pino')
   } finally {
     await made.app.close()
   }
@@ -114,9 +124,70 @@ test('started from a copy at a second path, the app uses the environment made at
     await expect.poll(async () => (await environment(again.page))?.ok, { timeout: 60_000 }).toBe(true)
     // The check has asked the engine who it is, started with `sync: false`.
     expect((await environment(again.page))?.found).toMatch(/^pino-kernel \S+$/)
-    expect((await toolkit(again.page))?.dir).toBe(join(second, 'Contents', 'Resources', 'toolkits', 'pino'))
+    expect((await toolkit(again.page, 'pino'))?.dir).toBe(join(second, 'Contents', 'Resources', 'toolkits', 'pino'))
   } finally {
     await again.app.close()
   }
   expect({ words: readFileSync(marker, 'utf8'), at: statSync(marker).mtimeMs }).toEqual(synced)
+})
+
+// What an app opened from Finder is started with: the system's folders on PATH, and nothing a shell's files add.
+const FINDER_PATH = ['/usr/bin', '/bin', '/usr/sbin', '/sbin']
+const FINDER_KEEPS = /^(MOLDA_.*|HOME|TMPDIR|USER|LOGNAME|HISTFILE|__CF_USER_TEXT_ENCODING)$/
+
+test('opened as from Finder, with a login shell that gives no answer, the toolkits find KiCad and CalculiX', async () => {
+  const standing = outsideStanding({ home: homedir(), env: process.env, exists: existsSync })
+  if (standing.fail !== undefined) throw new Error(standing.fail)
+  if (standing.skip !== undefined) console.log(`skipped: ${standing.skip}`)
+  test.skip(standing.skip !== undefined, standing.skip)
+  // Two environments are made, from the network.
+  test.setTimeout(20 * 60_000)
+
+  // A home of this run, with the manual's link to ccx in it, to the one this computer has.
+  const home = tempFolder('home')
+  mkdirSync(join(home, '.local', 'bin'), { recursive: true })
+  symlinkSync(ccxLink(homedir()), ccxLink(home))
+  // A login shell whose files hang: MOLDA stops waiting for it and has no PATH from it.
+  const shell = join(tempFolder('shell'), 'sh')
+  writeFileSync(shell, '#!/bin/sh\nexec /bin/sleep 60\n')
+  chmodSync(shell, 0o755)
+  const finder = (env: Record<string, string>) => ({
+    ...Object.fromEntries(Object.entries(env).filter(([name]) => FINDER_KEEPS.test(name))),
+    PATH: FINDER_PATH.join(':'),
+    SHELL: shell
+  })
+
+  const dir = tempProject()
+  const ids = ['torno', 'pino', 'limite']
+  writeFileSync(join(dir, 'molda.json'), JSON.stringify({ format: 1, name: 'lamp', toolkits: ids, items: [], links: [] }))
+  const { app, page } = await launchCopy(copyOfApp('finder'), { project: dir, env: { MOLDA_TEST_LOGIN_PATH: '1' } }, home, finder)
+  try {
+    // The shell was asked and gave nothing: what is on PATH beyond Finder's are MOLDA's usual folders.
+    const path = (await app.evaluate(() => process.env.PATH ?? '')).split(':')
+    expect(path.slice(0, FINDER_PATH.length)).toEqual(FINDER_PATH)
+    expect(path).toEqual(expect.arrayContaining([join(home, '.local', 'bin'), '/opt/homebrew/bin']))
+
+    const lights = await toolkitList(page)
+    await lights.getByRole('button', { name: 'pino, not set up yet', exact: true }).click()
+    const locked = (JSON.parse(readFileSync(resolve(__dirname, '../../toolkits.lock.json'), 'utf8')) as { toolkits: Record<string, { version: string }> }).toolkits
+    for (const id of ids) await expect(row(page, id).locator('.toolkit-version')).toHaveText(locked[id].version)
+
+    await makeEnvironment(page, 'pino')
+    await makeEnvironment(page, 'limite')
+    // Each check with all it says, so that a failure tells why.
+    const passes = async (id: string, check: string, found: RegExp) => {
+      await expect.poll(() => checkOf(page, id, check), { message: `${id} ${check}`, timeout: 60_000 }).toMatchObject({ ok: true, found: expect.stringMatching(found) })
+    }
+    await passes('pino', 'kicad', /^10\.\S*.*, with its libraries$/)
+    await passes('pino', 'libraries', /^symbols in .*\/SharedSupport\/symbols$/)
+    await passes('limite', 'calculix', /^2\.\d+$/)
+
+    await page.getByRole('button', { name: 'Back to the project', exact: true }).click()
+    const after = await toolkitList(page)
+    // pino's router is not installed, which is an optional check.
+    await expect(after.getByRole('button', { name: 'pino, ready, an optional check failed', exact: true })).toBeVisible()
+    await expect(after.getByRole('img', { name: 'limite, ready', exact: true })).toBeVisible()
+  } finally {
+    await app.close()
+  }
 })

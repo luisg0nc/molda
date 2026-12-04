@@ -255,7 +255,11 @@ makers' signature. In a pull request's run electron-builder signs nothing unless
 `scripts/community/`, does all of it on a pull request into `main`, weekly and by hand, keeps the dmg, the zip and
 `SHA256SUMS-macos` as the artefact `molda-macos`, and runs the whole e2e suite in a job of its own; no job of it is a
 required check, and nothing is released. The engines' pytest is not there: their tests are in the toolkits' own
-repositories.
+repositories. Before the packaged specs the job installs KiCad and CalculiX in the manual's own words, and one spec
+starts the app as Finder does (a bare `PATH`, a login shell that gives nothing, `MOLDA_TEST_LOGIN_PATH=1` so that it is
+asked under test) and holds pino's and limite's checks to pass. Where the two are not installed it is skipped with why,
+and fails under `CI=true` (`scripts/outside-programs.mjs`), unless a run asked for by hand turned them off
+(`outside_programs`).
 
 With an empty `toolkits.lock.json` the install goes on and says so, and `pnpm package` refuses at its first step
 (`fetch-toolkits.mjs --for-package`), as electron-builder's config does: the package would carry no toolkit. CI's

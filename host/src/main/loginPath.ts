@@ -75,10 +75,11 @@ export function shellPath(shell: string, timeoutMs = SHELL_TIMEOUT_MS): Promise<
 /**
  * Outside a test: sets `env.PATH` to the login shell's, with the fallbacks. A start from a launcher's desktop entry
  * has the session's PATH, in which `claude` need not be. Everything MOLDA starts takes its environment from
- * `process.env`.
+ * `process.env`. Under test the PATH is left as the run gave it, but where the run asks for this too, to see what a
+ * start with a bare PATH finds.
  */
 export async function applyLoginPath(env: NodeJS.ProcessEnv = process.env, timeoutMs = SHELL_TIMEOUT_MS): Promise<void> {
-  if (env[envName('TEST')] === '1') return
+  if (env[envName('TEST')] === '1' && env[envName('TEST_LOGIN_PATH')] !== '1') return
   const shell = env.SHELL || '/bin/sh'
   const found = await shellPath(shell, timeoutMs)
   if (found === null) console.error(`${APP_TITLE}: the login shell ${shell} gave no PATH; using the usual folders only`)

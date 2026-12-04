@@ -11,7 +11,7 @@ const SESSION_VARIABLES = new Set([
 ])
 
 /** MOLDA's own switches, which main and its tests read (listed at the top of `main/index.ts`): they mean nothing to the agent, or mislead what it starts. */
-const OWN_VARIABLES = new Set([...['TEST', 'TEST_PROFILE', 'TEST_SIZE', 'TEST_PARENT', 'TEST_FILE', 'TEST_SHELF','AGENT_CMD', 'CONFIG', 'PROJECT', 'TOOLKITS', 'DEBUG'].map(envName), ...SESSION_VARIABLES])
+const OWN_VARIABLES = new Set([...['TEST', 'TEST_PROFILE', 'TEST_SIZE', 'TEST_PARENT', 'TEST_FILE', 'TEST_SHELF', 'TEST_LOGIN_PATH', 'AGENT_CMD', 'CONFIG', 'PROJECT', 'TOOLKITS', 'DEBUG'].map(envName), ...SESSION_VARIABLES])
 
 /**
  * What a Claude Code session exports to the processes it starts. Only these:
