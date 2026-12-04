@@ -1,7 +1,8 @@
-// The window's sandbox is never off without being said. The switch `no-sandbox` can come from the AppImage's own
-// `AppRun`, which adds it where `unshare -Ur true` fails, from a command line or from `ELECTRON_DISABLE_SANDBOX`:
+// On Linux the window's sandbox is never off without being said. The switch `no-sandbox` can come from the AppImage's
+// own `AppRun`, which adds it where `unshare -Ur true` fails, from a command line or from `ELECTRON_DISABLE_SANDBOX`:
 // whoever added it, the person is told at every start, with how to turn the sandbox on. MOLDA runs none of the
-// commands. The manual's install page and the release notes give the same words (`sandbox.test.ts`).
+// commands. The manual's install page and the release notes give the same words (`sandbox.test.ts`). The words are
+// Linux's, so on another platform nothing here is said or done.
 
 import { sep } from 'node:path'
 import { APP_TITLE } from '../shared/app'
@@ -67,9 +68,9 @@ export function sandboxHow(program: Program): NoticeHow {
 
 export type SandboxChoice = 'nothing' | 'notice' | 'quit'
 
-/** What is done at a start. Under test nothing: Playwright adds the switch itself. */
-export function sandboxChoice({ off, underTest, required = false }: { off: boolean; underTest: boolean; required?: boolean }): SandboxChoice {
-  if (!off || underTest) return 'nothing'
+/** What is done at a start. Nothing off Linux, and nothing under test: Playwright adds the switch itself. */
+export function sandboxChoice({ off, underTest, required = false, platform = process.platform }: { off: boolean; underTest: boolean; required?: boolean; platform?: NodeJS.Platform }): SandboxChoice {
+  if (platform !== 'linux' || !off || underTest) return 'nothing'
   return required ? 'quit' : 'notice'
 }
 
@@ -83,11 +84,13 @@ export interface SandboxDeps {
   notify(id: string, text: string, how: NoticeHow): void
   /** Shows these in a dialog, and returns once it is closed. */
   refuse(title: string, text: string): Promise<void>
+  /** `process.platform`, unless a test says another. */
+  platform?: NodeJS.Platform
 }
 
 /** Says what has to be said of the sandbox at a start. Answers whether MOLDA goes on. */
-export async function heedSandbox({ hasSwitch, underTest, required, program, notify, refuse }: SandboxDeps): Promise<boolean> {
-  const choice = sandboxChoice({ off: hasSwitch('no-sandbox'), underTest, required })
+export async function heedSandbox({ hasSwitch, underTest, required, program, notify, refuse, platform }: SandboxDeps): Promise<boolean> {
+  const choice = sandboxChoice({ off: hasSwitch('no-sandbox'), underTest, required, platform })
   if (choice === 'notice') notify('sandbox-off', SANDBOX_TITLE, sandboxHow(program))
   if (choice !== 'quit') return true
   await refuse(SANDBOX_TITLE, `${howText(sandboxHow(program))}\n\nconfig.json says "requireSandbox": true, so ${APP_TITLE} will quit.`)

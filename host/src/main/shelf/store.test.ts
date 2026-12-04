@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ItemInfo, ShelfKindDef } from '@molda/sdk'
@@ -132,6 +132,14 @@ describe('what the card of a call says a yes does', () => {
     expect(words(PUT, { ...input, replaces: 2 })).toContain(`${GONE(2)} The copy in f stays at v2.`)
   })
 
+  test('does not say a copy stays when it is the folder put from, written in other capitals', async () => {
+    await put()
+    await copyIn('b')
+    // As on a computer that takes the two for one folder, where such a path leads to the copy.
+    cpSync(join(project.dir, 'b', 'box'), join(project.dir, 'b', 'Box'), { recursive: true, force: true })
+    expect(words(PUT, { ...input, item: 'b', folder: 'Box/shelf/m3_insert', replaces: 1 })).toBe(`A yes replaces m3_insert v1 on the shelf with b/Box/shelf/m3_insert, which becomes v2. ${GONE(1)}`)
+  })
+
   test('says that a yes changes nothing for a put that the shelf will refuse', async () => {
     await put()
     expect(card(PUT, input)).toEqual({ words: 'This put is from a/mine, which is no copy of m3_insert, so a yes changes nothing.' })
@@ -227,6 +235,17 @@ describe('putting a folder on the shelf', () => {
       expect(readdirSync(join(shelf, 'm3_insert', 'files'))).toEqual(['snippet.md'])
       expect(copyFile()).toEqual({ entry: 'm3_insert', version: 2, copiedAt: expect.any(String), hash: expect.any(String) })
       expect(readdirSync(join(project.dir, copyOf)).sort()).toEqual(['.shelf.json', 'snippet.md'])
+    })
+
+    // Some computers take .Shelf.json and .shelf.json for one file, so MOLDA's note would be written over it.
+    test('over a folder with a file of the person’s named like the note in other capitals is refused, and nothing is written', async () => {
+      write('b', 'box/shelf/m3_insert', 'second\n')
+      writeFileSync(join(project.dir, copyOf, '.Shelf.json'), 'theirs')
+      const note = copyFile()
+      await expect(fromCopy()).rejects.toThrow('.Shelf.json is in the way: MOLDA keeps its note of a copy under the name .shelf.json, and some computers take the two for one file. Rename or move it. Nothing was written.')
+      expect(shelfJson().version).toBe(1)
+      expect(readFileSync(join(project.dir, copyOf, '.Shelf.json'), 'utf8')).toBe('theirs')
+      expect(copyFile()).toEqual(note)
     })
 
     test('leaves the other copies as they were, behind, until they are used again', async () => {
@@ -468,6 +487,20 @@ describe('putting an entry into an item', () => {
     await put({ replaces: 1 })
     expect(await use()).toMatchObject({ version: 2, replaced: 1 })
     expect(readFileSync(join(placed(), 'snippet.md'), 'utf8')).toBe('second\n')
+  })
+
+  test('of an entry with a file named like the note in other capitals is refused, and nothing is put into the item', async () => {
+    writeFileSync(join(shelf, 'm3_insert', 'files', '.SHELF.json'), 'theirs')
+    await expect(use()).rejects.toThrow('.SHELF.json is in the way: MOLDA keeps its note of a copy under the name .shelf.json')
+    expect(existsSync(join(project.dir, 'b', 'box'))).toBe(false)
+  })
+
+  test("a .DS_Store in a shelf copy is no change of its own: it is replaced with no word of it", async () => {
+    await use()
+    writeFileSync(join(placed(), '.DS_Store'), 'Finder')
+    writeFileSync(join(placed(), '._snippet.md'), 'Finder')
+    expect(await use()).toMatchObject({ version: 1, replaced: 1 })
+    expect(readdirSync(placed()).sort()).toEqual(['.shelf.json', 'snippet.md'])
   })
 
   describe('over a copy whose files differ from the version it names', () => {

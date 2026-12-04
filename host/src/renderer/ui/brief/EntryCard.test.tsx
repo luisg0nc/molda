@@ -258,6 +258,23 @@ describe('a card with the focus', () => {
     expect(onRemove).not.toHaveBeenCalled()
   })
 
+  test('is removed on a Mac with Backspace too, after its yes, but not from a field', () => {
+    const asked = (platform: string, over: object = {}): boolean => {
+      let asks = false
+      vi.stubGlobal('window', { molda: { platform } })
+      vi.stubGlobal('document', { activeElement: null, body: null })
+      vi.stubGlobal('HTMLElement', class {})
+      const onRemove = vi.fn()
+      drive(EntryCard, { entry: entry(), onRemove, now: NOW }, [press(key('Backspace', over)), (tree) => void (asks = elements(tree).some((one) => one.type === Confirm))])
+      vi.unstubAllGlobals()
+      expect(onRemove).not.toHaveBeenCalled()
+      return asks
+    }
+    expect(asked('darwin')).toBe(true)
+    expect(asked('linux')).toBe(false)
+    for (const target of [{ tagName: 'INPUT', type: 'text' }, { tagName: 'TEXTAREA' }, { tagName: 'SELECT' }]) expect([target.tagName, asked('darwin', { target })]).toEqual([target.tagName, false])
+  })
+
   test('of Claude’s is made the person’s with M', async () => {
     const onAdopt = vi.fn(async () => {})
     drive(EntryCard, { entry: entry(), onAdopt, now: NOW }, [press(key('m'))])

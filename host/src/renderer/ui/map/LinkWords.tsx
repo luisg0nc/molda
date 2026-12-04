@@ -3,7 +3,7 @@
 // there, the same keys keep other words; Escape, no words and the words it has leave it as it was.
 
 import { useEffect, useRef, useState } from 'react'
-import { hint, pressed } from '../../../shared/keys'
+import { hint, pressed } from '../../state/keys'
 import type { LinkState } from '../../../shared/links'
 import { useAct } from '../brief/act'
 import type { Rect } from './geometry'

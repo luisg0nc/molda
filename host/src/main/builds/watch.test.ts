@@ -106,6 +106,11 @@ describe('watchSources', () => {
     ).toBe(true)
   })
 
+  // Pinned for macOS, where Finder writes these: a name that starts with a dot is already passed over.
+  test('a .DS_Store in an item does not start a build', async () => {
+    expect(await quietIn(() => ['todo/.DS_Store', 'todo/._proof.md', 'todo/parts/._a.md'].forEach((path) => put(path)))).toBe(true)
+  })
+
   test('a link out of the item is not followed', async () => {
     mkdirSync(join(temp, 'outside'))
     writeFileSync(join(temp, 'outside/a.md'), 'one')

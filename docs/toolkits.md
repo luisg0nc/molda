@@ -1323,6 +1323,10 @@ host.exports.register({
 - File names must not contain the build number or a time. With the same options and pieces they stay the same from one
   build to the next, because MOLDA writes a saved export's files under those names every time. If a saved export is
   asked for the same pieces as last time and the names differ, MOLDA writes nothing and says which names came and went.
+- Two names that differ only in capital letters, or in how an accented letter is stored, are one name to MOLDA, since
+  some computers take them for one file. If two of the chosen pieces have such ids, `make` isn't called and MOLDA says
+  which two. This holds for an export that puts every piece into one file too. If `files` names two such files, there's
+  no set. Two saved exports that name them name the same file.
 - `make` runs as a [job](#hostjobs) of the item, with "Cancel", and `signal` aborts as a job's does. If it throws, if
   it's cancelled, or if `files` names something that isn't a file in `out`, there's no set: MOLDA deletes the folder,
   and the job ends with the reason.
@@ -1462,14 +1466,15 @@ go through `.molda`, `.git` or a link.
   same, and only from a copy of the entry (a folder whose `.shelf.json` names it, at the version the shelf has) or
   with `replaces: <version>`, the version the shelf has. From any other folder MOLDA refuses and says so. The folder an update was put from is marked as a copy of the new version; other copies stay
   behind until `shelf_use`, and the Shelf room's "Used in" says which.
-- A copy holds plain files and folders, up to 64 MiB and 5000 of them. `.git`, `node_modules` and links that stay
-  inside the folder are left out. A link that leads out of it stops the whole copy. The shelf holds 500 entries.
+- A copy holds plain files and folders, up to 64 MiB and 5000 of them. `.git`, `node_modules`, links that stay
+  inside the folder and the files macOS's Finder leaves (`.DS_Store`, names that start with `._`) are left out. A link that leads out of it stops the whole copy. The shelf holds 500 entries.
 - `shelf_use` writes the entry's files into your `place`, with a `.shelf.json` beside them that holds `entry`,
   `version`, `copiedAt` and a `hash` of the files. If a copy of the same entry is there, MOLDA replaces the whole
   folder, but refuses, in words, when its files differ from the version it names, unless the call has `replace: true`,
   which loses those changes. To keep them, put them on the shelf first. A copy with no `hash` is compared only when it names the
   shelf's version. Any other folder or file at that path stops the copy. `shelf_put` leaves out a `.shelf.json` at the
-  top of the folder it copies.
+  top of the folder it copies. A file there whose name differs from `.shelf.json` only in capitals is the person's, and
+  where MOLDA would write its note over it on some computers, the put or the use is refused and nothing is written.
 
 A `ShelfEntry` has an `id` (small letters, digits and `_`, a letter first, 2 to 48 characters, unique on the shelf),
 its `toolkit` and `kind`, a `name`, a `version` that starts at 1 and goes up each time the entry is put again, and
@@ -1547,7 +1552,7 @@ All recognizers are asked at once, after the project has opened, and have 10 sec
 is passed over, with a line in the log. MOLDA doesn't ask about a project it has just made for the person.
 
 An offer needs at least one item. MOLDA drops the whole offer, and tells the person why, if an item's folder isn't
-there (a link doesn't count), if an id isn't an item id or is [reserved](#reserved-ids) or repeated, or if a kind
+there (a link doesn't count) or isn't spelled exactly as the id, capitals too, if an id isn't an item id or is [reserved](#reserved-ids) or repeated, or if a kind
 isn't in your manifest. The person sees the offers in the order of the toolkits' ids, each with a toggle, and picks
 "Make them items" or "Open it empty". Opening it empty writes nothing. Taking an offer adds its items and your toolkit
 to `molda.json`, and then MOLDA calls `adopt`. If `adopt` fails, the items stay.
@@ -3105,7 +3110,7 @@ you say yes to is that copy, so a later change to your folder or file doesn't ch
 copy becomes `toolkits/<id>/` and MOLDA loads it right away. If you say no, MOLDA deletes it. A toolkit that doesn't
 start is still added, and the room shows "Did not load" with the reason.
 
-A copy of a folder leaves out `.git` and `node_modules` at any depth, so whatever your main module and engines import
+A copy of a folder leaves out `.git`, `node_modules`, `.DS_Store` and names that start with `._` at any depth, so whatever your main module and engines import
 from `node_modules` has to be bundled into them. It also leaves out links that point inside the folder. An archive is
 unpacked as it is.
 

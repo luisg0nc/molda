@@ -4,7 +4,7 @@
 import type { EntryScope } from '@molda/sdk'
 import { type ReactNode, useEffect, useRef } from 'react'
 import type { Entry, KeptApart } from '../../../shared/brief'
-import { pressed } from '../../../shared/keys'
+import { pressed } from '../../state/keys'
 import type { LinkState } from '../../../shared/links'
 import { entriesOn } from '../../state/brief'
 import { isGone } from './applies'

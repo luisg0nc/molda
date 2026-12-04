@@ -1,7 +1,7 @@
 // What there is before a project is open: three rooms, chosen by the links of the bar.
 
 import type { KeyboardEvent } from 'react'
-import { pressed } from '../../shared/keys'
+import { pressed } from '../state/keys'
 import { projects } from '../state/projects'
 import { type Room, useStore } from '../state/store'
 import { toolkitActions, useToolkits } from '../state/toolkits'

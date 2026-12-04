@@ -41,8 +41,9 @@ may be empty ("An empty lock", under "Tests"), and then MOLDA comes with the exa
 `@molda/sdk` is not on npm, and the `@molda` name there belongs to someone else: no install of a toolkit may ask a
 registry for it. A toolkit's `package.json` names the file on the SDK's release, by its address, as the dependency
 itself, with no range and no override, and its `main/sdkPin.test.ts` holds the version in the address to the `sdk` range
-of `toolkit.json`. The one override of `pnpm-workspace.yaml`, for `molda-toolkit-example` alone, links the example to
+of `toolkit.json`. The override of `pnpm-workspace.yaml` for `molda-toolkit-example` alone links the example to
 `sdk/`, so no install here asks for the address and no line of the root lock names it (`scripts/sdk-address.test.mjs`).
+Its other overrides hold Astro 6's `esbuild` and `sharp` past their security advisories.
 
 For a toolkit's own repository: `node scripts/standalone-check.mjs <id> --from <folder>` copies it to a temporary folder
 and there installs from its own lock, typechecks, tests and packs it; it refuses a range or an override for `@molda/sdk`
@@ -122,6 +123,11 @@ there or names none of those missing, those specs and the site's build fail with
   in `/install/`. A relative link of those files becomes a link to the file on GitHub (`src/rewriteLinks.mjs`).
 - Nothing is fetched from another origin, and there are no analytics or cookies. `test/links.test.mjs` holds that, the
   links and their anchors, each page's title and description, and that no page or file names a local path.
+- The header's link to the repository has its star count, read once at build from GitHub's public API with no token
+  (`src/stars.mjs`, 3 s at most) and written as text: with no answer, or zero, there is no number. `MOLDA_SITE_STARS`
+  (a number, or `none`) is taken in its place and GitHub is not asked: CI's step that runs `pnpm test:site` and the
+  builds of `test/stars.test.mjs` set it, and no `site` script ever does, since a deploy's build has to ask. Run
+  `MOLDA_SITE_STARS=none pnpm test:site` by hand.
 - With `prefers-reduced-motion`, and with no script, a page is whole and still: the model is never fetched, the scroll
   drives nothing and the word stands in the mascot's place. What moves is started through `whenMotion` alone.
 - "How it works" is a section of the home page, `/#how-it-works` (`components/Story.astro`), before the last screen.
@@ -256,11 +262,13 @@ On a computer that must not have its home written to, set `XDG_CACHE_HOME`, `ELE
   and the package's test holds that the runtime has no dynamic loader.
 - `executableArgs` is empty, so that the AppImage's desktop entry does not say `--no-sandbox`. electron-builder's
   `AppRun` still adds it where `unshare -Ur true` fails.
-- The window's sandbox is never off without being said (`main/sandbox.ts`): where `app.commandLine` has `no-sandbox`,
-  whoever added it, and not under test, every start sends a notice with two ways to turn it on, each with commands the
-  person runs (an AppArmor profile for the AppImage's path first, then a system-wide sysctl). MOLDA runs neither. The
-  manual and the release notes say the same words. With `"requireSandbox": true` in `config.json`, written by hand (no
-  setting writes it), MOLDA shows those words in a dialog instead and quits.
+- On Linux the window's sandbox is never off without being said (`main/sandbox.ts`): where `app.commandLine` has
+  `no-sandbox`, whoever added it, and not under test, every start sends a notice with two ways to turn it on, each with
+  commands the person runs (an AppArmor profile for the AppImage's path first, then a system-wide sysctl). MOLDA runs
+  neither. The manual and the release notes say the same words. With `"requireSandbox": true` in `config.json`, written
+  by hand (no setting writes it), MOLDA shows those words in a dialog instead and quits. Off Linux `sandbox.ts` does
+  nothing, `requireSandbox` included, and the AppImage's variables are taken out of what MOLDA starts
+  (`sessions/agentEnv.ts`) on Linux alone.
 
 ## Toolkits in the host
 
@@ -323,8 +331,8 @@ connection and a revoked token. Nothing waits on it. `jobs.run` rejects for a jo
 `{ done }` for one it does.
 
 **Adding** (`install.ts`, `addFrom`). From a folder, an archive's file or an archive's https address. It is staged
-first, in `<userData>/toolkits/.adding-*`: a folder's plain files and folders are copied, without `.git` and
-`node_modules` (a link that stays inside is left out), and an archive is unpacked there (`unpack`), a download going
+first, in `<userData>/toolkits/.adding-*`: a folder's plain files and folders are copied, without `.git`,
+`node_modules` and Finder's files (`isFinderFile`; a link that stays inside is left out), and an archive is unpacked there (`unpack`), a download going
 to `<cache>/downloads/<random>.tgz` first and deleted once unpacked. The person is then asked, in the window's own
 dialog, about what was staged: where it came from (an address without its query, fragment, name or password), an
 archive's SHA-256, which is of the bytes unpacked, the version it replaces, and what a yes would do to what runs, which
@@ -549,6 +557,12 @@ aside). `run.ts` makes a set as a job of its item, `prune.ts` owns the sets' fol
   `orphans`) with the SHA-256 it still has. The new hash is recorded before the renames (`next`), and both are accepted
   until the run ends. For the same pieces the names must be the same. Of two saved exports naming one file, the first
   to write it has it. A departed piece's file stays.
+- Two file names that are one file on any computer MOLDA runs on are one name on all of them: `sameFile` of
+  `shared/fileNames.ts` (NFC, lower case with no locale), which whatever compares export names asks, and the brief's
+  reference files and the shelf's note too. Two chosen pieces
+  whose ids are one name refuse the export before `make`; two such files a `make` names make no set. `exports.json`
+  keeps names as written. What stands at a name is judged by the disk, and a record under another spelling is dropped
+  only where the disk has one file for both (`respelled` of `exports/publish.ts`).
 - Saved exports of an item run one after another. Another job of the item refuses "Export"; "Keep up to date" waits for
   it, takes the newest good build then, and holds no turn.
 - `export` writes into the project, so the CLI asks before it as before `item_new`, and the mode answers
@@ -586,12 +600,14 @@ change at a time; `shelf/copy.ts` is the one code that writes the shelf or a cop
 - A toolkit's shelf kind says what a folder is (`read`, asked of the staged copy, so of what the shelf will hold) and
   where a copy goes in an item (`place`).
 - `shelf_put` takes a folder of an item, or with `from: 'project'` of the project's folder. A copy is plain files and
-  folders, made beside its place under a hidden name and renamed. `.git`, `node_modules` and inner links are left out;
+  folders, made beside its place under a hidden name and renamed. `.git`, `node_modules`, inner links and Finder's files
+  (`.DS_Store`, `._*`: `shared/finderFiles.ts`, which whatever would take one for the person's change asks) are left out;
   a link that leads out refuses the whole, as do 64 MiB and 5000 files and folders.
 - `shelf_use` writes `.shelf.json` (`entry`, `version`, `copiedAt`, `hash` of the files) beside the files, and replaces an
   older copy of the same entry whole. It refuses, in words, a copy whose files differ from the version it names (the
   `hash`; one with none is compared only when it names the shelf's version), unless the call has `replace`. Over any
-  other folder or file it is refused. No link is followed on the way to it.
+  other folder or file it is refused. No link is followed on the way to it. Where a folder to be marked, or an entry,
+  holds a file that is `.shelf.json` on some computer and is not (`noteIsFree`), the put or the use is refused.
 - An entry is updated only from a copy of it (a folder whose `.shelf.json` names it, at the shelf's version) or by a put
   with `replaces: <version>`; any other put of a taken id is refused. Either way the person is asked in every mode, since
   the version that goes cannot be given back. The folder an update was put from gets a `.shelf.json` for the new version (`writeBeside`, which never
@@ -724,6 +740,10 @@ project has opened. A project made by "What are you making?" is not.
 
 ## Items, the scene and marks
 
+- An item's folder is spelled exactly as its id (`main/exactName.ts` asks the listing, since some computers answer a
+  `stat` for any capitals). A new item is refused where an entry of the project's folder is its id in other capitals,
+  so is a folder's offer, and a listed item whose folder is there only so is `folder-missing`, which says how it is
+  spelled, and is not built. MOLDA renames nothing.
 - A scene content's `.glb` is `mm-z-up` (the default) or `gltf` (`SceneContent.space`). `shared/space.ts` has the one
   matrix that takes it into the item's frame, put at the content's root by the window (`renderer/scene/content.ts`) and
   by main where it reads the file (`refCentre.ts`). All else is millimetres, Z up. A field added to a content has to be
@@ -805,6 +825,9 @@ project has opened. A project made by "What are you making?" is not.
   Compare, has the camera's controls (`ui/ViewControls.tsx`), and its parts are listed in the left column ("The tree of
   parts").
   The projection chosen holds for the run; a `CameraState` with a `zoom` is orthographic.
+- A row of `shared/keys.ts` that has `Ctrl` says its form on a Mac too (`mac`), none of them a key macOS or the app's
+  menu owns (`shared/keys.test.ts` holds the list). What removes with `Delete` takes `Backspace` there too. The window
+  asks the table through `renderer/state/keys.ts` alone, which tells it the platform.
 - A view's keys are rows of scope `view` in `shared/keys.ts`, which is what the sheet on `?` (`ui/ViewKeySheet.tsx`)
   lists. A handler of one asks `ui/viewKeys.ts` first, so none is heard while something is typed, or in a menu or a
   dialog. A toolkit's own keys are not in the table.
@@ -881,7 +904,7 @@ time for a project.
 | Under `<project>/.molda/` | Holds | In git |
 |---|---|---|
 | `brief.json` | The entries, the next id's number and `seq` | Kept |
-| `brief/files/` | The references' files, named by a hash of their bytes; one goes with the last entry that names it | Kept |
+| `brief/files/` | The references' files, named by a hash of their bytes; one goes with the last entry that names it, by `sameFile`, and a new entry takes a name that is there | Kept |
 | `brief-state.json` | What is derived: verdicts, and what the prompts have been told | Ignored (`ignored.ts`) |
 
 - What a prompt has told of the person's entries is kept by entry id, each with a mark of what it then said and when
@@ -1055,7 +1078,7 @@ board is in `ui/map/`, and items and links are made on it.
   the gaps, not over the router's limit.
 - **When it runs** (`useMapLayout.ts`): only when what it is given changes, never at each draw. A card is
   `CARD.width` wide, and at least `CARD.height` tall; a taller one is measured, and its height is an input.
-- **The surface** (`view.ts`, `useSurface.ts`): 20 to 150 % by Ctrl+scroll, a pinch, the corner's buttons and the
+- **The surface** (`view.ts`, `useSurface.ts`): 20 to 150 % by Ctrl+scroll (Cmd+scroll too on a Mac), a pinch, the corner's buttons and the
   `board.*` keys, which are heard with the focus on the board or on what is on it; a scroll and a drag on the ground
   pan. It is never scrolled: a scroll the page makes of it, to show what took the focus, is made a pan. Anything drawn
   outside its card, as "Go back" is, is a portal: the board is transformed and clips.

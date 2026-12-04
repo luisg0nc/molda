@@ -2,7 +2,7 @@
 // the button at the end of the bar's row, and from its key anywhere in a project (`ProjectNav`).
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { hint, pressed } from '../../shared/keys'
+import { hint, pressed } from '../state/keys'
 import type { ItemState } from '../../shared/items'
 import { NavLink } from './NavLink'
 import { PICKER, pickerGroups, stepPick } from './pickerList'

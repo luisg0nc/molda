@@ -38,7 +38,42 @@ describe('Ctrl with a number in the shelf', () => {
   })
 })
 
-const press = (over: object = {}) => ({ key: 'S', code: 'KeyS', ctrlKey: true, shiftKey: true, repeat: false, defaultPrevented: false, ...over })
+describe('Backspace on an entry of the shelf room', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  /** A press on the entry's row, or in a field that is the shelf's filter or not. */
+  function removed(platform: string, on: 'row' | 'filter' | 'field'): string[] {
+    class On extends Target {
+      override matches(): boolean {
+        return on !== 'row'
+      }
+      override hasAttribute(): boolean {
+        return on === 'row'
+      }
+    }
+    vi.stubGlobal('window', { molda: { platform } })
+    vi.stubGlobal('Element', Target)
+    vi.stubGlobal('document', { body: {} })
+    const target = new On([])
+    const root = { querySelector: () => (on === 'filter' ? target : null) } as unknown as HTMLElement
+    const gone: string[] = []
+    const e = { key: 'Backspace', code: 'Backspace', ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, target: target as unknown as EventTarget }
+    shelfKey(e, root, { places: ['shelf'], onPlace: () => {}, ids: ['bracket'], chosen: 'bracket', onChoose: () => {}, enter: () => {}, remove: (id) => gone.push(id), back: () => false })
+    return gone
+  }
+
+  test('asks to remove it on a Mac, and does nothing on Linux', () => {
+    expect(removed('darwin', 'row')).toEqual(['bracket'])
+    expect(removed('linux', 'row')).toEqual([])
+  })
+
+  test("is the field's own in the filter and in any other field", () => {
+    expect(removed('darwin', 'filter')).toEqual([])
+    expect(removed('darwin', 'field')).toEqual([])
+  })
+})
+
+const press = (over: object = {}) =>({ key: 'S', code: 'KeyS', ctrlKey: true, shiftKey: true, repeat: false, defaultPrevented: false, ...over })
 
 describe('the key that opens the shelf over a project', () => {
   test('is heard once, and not when something else took the press', () => {

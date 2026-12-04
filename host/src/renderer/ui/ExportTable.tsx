@@ -2,7 +2,7 @@
 
 import { type KeyboardEvent, useEffect, useRef } from 'react'
 import type { ExportRow, UsualAnswer, UsualExport } from '../../shared/exports'
-import { hint } from '../../shared/keys'
+import { hint } from '../state/keys'
 import type { ItemState } from '../../shared/items'
 import { rowKey } from './exportKeys'
 import { Counts } from './ExportParts'

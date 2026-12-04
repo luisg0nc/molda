@@ -3,7 +3,7 @@
 import type { BuildState } from '../../../shared/builds'
 import type { BuildSummary } from '../../../shared/compare'
 import type { ItemState } from '../../../shared/items'
-import { hint } from '../../../shared/keys'
+import { hint } from '../../state/keys'
 import { ItemBuild } from '../BuildLine'
 import { BuildList } from '../BuildList'
 import { Chip } from '../kit/Chip'

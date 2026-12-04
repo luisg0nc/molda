@@ -40,6 +40,9 @@ jobs:
       # as a headless Chromium measures it.
       - run: pnpm -C site exec playwright install --with-deps --only-shell chromium
       - run: pnpm test:site
+        env:
+          # The site's checks never ask GitHub for the star count. A deploy's build sets nothing, and asks.
+          MOLDA_SITE_STARS: none
       - run: bash .claude/hooks/guard-bash.test.sh
 
   # The whole Playwright suite, host/e2e/*.spec.ts. Every launch sets MOLDA_TEST=1 (hidden window) and the specs use

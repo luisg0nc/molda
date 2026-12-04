@@ -3,9 +3,10 @@
 // own: one that throws, is slow or answers nonsense costs its own call alone.
 
 import { lstat, mkdir, open, readdir, rmdir, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { CheckBuild, Description, Feature, Frame, ItemInfo, KindDef, ToolkitManifest, Vec3 } from '@molda/sdk'
 import { z, type ZodRawShape } from 'zod'
+import { isFinderFile } from '../shared/finderFiles'
 import { APP_TITLE } from '../shared/app'
 import type { ItemSpec, ItemState, KindInput, MakeableKind } from '../shared/items'
 import { featuresProblem } from '../shared/linkChecks'
@@ -15,6 +16,7 @@ import { type ItemEntry, PROJECT_FILE, type ProjectFile } from '../shared/projec
 import { itemIdProblem, notRef, parseRef } from '../shared/ref'
 import type { ToolkitFace } from '../shared/toolkits'
 import { parseView } from '../shared/views'
+import { spelled, spelledWords } from './exactName'
 import type { ReadStanding } from './builds/reads'
 import { standingFrame, standsOn } from './frame'
 import type { ProjectBook } from './projectFile'
@@ -566,7 +568,9 @@ export class Items {
     if (!manifest) return stands('toolkit-failed', `${found.name} did not load: ${found.problem ?? 'no reason was given'}`)
     if (kindName === undefined) return stands('toolkit-failed', `${found.name} has no item kind ${JSON.stringify(kind)}.`)
     if (!file.toolkits.includes(toolkit)) return stands('toolkit-off', `${found.name} is switched off in this project.`)
-    const folder = await standing(join(project.dir, entry.folder)).catch(() => null)
+    const name = await spelled(project.dir, entry.folder).catch(() => null)
+    if (name && !name.exact && name.other !== null) return stands('folder-missing', spelledWords(entry.folder, name.other))
+    const folder = name?.exact ? await standing(join(project.dir, entry.folder)).catch(() => null) : null
     if (!folder?.isDirectory()) return stands('folder-missing', `The folder ${entry.folder} is not there.`)
     return stands('ready')
   }
@@ -610,11 +614,13 @@ export class Items {
     return this.fileOf(project, on)
   }
 
-  /** Refuses a new item's folder that is there with something in it, or that is no folder. */
+  /** Refuses a new item's folder that is there with something in it, that is no folder, or that is spelled otherwise. */
   private async freeFolder(dir: string, id: string): Promise<void> {
+    const { other } = await spelled(dirname(dir), id)
+    if (other !== null) throw new Error(`${other} is there already, and some computers take that name for ${id}: a new item's folder is spelled exactly as its id. Rename ${other}, or choose another id.`)
     const there = await standing(dir)
     if (there && !there.isDirectory()) throw new Error(`${id} is there already and is not a folder.`)
-    if (there && (await readdir(dir)).length > 0) throw new Error(`The folder ${id} is there already and is not empty.`)
+    if (there && (await readdir(dir)).some((name) => !isFinderFile(name))) throw new Error(`The folder ${id} is there already and is not empty.`)
   }
 
   /** The first `<kind>-<n>` that no item or link has, and whose folder is not there or is empty. */
