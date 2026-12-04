@@ -1,0 +1,36 @@
+name: macOS
+
+# The typecheck and the unit tests on an Apple silicon Mac, apart from CI: its jobs are no required check, so a Mac never
+# blocks a pull request. It runs when asked by hand, on a pull request into main and once a week. The runner is named by
+# its version, so that the weekly run does not change by itself. No job needs a secret.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+# A run is never cancelled for a newer one: the Mac runners' queue can be long.
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    name: macOS
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test

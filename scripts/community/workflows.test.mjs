@@ -27,6 +27,8 @@ const PICTURE = /@\d+x\.(?:png|jpe?g|webp|svg)$/i
 const LOCKS = new Set(['pnpm-lock.yaml', 'uv.lock'])
 
 const SETTINGS = fileURLToPath(new URL('settings.sh', import.meta.url))
+/** MOLDA's workflow for the Mac. It never blocks a pull request, so it is the one whose jobs are no required check. */
+const MACOS = 'macos.yml'
 
 function targets() {
   const named = process.argv[2] ?? process.env.COMMUNITY_TARGET
@@ -311,10 +313,52 @@ for (const root of here) {
     // Only what runs on a pull request can be required of one: a check that never reports would block every merge.
     test("the settings script's required checks are the jobs that run on a pull request, by their names", async () => {
       const { branches, contexts } = protection(repo)
-      const { names, faults } = onPullRequests(await workflows(root), branches)
+      const found = (await workflows(root)).filter((w) => !(repo === 'molda' && w.name === MACOS))
+      const { names, faults } = onPullRequests(found, branches)
       assert.deepEqual(faults, [])
       assert.deepEqual(contexts.sort(), names.sort())
     })
+
+    if (repo === 'molda') {
+      const macos = async () => {
+        const found = (await workflows(root)).find((w) => w.name === MACOS)
+        assert.ok(found, `there is no ${MACOS}`)
+        return found.text
+      }
+
+      // `macos-latest` moves under the weekly run, and `-large`, `-xlarge` and `-intel` are Intel or paid for.
+      test('macos.yml names its runner by version', async () => {
+        const runners = (await macos()).match(/^ +runs-on: .+$/gm)?.map((line) => line.trim())
+        assert.ok(runners, 'it names no runner')
+        for (const runner of runners) assert.match(runner, /^runs-on: macos-\d+$/)
+      })
+
+      test('macos.yml starts by hand, for a pull request into main and each week', async () => {
+        const on = block(await macos(), 'on') ?? []
+        assert.deepEqual(on.slice(0, 4), ['  workflow_dispatch:', '  pull_request:', '    branches: [main]', '  schedule:'])
+        assert.equal(on.length, 5, on.join('\n'))
+        assert.match(on[4], /^ {4}- cron: '\d{1,2} \d{1,2} \* \* [0-6]'$/)
+      })
+
+      // The Mac runners' queue can be long: a run that waited is not thrown away for a newer one.
+      test('macos.yml has no cancel-in-progress', async () => {
+        const text = await macos()
+        assert.deepEqual(block(text, 'concurrency'), ['  group: macos-${{ github.ref }}', '  cancel-in-progress: false'])
+        assert.equal(text.match(/^\s*cancel-in-progress:/gm).length, 1)
+      })
+
+      test('macos.yml is not among the required checks of repos.json', async () => {
+        const { names } = onPullRequests([{ name: MACOS, text: await macos() }], ['main'])
+        assert.deepEqual(names, ['macOS'])
+        const { contexts } = protection(repo)
+        assert.deepEqual(names.filter((name) => contexts.includes(name)), [])
+      })
+
+      test('macos.yml installs from the lock, typechecks and tests', async () => {
+        const runs = [...(await macos()).matchAll(/^ +(?:- )?run: (.+)$/gm)].map((m) => m[1])
+        assert.deepEqual(runs, ['pnpm install --frozen-lockfile', 'pnpm typecheck', 'pnpm test'])
+      })
+    }
 
     // A push starts no CI run, and a release waits for one on the commit it tags.
     test('CI can be run by hand', async () => {
