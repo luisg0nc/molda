@@ -9,7 +9,8 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readdir, readFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { basename, join, relative, resolve } from 'node:path'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -27,8 +28,36 @@ const PICTURE = /@\d+x\.(?:png|jpe?g|webp|svg)$/i
 const LOCKS = new Set(['pnpm-lock.yaml', 'uv.lock'])
 
 const SETTINGS = fileURLToPath(new URL('settings.sh', import.meta.url))
-/** MOLDA's workflow for the Mac. It never blocks a pull request, so it is the one whose jobs are no required check. */
+/** A repository's workflow for the Mac. It never blocks a pull request, so its jobs are the ones no check requires. */
 const MACOS = 'macos.yml'
+const templated = (id) => readFile(new URL(`templates/${id}/.github/workflows/${MACOS}`, import.meta.url), 'utf8')
+
+/** The commands each toolkit's job for the Mac runs, in this order: the outside programs are the manual's own words. */
+const AFTER = (pytest, script) => [
+  'pnpm install --frozen-lockfile',
+  'pnpm test',
+  'uv sync --frozen',
+  pytest,
+  'export TMPDIR="$RUNNER_TEMP/with a space/tmp"',
+  'export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/with a space/env"',
+  'uv sync --frozen --no-install-project --project engine',
+  `node test/${script}`
+]
+const ON_THE_MAC = {
+  torno: AFTER('uv run --no-sync pytest -q', 'real-build.mjs'),
+  pino: [
+    'brew install --cask kicad',
+    'said="$(kicad-cli version)"',
+    ...AFTER('uv run --no-sync pytest -q -m "not kicad_cli and not kicad_libs and not krt and not network"', 'real-build.mjs')
+  ],
+  limite: [
+    'brew install micromamba',
+    'micromamba create --yes --prefix "$HOME/.local/share/calculix" --channel conda-forge calculix=2.24',
+    'mkdir -p ~/.local/bin',
+    'ln -s "$HOME/.local/share/calculix/bin/ccx" ~/.local/bin/ccx',
+    ...AFTER('uv run --no-sync pytest -q -m "not gmsh and not ccx"', 'real-solve.mjs')
+  ]
+}
 
 function targets() {
   const named = process.argv[2] ?? process.env.COMMUNITY_TARGET
@@ -113,6 +142,14 @@ function unsafe(text) {
     .map((line) => line.trim())
 }
 
+/** The lines of a workflow that use an action by anything but its commit, with the version named beside it. */
+function loose(text) {
+  return text
+    .split('\n')
+    .filter((line) => /^\s*(- )?uses:/.test(line) && !/uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(line))
+    .map((line) => line.trim())
+}
+
 /** What settings.sh asks of a repository's protected branches, read from what its dry run would send. */
 function protection(repo) {
   const run = spawnSync('bash', [SETTINGS, `owner/${repo}`, 'after'], { encoding: 'utf8', env: { ...process.env, GH: 'echo' } })
@@ -188,6 +225,147 @@ test('a required check that would never report by its name is found', () => {
   }
 })
 
+/** The script of each `run:` of a workflow, in order. */
+function scripts(text) {
+  const lines = text.split('\n')
+  const found = []
+  for (const [at, line] of lines.entries()) {
+    const run = /^( *(?:- )?)run: (.+?)\s*$/.exec(line)
+    if (!run) continue
+    if (run[2] !== '|') {
+      found.push(run[2])
+      continue
+    }
+    const under = []
+    for (const next of lines.slice(at + 1)) {
+      if (next.trim() !== '' && next.search(/\S/) <= run[1].length) break
+      under.push(next.trim())
+    }
+    found.push(under.join('\n').trim())
+  }
+  return found
+}
+
+const commands = (text) => scripts(text).flatMap((script) => script.split('\n'))
+
+/** Runs one step's script as the runner does, with `program` standing at `path` under a made-up home, saying `says`. */
+async function runStep(script, path, says, code) {
+  const home = await mkdtemp(join(tmpdir(), 'molda-step-'))
+  try {
+    const program = join(home, path)
+    await mkdir(join(program, '..'), { recursive: true })
+    await writeFile(program, `#!/bin/sh\necho '${says}'\nexit ${code}\n`)
+    await chmod(program, 0o755)
+    return spawnSync('bash', ['-e', '-c', script], { encoding: 'utf8', env: { HOME: home, PATH: `${join(program, '..')}:/usr/bin:/bin` } })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+/** What a repository's workflow for the Mac must hold, MOLDA's and a toolkit's. */
+function macRules(repo, read) {
+  // `macos-latest` moves by itself, and `-large`, `-xlarge` and `-intel` are Intel or paid for.
+  test('macos.yml names its runner by version', async () => {
+    const runners = (await read()).match(/^ +runs-on: .+$/gm)?.map((line) => line.trim())
+    assert.ok(runners, 'it names no runner')
+    for (const runner of runners) assert.match(runner, /^runs-on: macos-\d+$/)
+  })
+
+  // The Mac runners' queue can be long: a run that waited is not thrown away for a newer one.
+  test('macos.yml has no cancel-in-progress', async () => {
+    const text = await read()
+    assert.deepEqual(block(text, 'concurrency'), ['  group: macos-${{ github.ref }}', '  cancel-in-progress: false'])
+    assert.equal(text.match(/^\s*cancel-in-progress:/gm).length, 1)
+  })
+
+  test('macos.yml is not among the required checks of repos.json', async () => {
+    const { names } = onPullRequests([{ name: MACOS, text: await read() }], ['main'])
+    assert.deepEqual(names, ['macOS'])
+    const { contexts } = protection(repo)
+    assert.deepEqual(names.filter((name) => contexts.includes(name)), [])
+  })
+
+  if (repo === 'molda') {
+    test('macos.yml starts by hand, for a pull request into main and each week', async () => {
+      const on = block(await read(), 'on') ?? []
+      assert.deepEqual(on.slice(0, 4), ['  workflow_dispatch:', '  pull_request:', '    branches: [main]', '  schedule:'])
+      assert.equal(on.length, 5, on.join('\n'))
+      assert.match(on[4], /^ {4}- cron: '\d{1,2} \d{1,2} \* \* [0-6]'$/)
+    })
+
+    test('macos.yml installs from the lock, typechecks and tests', async () => {
+      assert.deepEqual(commands(await read()), ['pnpm install --frozen-lockfile', 'pnpm typecheck', 'pnpm test'])
+    })
+    return
+  }
+
+  test('macos.yml starts by hand and for a pull request into main, and never by itself', async () => {
+    assert.deepEqual(block(await read(), 'on'), ['  workflow_dispatch:', '  pull_request:', '    branches: [main]'])
+  })
+
+  test("macos.yml runs where MOLDA's does, and is stopped after a time of its own", async () => {
+    const text = await read()
+    const runner = (of) => of.match(/^ +runs-on: .+$/gm)
+    assert.deepEqual(runner(text), runner(await templated('molda')))
+    assert.match(text, /^ {4}timeout-minutes: \d+$/m)
+  })
+
+  test('macos.yml installs the outside programs as the manual says, tests, and runs the real script', async () => {
+    const run = commands(await read())
+    let from = 0
+    for (const command of ON_THE_MAC[repo]) {
+      const at = run.indexOf(command, from)
+      assert.ok(at >= 0, `it does not run, in its place: ${command}`)
+      from = at + 1
+    }
+    if (repo !== 'pino') assert.ok(!run.some((line) => line.includes('kicad')), 'only pino installs KiCad')
+    if (repo !== 'limite') assert.ok(!run.some((line) => line.includes('micromamba')), 'only limite installs CalculiX')
+  })
+
+  if (repo === 'pino') {
+    test('macos.yml fails with a KiCad that is not 10', async () => {
+      const check = scripts(await read()).find((script) => script.includes('kicad-cli version'))
+      assert.ok(check, 'no step asks kicad-cli its version')
+      for (const [says, passes] of [['10.0.8', true], ['9.0.5', false], ['110.0', false]]) {
+        const done = await runStep(check, 'bin/kicad-cli', says, 0)
+        assert.equal(done.status === 0, passes, `${says}: ${done.stdout}${done.stderr}`)
+        assert.ok(done.stdout.includes(says), 'the version is printed')
+      }
+    })
+  }
+
+  if (repo === 'limite') {
+    // `ccx -v` exits 201, so its words are what tell.
+    test('macos.yml fails where the linked ccx does not start or is not 2.24', async () => {
+      const check = scripts(await read()).find((script) => script.includes('.local/bin/ccx" -v'))
+      assert.ok(check, 'no step starts the linked ccx')
+      for (const [says, code, passes] of [
+        ['This is Version 2.24', 201, true],
+        ['This is Version 2.23', 201, false],
+        ['dyld: Library not loaded', 134, false]
+      ]) {
+        const done = await runStep(check, '.local/bin/ccx', says, code)
+        assert.equal(done.status === 0, passes, `${says}: ${done.stdout}${done.stderr}`)
+        assert.ok(done.stdout.includes(says), 'what ccx says is printed')
+      }
+    })
+  }
+}
+
+// The templates themselves, which this tree holds whether or not a toolkit's repository is at hand.
+for (const id of Object.keys(ON_THE_MAC)) {
+  describe(`templates/${id}`, () => {
+    const read = () => templated(id)
+    test('macos.yml may only read, names no secret and pins every action', async () => {
+      const text = await read()
+      assert.deepEqual(block(text, 'permissions'), ['  contents: read'])
+      assert.deepEqual(unsafe(text), [])
+      assert.deepEqual(loose(text), [])
+    })
+    macRules(id, read)
+  })
+}
+
 const here = targets()
 // Without a word, a tree with no toolkit of its own would pass with nothing looked at.
 if (here.length === 0) test('no toolkit in this tree has a repository to check', { skip: true }, () => {})
@@ -242,14 +420,7 @@ for (const root of here) {
     test('every uses is pinned to a 40-hex SHA', async () => {
       const found = await workflows(root)
       assert.ok(found.length > 0, 'there is no workflow')
-      const loose = []
-      for (const { name, text } of found) {
-        for (const line of text.split('\n')) {
-          if (!/^\s*(- )?uses:/.test(line)) continue
-          if (!/uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(line)) loose.push(`${name}: ${line.trim()}`)
-        }
-      }
-      assert.deepEqual(loose, [])
+      assert.deepEqual(found.flatMap(({ name, text }) => loose(text).map((line) => `${name}: ${line}`)), [])
     })
 
     test('dependency review runs on pull requests', async () => {
@@ -313,50 +484,24 @@ for (const root of here) {
     // Only what runs on a pull request can be required of one: a check that never reports would block every merge.
     test("the settings script's required checks are the jobs that run on a pull request, by their names", async () => {
       const { branches, contexts } = protection(repo)
-      const found = (await workflows(root)).filter((w) => !(repo === 'molda' && w.name === MACOS))
+      const found = (await workflows(root)).filter((w) => w.name !== MACOS)
       const { names, faults } = onPullRequests(found, branches)
       assert.deepEqual(faults, [])
       assert.deepEqual(contexts.sort(), names.sort())
     })
 
-    if (repo === 'molda') {
-      const macos = async () => {
-        const found = (await workflows(root)).find((w) => w.name === MACOS)
-        assert.ok(found, `there is no ${MACOS}`)
-        return found.text
-      }
+    macRules(repo, async () => {
+      const found = (await workflows(root)).find((w) => w.name === MACOS)
+      assert.ok(found, `there is no ${MACOS}`)
+      return found.text
+    })
 
-      // `macos-latest` moves under the weekly run, and `-large`, `-xlarge` and `-intel` are Intel or paid for.
-      test('macos.yml names its runner by version', async () => {
-        const runners = (await macos()).match(/^ +runs-on: .+$/gm)?.map((line) => line.trim())
-        assert.ok(runners, 'it names no runner')
-        for (const runner of runners) assert.match(runner, /^runs-on: macos-\d+$/)
-      })
-
-      test('macos.yml starts by hand, for a pull request into main and each week', async () => {
-        const on = block(await macos(), 'on') ?? []
-        assert.deepEqual(on.slice(0, 4), ['  workflow_dispatch:', '  pull_request:', '    branches: [main]', '  schedule:'])
-        assert.equal(on.length, 5, on.join('\n'))
-        assert.match(on[4], /^ {4}- cron: '\d{1,2} \d{1,2} \* \* [0-6]'$/)
-      })
-
-      // The Mac runners' queue can be long: a run that waited is not thrown away for a newer one.
-      test('macos.yml has no cancel-in-progress', async () => {
-        const text = await macos()
-        assert.deepEqual(block(text, 'concurrency'), ['  group: macos-${{ github.ref }}', '  cancel-in-progress: false'])
-        assert.equal(text.match(/^\s*cancel-in-progress:/gm).length, 1)
-      })
-
-      test('macos.yml is not among the required checks of repos.json', async () => {
-        const { names } = onPullRequests([{ name: MACOS, text: await macos() }], ['main'])
-        assert.deepEqual(names, ['macOS'])
-        const { contexts } = protection(repo)
-        assert.deepEqual(names.filter((name) => contexts.includes(name)), [])
-      })
-
-      test('macos.yml installs from the lock, typechecks and tests', async () => {
-        const runs = [...(await macos()).matchAll(/^ +(?:- )?run: (.+)$/gm)].map((m) => m[1])
-        assert.deepEqual(runs, ['pnpm install --frozen-lockfile', 'pnpm typecheck', 'pnpm test'])
+    if (repo !== 'molda') {
+      test("macos.yml runs the engine's tests as ci.yml does", async () => {
+        const found = await workflows(root)
+        const of = (name) => commands(found.find((w) => w.name === name)?.text ?? '').filter((line) => line.includes('pytest'))
+        assert.ok(of('ci.yml').length > 0, 'ci.yml runs no pytest')
+        assert.deepEqual(of(MACOS), of('ci.yml'))
       })
     }
 

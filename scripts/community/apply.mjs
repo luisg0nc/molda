@@ -1,4 +1,5 @@
-// Writes the security and community files into a repository's folder, from templates/common/ and templates/<profile>/.
+// Writes the security and community files into a repository's folder, from templates/common/, templates/<profile>/ and,
+// where one toolkit has files of its own, templates/<name>/.
 // What the repository gets are plain files: nothing there asks MOLDA for anything.
 //
 //   node scripts/community/apply.mjs <folder> <molda|toolkit> [--force]
@@ -109,7 +110,9 @@ async function apply(target, profile, force) {
   const writes = []
   const differing = []
   let same = 0
-  for (const folder of ['common', profile]) {
+  const own = existsSync(join(TEMPLATES, name)) ? [name] : []
+  // MOLDA's name is its profile's: one folder, taken once.
+  for (const folder of new Set(['common', profile, ...own])) {
     for (const template of await templates(join(TEMPLATES, folder))) {
       const path = relative(join(TEMPLATES, folder), template)
       const text = render(await readFile(template, 'utf8'), values, path)
