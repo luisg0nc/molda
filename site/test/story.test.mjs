@@ -267,6 +267,40 @@ describe('"How it works" on the home page', { skip }, () => {
     await reached.close()
   })
 
+  test('PROBE, temporary: forty reloads part way down, with what moved the scroll', async () => {
+    const seen = {}
+    for (let i = 0; i < 40; i++) {
+      const page = await story()
+      await scrollTo(page, 0.5)
+      await page.addInitScript(() => {
+        const log = []
+        window.__log = log
+        let last = ''
+        const say = (what) => {
+          const how = document.getElementById('how-it-works')
+          const high = (selector) => document.querySelector(selector)?.offsetHeight
+          const rest = [Math.round(scrollY), document.documentElement?.scrollHeight, how?.offsetTop, how?.offsetHeight, high('main > .chapter.right:has(+ .how)'), high('.how .intro h2'), high('.chapter.first .copy'), document.fonts.status, [...document.fonts].filter((f) => f.status === 'loading').map((f) => f.family.replace(/\W/g, '') + f.weight + f.unicodeRange.slice(0, 6)).join(','), document.querySelector('.story')?.className].join(' ')
+          if (what !== 'frame' || rest !== last) log.push([Math.round(performance.now()), what, rest].join(' '))
+          last = rest
+        }
+        for (const name of ['scroll', 'DOMContentLoaded', 'load', 'pageshow']) addEventListener(name, () => say(name))
+        document.fonts.addEventListener('loadingdone', () => say('fontsdone'))
+        let n = 0
+        const frames = () => { say('frame'); if (n++ < 200) requestAnimationFrame(frames) }
+        requestAnimationFrame(frames)
+      })
+      const left = await page.evaluate(() => scrollY)
+      await page.reload()
+      await played(page)
+      await settled(page)
+      const off = left - (await page.evaluate(() => scrollY))
+      seen[off] = (seen[off] ?? 0) + 1
+      if (seen[off] <= 2) console.log(`PROBE ${i} off ${off}\n` + (await page.evaluate(() => window.__log)).map((line) => 'PROBELOG ' + line).join('\n'))
+      await page.close()
+    }
+    console.log('PROBE off -> times', JSON.stringify(seen))
+  })
+
   /** What the Map's line and the chat's question say, of what shows. */
   const head = (page) =>
     page.evaluate(() => {
