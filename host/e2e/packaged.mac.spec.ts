@@ -3,7 +3,7 @@
 // the agent and the engines of the builds are stand-ins, and no screenshot is taken. The real syncs are of pino's and
 // limite's engines, which need little beside torno's. The last test needs KiCad and CalculiX installed as the manual
 // says (`scripts/outside-programs.mjs`), and runs their real programs through the two engines' own checks.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -116,7 +116,15 @@ test('started from a copy at a second path, the app uses the environment made at
   // Nothing MOLDA or the toolkit keeps names the folder the toolkit was in. `grep` ends with 1 when no file names it.
   const kept = ['envs', 'cache/toolkits'].map((under) => join(profile, under)).filter((folder) => existsSync(folder))
   expect(kept).toContain(join(profile, 'envs'))
-  expect(() => execFileSync('grep', ['-rlF', '--', first, ...kept], { encoding: 'utf8' })).toThrow(expect.objectContaining({ status: 1 }))
+  const grep = spawnSync('grep', ['-rlF', '--', first, ...kept], { encoding: 'utf8' })
+  // A failure says which files, and what is around the first mention in each.
+  const naming = grep.stdout.split('\n').filter(Boolean)
+  const around = naming.slice(0, 8).map((file) => {
+    const words = readFileSync(file, 'latin1')
+    const at = words.indexOf(first)
+    return `${file.slice(profile.length)}: ${JSON.stringify(words.slice(Math.max(0, at - 160), at + first.length + 80))}`
+  })
+  expect({ status: grep.status, files: naming.length, around }).toEqual({ status: 1, files: 0, around: [] })
 
   // With no network for uv and an empty cache of its own, a sync here could not end well.
   const again = await launchCopy(second, { profile, env: { UV_OFFLINE: '1', UV_CACHE_DIR: tempFolder('uv') } })
