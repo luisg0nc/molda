@@ -9,15 +9,23 @@ const IDS = [...Array.from({ length: 9 }, (_, i) => `item-number-${i + 1}`), LON
 const bar = (page: Page) => page.locator('[data-region="title"]')
 const pages = (page: Page) => page.getByRole('navigation', { name: 'Project' })
 
+/** A Mac draws the window's controls itself, at the left, in the room the bar leaves them: the "traffic lights". */
+const MAC = process.platform === 'darwin'
+const LIGHTS_ROOM = 86
+
 /** Whether the bar keeps its height, and everything at its right end is inside the window. */
 async function fits(page: Page): Promise<void> {
   const box = (await bar(page).boundingBox())!
   expect(box.height).toBe(60)
   const width = await page.evaluate(() => innerWidth)
-  for (const name of [/^Theme: /, 'Close']) {
+  for (const name of MAC ? [/^Theme: /] : [/^Theme: /, 'Close']) {
     const at = (await page.getByRole('button', { name, exact: true }).boundingBox())!
     expect(at.x + at.width).toBeLessThanOrEqual(width)
     expect(at.y + at.height).toBeLessThanOrEqual(box.height)
+  }
+  if (MAC) {
+    for (const name of ['Minimize', 'Maximize', 'Restore', 'Close']) await expect(bar(page).getByRole('button', { name, exact: true })).toHaveCount(0)
+    expect((await bar(page).locator('> :first-child').boundingBox())!.x).toBeGreaterThanOrEqual(LIGHTS_ROOM)
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
 }
