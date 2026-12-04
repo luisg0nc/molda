@@ -74,12 +74,14 @@ test; run all of the above before a commit, and `pnpm test:e2e` too: it builds t
 against it in a hidden window (`host/e2e/launch.ts` is the one way a spec starts it). `pnpm start`, which is
 `scripts/molda`, starts the app itself, with a window.
 
-Under test WebGL is drawn by SwiftShader (`host/src/main/index.ts`), so no GPU is needed. A spec that needs WebGL says
+Under test WebGL is drawn by SwiftShader (`host/src/main/testGraphics.ts`), so no GPU is needed; on a Mac it is not
+asked for, and WebGL is what the computer gives. A spec that needs WebGL says
 so with `needsWebGL` (`host/e2e/helpers.ts`), never with a `test.skip` of its own: it is skipped on a computer that
 gives none, and fails under `CI=true`. The hidden window has no frame-rate limit, without which it gets next to no
 frames, so under test it holds its own `requestAnimationFrame` to 60 a second (`renderer/state/pacedFrames.ts`):
 unheld, a camera's move drew thousands of frames a second, and what next waited for the GPU waited seconds for them.
-A 2D canvas is drawn by the CPU under test, never through SwiftShader, where the first read of one could take seconds.
+A 2D canvas is drawn by the CPU under test on every platform, never through SwiftShader, where the first read of one
+could take seconds.
 
 A spec file that runs torno, pino or limite names them at its top with `needsToolkits` (`scripts/lock-words.test.mjs`
 holds it), and reads nothing of theirs while it loads, so that the other specs still run where they are not in
@@ -243,6 +245,18 @@ with no `claude` and no network for uv. `host/e2e-packaged/launch.ts` is the one
 `dist-package/linux-unpacked` in a temporary folder with `resources/` read-only, in a hidden window, with the rest as
 `e2e/launch.ts` has it. The sync of pino's engine needs the network.
 
+On a Mac with Apple silicon, `pnpm package` makes `MOLDA-<version>-arm64.dmg` and `.zip` in their place: `package`
+names no platform, so electron-builder makes the one of the computer. The app is signed ad hoc, with no hardened
+runtime and no notarization; `bin/uv` is left out of signing (`signIgnore`), so that it holds the pin's bytes and its
+makers' signature. In a pull request's run electron-builder signs nothing unless `CSC_FOR_PULL_REQUEST` is true.
+`pnpm -C host test:package` there runs `host/package.mac.test.ts` and `host/e2e/packaged.mac.spec.ts` (which
+`test:e2e` leaves out). `host/build/icon.icns` is drawn from `src/assets/molda.svg` by `node scripts/make-icns.mjs`
+(it needs `rsvg-convert`), to be run again when that changes. `.github/workflows/macos.yml`, from its template in
+`scripts/community/`, does all of it on a pull request into `main`, weekly and by hand, keeps the dmg, the zip and
+`SHA256SUMS-macos` as the artefact `molda-macos`, and runs the whole e2e suite in a job of its own; no job of it is a
+required check, and nothing is released. The engines' pytest is not there: their tests are in the toolkits' own
+repositories.
+
 With an empty `toolkits.lock.json` the install goes on and says so, and `pnpm package` refuses at its first step
 (`fetch-toolkits.mjs --for-package`), as electron-builder's config does: the package would carry no toolkit. CI's
 `Package` job does not get that far with an exactly empty lock ("An empty lock" under "Tests"). On the same
@@ -387,7 +401,13 @@ yellow-only rule does not cover it.
 ## Builds
 
 `host/src/main/builds/` watches the items whose kind builds, runs one build at a time for each, and holds a turn for
-them (`hold.ts`). `docs/toolkits.md` says what a toolkit sees of it. A cancelled build takes no number and leaves no
+them (`hold.ts`). The watcher (`watch.ts`) is chokidar's, but on macOS `lookWatch.ts`'s: there Node has one stream of
+the system's for all its folder watches, which any watch that starts or stops replaces, dropping what it had not told.
+So macOS gets one recursive watch of the project, whose events only ask for a look: at the folder an event is in, or
+at all for an event that names nothing or the root, for a new rule of what is watched, and once a minute after the last
+such look, since Node passes on no word of a dropped event. A look over 1 s is logged, once. A second `fs.watch` of a
+folder in main would bring the loss back, made good by a later event in that folder or the next look at all.
+`docs/toolkits.md` says what a toolkit sees of it. A cancelled build takes no number and leaves no
 record. The host writes three things for builds, all held to `own.ts`'s rule, which follows no link:
 
 - **`<project>/.molda/builds/<item id>.jsonl`** (`records.ts`): one record to a line, oldest first, the newest 500

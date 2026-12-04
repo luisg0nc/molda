@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import type { Engine } from '@molda/sdk'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import pin from '../../../../scripts/uv.json'
+import { alive, groupOf } from '../../test/processes'
 import { BUNDLED_UV_VERSION, Engines } from './engine'
 
 let root: string
@@ -21,16 +22,6 @@ afterEach(async () => {
   await engines.disposeAll()
   await rm(root, { recursive: true, force: true })
 })
-
-const alive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    // A process that has ended and waits to be reaped is not running.
-    return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, 'utf8'))
-  } catch {
-    return false
-  }
-}
 
 // An engine. Its first argument says what it does.
 const RAW = `
@@ -170,7 +161,7 @@ describe('an engine', () => {
     for (const end of ['dispose', 'kill']) {
       const engine = startRaw('child')
       const { pid, child } = await hello(engine)
-      expect(readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')[2]).toBe(String(pid))
+      expect(groupOf(pid)).toBe(pid)
       if (end === 'dispose') await engine.dispose()
       else process.kill(pid, 'SIGKILL')
       await engine.exited

@@ -23,6 +23,7 @@ import { firstPaint, followTheme, frameOptions, MIN_WINDOW, windowSize } from '.
 import { GoBackDesk } from './goBack'
 import { HostDomain, lookingLine } from './hostDomain'
 import { startHttp } from './http'
+import { testSwitches } from './testGraphics'
 import { registerIpc } from './ipc'
 import { createFor, newItem } from './createFor'
 import { Exporter } from './exports/run'
@@ -148,16 +149,8 @@ registerSchemes(protocol)
 // (`renderer/state/pacedFrames.ts`). Never set for a visible window.
 if (isTest) app.commandLine.appendSwitch('disable-frame-rate-limit')
 
-// Under test WebGL is drawn by SwiftShader, which is Chromium's own and needs no GPU or system driver: a CI runner's
-// gives the window no context under xvfb, and a test then draws alike on every computer. Chromium asks that its use
-// for WebGL be said outright. Never set for a visible window.
-if (isTest) {
-  app.commandLine.appendSwitch('use-angle', 'swiftshader')
-  app.commandLine.appendSwitch('enable-unsafe-swiftshader')
-  // A 2D canvas is drawn by the CPU as it is. Through SwiftShader, a toolkit's drawing of a few thousand paths took
-  // over 4 s to be there to be read, which left a spec's wait of 5 s nothing under load.
-  app.commandLine.appendSwitch('disable-accelerated-2d-canvas')
-}
+// What draws under test (`testGraphics.ts`). Never set for a visible window.
+if (isTest) for (const [name, value] of testSwitches(process.platform)) app.commandLine.appendSwitch(name, value)
 
 /** The folder named at this start, whole: what a second copy hands to the first. */
 const askedAtStart = env('PROJECT') ? resolve(env('PROJECT')!) : undefined

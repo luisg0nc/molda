@@ -97,3 +97,60 @@ test("MOLDA's required checks name each job of the workflow", () => {
   const required = JSON.parse(read('scripts/community/repos.json')).molda.checks.filter((check) => check !== 'Dependency review')
   assert.deepEqual(required.sort(), names.sort())
 })
+
+const builder = async () => (await import(new URL('../host/electron-builder.config.mjs', import.meta.url).href)).default
+
+test('the mac block makes a dmg and a zip for Apple silicon, signed ad hoc, with nothing for Apple', async () => {
+  const { mac, appId } = await builder()
+  assert.equal(appId, 'me.luisg.molda')
+  assert.deepEqual(mac.target, [{ target: 'dmg', arch: ['arm64'] }, { target: 'zip', arch: ['arm64'] }])
+  assert.equal(mac.category, 'public.app-category.developer-tools')
+  assert.deepEqual([mac.identity, mac.hardenedRuntime, mac.notarize], ['-', false, false])
+  // The least macOS Electron 44 runs on.
+  assert.equal(mac.minimumSystemVersion, '13.0')
+  assert.equal(mac.artifactName, 'MOLDA-${version}-arm64.${ext}')
+  assert.equal(mac.icon, 'build/icon.icns')
+})
+
+// uv keeps the signature it came with, so that its bytes are the pin's.
+test('the one file left out of signing is the bundle\'s bin/uv', async () => {
+  const { mac } = await builder()
+  const skipped = (file) => [mac.signIgnore].flat().some((pattern) => new RegExp(pattern).test(file))
+  const app = '/somewhere/host/dist-package/mac-arm64/MOLDA.app'
+  assert.equal(skipped(`${app}/Contents/Resources/bin/uv`), true)
+  for (const file of [app, `${app}/Contents/MacOS/MOLDA`, `${app}/Contents/Resources/bin/uvx`, `${app}/Contents/Resources/toolkits/torno/bin/uv`, `${app}/Contents/Resources/app.asar`]) {
+    assert.equal(skipped(file), false, file)
+  }
+})
+
+test("the Linux block and its files' names are as they were", async () => {
+  const config = await builder()
+  assert.equal(config.artifactName, 'MOLDA-${version}-x86_64.${ext}')
+  assert.deepEqual(config.linux, {
+    executableName: 'molda',
+    target: [{ target: 'AppImage', arch: ['x64'] }, { target: 'tar.gz', arch: ['x64'] }],
+    category: 'Development;Engineering',
+    icon: 'build/icons',
+    executableArgs: [],
+    desktop: { entry: { Name: 'MOLDA', StartupWMClass: 'molda' } }
+  })
+})
+
+// With no platform named, electron-builder makes the package of the computer it runs on.
+test('`package` makes the package of the platform it runs on', () => {
+  assert.equal(JSON.parse(read('host/package.json')).scripts.package, 'electron-builder --config electron-builder.config.mjs')
+})
+
+test("the Mac's icon holds a PNG of each size an icns has", () => {
+  const icns = readFileSync(new URL('../host/build/icon.icns', import.meta.url))
+  assert.equal(icns.toString('latin1', 0, 4), 'icns')
+  assert.equal(icns.readUInt32BE(4), icns.length)
+  const sizes = {}
+  for (let at = 8; at < icns.length; at += icns.readUInt32BE(at + 4)) {
+    const png = icns.subarray(at + 8, at + icns.readUInt32BE(at + 4))
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+    assert.equal(png.readUInt32BE(16), png.readUInt32BE(20))
+    sizes[icns.toString('latin1', at, at + 4)] = png.readUInt32BE(16)
+  }
+  assert.deepEqual(sizes, { icp4: 16, icp5: 32, icp6: 64, ic07: 128, ic08: 256, ic09: 512, ic10: 1024, ic11: 32, ic12: 64, ic13: 256, ic14: 512 })
+})

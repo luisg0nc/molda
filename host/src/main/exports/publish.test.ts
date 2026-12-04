@@ -4,6 +4,7 @@ import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, renameSync, rm
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { setId } from '../../shared/exports'
+import { ONE_FILE_HERE, tellsCapitalsApart } from '../../test/disk'
 import { exportsHarness, type Harness } from '../../test/exportsHarness'
 
 let h: Harness
@@ -134,8 +135,9 @@ test("the temporary files a run that never ended left in the item's folder go wi
   mkdirSync(h.path('exports', 'todo', 'sub'), { recursive: true })
   writeFileSync(h.path('exports', 'todo', '.0123456789abcdef.tmp'), 'left')
   writeFileSync(h.path('exports', 'todo', 'sub', '.fedcba9876543210.tmp'), 'left')
-  // Names that are not of a run's temporary files.
-  const mine = ['.0123456789abcde.tmp', '.0123456789ABCDEF.tmp', '.0123456789abcdef.tmp.bak', '0123456789abcdef.tmp', '.notes.tmp']
+  // Names that are not of a run's temporary files. The one in capitals is no other name's twin, so that it can be made
+  // beside them on a disk that takes capitals and small letters for the same.
+  const mine = ['.0123456789abcde.tmp', '.ABCDEF0123456789.tmp', '.0123456789abcdef.tmp.bak', '0123456789abcdef.tmp', '.notes.tmp']
   for (const name of mine) writeFileSync(h.path('exports', 'todo', name), 'mine')
   symlinkSync(outside, h.path('exports', 'todo', 'away'))
   symlinkSync(join(outside, '.00000000000000ff.tmp'), h.path('exports', 'todo', '.aaaaaaaaaaaaaaaa.tmp'))
@@ -199,6 +201,16 @@ describe('names that differ only in capitals', () => {
     if (!existsSync(h.path('exports', 'todo', other))) linkSync(h.path('exports', 'todo', name), h.path('exports', 'todo', other))
   }
 
+  test.each([
+    ['the micro sign and the Greek mu', '10µF', '10μF'],
+    ['the long s and the s', 'laſt', 'last']
+  ])('pieces named with %s are refused as capitals are, and nothing is written', async (_letters, one, other) => {
+    h.build('todo', 'one', { sections: [one, other] })
+    await sheets('all')
+    expect((await press())[0]).toMatchObject({ ok: false, words: expect.stringContaining(`The pieces "${one}" and "${other}" differ only in capital letters.`) })
+    expect(h.files('exports', 'todo')).toEqual([])
+  })
+
   test('of two saved exports, the one that wrote such a file first has it', async () => {
     h.build('todo', 'one', { sections: ['a', 'A'] })
     await sheets(['a'])
@@ -212,7 +224,8 @@ describe('names that differ only in capitals', () => {
     expect(h.files('exports', 'todo')).toEqual(['a.txt'])
   })
 
-  test('a project that already has both of a saved export loses neither: the run refuses, and the record stays', async () => {
+  test('a project that already has both of a saved export loses neither: the run refuses, and the record stays', async (ctx) => {
+    if (!tellsCapitalsApart(h.root)) ctx.skip(ONE_FILE_HERE)
     await sheets('all')
     const was = { build: 1, pieces: ['a', 'A'], files: [wrote('a.txt', 'a: one'), wrote('A.txt', 'A: one')] }
     await h.store.change(h.project.id, (records) => void (records.saved[0]!.last = structuredClone(was)))
@@ -226,7 +239,8 @@ describe('names that differ only in capitals', () => {
     expect(last()).toEqual(was)
   })
 
-  test('two saved exports that each have one of them already both refuse, and both files stay', async () => {
+  test('two saved exports that each have one of them already both refuse, and both files stay', async (ctx) => {
+    if (!tellsCapitalsApart(h.root)) ctx.skip(ONE_FILE_HERE)
     h.build('todo', 'one', { sections: ['a', 'A'] })
     await sheets(['a'])
     await sheets(['A'])
@@ -267,7 +281,7 @@ describe('names that differ only in capitals', () => {
     h.build('todo', 'two', { sections: ['A'] })
     await h.settle()
     expect((await press())[0]!.ok).toBe(true)
-    if (tellsCapitalsApart()) {
+    if (tellsCapitalsApart(h.root)) {
       expect(h.files('exports', 'todo')).toEqual(['A.txt', 'a.txt'])
       expect(names()).toEqual(['A.txt', 'a.txt left'])
     } else expect(names()).toEqual(['A.txt'])
@@ -297,7 +311,7 @@ describe('names that differ only in capitals', () => {
     if (one) alsoAs('a.txt', 'A.txt')
     // A file of MOLDA's own bytes under the other name, as one that tells no capitals apart would show it.
     else writeFileSync(h.path('exports', 'todo', 'A.txt'), 'a: one')
-    if (!one && !tellsCapitalsApart()) return
+    if (!one && !tellsCapitalsApart(h.root)) return
     await sheets(['A'])
     expect((await press())[0]!.ok).toBe(true)
     expect(h.store.read(h.project.id).orphans.map((orphan) => orphan.name)).toEqual(left)
@@ -327,7 +341,7 @@ describe('names that differ only in capitals', () => {
 
   // On the macOS runner, whose disk takes the two for one file. Where the disk tells them apart there is no such case.
   test('a file MOLDA did not write whose name differs only in capitals from one of its own is in the way', async (ctx) => {
-    if (tellsCapitalsApart()) ctx.skip('this file system tells capital letters apart')
+    if (tellsCapitalsApart(h.root)) ctx.skip('this file system tells capital letters apart')
     h.build('todo', 'one', { sections: ['a'] })
     await sheets('all')
     mkdirSync(h.path('exports', 'todo'), { recursive: true })
@@ -336,10 +350,4 @@ describe('names that differ only in capitals', () => {
     expect(h.text('exports', 'todo', 'A.txt')).toBe('mine')
     expect((await h.saved.views(h.project, 'todo'))[0]!.offers.map((offer) => offer.name)).toEqual(['a.txt'])
   })
-
-  /** Whether the disk the project is on takes `a` and `A` for two files. */
-  function tellsCapitalsApart(): boolean {
-    writeFileSync(join(h.root, 'case-probe'), '')
-    return !existsSync(join(h.root, 'CASE-PROBE'))
-  }
 })

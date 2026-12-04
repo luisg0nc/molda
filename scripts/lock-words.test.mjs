@@ -103,21 +103,23 @@ test("a job's summary has one line of what was not run and why, and none where a
 })
 
 test("the Package job's first look at the lock: an empty one makes no package, in words, and any other goes on", () => {
-  const look = (root) => {
+  const look = (root, platform = 'linux') => {
     const outputs = join(root, 'outputs')
     const summary = join(root, 'summary')
     writeFileSync(outputs, '')
     writeFileSync(summary, '')
     mkdirSync(join(root, 'scripts'))
     for (const name of ['package-gate.mjs', 'lock-words.mjs']) cpSync(join(REPOSITORY, 'scripts', name), join(root, 'scripts', name))
-    const run = spawnSync(process.execPath, [join(root, 'scripts', 'package-gate.mjs')], { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: outputs, GITHUB_STEP_SUMMARY: summary } })
+    const as = `data:text/javascript,${encodeURIComponent(`Object.defineProperty(process,'platform',{value:'${platform}'})`)}`
+    const run = spawnSync(process.execPath, ['--import', as, join(root, 'scripts', 'package-gate.mjs')], { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: outputs, GITHUB_STEP_SUMMARY: summary } })
     return { status: run.status, said: run.stdout, outputs: readFileSync(outputs, 'utf8'), summary: readFileSync(summary, 'utf8') }
   }
   const empty = look(repository([]))
   assert.equal(empty.status, 0)
   assert.equal(empty.outputs, 'empty=true\n')
-  assert.match(empty.summary, /^no package: the lock is empty\. .*not run.*\n$/)
+  assert.match(empty.summary, /^no package: the lock is empty\. .*so no AppImage or tar\.gz was made.*not run.*\n$/)
   assert.equal(empty.said, empty.summary)
+  assert.match(look(repository([]), 'darwin').summary, /^no package: the lock is empty\. .*so no dmg or zip was made.*not run.*\n$/)
   for (const root of [repository(['torno']), written('not JSON')]) {
     assert.deepEqual(look(root), { status: 0, said: '', outputs: 'empty=false\n', summary: '' })
   }

@@ -72,7 +72,7 @@ test('the Shelf room has a place for the example\'s library: searched, with "N m
     await page.keyboard.press('ArrowUp')
     await expect(room.getByRole('tab', { name: /^Shelf/ })).toBeFocused()
     await expect(stock(page)).toHaveCount(0)
-    await page.keyboard.press('Control+2')
+    await page.keyboard.press('ControlOrMeta+2')
     await expect(search).toBeFocused()
     // Its words are still there.
     await expect(search).toHaveValue('no such thing')

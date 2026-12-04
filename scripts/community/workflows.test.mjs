@@ -294,12 +294,21 @@ function macRules(repo, read) {
 
   test('macos.yml is not among the required checks of repos.json', async () => {
     const { names } = onPullRequests([{ name: MACOS, text: await read() }], ['main'])
-    assert.deepEqual(names, ['macOS'])
+    assert.deepEqual(names, repo === 'molda' ? ['macOS', 'macOS e2e'] : ['macOS'])
     const { contexts } = protection(repo)
     assert.deepEqual(names.filter((name) => contexts.includes(name)), [])
   })
 
   if (repo === 'molda') {
+    const job = async (key) => {
+      const lines = jobBlocks(await read()).get(key)
+      assert.ok(lines, `${MACOS} has no job ${key}`)
+      return lines.join('\n')
+    }
+    const steps = (text) => text.split(/^ {6}- /m).slice(1)
+    const runs = (text) => [...text.matchAll(/^ +(?:- )?run: (.+)$/gm)].map((m) => m[1])
+    const GATE = /^(?: {8})?if: steps\.lock\.outputs\.empty != 'true'$/m
+
     test('macos.yml starts by hand, for a pull request into main and each week', async () => {
       const on = block(await read(), 'on') ?? []
       assert.deepEqual(on.slice(0, 4), ['  workflow_dispatch:', '  pull_request:', '    branches: [main]', '  schedule:'])
@@ -307,8 +316,42 @@ function macRules(repo, read) {
       assert.match(on[4], /^ {4}- cron: '\d{1,2} \d{1,2} \* \* [0-6]'$/)
     })
 
-    test('macos.yml installs from the lock, typechecks and tests', async () => {
-      assert.deepEqual(commands(await read()), ['pnpm install --frozen-lockfile', 'pnpm typecheck', 'pnpm test'])
+    test('macos.yml installs from the lock, typechecks, tests, packages and reads the package', async () => {
+      assert.deepEqual(runs(await job('macos')), [
+        'node scripts/package-gate.mjs',
+        'pnpm install --frozen-lockfile',
+        'pnpm typecheck',
+        'pnpm test',
+        'pnpm package',
+        'pnpm -C host test:package',
+        'shasum -a 256 MOLDA-*.dmg MOLDA-*.zip > SHA256SUMS-macos && cat SHA256SUMS-macos'
+      ])
+    })
+
+    // The typecheck and the unit tests need no package, so an empty lock leaves them running.
+    test("macos.yml's package steps, and they alone, stand aside where the lock is empty", async () => {
+      const all = steps(await job('macos'))
+      const gate = all.findIndex((step) => step.startsWith('id: lock\n'))
+      assert.ok(gate >= 0, 'no step reads the lock')
+      const gated = all.filter((step) => GATE.test(step)).map((step) => runs(`      - ${step}`)[0] ?? /uses: ([\w./-]+)@/.exec(step)[1])
+      assert.deepEqual(gated, ['pnpm package', 'pnpm -C host test:package', 'shasum -a 256 MOLDA-*.dmg MOLDA-*.zip > SHA256SUMS-macos && cat SHA256SUMS-macos', 'actions/upload-artifact'])
+      assert.ok(all.findIndex((step) => GATE.test(step)) > gate)
+    })
+
+    // electron-builder signs nothing in a pull request's run unless told to, and the app must be signed to be checked.
+    test("macos.yml has the app signed in a pull request's run too", async () => {
+      const packaging = steps(await job('macos')).find((step) => /^run: pnpm package$/m.test(step))
+      assert.match(packaging, /^ {8}env:\n(?: {10}#.*\n)* {10}CSC_FOR_PULL_REQUEST: 'true'$/m)
+    })
+
+    test('macos.yml keeps the dmg, the zip and their sums as one artefact', async () => {
+      const upload = steps(await job('macos')).find((step) => /name: molda-macos$/m.test(step))
+      assert.ok(upload, 'no artefact molda-macos')
+      assert.match(upload, /path: \|\n {12}host\/dist-package\/MOLDA-\*\.dmg\n {12}host\/dist-package\/MOLDA-\*\.zip\n {12}host\/dist-package\/SHA256SUMS-macos\n {10}if-no-files-found: error/)
+    })
+
+    test('macos.yml runs the whole e2e suite in a job of its own', async () => {
+      assert.deepEqual(runs(await job('e2e')), ['pnpm install --frozen-lockfile', 'pnpm -C host exec install-electron', 'pnpm test:e2e'])
     })
     return
   }
@@ -319,7 +362,8 @@ function macRules(repo, read) {
 
   test("macos.yml runs where MOLDA's does, and is stopped after a time of its own", async () => {
     const text = await read()
-    const runner = (of) => of.match(/^ +runs-on: .+$/gm)
+    // MOLDA's has more than one job: every job of either runs on the one image.
+    const runner = (of) => [...new Set(of.match(/^ +runs-on: .+$/gm))]
     assert.deepEqual(runner(text), runner(await templated('molda')))
     assert.match(text, /^ {4}timeout-minutes: \d+$/m)
   })
