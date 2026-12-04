@@ -49,11 +49,22 @@ test('writes the files with no placeholder left, and nothing else', async () => 
   const dir = await repo('molda-toolkit-limite', { engine: true })
   const run = apply(dir, 'toolkit')
   assert.equal(run.status, 0, run.stderr)
-  assert.deepEqual(await tree(dir), [...WRITTEN, 'engine/pyproject.toml', 'package.json'].sort())
-  for (const path of WRITTEN) assert.doesNotMatch(await readFile(join(dir, path), 'utf8'), /\{\{\w+\}\}/, path)
+  const written = [...WRITTEN, '.github/workflows/macos.yml']
+  assert.deepEqual(await tree(dir), [...written, 'engine/pyproject.toml', 'package.json'].sort())
+  for (const path of written) assert.doesNotMatch(await readFile(join(dir, path), 'utf8'), /\{\{\w+\}\}/, path)
   const security = await readFile(join(dir, 'SECURITY.md'), 'utf8')
   assert.match(security, /github\.com\/luisg0nc\/limite\/security\/advisories\/new/)
   assert.match(await readFile(join(dir, 'CONTRIBUTING.md'), 'utf8'), /https:\/\/molda\.luisg\.me\/limite\//)
+})
+
+test('each toolkit gets the workflow for the Mac of its own, from the folder named after it', async () => {
+  for (const [id, script] of [['torno', 'real-build'], ['pino', 'real-build'], ['limite', 'real-solve']]) {
+    const dir = await repo(`molda-toolkit-${id}`)
+    assert.equal(apply(dir, 'toolkit').status, 0)
+    const workflow = await readFile(join(dir, '.github/workflows/macos.yml'), 'utf8')
+    assert.equal(workflow, await readFile(new URL(`templates/${id}/.github/workflows/macos.yml`, import.meta.url), 'utf8'))
+    assert.ok(workflow.includes(`node test/${script}.mjs`), id)
+  }
 })
 
 test('uv is named only where there is an engine', async () => {

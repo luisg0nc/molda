@@ -1,0 +1,106 @@
+name: macOS
+
+# The unit tests, the engine's tests and the check against the real engine, on an Apple silicon Mac. It is apart from CI:
+# its job is no required check, so a Mac never blocks a pull request. It runs when asked by hand and on a pull request
+# into main. The runner is named by its version. No job needs a secret.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A run is never cancelled for a newer one: the Mac runners' queue can be long.
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    name: macOS
+    runs-on: macos-26
+    # The first sync of the engine fetches about 900 MB, and it is made twice.
+    timeout-minutes: 45
+    env:
+      UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.UV_CACHE_DIR }}
+          key: uv-${{ runner.os }}-${{ hashFiles('engine/uv.lock') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      # From here on a step runs whatever failed before it, so that one run tells of everything.
+      - run: uv sync --frozen
+        if: ${{ !cancelled() }}
+        working-directory: engine
+      - run: uv run --no-sync pytest -q
+        if: ${{ !cancelled() }}
+        working-directory: engine
+      # The real build runs twice. torno wants 4 GiB free before it tries a model beside the build it holds, and on this
+      # runner of 7 GiB less than that is left by the script's first trial, when the engines it has started each hold a
+      # build. So the first run keeps every build, with the switch of torno's own suites, and the whole script has to
+      # pass.
+      # MOLDA keeps its environments and its data under "Application Support" on a Mac, a name with a space.
+      - name: The real build keeping every build, with its environment and its data under a folder with a space
+        if: ${{ !cancelled() }}
+        run: |
+          export TMPDIR="$RUNNER_TEMP/with a space/tmp"
+          export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/with a space/env"
+          mkdir -p "$TMPDIR"
+          uv sync --frozen --no-install-project --project engine
+          TORNO_KEEP_BUILDS=1 node test/real-build.mjs
+      # Printed only: what Mach counts, to set beside the sum the engine makes of it.
+      - name: What Mach says of the memory, and what the engine reads of it
+        if: ${{ !cancelled() }}
+        working-directory: engine
+        run: |
+          sysctl -n hw.memsize
+          uv run --no-sync python - <<'EOF'
+          import ctypes
+          from torno_kernel import machmem
+
+          system, _, host = machmem._load()
+          info, size = machmem.VmStatistics64(), ctypes.c_size_t()
+          count = ctypes.c_uint32(machmem.HOST_VM_INFO64_COUNT)
+          assert system.host_statistics64(host, machmem.HOST_VM_INFO64, ctypes.byref(info), ctypes.byref(count)) == 0
+          assert system.host_page_size(host, ctypes.byref(size)) == 0
+          print("host_page_size", size.value)
+          for name in ("free_count", "inactive_count", "speculative_count", "purgeable_count"):
+              pages = getattr(info, name)
+              print(name, pages, "pages,", pages * size.value, "bytes")
+          print("machmem.available()", machmem.available(), "bytes")
+          EOF
+      # The second run is torno as a person has it. Here the pass is the first trial's own refusal for memory. A runner
+      # with room for the trial fails the step and says so.
+      - name: The real build as a person has it, where the first trial is refused for memory
+        if: ${{ !cancelled() }}
+        run: |
+          export TMPDIR="$RUNNER_TEMP/with a space/tmp"
+          export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/with a space/env"
+          mkdir -p "$TMPDIR"
+          uv sync --frozen --no-install-project --project engine
+          code=0
+          said="$(node test/real-build.mjs 2>&1)" || code=$?
+          echo "$said"
+          # The script says "trial:" once its first trial has run.
+          if [ "$code" -eq 0 ] || grep -q '^trial: ' <<<"$said"; then
+            echo "::error::The runner had room: torno's first trial ran, so this run shows no refusal. If the runner keeps its room, make this a plain run of the script."
+            exit 1
+          fi
+          refusal='^AssertionError.*: there is not memory to build .*/sized a second time for a trial without letting a built project go'
+          if [ "$code" -ne 1 ] || ! grep -q "$refusal" <<<"$said"; then
+            echo "::error::The real build failed (exit $code), and not with the first trial's refusal for memory"
+            exit 1
+          fi
