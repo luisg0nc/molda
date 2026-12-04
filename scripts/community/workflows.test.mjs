@@ -54,10 +54,15 @@ const ON_THE_MAC = {
     'export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/with a space/env"',
     'said="$(node test/real-build.mjs 2>&1)" || code=$?'
   ],
+  // pino's real build routes nothing, so a step of its own installs the router and routes a real board.
   pino: [
     'brew install --cask kicad',
     'said="$(kicad-cli version)"',
-    ...AFTER('uv run --no-sync pytest -q -m "not kicad_cli and not kicad_libs and not krt and not network"', 'real-build.mjs')
+    ...AFTER('uv run --no-sync pytest -q -m "not kicad_cli and not kicad_libs and not krt and not network"', 'real-build.mjs'),
+    'export TMPDIR="$RUNNER_TEMP/with a space/tmp"',
+    'export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/with a space/env"',
+    'uv sync --frozen --no-install-project --project engine',
+    'bash test/real-route.sh "$RUNNER_TEMP/with a space/cache"'
   ],
   limite: [
     'brew install micromamba',
