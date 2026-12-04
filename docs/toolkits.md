@@ -1920,7 +1920,8 @@ A toolkit is trusted code, and nothing stops it from writing elsewhere, so keepi
 
 What belongs to this computer and not to a project, such as a download or the answer to a lookup, goes in your cache
 folder. `host.cache.dir()` returns `<MOLDA's cache folder>/toolkits/<id>/` and makes it if it is missing. On Linux
-that is `~/.cache/molda/toolkits/<id>/`, or under `$XDG_CACHE_HOME`. As with `host.storage.dir`, each argument is one
+that is `~/.cache/molda/toolkits/<id>/`, or under `$XDG_CACHE_HOME`, and on a Mac
+`~/Library/Caches/MOLDA/toolkits/<id>/`. As with `host.storage.dir`, each argument is one
 folder name inside it, and `dir` goes through no link below your folder:
 
 ```ts
@@ -3076,7 +3077,7 @@ MOLDA looks in two folders. Each folder directly inside one of them that has a `
 1. Those that come with MOLDA: the repository's `toolkits/`. `MOLDA_TOOLKITS=<folder>` names another folder to use in
    its place.
 2. Those you add: `toolkits/` in MOLDA's data folder, which on Linux is `$XDG_DATA_HOME/molda/toolkits`, by default
-   `~/.local/share/molda/toolkits`.
+   `~/.local/share/molda/toolkits`. On a Mac it is `~/Library/Application Support/MOLDA/toolkits`.
 
 A link to a folder works too, so you can link the folder you work in. MOLDA skips names that start with a dot. It
 reads both folders when it starts, so restart it if you put a toolkit or a link there yourself, or rebuild one. It runs
