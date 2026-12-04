@@ -387,7 +387,10 @@ yellow-only rule does not cover it.
 ## Builds
 
 `host/src/main/builds/` watches the items whose kind builds, runs one build at a time for each, and holds a turn for
-them (`hold.ts`). `docs/toolkits.md` says what a toolkit sees of it. A cancelled build takes no number and leaves no
+them (`hold.ts`). The watcher (`watch.ts`) is chokidar's, but on macOS `lookWatch.ts`'s: there Node has one stream of
+the system's for all its folder watches, which any watch that starts or stops replaces, dropping what it had not told.
+So macOS gets one recursive watch of the project, whose events only ask for a look at the files. A second `fs.watch` of
+a folder in main would bring the loss back, made good only at the next event. `docs/toolkits.md` says what a toolkit sees of it. A cancelled build takes no number and leaves no
 record. The host writes three things for builds, all held to `own.ts`'s rule, which follows no link:
 
 - **`<project>/.molda/builds/<item id>.jsonl`** (`records.ts`): one record to a line, oldest first, the newest 500
