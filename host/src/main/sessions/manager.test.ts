@@ -15,6 +15,7 @@ import { mountMcp } from '../mcp/server'
 import { type ShelfToolDeps, shelfTools } from '../mcp/shelfTools'
 import { onNotOwn } from '../own'
 import { systemPrompt } from '../prompt'
+import { alive, commandLine, workingFolder } from '../../test/processes'
 import { Trust } from '../trust'
 import { claudeAdapter } from './claude'
 import { NO_DOMAIN, type SessionDomain } from './domain'
@@ -142,16 +143,6 @@ async function turn(sessions: Sessions, id: string, text: string): Promise<void>
   await until(() => expect(of(sessions, id, 'turn').length).toBe(before + 1))
 }
 
-const alive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    // A process that has ended and waits to be reaped is not running.
-    return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, 'utf8'))
-  } catch {
-    return false
-  }
-}
-
 /** Every file and folder under the project, with when it was last written. */
 const tree = (dir: string): Map<string, number> => new Map(readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((path) => [path, statSync(join(dir, path)).mtimeMs]))
 
@@ -168,8 +159,10 @@ describe('Sessions', () => {
     const mcpFile = join(configDir, `${id}.mcp.json`)
     expect(readFileSync(mcpFile, 'utf8')).not.toContain(tokens[0])
     expect(statSync(mcpFile).mode & 0o777).toBe(0o600)
-    expect(readFileSync(`/proc/${pids[0]}/cmdline`, 'utf8')).not.toContain(tokens[0])
-    expect(realpathSync(`/proc/${pids[0]}/cwd`)).toBe(project.dir)
+    // The agent's own line is read, so the token's absence from it means something.
+    expect(commandLine(pids[0])).toContain('fake-agent.mjs')
+    expect(commandLine(pids[0])).not.toContain(tokens[0])
+    expect(workingFolder(pids[0])).toBe(project.dir)
     await turn(sessions, id, 'argv')
     const argv = of(sessions, id, 'text')[0].text
     expect(argv).toContain('--mcp-config')
