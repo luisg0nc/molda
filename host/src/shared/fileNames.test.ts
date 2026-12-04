@@ -7,7 +7,12 @@ describe('two names that are one file', () => {
     ['capitals alone', 'case-Lid.stl', 'case-lid.stl'],
     ['an accented letter stored two ways', 'caf\u00e9.stl', 'cafe\u0301.stl'],
     ['both', 'Caf\u00c9.stl', 'cafe\u0301.stl'],
-    ['a folder on the way', 'Parts/a.stl', 'parts/a.stl']
+    ['a folder on the way', 'Parts/a.stl', 'parts/a.stl'],
+    ['the micro sign and the Greek mu', '10µF.stl', '10μF.stl'],
+    ['the long s and the s', 'ſ.stl', 's.stl'],
+    ['the capital sharp s and the small one', 'Groẞ.stl', 'groß.stl'],
+    ['the sharp s and two of s', 'groß.stl', 'gross.stl'],
+    ['the capital sharp s and two of S', 'GROẞ.stl', 'GROSS.stl']
   ])('%s', (_what, one, other) => {
     expect(sameFile(one, other)).toBe(true)
     expect(fileKey(one)).toBe(fileKey(other))
@@ -16,6 +21,16 @@ describe('two names that are one file', () => {
   test('names that differ in more are two files', () => {
     expect(sameFile('lid.stl', 'lid-2.stl')).toBe(false)
     expect(sameFile('cafe.stl', 'caf\u00e9.stl')).toBe(false)
+  })
+
+  test('a key is its own key, whatever the letter', () => {
+    const changed: string[] = []
+    for (let code = 0; code <= 0x10ffff; code++) {
+      if (code >= 0xd800 && code <= 0xdfff) continue
+      const key = fileKey(`a${String.fromCodePoint(code)}a`)
+      if (fileKey(key) !== key) changed.push(code.toString(16))
+    }
+    expect(changed).toEqual([])
   })
 
   test("the fold takes no locale: a Turkish computer's I is the same I", () => {
