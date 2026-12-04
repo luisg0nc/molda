@@ -5,9 +5,18 @@
 /**
  * A file's name as every computer tells it from another's. It takes no locale. The letters are folded, not only
  * lowercased, since macOS's disk takes `µ` for `μ` and `ſ` for `s`: to capitals and back, which makes `ß` and `ss` one
- * name too. Lowercased first, so that `ẞ`, which has no other way there, goes with `ß`.
+ * name too. Lowercased first, so that `ẞ`, which has no other way there, goes with `ß`. The dotless `ı` is left out of
+ * the way to capitals, where it would become the `I` of `i`: the disk keeps the two apart.
  */
-export const fileKey = (name: string): string => name.normalize('NFC').toLowerCase().toUpperCase().toLowerCase().normalize('NFC')
+export const fileKey = (name: string): string =>
+  name
+    .normalize('NFC')
+    .toLowerCase()
+    .split('ı')
+    .map((part) => part.toUpperCase())
+    .join('ı')
+    .toLowerCase()
+    .normalize('NFC')
 
 /** Whether the two names are one file somewhere. */
 export const sameFile = (one: string, other: string): boolean => fileKey(one) === fileKey(other)
