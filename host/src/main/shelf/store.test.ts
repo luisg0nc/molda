@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ProjectInfo } from '../../shared/project'
 import { MAX_SHELF_ENTRY_BYTES, MOST_SHELF_ENTRIES, SHELF_READ_TIMEOUT_MS } from '../../shared/shelf'
 import type { PreviewKey, PreviewPicture } from '../../shared/preview'
-import { ONE_FILE_HERE, tellsCapitalsApart } from '../../test/disk'
+import { tellsCapitalsApart } from '../../test/disk'
 import { type ShelfDeps, ShelfStore } from './store'
 
 let root: string
@@ -239,15 +239,19 @@ describe('putting a folder on the shelf', () => {
     })
 
     // Some computers take .Shelf.json and .shelf.json for one file, so MOLDA's note would be written over it.
-    test('over a folder with a file of the person’s named like the note in other capitals is refused, and nothing is written', async (ctx) => {
-      if (!tellsCapitalsApart(root)) ctx.skip(ONE_FILE_HERE)
+    test('over a folder with a file of the person’s named like the note in other capitals is refused, and nothing is written', async () => {
       write('b', 'box/shelf/m3_insert', 'second\n')
+      // Where the disk takes the two names for one, theirs can only stand in the note's place: the folder then says it is
+      // a copy of nothing, so the put names the version it replaces.
+      const oneFile = !tellsCapitalsApart(root)
+      if (oneFile) rmSync(join(project.dir, copyOf, '.shelf.json'))
       writeFileSync(join(project.dir, copyOf, '.Shelf.json'), 'theirs')
-      const note = copyFile()
-      await expect(fromCopy()).rejects.toThrow('.Shelf.json is in the way: MOLDA keeps its note of a copy under the name .shelf.json, and some computers take the two for one file. Rename or move it. Nothing was written.')
+      const note = oneFile ? null : copyFile()
+      await expect(fromCopy(oneFile ? { replaces: 1 } : {})).rejects.toThrow('.Shelf.json is in the way: MOLDA keeps its note of a copy under the name .shelf.json, and some computers take the two for one file. Rename or move it. Nothing was written.')
       expect(shelfJson().version).toBe(1)
+      expect(readdirSync(join(project.dir, copyOf))).toContain('.Shelf.json')
       expect(readFileSync(join(project.dir, copyOf, '.Shelf.json'), 'utf8')).toBe('theirs')
-      expect(copyFile()).toEqual(note)
+      if (!oneFile) expect(copyFile()).toEqual(note)
     })
 
     test('leaves the other copies as they were, behind, until they are used again', async () => {
