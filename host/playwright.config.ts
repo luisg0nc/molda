@@ -4,6 +4,8 @@ import { defineConfig } from '@playwright/test'
 // (`e2e/launch.ts`). One worker: the tests share one GPU and display.
 export default defineConfig({
   testDir: './e2e',
+  // The packaged app on a Mac: it needs `pnpm package` first, and `test:package` runs it (`e2e-packaged/`).
+  testIgnore: '**/packaged.mac.spec.ts',
   workers: 1,
   // A runner's timing flakes a spec now and then: CI tries a failed spec once more, and the report says which passed
   // only on the second try. A desktop does not.

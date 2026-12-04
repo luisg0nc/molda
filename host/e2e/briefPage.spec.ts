@@ -80,7 +80,7 @@ test('the Brief is left of the Map, lists the entries as cards, and takes what t
     await page.keyboard.press('ArrowDown')
     await expect(brief.getByRole('radio', { name: 'Decision' })).toBeChecked()
     await brief.getByRole('textbox', { name: 'The entry’s text' }).fill('Blue all over')
-    await page.keyboard.press('Control+Enter')
+    await page.keyboard.press('ControlOrMeta+Enter')
     await expect(add).toBeFocused()
     await expect.poll(async () => (await entries(page)).at(-1)).toMatchObject({ kind: 'decision', by: 'person', text: 'Blue all over', scope: { on: 'project' } })
     await expect(cards).toHaveCount(4)

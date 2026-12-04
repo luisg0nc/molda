@@ -1,6 +1,6 @@
-// How electron-builder makes the Linux package: `pnpm package` from the repository's root, which fetches the toolkits
-// of the lock and uv, and builds, before it. JavaScript, so that it reads the lock. What comes out is held by
-// `package.test.ts`.
+// How electron-builder makes the package of the platform it runs on, Linux's or the Mac's: `pnpm package` from the
+// repository's root, which fetches the toolkits of the lock and uv, and builds, before it. JavaScript, so that it reads
+// the lock. What comes out is held by `package.test.ts` on Linux and by `package.mac.test.ts` on a Mac.
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -81,6 +81,26 @@ export default {
     // `Comment` is the description in `package.json`.
     desktop: { entry: { Name: 'MOLDA', StartupWMClass: wmClass } }
   },
+  mac: {
+    target: [
+      { target: 'dmg', arch: ['arm64'] },
+      { target: 'zip', arch: ['arm64'] }
+    ],
+    category: 'public.app-category.developer-tools',
+    // The least macOS Electron 44 runs on: Ventura, as its README and its own `Info.plist` say.
+    minimumSystemVersion: '13.0',
+    icon: 'build/icon.icns',
+    // Ad hoc: there is no Apple Developer Program. electron-builder signs nothing in a pull request's run unless
+    // `CSC_FOR_PULL_REQUEST` is true, as `macos.yml` says.
+    identity: '-',
+    hardenedRuntime: false,
+    notarize: false,
+    // The bundle holds uv's pinned bytes: signing it again would change them. It comes signed by its makers. Regular
+    // expressions over each file's whole path.
+    signIgnore: ['/MOLDA\\.app/Contents/Resources/bin/uv$'],
+    artifactName: 'MOLDA-${version}-arm64.${ext}'
+  },
+  // Linux's names: the Mac's block has its own.
   artifactName: 'MOLDA-${version}-x86_64.${ext}',
   publish: null,
   // The AppImage's runtime that is linked statically, which needs no libfuse2 on the person's computer. It mounts with

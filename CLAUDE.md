@@ -75,12 +75,14 @@ test; run all of the above before a commit, and `pnpm test:e2e` too: it builds t
 against it in a hidden window (`host/e2e/launch.ts` is the one way a spec starts it). `pnpm start`, which is
 `scripts/molda`, starts the app itself, with a window.
 
-Under test WebGL is drawn by SwiftShader (`host/src/main/index.ts`), so no GPU is needed. A spec that needs WebGL says
+Under test WebGL is drawn by SwiftShader (`host/src/main/testGraphics.ts`), so no GPU is needed; on a Mac it is not
+asked for, and WebGL is what the computer gives. A spec that needs WebGL says
 so with `needsWebGL` (`host/e2e/helpers.ts`), never with a `test.skip` of its own: it is skipped on a computer that
 gives none, and fails under `CI=true`. The hidden window has no frame-rate limit, without which it gets next to no
 frames, so under test it holds its own `requestAnimationFrame` to 60 a second (`renderer/state/pacedFrames.ts`):
 unheld, a camera's move drew thousands of frames a second, and what next waited for the GPU waited seconds for them.
-A 2D canvas is drawn by the CPU under test, never through SwiftShader, where the first read of one could take seconds.
+A 2D canvas is drawn by the CPU under test on every platform, never through SwiftShader, where the first read of one
+could take seconds.
 
 A spec file that runs torno, pino or limite names them at its top with `needsToolkits` (`scripts/lock-words.test.mjs`
 holds it), and reads nothing of theirs while it loads, so that the other specs still run where they are not in
@@ -247,6 +249,18 @@ bundled fonts, where its files go, pino's engine synced and then started after t
 with no `claude` and no network for uv. `host/e2e-packaged/launch.ts` is the one way one starts the app: a copy of
 `dist-package/linux-unpacked` in a temporary folder with `resources/` read-only, in a hidden window, with the rest as
 `e2e/launch.ts` has it. The sync of pino's engine needs the network.
+
+On a Mac with Apple silicon, `pnpm package` makes `MOLDA-<version>-arm64.dmg` and `.zip` in their place: `package`
+names no platform, so electron-builder makes the one of the computer. The app is signed ad hoc, with no hardened
+runtime and no notarization; `bin/uv` is left out of signing (`signIgnore`), so that it holds the pin's bytes and its
+makers' signature. In a pull request's run electron-builder signs nothing unless `CSC_FOR_PULL_REQUEST` is true.
+`pnpm -C host test:package` there runs `host/package.mac.test.ts` and `host/e2e/packaged.mac.spec.ts` (which
+`test:e2e` leaves out). `host/build/icon.icns` is drawn from `src/assets/molda.svg` by `node scripts/make-icns.mjs`
+(it needs `rsvg-convert`), to be run again when that changes. `.github/workflows/macos.yml`, from its template in
+`scripts/community/`, does all of it on a pull request into `main`, weekly and by hand, keeps the dmg, the zip and
+`SHA256SUMS-macos` as the artefact `molda-macos`, and runs the whole e2e suite in a job of its own; no job of it is a
+required check, and nothing is released. The engines' pytest is not there: their tests are in the toolkits' own
+repositories.
 
 With an empty `toolkits.lock.json` the install goes on and says so, and `pnpm package` refuses at its first step
 (`fetch-toolkits.mjs --for-package`), as electron-builder's config does: the package would carry no toolkit. CI's

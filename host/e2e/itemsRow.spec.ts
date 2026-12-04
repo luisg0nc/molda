@@ -82,7 +82,7 @@ test('the button and Ctrl+P open one picker, which goes to any of 30 items and l
     await expect(picker(page)).toHaveCount(0)
     await expect(more(page)).toBeFocused()
 
-    await page.keyboard.press('Control+p')
+    await page.keyboard.press('ControlOrMeta+p')
     await field(page).fill('item-3')
     await expect(options).toHaveCount(2)
     await page.keyboard.press('ArrowDown')
@@ -100,14 +100,14 @@ test('the button and Ctrl+P open one picker, which goes to any of 30 items and l
     // Not while a prompt is written, nor in another field.
     await newSession(page)
     await composer(page).focus()
-    await page.keyboard.press('Control+p')
+    await page.keyboard.press('ControlOrMeta+p')
     await expect(composer(page)).toBeFocused()
     await expect(picker(page)).toHaveCount(0)
     // From elsewhere in the project, and the same keys put it away.
     await composer(page).blur()
-    await page.keyboard.press('Control+p')
+    await page.keyboard.press('ControlOrMeta+p')
     await expect(field(page)).toBeFocused()
-    await page.keyboard.press('Control+p')
+    await page.keyboard.press('ControlOrMeta+p')
     await expect(picker(page)).toHaveCount(0)
     // A press beside it puts it away.
     await more(page).click()

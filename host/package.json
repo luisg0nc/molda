@@ -8,7 +8,7 @@
   "main": "./out/main/index.js",
   "desktopName": "molda.desktop",
   "scripts": {
-    "package": "electron-builder --config electron-builder.config.mjs --linux",
+    "package": "electron-builder --config electron-builder.config.mjs",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
