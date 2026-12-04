@@ -48,9 +48,10 @@ jobs:
       - run: uv run --no-sync pytest -q
         if: ${{ !cancelled() }}
         working-directory: engine
-      # The real build runs twice. This runner has 7 GiB, which leaves less than the 4 GiB torno wants free before it
-      # tries a model beside the build it holds, so the first run keeps every build, with the switch of torno's own
-      # suites, and the whole script has to pass.
+      # The real build runs twice. torno wants 4 GiB free before it tries a model beside the build it holds, and on this
+      # runner of 7 GiB less than that is left by the script's first trial, when the engines it has started each hold a
+      # build. So the first run keeps every build, with the switch of torno's own suites, and the whole script has to
+      # pass.
       # MOLDA keeps its environments and its data under "Application Support" on a Mac, a name with a space.
       - name: The real build keeping every build, with its environment and its data under a folder with a space
         if: ${{ !cancelled() }}
