@@ -48,12 +48,58 @@ jobs:
       - run: uv run --no-sync pytest -q
         if: ${{ !cancelled() }}
         working-directory: engine
+      # The real build runs twice. This runner has 7 GiB, which leaves less than the 4 GiB torno wants free before it
+      # tries a model beside the build it holds, so the first run keeps every build, with the switch of torno's own
+      # suites, and the whole script has to pass.
       # MOLDA keeps its environments and its data under "Application Support" on a Mac, a name with a space.
-      - name: The real build, with its environment and its data under a folder with a space in its name
+      - name: The real build keeping every build, with its environment and its data under a folder with a space
         if: ${{ !cancelled() }}
         run: |
           export TMPDIR="$RUNNER_TEMP/with a space/tmp"
           export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/with a space/env"
           mkdir -p "$TMPDIR"
           uv sync --frozen --no-install-project --project engine
-          node test/real-build.mjs
+          TORNO_KEEP_BUILDS=1 node test/real-build.mjs
+      # Printed only: what Mach counts, to set beside the sum the engine makes of it.
+      - name: What Mach says of the memory, and what the engine reads of it
+        if: ${{ !cancelled() }}
+        working-directory: engine
+        run: |
+          sysctl -n hw.memsize
+          uv run --no-sync python - <<'EOF'
+          import ctypes
+          from torno_kernel import machmem
+
+          system, _, host = machmem._load()
+          info, size = machmem.VmStatistics64(), ctypes.c_size_t()
+          count = ctypes.c_uint32(machmem.HOST_VM_INFO64_COUNT)
+          assert system.host_statistics64(host, machmem.HOST_VM_INFO64, ctypes.byref(info), ctypes.byref(count)) == 0
+          assert system.host_page_size(host, ctypes.byref(size)) == 0
+          print("host_page_size", size.value)
+          for name in ("free_count", "inactive_count", "speculative_count", "purgeable_count"):
+              pages = getattr(info, name)
+              print(name, pages, "pages,", pages * size.value, "bytes")
+          print("machmem.available()", machmem.available(), "bytes")
+          EOF
+      # The second run is torno as a person has it. Here the pass is the first trial's own refusal for memory. A runner
+      # with room for the trial fails the step and says so.
+      - name: The real build as a person has it, where the first trial is refused for memory
+        if: ${{ !cancelled() }}
+        run: |
+          export TMPDIR="$RUNNER_TEMP/with a space/tmp"
+          export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/with a space/env"
+          mkdir -p "$TMPDIR"
+          uv sync --frozen --no-install-project --project engine
+          code=0
+          said="$(node test/real-build.mjs 2>&1)" || code=$?
+          echo "$said"
+          # The script says "trial:" once its first trial has run.
+          if [ "$code" -eq 0 ] || grep -q '^trial: ' <<<"$said"; then
+            echo "::error::The runner had room: torno's first trial ran, so this run shows no refusal. If the runner keeps its room, make this a plain run of the script."
+            exit 1
+          fi
+          refusal='^AssertionError.*: there is not memory to build .*/sized a second time for a trial without letting a built project go'
+          if [ "$code" -ne 1 ] || ! grep -q "$refusal" <<<"$said"; then
+            echo "::error::The real build failed (exit $code), and not with the first trial's refusal for memory"
+            exit 1
+          fi

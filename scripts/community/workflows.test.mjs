@@ -44,7 +44,16 @@ const AFTER = (pytest, script) => [
   `node test/${script}`
 ]
 const ON_THE_MAC = {
-  torno: AFTER('uv run --no-sync pytest -q', 'real-build.mjs'),
+  // torno's real build runs twice: keeping every build, and as a person has it, where a runner of 7 GiB has no room
+  // for a trial.
+  torno: [
+    ...AFTER('uv run --no-sync pytest -q', 'real-build.mjs').slice(0, -1),
+    'TORNO_KEEP_BUILDS=1 node test/real-build.mjs',
+    "uv run --no-sync python - <<'EOF'",
+    'export TMPDIR="$RUNNER_TEMP/with a space/tmp"',
+    'export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/with a space/env"',
+    'said="$(node test/real-build.mjs 2>&1)" || code=$?'
+  ],
   pino: [
     'brew install --cask kicad',
     'said="$(kicad-cli version)"',
@@ -321,6 +330,43 @@ function macRules(repo, read) {
     if (repo !== 'pino') assert.ok(!run.some((line) => line.includes('kicad')), 'only pino installs KiCad')
     if (repo !== 'limite') assert.ok(!run.some((line) => line.includes('micromamba')), 'only limite installs CalculiX')
   })
+
+  if (repo === 'torno') {
+    test("macos.yml prints Mach's page counts beside what the engine reads of them", async () => {
+      const step = scripts(await read()).find((script) => script.includes('machmem'))
+      assert.ok(step, 'no step asks of the memory')
+      for (const asked of ['free_count', 'inactive_count', 'speculative_count', 'purgeable_count', 'host_page_size', 'machmem.available()']) {
+        assert.ok(step.includes(asked), asked)
+      }
+    })
+
+    test("macos.yml passes the run with no switch only on the first trial's own refusal for memory", async () => {
+      const step = scripts(await read()).find((script) => script.includes('|| code=$?'))
+      assert.ok(step, 'no step runs the real build for its refusal')
+      assert.ok(!step.includes('TORNO_KEEP_BUILDS'), 'it runs as a person has it')
+      const refused = 'AssertionError [ERR_ASSERTION]: there is not memory to build /t/with a space/sized a second time for a trial without letting a built project go; try again'
+      const tried = 'trial: 600 mm3 tried, 5400 mm3 still held'
+      const room = /The runner had room/
+      const other = /not with the first trial.s refusal/
+      for (const [says, code, fails] of [
+        [`params: {}\n${refused}`, 1, null],
+        [`${tried}\nPASS`, 0, room],
+        ['PASS', 0, room],
+        // The first trial ran, and a later one was refused or something else failed.
+        [`${tried}\n${refused}`, 1, room],
+        ['AssertionError [ERR_ASSERTION]: build: error', 1, other],
+        ['build: there is not memory to build /t/sized a second time for a trial without letting a built project go', 1, other],
+        [refused, 134, other]
+      ]) {
+        // `uv` stands as a function and the runner's folder is the made-up home; `node` says the words.
+        const done = await runStep(`RUNNER_TEMP="$HOME"\nuv() { :; }\n${step}`, 'bin/node', says.replaceAll('\n', "'; echo '"), code)
+        const said = `${done.stdout}${done.stderr}`
+        assert.equal(done.status === 0, fails === null, `${says} (${code}): ${said}`)
+        if (fails) assert.match(said, fails)
+        assert.ok(done.stdout.includes(says.split('\n')[0]), 'what the script says is printed')
+      }
+    })
+  }
 
   if (repo === 'pino') {
     test('macos.yml fails with a KiCad that is not 10', async () => {
