@@ -1,7 +1,8 @@
 # MOLDA
 
-A Linux desktop workbench where an AI coding agent builds things with toolkits. The app is one host that opens a
-project folder and runs the agent; what it can build comes from the toolkits it loads.
+A desktop workbench where an AI coding agent builds things with toolkits, for Linux first and for Apple silicon Macs as
+a preview. The app is one host that opens a project folder and runs the agent; what it can build comes from the toolkits
+it loads.
 
 The design in short:
 
@@ -106,8 +107,10 @@ there or names none of those missing, those specs and the site's build fail with
   must be: read-only by default, no `pull_request_target`, `workflow_run` or secret but `GITHUB_TOKEN`, every action
   pinned by its commit, `ci.yml` runnable by hand, and torno's and pino's `site/` published to GitHub Pages as it is.
   For a toolkit it is run on that repository's folder: `node scripts/community/workflows.test.mjs <folder>`.
-  Change a template and apply it again. `settings.sh` sets a repository's GitHub settings, approval for every outside
-  contributor's workflow runs among them, and is the maintainer's to run.
+  Change a template and apply it again, a Dependabot bump of a workflow too. A toolkit's own templates are in
+  `templates/<id>/`: its `macos.yml`, which installs the programs the manual has a Mac's person install and runs its real
+  script. No `macos.yml`, MOLDA's or a toolkit's, is a required check. `settings.sh` sets a repository's GitHub
+  settings, approval for every outside contributor's workflow runs among them, and is the maintainer's to run.
 - `scripts/audit/` has the audit, `public-candidate.sh` (a one-commit repository of a ref without the plans, which
   writes no file and refuses a ref whose toolkits lock is not the empty one, then the audit of it) and `plans-repo.sh`.
   Neither pushes anything.
@@ -138,6 +141,10 @@ there or names none of those missing, those specs and the site's build fail with
   top, where its view draws nothing, and the story (`story.mjs`) leaves its first frame only below it. The story's script
   and its drawings (files of their own, `pages/story/`) are fetched when the section is near (`story-start.mjs`); the room it takes played is made at once.
   `test/story.test.mjs` holds all of this, and that the last screen is reached with nothing held.
+- The home page asks for each font it draws with from its head (`pages/index.astro`): `load` then waits for them, and a
+  reload part way down ends where it was left. A font first asked for as the page is laid out may come after the browser
+  has put the scroll back, and the reader then moves by as much as the page above shrinks. `test/story.test.mjs` holds
+  that the head's list is what the page asks for: a face added to or dropped from the page changes it.
 - `test/links.test.mjs` lists every address the site ever had, and each still answers.
 - The home page's model is a real MOLDA build of `site/demo/sim-panel/`, kept in `public/model/` and made by hand
   (`site/demo/README.md`). `test/model.test.mjs` holds its size and that it was made from the demo as it is: change a
@@ -201,7 +208,9 @@ there or names none of those missing, those specs and the site's build fail with
 - Tests never run the real `claude` (they set `MOLDA_AGENT_CMD` to `node host/test/fake-agent.mjs`) and never open a
   visible window (`show: false` when `MOLDA_TEST=1`; never `page.screenshot()`, never the clipboard).
 - Chat only. There is no terminal view of a session.
-- Linux first. Apache-2.0.
+- Linux first. macOS on Apple silicon is a preview, said as "built and smoke-tested by CI; a chat with Claude was not
+  tried on a Mac" and never called supported; an Intel Mac cannot run it. Where the platforms pull apart, Linux's
+  behaviour does not change. Apache-2.0.
 - The look's tokens are in `host/src/renderer/styles/tokens.css`, both themes, and only `prefers-color-scheme` on
   `:root` changes one (the theme setting acts through `nativeTheme.themeSource` alone). The accent is a fill, never text
   or a thin line. Fonts are bundled, never fetched. The sheets beside the tokens are one for each area, with no colour
@@ -212,7 +221,7 @@ there or names none of those missing, those specs and the site's build fail with
 
 ## Where MOLDA keeps its files
 
-`host/src/main/paths.ts` owns three roots, each by platform. Only Linux runs; the others are decided and tested.
+`host/src/main/paths.ts` owns three roots, each by platform. Linux and macOS run; Windows is decided and tested.
 
 | Root | Holds | Linux | macOS | Windows |
 |---|---|---|---|---|

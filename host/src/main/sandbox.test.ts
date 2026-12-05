@@ -143,12 +143,26 @@ describe('the words', () => {
   })
 })
 
+// The manual is of the version there is now, so its row reads the root's; a release's notes keep their own.
+const { version: current } = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as {
+  version: string
+}
+
 // The manual's install page and the release notes give what the notice gives, with a stand-in for the person's path.
-describe.each(['manual/install.md', 'release-1.0.0.md'])('docs/%s', (file) => {
+describe.each([
+  ['manual/install.md', current],
+  ['release-1.0.0.md', '1.0.0'],
+  ['release-1.1.0.md', '1.1.0']
+])('docs/%s', (file, version) => {
   const text = (): string => readFileSync(new URL(`../../../docs/${file}`, import.meta.url), 'utf8')
   /** Prose is wrapped in the file where the app wraps it as it draws. */
   const flat = (words: string): string => words.replace(/\s+/g, ' ')
-  const how = sandboxHow({ path: '/path/to/MOLDA-1.0.0-x86_64.AppImage', appImage: true })
+  const how = sandboxHow({ path: `/path/to/MOLDA-${version}-x86_64.AppImage`, appImage: true })
+
+  // A release's notes from before there was a Mac say nothing of one.
+  test.skipIf(version === '1.0.0')('says that the section is for Linux', () => {
+    expect(flat(text())).toContain("This section and what is under it are for Linux. On a Mac, MOLDA doesn't say this and doesn't read `requireSandbox`.")
+  })
 
   test("has a section under the notice's title, with its words and its commands", () => {
     expect(text()).toContain(`\n## ${SANDBOX_TITLE}\n`)
