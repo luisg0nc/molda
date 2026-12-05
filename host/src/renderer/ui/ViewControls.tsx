@@ -2,7 +2,7 @@
 // three views behind it, the projection and Fit. Their keys are heard while they are there.
 
 import { type CSSProperties, useEffect, useRef } from 'react'
-import { hint, type KeyId } from '../../shared/keys'
+import { hint, type KeyId } from '../state/keys'
 import type { Projection, StandardView } from '../scene/Scene'
 import { useMenu } from './useMenu'
 import { cameraOfKey } from './viewKeys'

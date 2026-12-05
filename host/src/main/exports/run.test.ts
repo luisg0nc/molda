@@ -217,3 +217,41 @@ test("git is told to pass over a toolkit's sets, and not over exports.json", asy
   expect(lines).not.toContain('exports.json')
   expect(h.files('.molda')).toContain('exports.json')
 })
+
+// Some computers MOLDA runs on take two names that differ only in capitals, or in how an accented letter is stored, for
+// one file. So they are one name on every computer.
+describe('two names that are one file', () => {
+  test.each([
+    ['in capital letters', 'Lid', 'lid'],
+    ['in how an accented letter is stored', 'caf\u00e9', 'cafe\u0301']
+  ])('two pieces whose names differ only %s refuse the export before anything is made', async (how, one, other) => {
+    h.build('todo', 'one', { sections: [one, other, 'base'] })
+    await expect(oneOff({ export: 'sheets' })).rejects.toThrow(
+      `The pieces "${one}" and "${other}" differ only ${how}. Some computers take two file names that differ only like that for one file, so one piece's file would replace the other's. Rename one of the two, then export again. Nothing was written.`
+    )
+    expect(h.made).toEqual([])
+    expect(sets()).toEqual([])
+    expect(h.setFolders()).toEqual([])
+  })
+
+  test('one of the two alone is exported', async () => {
+    h.build('todo', 'one', { sections: ['Lid', 'lid'] })
+    await oneOff({ export: 'sheets', pieces: ['lid'] })
+    expect(sets()[0]!.files).toEqual(['lid.txt'])
+  })
+
+  test('two such files that a make names make no set', async () => {
+    h.build('todo', 'one')
+    h.control.instead = async (_item, _options, ctx) => {
+      await writeFile(join(ctx.out, 'a.txt'), 'a')
+      // On a computer that takes them for one, this is the same file again.
+      await writeFile(join(ctx.out, 'A.txt'), 'A')
+      return { verdict: 'Made', files: ['a.txt', 'A.txt'] }
+    }
+    await expect(oneOff()).rejects.toThrow(
+      'It named a.txt and A.txt, which differ only in capital letters. Some computers take two such names for one file. Nothing was written.'
+    )
+    expect(sets()).toEqual([])
+    expect(h.setFolders()).toEqual([])
+  })
+})

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { ChatItem } from '../../shared/chat'
 import type { ProjectInfo } from '../../shared/project'
 import { type HttpRouter, SESSION_HEADER, startHttp } from '../http'
@@ -15,10 +15,11 @@ import { mountMcp } from '../mcp/server'
 import { type ShelfToolDeps, shelfTools } from '../mcp/shelfTools'
 import { onNotOwn } from '../own'
 import { systemPrompt } from '../prompt'
+import { alive, commandLine, workingFolder } from '../../test/processes'
 import { Trust } from '../trust'
 import { claudeAdapter } from './claude'
 import { NO_DOMAIN, type SessionDomain } from './domain'
-import { Sessions, type SessionsDeps, type StartResult } from './manager'
+import { notFoundWords, Sessions, type SessionsDeps, type StartResult } from './manager'
 import { KnownModels } from './models'
 
 /** While a test holds it, no write of a chat log gets any further: a disk that is slow. */
@@ -33,7 +34,7 @@ vi.mock('./chatlog', async (original) => {
 })
 
 const FAKE = resolve(__dirname, '../../../test/fake-agent.mjs')
-const NOT_FOUND = 'Claude Code was not found on PATH. Install it, or start MOLDA from a terminal where claude runs.'
+const NOT_FOUND = notFoundWords()
 
 let root: string
 let home: string
@@ -82,7 +83,7 @@ const strays: number[] = []
 const made: Sessions[] = []
 
 beforeEach(async () => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'molda-sessions-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'molda sessions-')))
   home = join(root, 'home')
   configDir = join(root, 'config', 'agent')
   const dir = join(home, 'projects', 'desk lamp')
@@ -142,16 +143,6 @@ async function turn(sessions: Sessions, id: string, text: string): Promise<void>
   await until(() => expect(of(sessions, id, 'turn').length).toBe(before + 1))
 }
 
-const alive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    // A process that has ended and waits to be reaped is not running.
-    return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, 'utf8'))
-  } catch {
-    return false
-  }
-}
-
 /** Every file and folder under the project, with when it was last written. */
 const tree = (dir: string): Map<string, number> => new Map(readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((path) => [path, statSync(join(dir, path)).mtimeMs]))
 
@@ -168,8 +159,10 @@ describe('Sessions', () => {
     const mcpFile = join(configDir, `${id}.mcp.json`)
     expect(readFileSync(mcpFile, 'utf8')).not.toContain(tokens[0])
     expect(statSync(mcpFile).mode & 0o777).toBe(0o600)
-    expect(readFileSync(`/proc/${pids[0]}/cmdline`, 'utf8')).not.toContain(tokens[0])
-    expect(realpathSync(`/proc/${pids[0]}/cwd`)).toBe(project.dir)
+    // The agent's own line is read, so the token's absence from it means something.
+    expect(commandLine(pids[0])).toContain('fake-agent.mjs')
+    expect(commandLine(pids[0])).not.toContain(tokens[0])
+    expect(workingFolder(pids[0])).toBe(project.dir)
     await turn(sessions, id, 'argv')
     const argv = of(sessions, id, 'text')[0].text
     expect(argv).toContain('--mcp-config')
@@ -1242,6 +1235,17 @@ describe('Sessions', () => {
     expect(pids).toHaveLength(1)
   })
 
+  it('on linux says that Claude Code was not found in the words it had', () => {
+    expect(notFoundWords('linux')).toBe('Claude Code was not found on PATH. Install it, or start MOLDA from a terminal where claude runs.')
+  })
+
+  it('on darwin names the folders that were looked in too', () => {
+    expect(notFoundWords('darwin')).toBe(
+      'Claude Code was not found on PATH. Install it, or start MOLDA from a terminal where claude runs. ' +
+        "Looked on your login shell's PATH and in ~/.local/bin, /usr/local/bin, /opt/homebrew/bin and ~/.claude/local."
+    )
+  })
+
   it('says in plain words that Claude Code was not found, and starts nothing', async () => {
     for (const sessions of [manager({ agent: '/nonexistent/claude' }), manager({ agent: 'claude', env: { PATH: join(root, 'empty') } })]) {
       expect(await sessions.start(project)).toEqual({ refused: NOT_FOUND })
@@ -1268,7 +1272,10 @@ describe('Sessions', () => {
   })
 
   it('ends what the agent started along with it, even an agent that will not leave', async () => {
-    const wrapper = join(root, 'wrapper.sh')
+    // A folder with no space in its name: MOLDA_AGENT_CMD, a developer's switch, is split on spaces (`claude.ts`).
+    const bin = realpathSync(mkdtempSync(join(tmpdir(), 'molda-wrapper-')))
+    onTestFinished(() => rmSync(bin, { recursive: true, force: true }))
+    const wrapper = join(bin, 'wrapper.sh')
     const child = join(root, 'child.pid')
     // A process of the agent's group that ignores the hangup, as a tool the agent runs might.
     writeFileSync(wrapper, `#!/bin/sh\nsh -c 'trap "" HUP TERM; exec sleep 60' >/dev/null 2>&1 &\necho $! > '${child}'\nexec node '${FAKE}' "$@"\n`)

@@ -1,4 +1,5 @@
-// Writes the security and community files into a repository's folder, from templates/common/ and templates/<profile>/.
+// Writes the security and community files into a repository's folder, from templates/common/, templates/<profile>/ and,
+// where one toolkit has files of its own, templates/<name>/.
 // What the repository gets are plain files: nothing there asks MOLDA for anything.
 //
 //   node scripts/community/apply.mjs <folder> <molda|toolkit> [--force]
@@ -14,12 +15,21 @@ import { fileURLToPath } from 'node:url'
 const PROFILES = ['molda', 'toolkit']
 const TEMPLATES = fileURLToPath(new URL('templates/', import.meta.url))
 
+/** A new major of each of these is taken by hand. */
+const heldMajors = (...names) => names.map((name) => [name, 'version-update:semver-major'])
+
 /** The dependency names Dependabot leaves alone: three's version is part of the SDK's contract. */
 const IGNORED = {
   // A toolkit's `@molda/sdk` is a file on a release, which `package.json` names by its address: a newer one is taken
   // by hand.
   toolkit: [['three'], ['"@types/three"'], ['"@molda/sdk"']],
-  molda: [['three'], ['"@types/three"'], ['electron', 'version-update:semver-major']]
+  molda: [
+    ['three'],
+    ['"@types/three"'],
+    // The build chain moves together (the workspace and the site stay on Vite 7), and chokidar waits for an audit of
+    // the watcher. Take a name out when its major has been taken.
+    ...heldMajors('electron', 'vite', '"@vitejs/plugin-react"', 'electron-vite', 'astro', 'chokidar')
+  ]
 }
 
 function ecosystem(name, directory, group, ignored = []) {
@@ -100,7 +110,9 @@ async function apply(target, profile, force) {
   const writes = []
   const differing = []
   let same = 0
-  for (const folder of ['common', profile]) {
+  const own = existsSync(join(TEMPLATES, name)) ? [name] : []
+  // MOLDA's name is its profile's: one folder, taken once.
+  for (const folder of new Set(['common', profile, ...own])) {
     for (const template of await templates(join(TEMPLATES, folder))) {
       const path = relative(join(TEMPLATES, folder), template)
       const text = render(await readFile(template, 'utf8'), values, path)

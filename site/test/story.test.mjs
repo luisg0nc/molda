@@ -242,6 +242,36 @@ describe('"How it works" on the home page', { skip }, () => {
     })
   }
 
+  // A browser puts a reloaded page's scroll back about when it has loaded, and holds it from then on by what is in view:
+  // what is above shrinks as its fonts arrive, and the reader moves by as much (106 px at 1280 by 800). `load` waits for
+  // every font asked for from the head, and not always for one first asked for as the page is laid out.
+  for (const [width, height, reducedMotion] of [[1280, 800, 'no-preference'], [390, 844, 'reduce']]) {
+    test(`at ${width} by ${height} (${reducedMotion}), the home page asks for each font it draws with from its head, and for no other`, async () => {
+      /** The font files the page asks for, once it has drawn, and what its head asks for early. */
+      const fontsOf = async (fontPreloads) => {
+        const asks = []
+        const page = await open(browser, '/#how-it-works', { width, height, reducedMotion, asks, fontPreloads })
+        if (reducedMotion === 'no-preference') await played(page)
+        await settled(page)
+        await page.evaluate(() => document.fonts.ready)
+        const early = await page.evaluate(() => [...document.head.querySelectorAll('link[rel="preload"][as="font"]')].map((link) => [link.getAttribute('href'), link.type, link.crossOrigin]))
+        await page.close()
+        return { early, asked: asks.filter((path) => path.endsWith('.woff2')).sort() }
+      }
+      const { early, asked } = await fontsOf(true)
+      assert(asked.length > 0, 'the page asked for no font')
+      assert.deepEqual(early.map(([href]) => href).sort(), [...new Set(asked)])
+      // A font asked for early with no `crossorigin` is asked for again by the page that draws with it.
+      assert.deepEqual(asked, [...new Set(asked)])
+      for (const [href, type, crossOrigin] of early) assert.deepEqual([type, crossOrigin], ['font/woff2', 'anonymous'], href)
+      // A preload fetches its file whether or not anything is drawn with it, so what the page draws with is what it asks
+      // for with the preloads taken out.
+      const bare = await fontsOf(false)
+      assert.deepEqual(bare.early, [], 'the preloads were not taken out')
+      assert.deepEqual(early.map(([href]) => href).sort(), [...new Set(bare.asked)], 'the head’s list is not what the page draws with')
+    })
+  }
+
   test('opened already scrolled to the middle of it, as a reload leaves it, it shows the frame that scrolling there reaches', async () => {
     const reached = await story()
     await scrollTo(reached, 0.5)
@@ -254,16 +284,9 @@ describe('"How it works" on the home page', { skip }, () => {
     await reached.reload()
     await played(reached)
     await settled(reached)
-    // The browser now and then puts the page back a little short of where it was (76 px, seen about one time in five),
-    // so the frame is held to the one that scrolling to where it landed reaches.
     const landed = await reached.evaluate(() => scrollY)
-    assert(Math.abs(landed - left) <= 100, `left at ${left} px, the reload put the page at ${landed} px`)
-    const there = await story()
-    await there.evaluate((y) => scrollTo(0, y), landed)
-    await settled(there)
-    assert.equal(await there.evaluate(() => scrollY), landed)
-    assert.deepEqual(await frame(reached), landed === left ? wanted : await frame(there))
-    await there.close()
+    assert.equal(landed, left, `left at ${left} px, the reload put the page at ${landed} px`)
+    assert.deepEqual(await frame(reached), wanted)
     await reached.close()
   })
 

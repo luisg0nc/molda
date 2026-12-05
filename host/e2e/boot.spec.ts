@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { APP_TITLE, WM_CLASS } from '../src/shared/app'
 import { rooms } from './helpers'
 import { launch, tempFolder } from './launch'
 
@@ -18,8 +19,9 @@ test('MOLDA starts in a hidden window with its three rooms, on the Projects room
     await expect.poll(() => mark.evaluate((one: HTMLImageElement) => [one.naturalWidth, one.clientWidth, one.clientHeight])).toEqual([16, 20, 20])
     // The command named for a session is not there, and the room says so.
     await expect(page.locator('.projects-ready')).toContainText('Claude Code was not found on this computer.')
-    // What the app is to the desktop, and where it keeps its own: the test's profile.
-    expect(await app.evaluate(({ app: main }) => [main.getName(), main.getPath('userData')])).toEqual(['molda', profile])
+    // What the app is to the desktop, and where it keeps its own: the test's profile. A Mac shows the name to the person.
+    const name = process.platform === 'darwin' ? APP_TITLE : WM_CLASS
+    expect(await app.evaluate(({ app: main }) => [main.getName(), main.getPath('userData')])).toEqual([name, profile])
     // The renderer is shut off from Node, and the page was told to expose its test hook.
     expect(await page.evaluate(() => [typeof (window as { require?: unknown }).require, typeof (window as { process?: unknown }).process])).toEqual(['undefined', 'undefined'])
     expect(page.url()).toContain('test=1')

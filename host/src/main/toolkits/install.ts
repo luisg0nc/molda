@@ -10,6 +10,7 @@ import { copyFile, lstat, mkdir, mkdtemp, readdir, readlink, realpath, rename, r
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { ToolkitManifest } from '@molda/sdk'
 import { compare } from 'semver'
+import { isFinderFile } from '../../shared/finderFiles'
 import { APP_TITLE } from '../../shared/app'
 import type { AddSource } from '../../shared/toolkits'
 import { said } from '../../shared/within'
@@ -59,7 +60,7 @@ async function contents(root: string): Promise<{ folders: string[]; files: strin
   let bytes = 0
   const walk = async (inside: string): Promise<void> => {
     for (const name of (await readdir(join(root, inside))).sort()) {
-      if (SKIPPED.has(name)) continue
+      if (SKIPPED.has(name) || isFinderFile(name)) continue
       const path = join(inside, name)
       const what = await lstat(join(root, path))
       if (what.isSymbolicLink()) {

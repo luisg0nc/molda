@@ -1,6 +1,6 @@
 // The one way a spec starts MOLDA: hidden, with a profile, a config file and a home of its own in the temporary
 // folder, and never with the real claude.
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
@@ -16,9 +16,12 @@ process.on('exit', () => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-/** A folder of this run in the temporary folder, by its real path, which is how a process sees its cwd. */
+/**
+ * A folder of this run in the temporary folder, by its real path, which is how a process sees its cwd. Its name has a
+ * space, as MOLDA's folders have on a Mac ("Application Support"): every run's paths are held to one.
+ */
 export function tempFolder(label: string): string {
-  const dir = mkdtempSync(join(realpathSync(tmpdir()), `molda-e2e-${label}-`))
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), `molda e2e ${label}-`))
   made.push(dir)
   return dir
 }
@@ -28,6 +31,17 @@ export function tempProject(name = 'lamp'): string {
   const dir = join(tempFolder('project'), name)
   mkdirSync(dir)
   return dir
+}
+
+/**
+ * A login shell whose files hang, for `SHELL` beside `MOLDA_TEST_LOGIN_PATH=1`: MOLDA stops waiting for it and has no
+ * PATH from it, as at a start whose shell takes too long.
+ */
+export function silentShell(): string {
+  const shell = join(tempFolder('shell'), 'sh')
+  writeFileSync(shell, '#!/bin/sh\nexec /bin/sleep 60\n')
+  chmodSync(shell, 0o755)
+  return shell
 }
 
 /**

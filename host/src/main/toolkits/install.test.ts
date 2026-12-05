@@ -21,7 +21,7 @@ const told = (id: string, text: string): void => void notices.push([id, text])
 
 beforeEach(async () => {
   notices = []
-  root = await realpath(await mkdtemp(join(tmpdir(), 'molda-install-')))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda install-')))
   into = join(root, 'data', 'toolkits')
   downloads = join(root, 'cache', 'downloads')
   asked = []
@@ -82,6 +82,12 @@ test('a good folder is copied whole without .git and node_modules', async () => 
   expect(await added()).toEqual(['kit'])
   // The folder it came from is as it was.
   expect(await tree(from)).toContain('node_modules/a/index.js')
+})
+
+test("Finder's own files in a folder are not added", async () => {
+  const from = await folder({}, { '.DS_Store': 'Finder', '._toolkit.json': 'Finder', 'sub/.DS_Store': 'Finder', 'sub/._kept.txt': 'Finder', 'sub/kept.txt': 'kept' })
+  await install(from, into)
+  expect(await tree(join(into, 'kit'))).toEqual(['sub', 'sub/kept.txt', 'toolkit.json'])
 })
 
 test('a folder named by a link is copied from where the link leads', async () => {

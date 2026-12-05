@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
-import { pressed, which } from '../../shared/keys'
+import { pressed, which } from '../state/keys'
 
 /**
  * The behaviour of a menu that hangs from a button (the folder menu, the project menu): shown or not, put away by a press

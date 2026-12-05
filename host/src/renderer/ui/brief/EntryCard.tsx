@@ -7,7 +7,7 @@
 import type { EntryScope } from '@molda/sdk'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { type Entry, KIND_WORDS, MAX_ENTRY_TEXT, NOT_CHECKED, sizeWords } from '../../../shared/brief'
-import { hint, pressed } from '../../../shared/keys'
+import { hint, pressed } from '../../state/keys'
 import { isTextField } from '../../state/nav'
 import { Brought } from '../Brought'
 import { Confirm } from '../Confirm'

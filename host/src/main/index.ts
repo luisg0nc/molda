@@ -23,6 +23,7 @@ import { firstPaint, followTheme, frameOptions, MIN_WINDOW, windowSize } from '.
 import { GoBackDesk } from './goBack'
 import { HostDomain, lookingLine } from './hostDomain'
 import { startHttp } from './http'
+import { testSwitches } from './testGraphics'
 import { registerIpc } from './ipc'
 import { createFor, newItem } from './createFor'
 import { Exporter } from './exports/run'
@@ -32,6 +33,7 @@ import { Folders } from './folders'
 import { Items } from './items'
 import { Jobs } from './jobs'
 import { applyLoginPath } from './loginPath'
+import { macMenuTemplate } from './macMenu'
 import { ItemRemoval } from './itemRemoval'
 import { Links } from './links'
 import { MarkStore, marksLine } from './marks'
@@ -102,12 +104,18 @@ import { ViewDesk, windowAsker } from './window'
 //   MOLDA_TEST_PARENT=<dir>  under test, the folder the dialog for where a new project goes answers with
 //   MOLDA_TEST_FILE=<path>   under test, the file the dialog for a toolkit's new item answers with
 //   MOLDA_TEST_SHELF=<dir>   under test, the folder the dialog for the shelf's folder answers with
+//   MOLDA_TEST_LOGIN_PATH=1  under test, the login shell is asked for its PATH as at a person's start (`loginPath.ts`)
 //   MOLDA_DEBUG=1            print where the MCP server is, and the command line and the hooks of every session
 
-// Whose window this is, said outright and before the app is ready: the desktop finds MOLDA's entry and icon by it
-// (the Wayland app id, the X11 class).
-app.setName(WM_CLASS)
-;(app as unknown as { setDesktopName?: (name: string) => void }).setDesktopName?.(`${WM_CLASS}.desktop`)
+const isMac = process.platform === 'darwin'
+
+// Whose window this is, said outright and before the app is ready. A Linux desktop finds MOLDA's entry and icon by it
+// (the Wayland app id, the X11 class). A Mac shows it to the person, in the menu, the Dock and About.
+if (isMac) app.setName(APP_TITLE)
+else {
+  app.setName(WM_CLASS)
+  ;(app as unknown as { setDesktopName?: (name: string) => void }).setDesktopName?.(`${WM_CLASS}.desktop`)
+}
 
 const env = (name: string): string | undefined => process.env[envName(name)]
 const isTest = env('TEST') === '1'
@@ -142,16 +150,8 @@ registerSchemes(protocol)
 // (`renderer/state/pacedFrames.ts`). Never set for a visible window.
 if (isTest) app.commandLine.appendSwitch('disable-frame-rate-limit')
 
-// Under test WebGL is drawn by SwiftShader, which is Chromium's own and needs no GPU or system driver: a CI runner's
-// gives the window no context under xvfb, and a test then draws alike on every computer. Chromium asks that its use
-// for WebGL be said outright. Never set for a visible window.
-if (isTest) {
-  app.commandLine.appendSwitch('use-angle', 'swiftshader')
-  app.commandLine.appendSwitch('enable-unsafe-swiftshader')
-  // A 2D canvas is drawn by the CPU as it is. Through SwiftShader, a toolkit's drawing of a few thousand paths took
-  // over 4 s to be there to be read, which left a spec's wait of 5 s nothing under load.
-  app.commandLine.appendSwitch('disable-accelerated-2d-canvas')
-}
+// What draws under test (`testGraphics.ts`). Never set for a visible window.
+if (isTest) for (const [name, value] of testSwitches(process.platform)) app.commandLine.appendSwitch(name, value)
 
 /** The folder named at this start, whole: what a second copy hands to the first. */
 const askedAtStart = env('PROJECT') ? resolve(env('PROJECT')!) : undefined
@@ -165,9 +165,9 @@ if (!isFirst) {
   app.quit()
 }
 
-// No menu: with one, even hidden, a lone press of Alt shows the menu bar and the view is resized under the pointer.
-// Text fields keep copy, paste, select all and undo without it.
-Menu.setApplicationMenu(null)
+// No menu on Linux: with one, even hidden, a lone press of Alt shows the menu bar and the view is resized under the
+// pointer. Text fields keep copy, paste, select all and undo without it, which on a Mac they do not (`macMenu.ts`).
+Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate(macMenuTemplate()) : null)
 
 // The projects opened before, and the one open last, are remembered in `config.json` in MOLDA's settings folder. A
 // test run neither reads nor writes the person's own file: only one it names itself.

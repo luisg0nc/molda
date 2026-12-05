@@ -2,35 +2,35 @@
   "format": 1,
   "toolkits": {
     "torno": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "archive": {
-        "url": "https://github.com/luisg0nc/torno/releases/download/v1.0.0/torno-1.0.0.tgz",
-        "sha256": "234cb7caf3ee087a4c3cc0524abfdedee5daac9e6fa7423443a517c0295d629e"
+        "url": "https://github.com/luisg0nc/torno/releases/download/v1.1.0/torno-1.1.0.tgz",
+        "sha256": "23424d8fa3348c4ce23dcb9ee42b88d3e5600c41016bf626dd388473893a2756"
       },
       "test": {
-        "url": "https://github.com/luisg0nc/torno/releases/download/v1.0.0/torno-1.0.0.test.tgz",
+        "url": "https://github.com/luisg0nc/torno/releases/download/v1.1.0/torno-1.1.0.test.tgz",
         "sha256": "8929f0c2b344bee6dcad11c5dabe45171f50330dafde60ee8ef31454b298911e"
       }
     },
     "pino": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "archive": {
-        "url": "https://github.com/luisg0nc/pino/releases/download/v1.0.0/pino-1.0.0.tgz",
-        "sha256": "23a37a5777a699db4671e73440f6f5e4c308e7bdcb36b133cc291182ab6b7acb"
+        "url": "https://github.com/luisg0nc/pino/releases/download/v1.1.0/pino-1.1.0.tgz",
+        "sha256": "c44c7febf9ef33988288f6b2d06e4d5f730cb1a647118c952ba5fd92a69c1323"
       },
       "test": {
-        "url": "https://github.com/luisg0nc/pino/releases/download/v1.0.0/pino-1.0.0.test.tgz",
-        "sha256": "04deb0886219a546161559fb1b04043f1fffe1d16c08dc08c36feee843f94ddd"
+        "url": "https://github.com/luisg0nc/pino/releases/download/v1.1.0/pino-1.1.0.test.tgz",
+        "sha256": "19380ae8ce7b22da8347d575b854d0077a85c23a8d8c1fc8d819d18c94f6ef99"
       }
     },
     "limite": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "archive": {
-        "url": "https://github.com/luisg0nc/limite/releases/download/v1.0.0/limite-1.0.0.tgz",
-        "sha256": "18e8dd8d2cb264ab688f862119cd6e3222001349d72d47d92cad0753e9e2aa60"
+        "url": "https://github.com/luisg0nc/limite/releases/download/v1.1.0/limite-1.1.0.tgz",
+        "sha256": "04d43bd26dc506ed7e4d8eb8cf25158249f7e6f0915a4625bfcf5e1cee290156"
       },
       "test": {
-        "url": "https://github.com/luisg0nc/limite/releases/download/v1.0.0/limite-1.0.0.test.tgz",
+        "url": "https://github.com/luisg0nc/limite/releases/download/v1.1.0/limite-1.1.0.test.tgz",
         "sha256": "6086b646cc8e74b9a385352c3fc1b584517e3ddccf5aa684fad72a447c747cca"
       }
     }

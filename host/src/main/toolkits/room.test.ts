@@ -29,7 +29,7 @@ let asked: ToolkitQuestion[]
 let say: boolean | undefined
 
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), 'molda-room-')))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda room-')))
   into = join(root, 'installed')
   const log = (): void => {}
   parts = { cacheOf: (id) => id, jobs: new Jobs(), calls: new ToolCalls(), switchedOn: () => true, itemFrame: () => null, placeItem: async () => {}, builds:{ latest: () => [], request: () => {}, standing: (item) => ({ item, status: 'idle', number: null, stale: false }), current: async () => false, out: () => null, hold: async (_item, fn) => fn(new AbortController().signal) }, registry: new ToolRegistry(), readiness: new ReadinessBook(), project: () => undefined, sceneChanged: () => {}, items: () => [], domain: new HostDomain({ log }), ui: new UiCalls({ name: (id) => id, project: () => null }), engines: new Engines(), log }

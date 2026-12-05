@@ -1,7 +1,7 @@
 // When a key is a view's. The view's keys are single characters heard from the whole window, so they are heard only
 // where one cannot be meant as anything else.
 
-import { pressed } from '../../shared/keys'
+import { pressed } from '../state/keys'
 import type { StandardView } from '../scene/Scene'
 import { isTextField } from '../state/nav'
 import type { Tool } from '../state/marks'

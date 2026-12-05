@@ -35,7 +35,8 @@ git -C "$source" cat-file blob "$commit:toolkits.lock.json" 2>/dev/null |
   cmp -s - <(printf '{ "format": 1, "toolkits": {} }\n') ||
   die "the toolkits.lock.json of \"$ref\" is not the empty one, { \"format\": 1, \"toolkits\": {} }: the candidate is cut from a ref that holds it"
 
-out=$(realpath -m -- "$1")
+# macOS's realpath has no -m, so node says the same there.
+out=$(realpath -m -- "$1" 2>/dev/null || node "$here/whole-path.mjs" "$1")
 [[ $out/ != "$source"/* ]] || die "$1 is inside the checkout: name a folder outside it"
 if [[ -e $out ]]; then
   [[ -d $out && -z $(ls -A -- "$out") ]] || die "$1 is there already and is not an empty folder"

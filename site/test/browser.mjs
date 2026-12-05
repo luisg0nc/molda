@@ -20,13 +20,16 @@ export async function launch() {
   }
 }
 
+/** A document with no font asked for from its head: what it then asks for is what it draws with. */
+const unpreloaded = (html) => html.replace(/<link\b[^>]*>/g, (link) => (/\brel="preload"/.test(link) && /\bas="font"/.test(link) ? '' : link))
+
 /**
  * A page of the built site, loaded with its pictures and fonts. The live model is never given its file, so the home
  * page stays as it is first drawn. With `asks`, every path the page asks for is added to it and the pictures it loads
  * when near are left to it. With `beforeFonts`, no font arrives until the page has been read and that has run on it,
- * as on a slow line.
+ * as on a slow line. With `fontPreloads: false`, the pages are handed over without their font preloads.
  */
-export async function open(browser, url, { width, height, reducedMotion, colorScheme, javaScriptEnabled, asks, beforeFonts }) {
+export async function open(browser, url, { width, height, reducedMotion, colorScheme, javaScriptEnabled, asks, beforeFonts, fontPreloads = true }) {
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion, colorScheme, javaScriptEnabled })
   let arrive
   const fonts = beforeFonts && new Promise((done) => (arrive = done))
@@ -36,7 +39,9 @@ export async function open(browser, url, { width, height, reducedMotion, colorSc
     if (path.endsWith('/')) path += 'index.html'
     if (path.startsWith('/model/assembly') || !existsSync(join(dist, path))) return route.abort()
     if (path.endsWith('.woff2')) await fonts
-    await route.fulfill({ body: readFileSync(join(dist, path)), contentType: TYPES[extname(path)] ?? 'application/octet-stream' })
+    const file = readFileSync(join(dist, path))
+    const body = !fontPreloads && path.endsWith('.html') ? unpreloaded(file.toString('utf8')) : file
+    await route.fulfill({ body, contentType: TYPES[extname(path)] ?? 'application/octet-stream' })
   })
   // A page's `load` may wait for fonts still on their way.
   await page.goto(new URL(url, 'http://site.test/').href, { waitUntil: beforeFonts ? 'domcontentloaded' : 'load' })

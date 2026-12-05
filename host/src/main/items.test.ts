@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type KindDef, ORIGIN, type ToolkitManifest } from '@molda/sdk'
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 import type { ProjectInfo } from '../shared/project'
 import type { ToolkitState } from '../shared/toolkits'
+import { disk } from './exactName'
 import { CREATE_TIMEOUT_MS, DESCRIBE_TIMEOUT_MS, FEATURES_TIMEOUT_MS, Items } from './items'
 import { Notices } from './notices'
 import { ProjectBook } from './projectFile'
@@ -307,6 +308,33 @@ describe('create', () => {
     expect(fileText()).toBeNull()
   })
 
+  // Some computers take names that differ only in capitals for one file, so a new item's folder never shares one.
+  test.each([
+    ['an empty folder', () => mkdirSync(at('Todo'))],
+    ['a file', () => writeFileSync(at('Todo'), 'keep')]
+  ])('refuses an id that %s in the project is, but for its capitals', async (_what, plant) => {
+    plant()
+    const why = "Todo is there already, and some computers take that name for todo: a new item's folder is spelled exactly as its id. Rename Todo, or choose another id."
+    await expect(make()).rejects.toThrow(why)
+    await expect(items.prepare(project, { toolkit: 'kit', kind: 'note', id: 'todo' })).rejects.toThrow(why)
+    expect(readdirSync(project.dir)).toEqual(['Todo'])
+    expect(fileText()).toBeNull()
+  })
+
+  test('the next free id passes over one that a folder is in other capitals', async () => {
+    mkdirSync(at('Note-1'))
+    expect((await items.prepare(project, { toolkit: 'kit', kind: 'note' })).id).toBe('note-2')
+  })
+
+  test("takes a folder that holds Finder's own files and nothing else, and gives its id as free", async () => {
+    mkdirSync(at('todo'))
+    writeFileSync(at('todo', '.DS_Store'), 'Finder')
+    writeFileSync(at('todo', '._todo'), 'Finder')
+    await make()
+    expect(readdirSync(at('todo'))).toEqual(expect.arrayContaining(['.DS_Store', '._todo']))
+    expect(fileText()).toContain('"todo"')
+  })
+
   test('refuses a file or a link of that name, and writes nothing through the link', async () => {
     writeFileSync(at('todo'), 'keep')
     await expect(make()).rejects.toThrow('todo is there already and is not a folder.')
@@ -434,6 +462,27 @@ describe('list', () => {
     rmSync(at('todo'), { recursive: true })
     expect((await items.list(project))[0]).toMatchObject({ state: 'folder-missing', problem: 'The folder todo is not there.' })
     expect(inFile()).toEqual(['todo'])
+  })
+
+  // A computer that takes capitals for the same answers a `stat` for any of them: the folder's listing is what says.
+  test('an item whose folder is there in other capitals is folder-missing, and the words say how it is spelled', async () => {
+    await make()
+    // As such a computer has it once the folder is renamed by hand: the old path still leads there.
+    const list = disk.list
+    const spy = vi.spyOn(disk, 'list').mockImplementation(async (folder) => (await list(folder)).map((name) => (folder === project.dir && name === 'todo' ? 'Todo' : name)))
+    expect((await items.list(project))[0]).toMatchObject({ state: 'folder-missing', problem: 'The folder todo is there as Todo, and must be named exactly todo.' })
+    expect(await items.find(project, 'todo')).toEqual({ problem: 'The folder todo is there as Todo, and must be named exactly todo' })
+    spy.mockRestore()
+    expect(inFile()).toEqual(['todo'])
+  })
+
+  // On the macOS runner, on its own disk. Where the disk tells capitals apart, a renamed folder is plainly gone.
+  test('on a disk that takes capitals for the same, a folder renamed in its capitals is not taken for the item’s', async (ctx) => {
+    await make()
+    renameSync(at('todo'), at('Todo'))
+    if (!existsSync(at('todo'))) ctx.skip('this file system tells capital letters apart')
+    expect((await items.list(project))[0]).toMatchObject({ state: 'folder-missing', problem: 'The folder todo is there as Todo, and must be named exactly todo.' })
+    expect(readdirSync(project.dir)).toContain('Todo')
   })
 
   test('a kind with a scene has the 3D view first', async () => {

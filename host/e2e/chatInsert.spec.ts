@@ -202,7 +202,8 @@ test("chat.insert is taken in the handler of the person's act, and refused as a 
     await box.fill('')
     const pick = itemPage(page, 'todo').getByRole('combobox', { name: 'Pick', exact: true })
     await pick.focus()
-    await page.keyboard.press('ArrowDown')
+    // On a Mac the arrows open a closed select's list, which is the system's own; an option's first letter chooses it.
+    await page.keyboard.press(process.platform === 'darwin' ? 't' : 'ArrowDown')
     await expect(pick).toHaveValue('two')
     await heard(page, ['change put'])
     await expect(box).toHaveValue('[change]')

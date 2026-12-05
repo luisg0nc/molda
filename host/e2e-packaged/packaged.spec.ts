@@ -4,16 +4,20 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
 import { THREE_VERSION } from '../../sdk/src/version'
 import { calls, goToRoom } from '../e2e/helpers'
-import { tempFolder, tempProject } from '../e2e/launch'
+import { silentShell, tempFolder, tempProject } from '../e2e/launch'
 import { discard, unpacked } from './launch'
 
 // The package carries no toolkit's test folder: the stand-in engine is the fetched one of the repository.
 const TORNO_STAND_IN = resolve(__dirname, '../../toolkits/torno/test/fake-kernel.mjs')
 
 test.afterEach(discard)
+
+/** The `file:` address of a folder, as the window writes it: the space in a run's folder is `%20` there. */
+const urlOf = (folder: string): string => pathToFileURL(folder).href
 
 /** A toolkit as main tells the window of it. */
 const toolkit = (page: Page, id: string) => page.evaluate(async (wanted) => (await window.molda.toolkits.list()).find((one) => one.id === wanted), id)
@@ -55,7 +59,7 @@ test("three loads through the import map from the window's own origin", async ()
       same: true,
       sameAddon: true,
       revision: THREE_VERSION.split('.')[1],
-      from: `file://${packaged.resources}/app.asar/out/renderer/three/three.module.js`
+      from: `${urlOf(packaged.resources)}/app.asar/out/renderer/three/three.module.js`
     })
   } finally {
     await app.close()
@@ -117,10 +121,10 @@ test('the fonts are the bundled ones', async () => {
     }, faces)
     for (const [count, there] of fonts.loaded) expect([count > 0, there]).toEqual([true, true])
     expect(fonts.sources.length).toBeGreaterThan(0)
-    expect(fonts.sources.filter((url) => !url.startsWith(`file://${packaged.resources}/app.asar/`) && !url.startsWith('data:'))).toEqual([])
+    expect(fonts.sources.filter((url) => !url.startsWith(`${urlOf(packaged.resources)}/app.asar/`) && !url.startsWith('data:'))).toEqual([])
     const asked = await app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked)
     // The page itself was heard, so an empty list below is not a listener that heard nothing.
-    expect(asked.filter((url) => url.startsWith(`file://${packaged.resources}/app.asar/out/renderer/index.html`))).not.toEqual([])
+    expect(asked.filter((url) => url.startsWith(`${urlOf(packaged.resources)}/app.asar/out/renderer/index.html`))).not.toEqual([])
     expect(asked.filter((url) => /^(https?|wss?|ftp):/.test(url))).toEqual([])
     expect(await page.evaluate(() => performance.getEntriesByType('resource').map((one) => one.name).filter((name) => /^(https?|wss?):/.test(name)))).toEqual([])
   } finally {
@@ -188,6 +192,21 @@ test("pino's engine syncs from read-only resources, then starts after the folder
     expect((await toolkit(again.page, 'pino'))?.dir).toBe(join(packaged.resources, 'toolkits', 'pino'))
   } finally {
     await again.app.close()
+  }
+})
+
+// A start from a desktop entry may have a bare PATH and a login shell that is too slow to say more.
+test('with a bare PATH and a login shell that gives no answer, the usual folders are added', async () => {
+  const packaged = unpacked()
+  const home = tempFolder('home')
+  mkdirSync(join(home, '.local', 'bin'), { recursive: true })
+  const bare = ['/usr/bin', '/bin']
+  const { app } = await packaged.launch({ env: { HOME: home, PATH: bare.join(delimiter), SHELL: silentShell(), MOLDA_TEST_LOGIN_PATH: '1' } })
+  try {
+    // `/usr/local/bin` is there on any Linux, and the person's own `~/.claude/local` is not under this home.
+    expect(await app.evaluate(() => process.env.PATH)).toBe([...bare, join(home, '.local', 'bin'), '/usr/local/bin'].join(delimiter))
+  } finally {
+    await app.close()
   }
 })
 

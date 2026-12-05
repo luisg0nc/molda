@@ -19,7 +19,7 @@ let parts: HostParts
 let loader: Loader
 
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), 'molda-states-')))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda states-')))
   parts = { calls: new ToolCalls(), cacheOf: (id) => id, jobs: new Jobs(), switchedOn: () => true, itemFrame: () => null, placeItem: async () => {}, builds:{ latest: () => [], request: () => {}, standing: (item) => ({ item, status: 'idle', number: null, stale: false }), current: async () => false, out: () => null, hold: async (_item, fn) => fn(new AbortController().signal) }, registry: new ToolRegistry(), readiness: new ReadinessBook(), project: () => undefined, sceneChanged: () => {}, items: () => [], domain: new HostDomain(), ui: new UiCalls({ name: (id) => id, project: () => null }), engines: new Engines(), log: () => {} }
   loader = new Loader({ hostFor: (manifest, dir) => makeMainHost(manifest, dir, parts), activated: (id) => activated(id, parts), released: (id) => release(id, parts), log: () => {} })
 })

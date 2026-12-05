@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import { access, lstat, mkdir, readdir, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
+import { isFinderFile } from '../shared/finderFiles'
 import { APP_TITLE } from '../shared/app'
 import type { StartResult } from '../shared/bridge'
 import { MAX_ENTRY_TEXT } from '../shared/brief'
@@ -85,7 +86,7 @@ async function whyTaken(parent: string, name: string): Promise<string | null> {
   const path = join(parent, name)
   const there = await lstat(path)
   if (!there.isDirectory()) return `A ${there.isSymbolicLink() ? 'link' : 'file'} \`${name}\` is there already.`
-  return (await readdir(path)).length === 0 ? null : `A folder \`${name}\` is there already, and it is not empty.`
+  return (await readdir(path)).every(isFinderFile) ? null : `A folder \`${name}\` is there already, and it is not empty.`
 }
 
 /** Makes the folder `<parent>/<name>`, or takes the empty one that is there, and answers with the project it is. */

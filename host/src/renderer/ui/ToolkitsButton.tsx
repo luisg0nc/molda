@@ -3,7 +3,7 @@
 // shows its words and no more.
 
 import { useEffect, useRef, useState } from 'react'
-import { pressed } from '../../shared/keys'
+import { pressed } from '../state/keys'
 import type { ProjectToolkit, ToolkitLight } from '../../shared/toolkits'
 import { Popover } from './Popover'
 import { lightWords, ProjectToolkits, type ProjectToolkitsProps } from './ProjectToolkits'

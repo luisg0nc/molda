@@ -11,6 +11,21 @@ import { REPOSITORY } from '../site.mjs'
 import { tagsOf } from '../model/tags.mjs'
 import '../styles/home.css'
 import '../styles/mascot.css'
+// The files of the fonts this page draws with, which `Base.astro` names the faces of. They are asked for from the head,
+// so that `load` waits for them: a browser puts a reloaded page's scroll back about then, and a font that came later
+// would move the reader by as much as the page shrinks under it (`test/story.test.mjs`).
+import barlow400 from '@fontsource/barlow/files/barlow-latin-400-normal.woff2?url'
+import barlowExt400 from '@fontsource/barlow/files/barlow-latin-ext-400-normal.woff2?url'
+import barlow500 from '@fontsource/barlow/files/barlow-latin-500-normal.woff2?url'
+import barlow600 from '@fontsource/barlow/files/barlow-latin-600-normal.woff2?url'
+import barlowExt600 from '@fontsource/barlow/files/barlow-latin-ext-600-normal.woff2?url'
+import barlow700 from '@fontsource/barlow/files/barlow-latin-700-normal.woff2?url'
+import condensed700 from '@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-700-normal.woff2?url'
+import condensedExt700 from '@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-ext-700-normal.woff2?url'
+import mono400 from '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2?url'
+import mono500 from '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2?url'
+
+const fonts = [barlow400, barlowExt400, barlow500, barlow600, barlowExt600, barlow700, condensed700, condensedExt700, mono400, mono500]
 
 const icons = import.meta.glob('../../../toolkits/{torno,pino,limite}/icons/{torno,pino,limite}.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const icon = (id: string) => icons[`../../../toolkits/${id}/icons/${id}.svg`]
@@ -19,20 +34,24 @@ const { study, link } = made
 const tags = tagsOf(made)
 const ramp = `linear-gradient(90deg, ${study.ramp.map((stop) => `${stop.colour} ${stop.at * 100}%`).join(', ')})`
 ---
-<Base title="MOLDA, a workbench for making things with Claude Code" description="A Linux desktop app where Claude Code builds CAD parts and circuit boards in your project folder, and checks that they fit." bodyClass="home">
+<Base title="MOLDA, a workbench for making things with Claude Code" description="A desktop app for Linux and Apple silicon Macs where Claude Code builds CAD parts and circuit boards in your project folder, and checks that they fit." bodyClass="home">
   <div class="viewport" aria-hidden="true">
     <canvas></canvas>
     <svg class="leads"></svg>
     <div class="labels"></div>
   </div>
 
+  <Fragment slot="head">
+    {fonts.map((href) => <link rel="preload" as="font" type="font/woff2" href={href} crossorigin="anonymous" />)}
+  </Fragment>
+
   <main id="main">
     <section class="chapter first" data-view="whole">
       <Still view="whole" first alt="The demo project, drawn as a technical drawing: a printed box with six buttons, held on a clamp arm." />
       <div class="copy">
         <h1>Things made of parts that have to fit</h1>
-        <p>MOLDA is a Linux workbench where Claude Code builds the case, the board inside it and the arm that holds it, in one project, and checks them against each other.</p>
-        <p class="act"><a class="btn primary" href="/install/">Install for Linux</a> <a class="btn" href="/#how-it-works">How it works</a></p>
+        <p>MOLDA is a workbench where Claude Code builds the case, the board inside it and the arm that holds it, in one project, and checks them against each other.</p>
+        <p class="act"><a class="btn primary" href="/install/">Install MOLDA</a> <a class="btn" href="/#how-it-works">How it works</a></p>
         <p class="fine">The model is a <a href={`${REPOSITORY}/tree/main/site/demo`}>demo project</a>, built by MOLDA's own toolkits. Its board isn't routed, and nobody has made it.</p>
       </div>
       <p class="cue">Scroll to take it apart</p>
@@ -95,7 +114,7 @@ const ramp = `linear-gradient(90deg, ${study.ramp.map((stop) => `${stop.colour} 
         <div class="cols">
           <div>
             <h3>Install</h3>
-            <p>An AppImage for x86-64 Linux with the three toolkits and uv inside. You bring Claude Code, signed in. pino needs KiCad 10, and limite needs CalculiX.</p>
+            <p>An AppImage for x86-64 Linux, or a disk image for an Apple silicon Mac as a preview, with the three toolkits and uv inside. You bring Claude Code, signed in. pino needs KiCad 10, and limite needs CalculiX.</p>
             <a class="btn primary" href="/install/">Install, step by step</a>
           </div>
           <div>

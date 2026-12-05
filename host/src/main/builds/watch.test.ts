@@ -106,6 +106,11 @@ describe('watchSources', () => {
     ).toBe(true)
   })
 
+  // Pinned for macOS, where Finder writes these: a name that starts with a dot is already passed over.
+  test('a .DS_Store in an item does not start a build', async () => {
+    expect(await quietIn(() => ['todo/.DS_Store', 'todo/._proof.md', 'todo/parts/._a.md'].forEach((path) => put(path)))).toBe(true)
+  })
+
   test('a link out of the item is not followed', async () => {
     mkdirSync(join(temp, 'outside'))
     writeFileSync(join(temp, 'outside/a.md'), 'one')
@@ -223,6 +228,42 @@ describe('watchSources', () => {
       put('common/b.py')
       await hears('todo')
     })
+  })
+
+  // The system's watch of macOS drops what it has not yet told of when another watch of a folder starts or stops.
+  test('on a Mac one watch of the system serves every item, and a source whose event was lost is heard with the next', async () => {
+    await watch.close()
+    let opened = 0
+    let say: (path: string) => void = () => {}
+    watch = watchSources(project, (item) => heard.push(item), () => {}, 'darwin', (_root, onEvent) => {
+      opened++
+      say = onEvent
+      return () => {}
+    })
+    watch.set([folder('todo'), { ...folder('other'), shared: ['common/*.py'] }], [join(project, 'todo'), join(project, 'other')])
+    await watch.ready()
+    put('todo/parts/a.md')
+    put('common/p1s.py')
+    put('todo/a.py')
+    await settle()
+    expect(take()).toEqual([])
+    say('common')
+    await hears('other')
+    await settle()
+    expect(take()).toEqual(['other'])
+    // Of the two in `todo`, one event comes: the other's folder is new there, and is looked at with it.
+    say('todo/a.py')
+    await hears('todo')
+    await settle()
+    expect(take()).toEqual(['todo'])
+    watch.set([folder('other')], [join(project, 'todo'), join(project, 'other')])
+    await settle()
+    put('todo/b.md')
+    put('other/b.md')
+    say('other/b.md')
+    await hears('other')
+    expect(take()).toEqual(['other'])
+    expect(opened).toBe(1)
   })
 
   test('nothing is heard once it is closed', async () => {

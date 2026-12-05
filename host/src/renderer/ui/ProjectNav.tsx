@@ -3,7 +3,7 @@
 
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { readCompareView } from '../../shared/compare'
-import { hint } from '../../shared/keys'
+import { hint } from '../state/keys'
 import type { ItemState } from '../../shared/items'
 import type { ViewName } from '../../shared/views'
 import { type Builds, lastBuildWords } from '../state/builds'

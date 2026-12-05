@@ -14,7 +14,7 @@ let root: string
 let into: string
 
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), 'molda-archive-')))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda archive-')))
   into = join(root, 'into')
   await mkdir(into)
 })

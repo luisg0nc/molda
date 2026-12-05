@@ -3,8 +3,8 @@
 /** Whether the animated mascot stands in place of the word "Claude" in each toolkit's line. Off, the word stands. */
 export const MASCOT = true
 
-/** The release the install page names. Its files are what CI's Package job makes. */
-export const VERSION = '1.0.0'
+/** The release the install page names. Its files are what CI's Package job and the Mac's workflow make. */
+export const VERSION = '1.1.0'
 
 export const REPOSITORY = 'https://github.com/luisg0nc/molda'
 export const RELEASES = `${REPOSITORY}/releases/latest`
@@ -36,7 +36,7 @@ export const TOOLKITS_PAGE = [
   },
   {
     id: 'limite',
-    needs: 'CalculiX 2.20 or later, which you install. gmsh comes with the setup but needs a few system libraries, libGLU.so.1 among them. limite also needs torno switched on.',
+    needs: 'CalculiX 2.20 or later, which you install. gmsh comes with the setup, and on Linux needs a few system libraries, libGLU.so.1 among them. limite also needs torno switched on.',
     manual: chapter('limite'),
     repository: ownRepository('limite')
   }
