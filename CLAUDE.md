@@ -144,7 +144,9 @@ there or names none of those missing, those specs and the site's build fail with
 - The home page asks for each font it draws with from its head (`pages/index.astro`): `load` then waits for them, and a
   reload part way down ends where it was left. A font first asked for as the page is laid out may come after the browser
   has put the scroll back, and the reader then moves by as much as the page above shrinks. `test/story.test.mjs` holds
-  that the head's list is what the page asks for: a face added to or dropped from the page changes it.
+  that the head's list is what the page asks for when it is handed over with those preloads taken out, since a preload
+  fetches its file whether or not anything is drawn with it: a face the page begins or ceases to draw with fails the test
+  until the list says so.
 - `test/links.test.mjs` lists every address the site ever had, and each still answers.
 - The home page's model is a real MOLDA build of `site/demo/sim-panel/`, kept in `public/model/` and made by hand
   (`site/demo/README.md`). `test/model.test.mjs` holds its size and that it was made from the demo as it is: change a

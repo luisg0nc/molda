@@ -111,15 +111,18 @@ function kicadRanIn(profile: string): string[] {
 
 // macOS runs a quarantined app from a read-only folder that is another at each start. What was made at one has to serve
 // at the next, with nothing synced again, and with nothing at the first path any more. Where KiCad is installed, its
-// checks have to pass from the second path too.
+// checks have to pass from the second path too, and under CI the outside programs have to be there.
 test('started from a copy at a second path, the app uses the environment made at the first', async () => {
+  const standing = outsideStanding({ home: homedir(), env: process.env, exists: existsSync })
+  if (standing.fail !== undefined) throw new Error(standing.fail)
+  // The environment's half needs none of them, so it runs where KiCad's is passed over.
+  const kicad = hasKicad(existsSync)
+  if (!kicad) console.log(`pino's checks of KiCad skipped, asked of neither copy: ${standing.skip}`)
   // The sync fetches from the network, and a Python too on a computer with none that will do.
   test.setTimeout(15 * 60_000)
   const profile = tempFolder('profile')
   const environment = (page: Page) => checkOf(page, 'pino', 'environment')
 
-  const kicad = hasKicad(existsSync)
-  if (!kicad) console.log("KiCad is not installed here: pino's checks of it are not asked of either copy")
   let said: Awaited<ReturnType<typeof ofKicad>> = []
 
   const first = copyOfApp('first')
