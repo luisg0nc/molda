@@ -104,6 +104,7 @@ import { ViewDesk, windowAsker } from './window'
 //   MOLDA_TEST_PARENT=<dir>  under test, the folder the dialog for where a new project goes answers with
 //   MOLDA_TEST_FILE=<path>   under test, the file the dialog for a toolkit's new item answers with
 //   MOLDA_TEST_SHELF=<dir>   under test, the folder the dialog for the shelf's folder answers with
+//   MOLDA_TEST_LOGIN_PATH=1  under test, the login shell is asked for its PATH as at a person's start (`loginPath.ts`)
 //   MOLDA_DEBUG=1            print where the MCP server is, and the command line and the hooks of every session
 
 const isMac = process.platform === 'darwin'

@@ -32,7 +32,7 @@ const SETTINGS = fileURLToPath(new URL('settings.sh', import.meta.url))
 const MACOS = 'macos.yml'
 const templated = (id) => readFile(new URL(`templates/${id}/.github/workflows/${MACOS}`, import.meta.url), 'utf8')
 
-/** The commands each toolkit's job for the Mac runs, in this order: the outside programs are the manual's own words. */
+/** The commands each repository's job for the Mac runs, in this order: the outside programs are the manual's own words. */
 const AFTER = (pytest, script) => [
   'pnpm install --frozen-lockfile',
   'pnpm test',
@@ -44,6 +44,15 @@ const AFTER = (pytest, script) => [
   `node test/${script}`
 ]
 const ON_THE_MAC = {
+  // MOLDA's installs what pino and limite need of a person's computer, for its packaged specs.
+  molda: [
+    'brew install --cask kicad',
+    'said="$(kicad-cli version)"',
+    'brew install micromamba',
+    'micromamba create --yes --prefix "$HOME/.local/share/calculix" --channel conda-forge calculix=2.24',
+    'mkdir -p ~/.local/bin',
+    'ln -s "$HOME/.local/share/calculix/bin/ccx" ~/.local/bin/ccx'
+  ],
   // torno's real build runs twice: keeping every build, and as a person has it, where a runner of 7 GiB has no room
   // for a trial.
   torno: [
@@ -311,9 +320,12 @@ function macRules(repo, read) {
 
     test('macos.yml starts by hand, for a pull request into main and each week', async () => {
       const on = block(await read(), 'on') ?? []
-      assert.deepEqual(on.slice(0, 4), ['  workflow_dispatch:', '  pull_request:', '    branches: [main]', '  schedule:'])
-      assert.equal(on.length, 5, on.join('\n'))
-      assert.match(on[4], /^ {4}- cron: '\d{1,2} \d{1,2} \* \* [0-6]'$/)
+      const byHand = ['  workflow_dispatch:', '    inputs:', '      outside_programs:']
+      assert.deepEqual(on.slice(0, 3), byHand, on.join('\n'))
+      assert.match(on[3], /^ {8}description: \S/)
+      assert.deepEqual(on.slice(4, 9), ['        type: boolean', '        default: true', '  pull_request:', '    branches: [main]', '  schedule:'])
+      assert.equal(on.length, 10, on.join('\n'))
+      assert.match(on[9], /^ {4}- cron: '\d{1,2} \d{1,2} \* \* [0-6]'$/)
     })
 
     test('macos.yml installs from the lock, typechecks, tests, packages and reads the package', async () => {
@@ -323,9 +335,38 @@ function macRules(repo, read) {
         'pnpm typecheck',
         'pnpm test',
         'pnpm package',
+        'brew install --cask kicad',
+        '|',
+        'brew install micromamba',
+        'micromamba create --yes --prefix "$HOME/.local/share/calculix" --channel conda-forge calculix=2.24',
+        '|',
+        '|',
         'pnpm -C host test:package',
         'shasum -a 256 MOLDA-*.dmg MOLDA-*.zip > SHA256SUMS-macos && cat SHA256SUMS-macos'
       ])
+    })
+
+    // What the packaged specs need of a person's computer, there before they run, in the manual's own words.
+    test('macos.yml installs the outside programs as the manual says before the package is read', async () => {
+      const run = commands(await job('macos'))
+      let from = run.indexOf('pnpm package')
+      for (const command of [...ON_THE_MAC.molda, 'pnpm -C host test:package']) {
+        const at = run.indexOf(command, from)
+        assert.ok(at >= 0, `it does not run, in its place: ${command}`)
+        from = at + 1
+      }
+    })
+
+    // Only a run asked for by hand can leave them out: on a pull request and each week they are installed. The specs
+    // are told by the same word (scripts/outside-programs.mjs).
+    test('macos.yml leaves the outside programs out only where a run by hand asks for that', async () => {
+      const text = await job('macos')
+      assert.match(text, /^ {4}env:\n(?: {6}#.*\n)* {6}MOLDA_OUTSIDE_PROGRAMS: \$\{\{ github\.event_name == 'workflow_dispatch' && !inputs\.outside_programs && 'off' \|\| 'on' \}\}$/m)
+      const INSTALLED = /^(?: {8})?if: steps\.lock\.outputs\.empty != 'true' && env\.MOLDA_OUTSIDE_PROGRAMS != 'off'$/m
+      const these = steps(text).filter((step) => INSTALLED.test(step)).flatMap((step) => commands(`      - ${step}`))
+      for (const command of ON_THE_MAC.molda) assert.ok(these.includes(command), `not under the switch: ${command}`)
+      const others = steps(text).filter((step) => !INSTALLED.test(step)).flatMap((step) => commands(`      - ${step}`))
+      assert.deepEqual(others.filter((line) => /kicad|micromamba|ccx/.test(line)), [])
     })
 
     // The typecheck and the unit tests need no package, so an empty lock leaves them running.
@@ -353,6 +394,8 @@ function macRules(repo, read) {
     test('macos.yml runs the whole e2e suite in a job of its own', async () => {
       assert.deepEqual(runs(await job('e2e')), ['pnpm install --frozen-lockfile', 'pnpm -C host exec install-electron', 'pnpm test:e2e'])
     })
+    kicadRule(read)
+    ccxRule(read)
     return
   }
 
@@ -417,34 +460,38 @@ function macRules(repo, read) {
     })
   }
 
-  if (repo === 'pino') {
-    test('macos.yml fails with a KiCad that is not 10', async () => {
-      const check = scripts(await read()).find((script) => script.includes('kicad-cli version'))
-      assert.ok(check, 'no step asks kicad-cli its version')
-      for (const [says, passes] of [['10.0.8', true], ['9.0.5', false], ['110.0', false]]) {
-        const done = await runStep(check, 'bin/kicad-cli', says, 0)
-        assert.equal(done.status === 0, passes, `${says}: ${done.stdout}${done.stderr}`)
-        assert.ok(done.stdout.includes(says), 'the version is printed')
-      }
-    })
-  }
+  if (repo === 'pino') kicadRule(read)
+  if (repo === 'limite') ccxRule(read)
+}
 
-  if (repo === 'limite') {
-    // `ccx -v` exits 201, so its words are what tell.
-    test('macos.yml fails where the linked ccx does not start or is not 2.24', async () => {
-      const check = scripts(await read()).find((script) => script.includes('.local/bin/ccx" -v'))
-      assert.ok(check, 'no step starts the linked ccx')
-      for (const [says, code, passes] of [
-        ['This is Version 2.24', 201, true],
-        ['This is Version 2.23', 201, false],
-        ['dyld: Library not loaded', 134, false]
-      ]) {
-        const done = await runStep(check, '.local/bin/ccx', says, code)
-        assert.equal(done.status === 0, passes, `${says}: ${done.stdout}${done.stderr}`)
-        assert.ok(done.stdout.includes(says), 'what ccx says is printed')
-      }
-    })
-  }
+/** The step that asks the installed KiCad its version, as it runs. */
+function kicadRule(read) {
+  test('macos.yml fails with a KiCad that is not 10', async () => {
+    const check = scripts(await read()).find((script) => script.includes('kicad-cli version'))
+    assert.ok(check, 'no step asks kicad-cli its version')
+    for (const [says, passes] of [['10.0.8', true], ['9.0.5', false], ['110.0', false]]) {
+      const done = await runStep(check, 'bin/kicad-cli', says, 0)
+      assert.equal(done.status === 0, passes, `${says}: ${done.stdout}${done.stderr}`)
+      assert.ok(done.stdout.includes(says), 'the version is printed')
+    }
+  })
+}
+
+/** The step that starts the linked ccx, as it runs. `ccx -v` exits 201, so its words are what tell. */
+function ccxRule(read) {
+  test('macos.yml fails where the linked ccx does not start or is not 2.24', async () => {
+    const check = scripts(await read()).find((script) => script.includes('.local/bin/ccx" -v'))
+    assert.ok(check, 'no step starts the linked ccx')
+    for (const [says, code, passes] of [
+      ['This is Version 2.24', 201, true],
+      ['This is Version 2.23', 201, false],
+      ['dyld: Library not loaded', 134, false]
+    ]) {
+      const done = await runStep(check, '.local/bin/ccx', says, code)
+      assert.equal(done.status === 0, passes, `${says}: ${done.stdout}${done.stderr}`)
+      assert.ok(done.stdout.includes(says), 'what ccx says is printed')
+    }
+  })
 }
 
 // The templates themselves, which this tree holds whether or not a toolkit's repository is at hand.

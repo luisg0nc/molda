@@ -1,5 +1,5 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyLoginPath, fallbackDirs, mergedPath, pathBetweenMarkers, shellPath } from './loginPath'
@@ -77,6 +77,25 @@ describe('applyLoginPath', () => {
     const env: NodeJS.ProcessEnv = { ...login(), MOLDA_TEST: '1' }
     await applyLoginPath(env)
     expect(env.PATH).toBe('/usr/bin')
+  })
+  // For a spec of what a start from Finder finds (`e2e/packaged.mac.spec.ts`).
+  it('asks the shell under test where the test asks for it, and with no answer adds the usual folders', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const env: NodeJS.ProcessEnv = { PATH: '/no/such/bin', SHELL: shellScript('exec sleep 30'), MOLDA_TEST: '1', MOLDA_TEST_LOGIN_PATH: '1' }
+    await applyLoginPath(env, 300)
+    expect(env.PATH).toBe(mergedPath(null, '/no/such/bin', homedir(), existsSync))
+    // The usual folders are there on any computer that runs this: `/usr/local/bin` at least.
+    expect(env.PATH).not.toBe('/no/such/bin')
+    expect(err).toHaveBeenCalledOnce()
+    err.mockRestore()
+  })
+  it('without MOLDA_TEST the switch of the tests does nothing', async () => {
+    const without = login()
+    const withIt: NodeJS.ProcessEnv = { ...without, MOLDA_TEST_LOGIN_PATH: '1' }
+    const withNothing: NodeJS.ProcessEnv = { ...without, MOLDA_TEST_LOGIN_PATH: '0' }
+    for (const env of [without, withIt, withNothing]) await applyLoginPath(env)
+    expect(without.PATH!.startsWith('/z:/usr/bin')).toBe(true)
+    expect([withIt.PATH, withNothing.PATH]).toEqual([without.PATH, without.PATH])
   })
   it("sets the PATH to the login shell's", async () => {
     const env = login()
