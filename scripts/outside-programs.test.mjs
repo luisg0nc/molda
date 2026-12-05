@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { outsideStanding } from './outside-programs.mjs'
+import { hasKicad, heldWords, outsideStanding } from './outside-programs.mjs'
 
 const HOME = '/srv/me'
 const CCX = `${HOME}/.local/bin/ccx`
@@ -39,6 +39,43 @@ test('under CI with the programs turned off by hand, the specs are skipped and s
   const answer = standing([], { CI: 'true', MOLDA_OUTSIDE_PROGRAMS: 'off' })
   assert.deepEqual(Object.keys(answer), ['skip'])
   assert.match(answer.skip, /turned off by hand/)
+})
+
+test('KiCad is there with kicad-cli in either of its places', () => {
+  for (const kicad of [LINKED, IN_THE_APP]) assert.equal(hasKicad((path) => path === kicad), true)
+  assert.equal(hasKicad((path) => path === CCX), false)
+})
+
+const SETTINGS = '/cache/toolkits/pino/kicad/config/10.0/kicad_common.json'
+const COPY = '/tmp/a copy/MOLDA.app'
+const settings = (more = {}) => JSON.stringify({ system: { working_dir: `${COPY}/Contents/engine`, language: 'Default' }, ...more })
+
+test("of KiCad's settings in pino's cache, the folder kicad-cli ran in is taken out, and nothing else", () => {
+  const held = heldWords(SETTINGS, settings())
+  assert.ok(!held.includes(COPY))
+  assert.deepEqual(JSON.parse(held), { system: { language: 'Default' } })
+})
+
+test('a second key of that file with the path is still held', () => {
+  for (const more of [{ working_dir: COPY }, { other: { working_dir: COPY } }, { recent: [`${COPY}/x`] }]) {
+    assert.ok(heldWords(SETTINGS, settings(more)).includes(COPY), JSON.stringify(more))
+  }
+})
+
+test('any other file is held whole, that name elsewhere too', () => {
+  for (const file of [
+    '/envs/pino/kicad/config/10.0/kicad_common.json',
+    '/cache/toolkits/limite/kicad/config/10.0/kicad_common.json',
+    '/cache/toolkits/pino/kicad/config/10.0/pcbnew.json',
+    '/cache/toolkits/pino/kicad/config/10.0/old/kicad_common.json',
+    `/envs${SETTINGS}`
+  ]) {
+    assert.equal(heldWords(file, settings()), settings(), file)
+  }
+})
+
+test('settings that are no JSON are held as they are', () => {
+  assert.equal(heldWords(SETTINGS, `{ "working_dir": "${COPY}"`), `{ "working_dir": "${COPY}"`)
 })
 
 test('any other word of the switch turns nothing off', () => {

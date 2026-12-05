@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
 import { THREE_VERSION } from '../../sdk/src/version'
 import { calls, goToRoom } from '../e2e/helpers'
-import { tempFolder, tempProject } from '../e2e/launch'
+import { silentShell, tempFolder, tempProject } from '../e2e/launch'
 import { discard, unpacked } from './launch'
 
 // The package carries no toolkit's test folder: the stand-in engine is the fetched one of the repository.
@@ -192,6 +192,21 @@ test("pino's engine syncs from read-only resources, then starts after the folder
     expect((await toolkit(again.page, 'pino'))?.dir).toBe(join(packaged.resources, 'toolkits', 'pino'))
   } finally {
     await again.app.close()
+  }
+})
+
+// A start from a desktop entry may have a bare PATH and a login shell that is too slow to say more.
+test('with a bare PATH and a login shell that gives no answer, the usual folders are added', async () => {
+  const packaged = unpacked()
+  const home = tempFolder('home')
+  mkdirSync(join(home, '.local', 'bin'), { recursive: true })
+  const bare = ['/usr/bin', '/bin']
+  const { app } = await packaged.launch({ env: { HOME: home, PATH: bare.join(delimiter), SHELL: silentShell(), MOLDA_TEST_LOGIN_PATH: '1' } })
+  try {
+    // `/usr/local/bin` is there on any Linux, and the person's own `~/.claude/local` is not under this home.
+    expect(await app.evaluate(() => process.env.PATH)).toBe([...bare, join(home, '.local', 'bin'), '/usr/local/bin'].join(delimiter))
+  } finally {
+    await app.close()
   }
 })
 

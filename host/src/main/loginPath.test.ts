@@ -89,6 +89,14 @@ describe('applyLoginPath', () => {
     expect(err).toHaveBeenCalledOnce()
     err.mockRestore()
   })
+  it('without MOLDA_TEST the switch of the tests does nothing', async () => {
+    const without = login()
+    const withIt: NodeJS.ProcessEnv = { ...without, MOLDA_TEST_LOGIN_PATH: '1' }
+    const withNothing: NodeJS.ProcessEnv = { ...without, MOLDA_TEST_LOGIN_PATH: '0' }
+    for (const env of [without, withIt, withNothing]) await applyLoginPath(env)
+    expect(without.PATH!.startsWith('/z:/usr/bin')).toBe(true)
+    expect([withIt.PATH, withNothing.PATH]).toEqual([without.PATH, without.PATH])
+  })
   it("sets the PATH to the login shell's", async () => {
     const env = login()
     await applyLoginPath(env)

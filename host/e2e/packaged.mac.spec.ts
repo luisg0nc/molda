@@ -4,13 +4,13 @@
 // limite's engines, which need little beside torno's. The last test needs KiCad and CalculiX installed as the manual
 // says (`scripts/outside-programs.mjs`), and runs their real programs through the two engines' own checks.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron, expect, type Page, test } from '@playwright/test'
-import { ccxLink, outsideStanding } from '../../scripts/outside-programs.mjs'
+import { ccxLink, hasKicad, heldWords, outsideStanding } from '../../scripts/outside-programs.mjs'
 import { calls, goToRoom, needsToolkits, needsWebGL, newSession, toolkitList } from './helpers'
-import { drawn, type Launched, type LaunchOptions, runEnv, tempFolder, tempProject } from './launch'
+import { drawn, type Launched, type LaunchOptions, runEnv, silentShell, tempFolder, tempProject } from './launch'
 
 test.skip(process.platform !== 'darwin', 'the packaged app of a Mac')
 
@@ -91,19 +91,46 @@ test('the packaged app opens a project, a build ends and the scene draws', async
   }
 })
 
+/** How pino's two checks of KiCad stand, with what each found. */
+const ofKicad = (page: Page) =>
+  Promise.all(
+    ['kicad', 'libraries'].map(async (check) => {
+      const state = await checkOf(page, 'pino', check)
+      return { check, ok: state?.ok, found: state?.found }
+    })
+  )
+
+/** The folder KiCad last wrote down that kicad-cli ran in, in each of its settings in pino's cache. */
+function kicadRanIn(profile: string): string[] {
+  const config = join(profile, 'cache', 'toolkits', 'pino', 'kicad', 'config')
+  return readdirSync(config)
+    .map((version) => join(config, version, 'kicad_common.json'))
+    .filter((file) => existsSync(file))
+    .map((file) => (JSON.parse(readFileSync(file, 'utf8')) as { system: { working_dir: string } }).system.working_dir)
+}
+
 // macOS runs a quarantined app from a read-only folder that is another at each start. What was made at one has to serve
-// at the next, with nothing synced again.
+// at the next, with nothing synced again, and with nothing at the first path any more. Where KiCad is installed, its
+// checks have to pass from the second path too.
 test('started from a copy at a second path, the app uses the environment made at the first', async () => {
   // The sync fetches from the network, and a Python too on a computer with none that will do.
   test.setTimeout(15 * 60_000)
   const profile = tempFolder('profile')
   const environment = (page: Page) => checkOf(page, 'pino', 'environment')
 
+  const kicad = hasKicad(existsSync)
+  if (!kicad) console.log("KiCad is not installed here: pino's checks of it are not asked of either copy")
+  let said: Awaited<ReturnType<typeof ofKicad>> = []
+
   const first = copyOfApp('first')
   const made = await launchCopy(first, { profile })
   try {
     await goToRoom(made.page, 'Toolkits')
     await makeEnvironment(made.page, 'pino')
+    if (kicad) {
+      await expect.poll(async () => (await ofKicad(made.page)).map((one) => one.ok), { timeout: 60_000 }).toEqual([true, true])
+      said = await ofKicad(made.page)
+    }
   } finally {
     await made.app.close()
   }
@@ -113,18 +140,28 @@ test('started from a copy at a second path, the app uses the environment made at
 
   const second = copyOfApp('second')
   discard(first)
-  // Nothing MOLDA or the toolkit keeps names the folder the toolkit was in. `grep` ends with 1 when no file names it.
+  expect(existsSync(first)).toBe(false)
+  // So the second copy starts with KiCad's own note of where kicad-cli ran pointing at nothing.
+  if (kicad) expect(kicadRanIn(profile)).toEqual([expect.stringContaining(first)])
+  // Nothing MOLDA or the toolkit keeps names the folder the toolkit was in, but for one value of one file: KiCad writes
+  // the folder kicad-cli ran in into its own settings in pino's cache. pino never reads it and kicad-cli does not use it
+  // (luisg0nc/pino#31). The rest of that file is held too (`heldWords`). `grep` ends with 1 when no file names the
+  // folder, with 0 when one does and with 2 for a folder that is not there.
   const kept = ['envs', 'cache/toolkits'].map((under) => join(profile, under)).filter((folder) => existsSync(folder))
   expect(kept).toContain(join(profile, 'envs'))
   const grep = spawnSync('grep', ['-rlF', '--', first, ...kept], { encoding: 'utf8' })
+  expect([0, 1]).toContain(grep.status)
   // A failure says which files, and what is around the first mention in each.
-  const naming = grep.stdout.split('\n').filter(Boolean)
-  const around = naming.slice(0, 8).map((file) => {
-    const words = readFileSync(file, 'latin1')
+  const naming = grep.stdout
+    .split('\n')
+    .filter(Boolean)
+    .map((file) => ({ file: file.slice(profile.length), words: heldWords(file.slice(profile.length), readFileSync(file, 'utf8')) }))
+    .filter(({ words }) => words.includes(first))
+  const around = naming.slice(0, 8).map(({ file, words }) => {
     const at = words.indexOf(first)
-    return `${file.slice(profile.length)}: ${JSON.stringify(words.slice(Math.max(0, at - 160), at + first.length + 80))}`
+    return `${file}: ${JSON.stringify(words.slice(Math.max(0, at - 160), at + first.length + 80))}`
   })
-  expect({ status: grep.status, files: naming.length, around }).toEqual({ status: 1, files: 0, around: [] })
+  expect({ files: naming.length, around }).toEqual({ files: 0, around: [] })
 
   // With no network for uv and an empty cache of its own, a sync here could not end well.
   const again = await launchCopy(second, { profile, env: { UV_OFFLINE: '1', UV_CACHE_DIR: tempFolder('uv') } })
@@ -133,6 +170,8 @@ test('started from a copy at a second path, the app uses the environment made at
     // The check has asked the engine who it is, started with `sync: false`.
     expect((await environment(again.page))?.found).toMatch(/^pino-kernel \S+$/)
     expect((await toolkit(again.page, 'pino'))?.dir).toBe(join(second, 'Contents', 'Resources', 'toolkits', 'pino'))
+    // The same words as from the first: kicad-cli answers as it did, with the folder it noted gone.
+    if (kicad) await expect.poll(() => ofKicad(again.page), { timeout: 60_000 }).toEqual(said)
   } finally {
     await again.app.close()
   }
@@ -155,10 +194,7 @@ test('opened as from Finder, with a login shell that gives no answer, the toolki
   const home = tempFolder('home')
   mkdirSync(join(home, '.local', 'bin'), { recursive: true })
   symlinkSync(ccxLink(homedir()), ccxLink(home))
-  // A login shell whose files hang: MOLDA stops waiting for it and has no PATH from it.
-  const shell = join(tempFolder('shell'), 'sh')
-  writeFileSync(shell, '#!/bin/sh\nexec /bin/sleep 60\n')
-  chmodSync(shell, 0o755)
+  const shell = silentShell()
   const finder = (env: Record<string, string>) => ({
     ...Object.fromEntries(Object.entries(env).filter(([name]) => FINDER_KEEPS.test(name))),
     PATH: FINDER_PATH.join(':'),
