@@ -21,7 +21,7 @@
 .how .bar b { font: 700 19px var(--font-name); margin-right: 8px; }
 .how .pill { padding: 4px 12px; border-radius: 999px; font-weight: 600; }
 .how .pill.on { background: var(--ink); color: var(--ground); }
-.how .bar-item { display: inline-flex; align-items: center; gap: 7px; font: 400 13px var(--font-mono); }
+.how .bar-item { display: inline-flex; align-items: center; gap: 7px; font: 500 13px var(--font-mono); }
 
 .how .map { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-content: start; padding: 18px; background-image: radial-gradient(circle, var(--dot) 1.4px, transparent 1.8px); background-size: 24px 24px; }
 .how .cables { display: none; }
@@ -71,7 +71,7 @@
 .how .ask p { margin: 4px 0 6px; font-weight: 600; font-size: 15px; }
 .how .ask button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; font-weight: 600; text-align: left; }
 .how .ask button:hover { background: var(--sunk); }
-.how .ask button small { color: var(--muted); font: 400 11px var(--font-mono); }
+.how .ask button small { color: var(--muted); font: 500 11px var(--font-mono); }
 .how.answered .ask { background-image: none; }
 .how.answered .ask .answers { padding: 4px 8px; border-radius: var(--radius-control); background: var(--sunk); font-weight: 600; }
 .how .composer { display: flex; align-items: center; justify-content: space-between; margin: 12px; padding: 8px 8px 8px 16px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--raised); color: var(--muted); }

@@ -22,7 +22,7 @@
 /* Words and a leader may come near the model: a halo of the ground's colour keeps both readable. */
 .tag b, .tag span { text-shadow: 0 0 3px var(--ground), 0 0 3px var(--ground), 0 0 6px var(--ground); }
 .tag b { font: 700 21px/1.1 var(--font-name); }
-.tag span { grid-column: 1 / -1; color: var(--muted); font: 400 12.5px var(--font-mono); }
+.tag span { grid-column: 1 / -1; color: var(--muted); font: 500 12.5px var(--font-mono); }
 .tag .dot { grid-row: 1; }
 .tag .dot + b { grid-column: 2; }
 .live .viewport { visibility: visible; }
