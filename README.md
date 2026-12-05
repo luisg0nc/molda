@@ -5,7 +5,7 @@
 <h1 align="center">MOLDA</h1>
 
 <p align="center">
-  A Linux desktop workbench where an AI coding agent builds things with toolkits.<br>
+  A desktop workbench where an AI coding agent builds things with toolkits.<br>
   Parts, circuit boards and their strength checks, together in one project.
 </p>
 
@@ -37,12 +37,13 @@
 </p>
 
 > [!NOTE]
-> MOLDA is new, and it runs on x86-64 Linux only. Expect rough edges, and please
+> MOLDA is new. It runs on x86-64 Linux, and on Apple silicon Macs as a preview: "built and smoke-tested by CI; a chat
+> with Claude was not tried on a Mac". An Intel Mac cannot run it. Expect rough edges, and please
 > [open an issue](https://github.com/luisg0nc/molda/issues) when you find one.
 
 ## Why MOLDA
 
-MOLDA is a Linux desktop workbench where an AI coding agent, Claude Code, builds things with toolkits. You open a
+MOLDA is a desktop workbench where an AI coding agent, Claude Code, builds things with toolkits. You open a
 project folder and chat with the agent there, and the toolkits MOLDA loads decide what it can build. A printed case,
 the circuit board inside it and a strength check of the arm that holds it can all be in one project.
 
@@ -72,15 +73,15 @@ made with torno, a button board made with pino and a study of the arm made with 
 
 ### Requirements
 
-- x86-64 Linux.
+- x86-64 Linux, or an Apple silicon Mac with macOS 13 or later.
 - [Claude Code](https://code.claude.com/docs), installed and signed in with your own account. MOLDA doesn't include
   the agent.
-- For the AppImage, `fusermount3` or `fusermount`. It doesn't need libfuse2.
+- For the AppImage on Linux, `fusermount3` or `fusermount`. It doesn't need libfuse2.
 - What each toolkit needs, in [the table below](#the-toolkits).
 
 ### Install
 
-Download the AppImage or the `.tar.gz` of the
+On Linux, download the AppImage or the `.tar.gz` of the
 [latest release](https://github.com/luisg0nc/molda/releases/latest), with its `SHA256SUMS`, and check what you took:
 
 ```sh
@@ -89,6 +90,10 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 The AppImage is one file: make it executable and run it. The `.tar.gz` is the same app as a folder to unpack, with the
 program `molda` in it.
+
+On a Mac, download the `.dmg` or the `.zip`, move MOLDA into Applications and follow
+[On macOS](docs/manual/install.md#on-macos): macOS stops the app the first time, and KiCad and CalculiX are installed
+another way there.
 
 [The install page](https://molda.luisg.me/install/) says the rest, and
 [what to do when the window's sandbox is off](docs/manual/install.md).
@@ -181,7 +186,8 @@ repository. Report a security problem in private, as [SECURITY.md](SECURITY.md) 
 
 ### Run it from source
 
-You need Linux, Node 22.12 or later, pnpm 10, uv for the toolkits' engines, and Claude Code installed and signed in.
+You need Linux or an Apple silicon Mac, Node 22.12 or later, pnpm 10, uv for the toolkits' engines, and Claude Code
+installed and signed in.
 
 ```sh
 pnpm install

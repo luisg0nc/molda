@@ -7,14 +7,15 @@ Nothing here runs from a test. Allow about half an hour, plus the first download
 ## Set up
 
 1. Install CalculiX, version 2.20 or later, with your distribution's package manager. Debian and Ubuntu call the package
-   `calculix-ccx`; other distributions may name it otherwise, or keep it in a community repository. limite looks for
+   `calculix-ccx`; other distributions may name it otherwise, or keep it in a community repository. On a Mac, use the steps of
+   [the install page](../manual/install.md#on-macos). limite looks for
    `ccx`, then for the newest `ccx_2.*`, on `PATH`.
 2. Start MOLDA with `pnpm start`. In the Toolkits room, press **Make it now** under torno (about 900 MB the first time)
    and under limite (gmsh's wheel, about 100 MB).
 3. Press **Check again** under limite.
 
-**Pass:** limite reads **Ready**, and its row shows the versions of limite's engine, gmsh and CalculiX. If gmsh does
-not start, the row names the system library it needs (such as `libGLU.so.1`). Install that and check again.
+**Pass:** limite reads **Ready**, and its row shows the versions of limite's engine, gmsh and CalculiX. On Linux, if
+gmsh does not start, the row names the system library it needs (such as `libGLU.so.1`). Install that and check again.
 
 ## The bracket
 
@@ -103,7 +104,8 @@ On the study's page:
 
 Ask Claude to set `mesh_mm` to 0.5 on one study. **Pass:** either the build is refused before CalculiX starts, with the
 `mesh_mm` that would fit, or it runs. While it runs you can keep chatting, and **Cancel** in the status line stops it,
-leaves no record, and `ccx` and gmsh are gone (`pgrep -af 'ccx|gmsh'` shows nothing).
+leaves no record, and `ccx` and gmsh are gone (`pgrep -af 'ccx|gmsh'`, on a Mac `pgrep -fl 'ccx|gmsh'`, shows
+nothing).
 
 ## Report back
 

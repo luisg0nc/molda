@@ -34,7 +34,7 @@ const { study, link } = made
 const tags = tagsOf(made)
 const ramp = `linear-gradient(90deg, ${study.ramp.map((stop) => `${stop.colour} ${stop.at * 100}%`).join(', ')})`
 ---
-<Base title="MOLDA, a workbench for making things with Claude Code" description="A Linux desktop app where Claude Code builds CAD parts and circuit boards in your project folder, and checks that they fit." bodyClass="home">
+<Base title="MOLDA, a workbench for making things with Claude Code" description="A desktop app for Linux and Apple silicon Macs where Claude Code builds CAD parts and circuit boards in your project folder, and checks that they fit." bodyClass="home">
   <div class="viewport" aria-hidden="true">
     <canvas></canvas>
     <svg class="leads"></svg>
@@ -50,8 +50,8 @@ const ramp = `linear-gradient(90deg, ${study.ramp.map((stop) => `${stop.colour} 
       <Still view="whole" first alt="The demo project, drawn as a technical drawing: a printed box with six buttons, held on a clamp arm." />
       <div class="copy">
         <h1>Things made of parts that have to fit</h1>
-        <p>MOLDA is a Linux workbench where Claude Code builds the case, the board inside it and the arm that holds it, in one project, and checks them against each other.</p>
-        <p class="act"><a class="btn primary" href="/install/">Install for Linux</a> <a class="btn" href="/#how-it-works">How it works</a></p>
+        <p>MOLDA is a workbench where Claude Code builds the case, the board inside it and the arm that holds it, in one project, and checks them against each other.</p>
+        <p class="act"><a class="btn primary" href="/install/">Install MOLDA</a> <a class="btn" href="/#how-it-works">How it works</a></p>
         <p class="fine">The model is a <a href={`${REPOSITORY}/tree/main/site/demo`}>demo project</a>, built by MOLDA's own toolkits. Its board isn't routed, and nobody has made it.</p>
       </div>
       <p class="cue">Scroll to take it apart</p>
@@ -114,7 +114,7 @@ const ramp = `linear-gradient(90deg, ${study.ramp.map((stop) => `${stop.colour} 
         <div class="cols">
           <div>
             <h3>Install</h3>
-            <p>An AppImage for x86-64 Linux with the three toolkits and uv inside. You bring Claude Code, signed in. pino needs KiCad 10, and limite needs CalculiX.</p>
+            <p>An AppImage for x86-64 Linux, or a disk image for an Apple silicon Mac as a preview, with the three toolkits and uv inside. You bring Claude Code, signed in. pino needs KiCad 10, and limite needs CalculiX.</p>
             <a class="btn primary" href="/install/">Install, step by step</a>
           </div>
           <div>

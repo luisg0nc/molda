@@ -9,33 +9,37 @@ const system = (await getEntry('docs', 'manual/install'))!
 const { Content: System } = await render({ ...system, rendered: { ...system.rendered!, html: system.rendered!.html.replace(/<h1\b[\s\S]*?<\/h1>/, '') } })
 const appImage = `MOLDA-${VERSION}-x86_64.AppImage`
 const archive = `MOLDA-${VERSION}-x86_64.tar.gz`
+const dmg = `MOLDA-${VERSION}-arm64.dmg`
+const zip = `MOLDA-${VERSION}-arm64.zip`
 const download = 'molda uv torno pino limite'
 ---
-<Quickstart title="Install MOLDA on Linux" description="Download MOLDA for x86-64 Linux, check its SHA-256, start the AppImage or the .tar.gz, and set up the toolkits.">
+<Quickstart title="Install MOLDA" description="Download MOLDA for x86-64 Linux or an Apple silicon Mac, check its SHA-256, start it, and set up the toolkits.">
   <h1>Install MOLDA</h1>
-  <p class="lede">MOLDA runs on x86-64 Linux. It comes as an AppImage, one file you run, and as a <code>.tar.gz</code> of the same app.</p>
+  <p class="lede">MOLDA runs on x86-64 Linux, where it comes as an AppImage, one file you run, and as a <code>.tar.gz</code> of the same app. It also runs on Apple silicon Macs, as a preview: <a href="#on-macos">On macOS</a> has the steps for a Mac.</p>
 
   <section id="download" data-lit={download} data-still data-say="All of this comes in the download.">
     <h2>Download</h2>
-    <p>Take these from the <a href={RELEASES}>latest release</a>. You need <code>SHA256SUMS</code> and one of the other two.</p>
+    <p>Take these from the <a href={RELEASES}>latest release</a>. You need <code>SHA256SUMS</code> and the one file for your computer that you want.</p>
     <table>
       <tr><th>File</th><th>What it is</th></tr>
-      <tr><td><code>{appImage}</code></td><td>The app in one file. torno, pino, limite and uv are inside.</td></tr>
-      <tr><td><code>{archive}</code></td><td>The same app as a folder to unpack, for when the AppImage won't start.</td></tr>
+      <tr><td><code>{appImage}</code></td><td>Linux: the app in one file. torno, pino, limite and uv are inside.</td></tr>
+      <tr><td><code>{archive}</code></td><td>Linux: the same app as a folder to unpack, for when the AppImage won't start.</td></tr>
+      <tr><td><code>{dmg}</code></td><td>Apple silicon Mac: a disk image with the app.</td></tr>
+      <tr><td><code>{zip}</code></td><td>Apple silicon Mac: the same app as a zip.</td></tr>
       <tr><td><code>SHA256SUMS</code></td><td>The SHA-256 of each file in the release.</td></tr>
     </table>
   </section>
 
   <section id="check" data-lit={download} data-still data-say="One hash covers all of it.">
     <h2>Check the file</h2>
-    <p>In the folder you downloaded to, run:</p>
+    <p>On Linux, in the folder you downloaded to, run:</p>
     <pre><code>sha256sum --check --ignore-missing SHA256SUMS</code></pre>
     <p>It prints <code>OK</code> beside the name of each file you downloaded. If it prints anything else, delete the file and download it again.</p>
   </section>
 
   <section id="start" data-lit="molda" data-say="MOLDA itself.">
     <h2>Start it</h2>
-    <p>The AppImage:</p>
+    <p>On Linux, the AppImage:</p>
     <pre><code>chmod +x {appImage}
 ./{appImage}</code></pre>
     <p>Or the <code>.tar.gz</code>:</p>
@@ -62,7 +66,7 @@ const download = 'molda uv torno pino limite'
       <tr><td><a href="/pino/">pino</a></td><td>Python, if you have none new enough</td><td>KiCad 10 with its symbol and footprint libraries</td></tr>
       <tr><td><a href="/limite/">limite</a></td><td>gmsh, about 100 MB</td><td>CalculiX 2.20 or later, the <code>ccx</code> command</td></tr>
     </table>
-    <p>Install KiCad and CalculiX the way your distribution does, then press <b>Check again</b>. You only need them for the toolkit that uses them.</p>
+    <p>On Linux, install KiCad and CalculiX the way your distribution does, then press <b>Check again</b>. On a Mac, use the commands under <a href="#on-macos">On macOS</a>, then quit MOLDA and open it again. You only need them for the toolkit that uses them.</p>
     <p class="next"><a class="btn primary" href="/first-run/">Next: First run</a></p>
   </section>
 </Quickstart>

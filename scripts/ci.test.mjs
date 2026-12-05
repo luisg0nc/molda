@@ -58,6 +58,17 @@ test('MOLDA says one version: both package.json files, the site and the release 
   assert.ok(read(`docs/release-${version}.md`).startsWith(`# MOLDA ${version}\n`))
 })
 
+test('a Mac is a preview, in the same words in the README, the manual and the release notes, and never called supported', () => {
+  const { version } = JSON.parse(read('package.json'))
+  for (const file of ['README.md', 'docs/manual/install.md', `docs/release-${version}.md`]) {
+    // A quoted note's marks and the wrapping are the file's own.
+    const said = read(file).replace(/^> ?/gm, '').replace(/\s+/g, ' ')
+    assert.ok(said.includes('"built and smoke-tested by CI; a chat with Claude was not tried on a Mac"'), file)
+    assert.ok(said.includes('An Intel Mac cannot run it'), file)
+    assert.doesNotMatch(said, /\bsupported\b/i, file)
+  }
+})
+
 test('the Package job reads the lock before anything, and with an empty one every other step stands aside', () => {
   const steps = jobs.get('package').split(/^ {6}- /m).slice(1)
   assert.match(steps[0], /^uses: actions\/checkout@/)

@@ -1,7 +1,8 @@
 # MOLDA
 
-A Linux desktop workbench where an AI coding agent builds things with toolkits. The app is one host that opens a
-project folder and runs the agent; what it can build comes from the toolkits it loads.
+A desktop workbench where an AI coding agent builds things with toolkits, for Linux first and for Apple silicon Macs as
+a preview. The app is one host that opens a project folder and runs the agent; what it can build comes from the toolkits
+it loads.
 
 The design in short:
 
@@ -106,8 +107,10 @@ there or names none of those missing, those specs and the site's build fail with
   must be: read-only by default, no `pull_request_target`, `workflow_run` or secret but `GITHUB_TOKEN`, every action
   pinned by its commit, `ci.yml` runnable by hand, and torno's and pino's `site/` published to GitHub Pages as it is.
   For a toolkit it is run on that repository's folder: `node scripts/community/workflows.test.mjs <folder>`.
-  Change a template and apply it again. `settings.sh` sets a repository's GitHub settings, approval for every outside
-  contributor's workflow runs among them, and is the maintainer's to run.
+  Change a template and apply it again, a Dependabot bump of a workflow too. A toolkit's own templates are in
+  `templates/<id>/`: its `macos.yml`, which installs the programs the manual has a Mac's person install and runs its real
+  script. No `macos.yml`, MOLDA's or a toolkit's, is a required check. `settings.sh` sets a repository's GitHub
+  settings, approval for every outside contributor's workflow runs among them, and is the maintainer's to run.
 - `scripts/audit/` has the audit, `public-candidate.sh` (a one-commit repository of a ref without the plans, which
   writes no file and refuses a ref whose toolkits lock is not the empty one, then the audit of it) and `plans-repo.sh`.
   Neither pushes anything.
@@ -205,7 +208,9 @@ there or names none of those missing, those specs and the site's build fail with
 - Tests never run the real `claude` (they set `MOLDA_AGENT_CMD` to `node host/test/fake-agent.mjs`) and never open a
   visible window (`show: false` when `MOLDA_TEST=1`; never `page.screenshot()`, never the clipboard).
 - Chat only. There is no terminal view of a session.
-- Linux first. Apache-2.0.
+- Linux first. macOS on Apple silicon is a preview, said as "built and smoke-tested by CI; a chat with Claude was not
+  tried on a Mac" and never called supported; an Intel Mac cannot run it. Where the platforms pull apart, Linux's
+  behaviour does not change. Apache-2.0.
 - The look's tokens are in `host/src/renderer/styles/tokens.css`, both themes, and only `prefers-color-scheme` on
   `:root` changes one (the theme setting acts through `nativeTheme.themeSource` alone). The accent is a fill, never text
   or a thin line. Fonts are bundled, never fetched. The sheets beside the tokens are one for each area, with no colour
@@ -216,7 +221,7 @@ there or names none of those missing, those specs and the site's build fail with
 
 ## Where MOLDA keeps its files
 
-`host/src/main/paths.ts` owns three roots, each by platform. Only Linux runs; the others are decided and tested.
+`host/src/main/paths.ts` owns three roots, each by platform. Linux and macOS run; Windows is decided and tested.
 
 | Root | Holds | Linux | macOS | Windows |
 |---|---|---|---|---|
