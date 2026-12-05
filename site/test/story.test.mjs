@@ -247,19 +247,28 @@ describe('"How it works" on the home page', { skip }, () => {
   // every font asked for from the head, and not always for one first asked for as the page is laid out.
   for (const [width, height, reducedMotion] of [[1280, 800, 'no-preference'], [390, 844, 'reduce']]) {
     test(`at ${width} by ${height} (${reducedMotion}), the home page asks for each font it draws with from its head, and for no other`, async () => {
-      const asks = []
-      const page = await open(browser, '/#how-it-works', { width, height, reducedMotion, asks })
-      if (reducedMotion === 'no-preference') await played(page)
-      await settled(page)
-      await page.evaluate(() => document.fonts.ready)
-      const early = await page.evaluate(() => [...document.head.querySelectorAll('link[rel="preload"][as="font"]')].map((link) => [link.getAttribute('href'), link.type, link.crossOrigin]))
-      await page.close()
-      const asked = asks.filter((path) => path.endsWith('.woff2')).sort()
+      /** The font files the page asks for, once it has drawn, and what its head asks for early. */
+      const fontsOf = async (fontPreloads) => {
+        const asks = []
+        const page = await open(browser, '/#how-it-works', { width, height, reducedMotion, asks, fontPreloads })
+        if (reducedMotion === 'no-preference') await played(page)
+        await settled(page)
+        await page.evaluate(() => document.fonts.ready)
+        const early = await page.evaluate(() => [...document.head.querySelectorAll('link[rel="preload"][as="font"]')].map((link) => [link.getAttribute('href'), link.type, link.crossOrigin]))
+        await page.close()
+        return { early, asked: asks.filter((path) => path.endsWith('.woff2')).sort() }
+      }
+      const { early, asked } = await fontsOf(true)
       assert(asked.length > 0, 'the page asked for no font')
       assert.deepEqual(early.map(([href]) => href).sort(), [...new Set(asked)])
       // A font asked for early with no `crossorigin` is asked for again by the page that draws with it.
       assert.deepEqual(asked, [...new Set(asked)])
       for (const [href, type, crossOrigin] of early) assert.deepEqual([type, crossOrigin], ['font/woff2', 'anonymous'], href)
+      // A preload fetches its file whether or not anything is drawn with it, so what the page draws with is what it asks
+      // for with the preloads taken out.
+      const bare = await fontsOf(false)
+      assert.deepEqual(bare.early, [], 'the preloads were not taken out')
+      assert.deepEqual(early.map(([href]) => href).sort(), [...new Set(bare.asked)], 'the head’s list is not what the page draws with')
     })
   }
 
