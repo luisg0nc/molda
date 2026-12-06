@@ -11,7 +11,6 @@ let trashed: string[]
 let deps: TrashDeps
 let known: string[]
 let open: ProjectInfo | null
-let opening: boolean
 
 const folder = (name: string): string => {
   const dir = join(root, name)
@@ -25,11 +24,9 @@ beforeEach(() => {
   trashed = []
   known = []
   open = null
-  opening = false
   deps = {
-    isKnown: (dir) => known.includes(dir),
+    known: () => known,
     open: () => open,
-    opening: () => opening,
     trash: async (path) => void trashed.push(path)
   }
 })
@@ -69,18 +66,39 @@ describe('moving a project to the Trash', () => {
     expect(trashed).toEqual([])
   })
 
-  test('refuses the open project', async () => {
-    const dir = folder('lamp')
+  test('refuses the open project, a folder that holds it, and a folder within it', async () => {
+    const work = folder('work')
+    const dir = join(work, 'lamp')
+    mkdirSync(dir)
+    known.push(dir)
     open = await projectOf(dir)
-    const problem = 'Close lamp before moving it to the Trash.'
-    expect(await trashProject(dir, deps)).toEqual({ ok: false, problem })
+    expect(await trashProject(dir, deps)).toEqual({ ok: false, problem: `Close lamp before moving ${dir} to the Trash.` })
+    expect(await trashProject(work, deps)).toEqual({ ok: false, problem: `Close lamp before moving ${work} to the Trash.` })
+    const inner = join(dir, 'inner')
+    mkdirSync(inner)
+    known.push(inner)
+    expect(await trashProject(inner, deps)).toEqual({ ok: false, problem: `Close lamp before moving ${inner} to the Trash.` })
     expect(trashed).toEqual([])
   })
 
-  test('refuses while a project is being opened', async () => {
-    const dir = folder('lamp')
-    opening = true
-    expect(await trashProject(dir, deps)).toEqual({ ok: false, problem: 'MOLDA is opening a project. Try again in a moment.' })
+  test('refuses a folder that holds another known project, but not one whose name only begins the same', async () => {
+    const work = folder('work')
+    const lamp = join(work, 'lamp')
+    mkdirSync(lamp)
+    known.push(lamp)
+    expect(await trashProject(work, deps)).toEqual({ ok: false, problem: `${work} holds another project on the list, ${lamp}. Move that one first.` })
+    folder('work-two')
+    expect(await trashProject(lamp, deps)).toEqual({ ok: true })
+    expect(trashed).toEqual([lamp])
+  })
+
+  test('goes by the path the list holds: another name of a known folder is no project', async () => {
+    const b = folder('b')
+    const a = join(root, 'a')
+    symlinkSync(b, a)
+    expect(await trashProject(a, deps)).toEqual({ ok: false, problem: `${a} is no project MOLDA knows.` })
+    known.push(a)
+    expect(await trashProject(a, deps)).toEqual({ ok: false, problem: `${a} is a link, and only a folder itself goes to the Trash.` })
     expect(trashed).toEqual([])
   })
 

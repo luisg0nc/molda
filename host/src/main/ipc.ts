@@ -253,15 +253,11 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
   opened.onRename((project) => broadcast('projects:change', project))
 
   /** A refusal is an answer, in its own words, not a failed call. */
-  let openings = 0
   const opening = async (open: () => Promise<ProjectInfo>): Promise<OpenResult> => {
-    openings++
     try {
       return { ok: true, project: await open() }
     } catch (e) {
       return { ok: false, problem: e instanceof Error ? e.message : String(e) }
-    } finally {
-      openings--
     }
   }
 
@@ -352,21 +348,23 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
     const entry = knownEntry(config.read().projects, String(dir))
     if (entry) reveal(entry.dir)
   })
-  handle('projects:trash', async (dir: unknown): Promise<TrashResult> => {
-    const entry = knownEntry(config.read().projects, String(dir))
-    const done = await trashProject(entry?.dir ?? String(dir), {
-      isKnown: () => entry !== undefined,
-      open: () => opened.project(),
-      opening: () => openings > 0,
-      trash
+  // In the open project's turn: no project opens or closes from the first look to the list's change.
+  handle('projects:trash', (asked: unknown): Promise<TrashResult> =>
+    opened.exclusive(async () => {
+      const dir = String(asked)
+      const done = await trashProject(dir, {
+        known: () => config.read().projects.map((one) => one.dir),
+        open: () => opened.project(),
+        trash
+      })
+      if (!done.ok) return done
+      // Off the list as a forget takes it, by the very entry: its folder is gone, so no other name of it would match.
+      const { projects, last, ...rest } = config.read()
+      const kept = projects.filter((one) => one.dir !== dir)
+      await save({ ...rest, projects: kept, ...(last !== undefined && kept.some((p) => p.dir === last) ? { last } : {}) })
+      return done
     })
-    if (!done.ok) return done
-    // Off the list as a forget takes it.
-    const { projects, last, ...rest } = config.read()
-    const kept = knownWithout(projects, entry!.dir)
-    await save({ ...rest, projects: kept, ...(last !== undefined && kept.some((p) => p.dir === last) ? { last } : {}) })
-    return done
-  })
+  )
   handle('projects:close', () => opened.close())
   handle('projects:current', () => opened.project())
 

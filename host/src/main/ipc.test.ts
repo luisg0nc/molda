@@ -1,8 +1,7 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
-import type { ProjectInfo } from '../shared/project'
 import type { Config } from './known'
 import { Notices } from './notices'
 import { openedHolder } from './opened'
@@ -20,7 +19,12 @@ vi.mock('electron', () => ({
 import { registerIpc, type IpcDeps } from './ipc'
 
 /** The IPC looks at no project's book. */
-const noBook = async (): Promise<ProjectBook> => ({}) as ProjectBook
+/** What a project's file waits for as it is read: a test that holds an opening in its turn sets it. */
+let bookGate: Promise<void> = Promise.resolve()
+const noBook = async (): Promise<ProjectBook> => {
+  await bookGate
+  return {} as ProjectBook
+}
 const frame = {}
 const sent: Array<[string, unknown]> = []
 const win = {
@@ -408,22 +412,28 @@ describe("a known project's card menu", () => {
     expect(config).toMatchObject({ projects: [lamp], last: lamp.dir })
   })
 
-  it('refuses in words a folder that is not known, the open project and a link, and takes nothing off the list', async () => {
+  it('refuses in words a folder that is not known, a link, and the open project, and takes nothing off the list', async () => {
     const stranger = await folder('stranger')
     expect(await ask('projects:trash', stranger)).toEqual({ ok: false, problem: `${stranger} is no project MOLDA knows.` })
+    // Another name of a known folder is no project, even where it leads to one.
+    const other = join(root, 'other-name')
+    await symlink(lamp.dir, other)
+    expect(await ask('projects:trash', other)).toEqual({ ok: false, problem: `${other} is no project MOLDA knows.` })
     await ask('projects:open', lamp.dir)
-    expect(await ask('projects:trash', lamp.dir)).toEqual({ ok: false, problem: 'Close lamp before moving it to the Trash.' })
+    expect(await ask('projects:trash', lamp.dir)).toEqual({ ok: false, problem: `Close lamp before moving ${lamp.dir} to the Trash.` })
     expect(trashed).not.toHaveBeenCalled()
     expect(config.projects.map((one) => one.dir).sort()).toEqual([box.dir, lamp.dir])
   })
 
-  it('refuses while a project is being opened', async () => {
+  it('waits for a project that is being opened, and then refuses it as the open one', async () => {
     let finish!: () => void
-    deps.opened.open = vi.fn(() => new Promise<ProjectInfo>((resolve) => (finish = () => resolve({ id: 'p', dir: box.dir, name: 'box' }))))
-    const opening = ask('projects:open', box.dir)
-    expect(await ask('projects:trash', lamp.dir)).toEqual({ ok: false, problem: 'MOLDA is opening a project. Try again in a moment.' })
+    bookGate = new Promise<void>((resolve) => (finish = resolve))
+    const opening = ask('projects:open', lamp.dir)
+    const trashing = ask('projects:trash', lamp.dir)
     finish()
     await opening
+    bookGate = Promise.resolve()
+    expect(await trashing).toEqual({ ok: false, problem: `Close lamp before moving ${lamp.dir} to the Trash.` })
     expect(trashed).not.toHaveBeenCalled()
     expect(config.projects).toHaveLength(2)
   })
