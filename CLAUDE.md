@@ -197,6 +197,9 @@ there or names none of those missing, those specs and the site's build fail with
   to `own.ts`'s rule (a real folder, no link followed). A file there that MOLDA did not write is never overwritten or
   deleted, but for the one file the person chooses "Replace it" or "Remove it" for, and the files of one saved export
   that they choose "Replace all" for, after a question that lists each. MOLDA never runs git.
+- MOLDA deletes no project's folder. "Move to Trash…" of a card's menu in the Projects room moves a known project's
+  folder to the system Trash (`shell.trashItem`, `main/trash.ts`) after the person's yes, and never for the open project,
+  a link or a folder not on the list; where the Trash refuses it, nothing is removed. Under test it moves nothing.
 - `molda.json` is written only through the open project's `ProjectBook` (`host/src/main/projectFile.ts`; the write
   is `writeProjectFile` of `own.ts`), but for "Rename" of a project that is not open, which writes the name alone
   through a book made for that (`closedBook` of `main/rename.ts`). Either writes only over the bytes it read last, and
@@ -1144,6 +1147,12 @@ board is in `ui/map/`, and items and links are made on it.
 - The room reads each known project from its folder without opening it (`main/brief/summary.ts`): only reads, no link
   followed, 2 s for a project and 8 at once. It reads `brief.json` and never `brief-state.json`. An answer given there
   goes the way every answer does, into a project that is not open too.
+- Each card whose folder is there has a menu (`ui/projects/ProjectMenu.tsx`: its "…", a right press, `projects.menu`):
+  Rename, Show in folder, Archive or "Put back", Remove from list, and "Move to Trash…". Archive is `archived: true` on
+  the known entry in `config.json` (`knownArchived` of `main/known.ts`), and nothing in the folder changes; an archived
+  card is under the wall in "Archived (N)", folded at first, and opening it puts it back on the wall (`knownWith` drops
+  the key). Remove from list is `projects:forget`, which asks nothing and touches no file. A card whose folder is gone
+  has Forget alone. "Show in folder" and the Trash go through the test hook under test (`revealed`, `trashed`).
 - A project starts one way, `createWith` (`main/project.ts`), behind "What are you making?". The words are the brief's
   first entry and the chat's first prompt, so that entry is marked told as it is sent (`BriefStore.asPrompt`). The toolkits that come with MOLDA and are ready start on
   (`shared/newProject.ts`); `DEVELOPMENT_TOOLKITS` there names those that start off whatever their readiness. "Open a

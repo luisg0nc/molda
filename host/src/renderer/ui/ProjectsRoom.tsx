@@ -24,6 +24,13 @@ export interface ProjectsRoomProps {
   onOpen: (dir: string) => void
   onForget: (dir: string) => void
   onRename: (dir: string, name: string) => Promise<RenameResult>
+  onArchive: (dir: string, archived: boolean) => void
+  onReveal: (dir: string) => void
+  /** Moves a project's folder to the Trash, once its card has asked the person. */
+  onTrash: (dir: string) => void
+  /** Whether "Archived" is open: the window's, for the run. */
+  archivedOpen: boolean
+  onArchivedOpen: (open: boolean) => void
   onNew: () => void
   onLeaveNew: () => void
   /** "Open a folder". */
@@ -42,14 +49,32 @@ const onTheWall = (n: number): string => `${n} on the wall. Open one to see its 
  * them; or, behind "New project" and with none, "What are you making?". "Open a folder" is the second, plain way.
  */
 export function ProjectsRoom(props: ProjectsRoomProps) {
-  const { known, summaries, toolkits, busy, problem, claude, starting, onOpen, onForget, onRename, onNew, onLeaveNew, onPick, onPickParent, onStart, onAnswer } = props
+  const { known, summaries, toolkits, busy, problem, claude, starting, onOpen, onForget, onRename, onArchive, onReveal, onTrash, archivedOpen, onArchivedOpen, onNew, onLeaveNew, onPick, onPickParent, onStart, onAnswer } = props
   const board = useHang('.project-row')
   if (known === null) return null
+  // "None" is no project known at all: one that is all archived leaves the wall empty, not the room.
   const none = known.length === 0
+  const wall = known.filter((one) => !one.archived)
+  const archived = known.filter((one) => one.archived)
   const summaryOf = new Map(summaries?.map((one) => [one.dir, one]))
   // In the order of the projects, and of none that has left the list.
   const waiting: WaitingEntry[] = known.flatMap(({ dir, missing }) =>
     missing ? [] : (summaryOf.get(dir)?.waiting ?? []).map(({ entry, scopeLabel, projectName }) => ({ ...entry, scopeLabel, projectName, dir }))
+  )
+  const tag = (project: KnownProject) => (
+    <ProjectTag
+      key={project.dir}
+      project={project}
+      summary={summaryOf.get(project.dir)}
+      toolkits={toolkits ?? []}
+      busy={busy}
+      onOpen={onOpen}
+      onForget={onForget}
+      onRename={onRename}
+      onArchive={onArchive}
+      onReveal={onReveal}
+      onTrash={onTrash}
+    />
   )
   const pickFolder = (
     <Button disabled={busy} onClick={onPick}>
@@ -86,7 +111,7 @@ export function ProjectsRoom(props: ProjectsRoomProps) {
           <header className="rooms-head">
             <div>
               <h1>Projects</h1>
-              <p>{onTheWall(known.length)}</p>
+              <p>{onTheWall(wall.length)}</p>
             </div>
             <div className="projects-actions">
               <Button variant="accent" disabled={busy} onClick={onNew}>
@@ -97,9 +122,7 @@ export function ProjectsRoom(props: ProjectsRoomProps) {
           </header>
           {said}
           <ul className="project-list">
-            {known.map((project) => (
-              <ProjectTag key={project.dir} project={project} summary={summaryOf.get(project.dir)} toolkits={toolkits ?? []} busy={busy} onOpen={onOpen} onForget={onForget} onRename={onRename} />
-            ))}
+            {wall.map(tag)}
             <li className="project-new-place">
               <button type="button" className="project-new" disabled={busy} onClick={onNew}>
                 <span className="project-new-plus" aria-hidden="true">
@@ -109,6 +132,12 @@ export function ProjectsRoom(props: ProjectsRoomProps) {
               </button>
             </li>
           </ul>
+          {archived.length > 0 && (
+            <details className="projects-archived" open={archivedOpen} onToggle={(e) => onArchivedOpen(e.currentTarget.open)}>
+              <summary>{`Archived (${archived.length})`}</summary>
+              <ul className="project-list">{archived.map(tag)}</ul>
+            </details>
+          )}
         </section>
         {waiting.length > 0 && (
           <aside className="projects-waiting" aria-label="Questions in your projects">

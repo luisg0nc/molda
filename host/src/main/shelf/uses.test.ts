@@ -27,7 +27,7 @@ function projectAt(name: string, items: Array<[id: string, kind?: string]>): Kno
   mkdirSync(dir, { recursive: true })
   const listed = items.map(([id, kind = 'note']) => ({ id, toolkit: 'example', kind, folder: id }))
   writeFileSync(join(dir, 'molda.json'), JSON.stringify({ format: 1, name, toolkits: [], items: listed }))
-  return { dir, name, openedAt: '2026-03-01T10:00:00.000Z', missing: false }
+  return { dir, name, openedAt: '2026-03-01T10:00:00.000Z', missing: false, archived: false }
 }
 
 /** A copy's marker, as `shelf_use` leaves it, at the place of `entry` in the item. */

@@ -34,7 +34,7 @@ it('is window.molda, with what the renderer may ask and nothing else', () => {
   expect(Object.keys(bridge).sort()).toEqual(['brief', 'builds', 'chat', 'exports', 'files', 'folders', 'goBack', 'items', 'jobs', 'layout', 'library', 'links', 'marks','notices', 'pictures', 'platform', 'project','projects', 'ready', 'scene', 'selection', 'session', 'shelf', 'theme', 'toolkitUi', 'toolkits', 'usage', 'view', 'window'])
   expect(paths(bridge.window).sort()).toEqual(['close', 'minimize', 'onState', 'toggleMaximize'])
   expect(paths(bridge.exports).sort()).toEqual(['item', 'keep', 'keepUpToDate', 'make', 'onChange', 'page', 'remove', 'removeFile', 'replace', 'replaceAll', 'run', 'save', 'saved', 'show', 'unsave', 'usual'])
-  expect(paths(bridge.projects).sort()).toEqual(['close', 'createWith', 'current', 'forget', 'known', 'onChange', 'open', 'pickFolder', 'pickParent', 'rename', 'summaries'])
+  expect(paths(bridge.projects).sort()).toEqual(['archive', 'close', 'createWith', 'current', 'forget', 'known', 'onChange', 'open', 'pickFolder', 'pickParent', 'rename', 'reveal', 'summaries', 'trash'])
   expect(paths(bridge.pictures).sort()).toEqual(['list', 'onChange'])
   expect(paths(bridge.project).sort()).toEqual(['setToolkit', 'toolkits'])
   expect(paths(bridge.session).sort()).toEqual(['current', 'onStatus', 'start', 'stop', 'trust'])

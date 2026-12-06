@@ -15,4 +15,6 @@ export interface KnownProject {
   openedAt: string
   /** The folder is not there any more, or is not a folder: it stays listed until the person forgets it. */
   missing: boolean
+  /** The person put it off the wall of the Projects room, into "Archived". Opening it brings it back. */
+  archived: boolean
 }
