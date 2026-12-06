@@ -5,7 +5,7 @@ import { connectProjects, projects } from './projects'
 import { actions, store } from './store'
 
 const lamp: ProjectInfo = { id: 'p1', dir: '/tmp/lamp', name: 'lamp' }
-const row: KnownProject = { dir: lamp.dir, name: 'lamp', openedAt: '2026-01-01T00:00:00.000Z', missing: false }
+const row: KnownProject = { dir: lamp.dir, name: 'lamp', openedAt: '2026-01-01T00:00:00.000Z', missing: false, archived: false }
 
 const summary = { dir: lamp.dir, toolkits: [], items: 0, waiting: [], lastBuild: null, picture: null }
 

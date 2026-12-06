@@ -79,6 +79,8 @@ export type AnswerResult = { ok: true; entry: Entry } | { ok: false; refusal: st
 
 /** What renaming a project answers with: done, or why not, in words for the person. */
 export type RenameResult = { ok: true } | { ok: false; problem: string }
+/** What "Move to Trash…" answers: done, or why not in words for the person; nothing is changed then. */
+export type TrashResult = { ok: true } | { ok: false; problem: string }
 
 /** Each area with a file of its own, in `bridge/`, adds its part. */
 export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBackBridge, FoldersBridge {
@@ -137,6 +139,15 @@ export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBac
     rename(dir: string, name: string): Promise<RenameResult>
     /** Takes a folder off the list. Nothing of the folder is touched. */
     forget(dir: string): Promise<void>
+    /** Puts a known project off the wall of the room into "Archived", or back. Nothing of the folder is touched. */
+    archive(dir: string, archived: boolean): Promise<void>
+    /** Shows a known project's folder in the file manager. */
+    reveal(dir: string): Promise<void>
+    /**
+     * Moves a known project's folder to the system's Trash, after the person's yes, and takes it off the list. It is
+     * refused in words for the open project, a link and a folder that is not known or not there.
+     */
+    trash(dir: string): Promise<TrashResult>
     close(): Promise<void>
     current(): Promise<ProjectInfo | null>
     onChange(cb: (p: ProjectInfo | null) => void): () => void

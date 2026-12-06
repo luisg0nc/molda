@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
+import type { ProjectInfo } from '../shared/project'
 import type { Config } from './known'
 import { Notices } from './notices'
 import { openedHolder } from './opened'
@@ -73,6 +74,8 @@ let builds: { latest: ReturnType<typeof vi.fn>; versionOf: ReturnType<typeof vi.
 let jobs: { running: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; onChange: ReturnType<typeof vi.fn> }
 let jobsChanged: (projectId: string) => void
 let startNew: Mock<IpcDeps['createWith']>
+let revealed: Mock<IpcDeps['reveal']>
+let trashed: Mock<IpcDeps['trash']>
 let picturesChanged: (m: unknown) => void
 
 const ask = async(channel: string, ...args: unknown[]): Promise<any> => electron.handled.get(channel)!(ours, ...args)
@@ -206,6 +209,8 @@ beforeEach(async () => {
     rename: async (_dir, name) => {
       if (name === '') throw new Error('Give the project a name.')
     },
+    reveal: (revealed = vi.fn<IpcDeps['reveal']>()),
+    trash: (trashed = vi.fn<IpcDeps['trash']>(async () => {})),
     underTest: false
   }
   registerIpc(deps)
@@ -342,6 +347,91 @@ describe("the chat's width", () => {
     expect(config.chatWidth).toBe(460)
     await ask('projects:forget', dir)
     expect(config).toEqual({ projects: [], theme: 'dark', chatWidth: 460 })
+  })
+})
+
+describe("a known project's card menu", () => {
+  const OPENED = '2026-01-01T00:00:00.000Z'
+  let lamp: { dir: string; openedAt: string }
+  let box: { dir: string; openedAt: string }
+  beforeEach(async () => {
+    lamp = { dir: await folder('lamp'), openedAt: OPENED }
+    box = { dir: await folder('box'), openedAt: OPENED }
+    config = { ...config, projects: [lamp, box], last: lamp.dir }
+  })
+
+  it('archives a project and puts it back, of that one alone, and the file has no key for one that is back', async () => {
+    await ask('projects:archive', lamp.dir, true)
+    expect(config.projects).toEqual([{ ...lamp, archived: true }, box])
+    expect((await ask('projects:known')).map((one: { archived: boolean }) => one.archived)).toEqual([true, false])
+    await ask('projects:archive', lamp.dir, false)
+    expect(config.projects).toEqual([lamp, box])
+    expect(config.projects[0]).not.toHaveProperty('archived')
+  })
+
+  it('does not put a folder that is not known on the list by archiving it, and takes only a true or a false', async () => {
+    await ask('projects:archive', join(root, 'gone'), true)
+    expect(config.projects).toEqual([lamp, box])
+    await expect(ask('projects:archive', lamp.dir, 'yes')).rejects.toThrow('Say whether to archive it or put it back.')
+    expect(config.projects).toEqual([lamp, box])
+  })
+
+  it('keeps archived when other keys are saved, and opening the project puts it back on the wall', async () => {
+    await ask('projects:archive', box.dir, true)
+    await ask('theme:set', 'dark')
+    await ask('layout:setChatWidth', 460)
+    await ask('layout:setMapZoom', box.dir, 0.5)
+    expect(config.projects.find((one) => one.dir === box.dir)).toEqual({ ...box, archived: true, zoom: 0.5 })
+    await ask('projects:open', box.dir)
+    const entry = config.projects.find((one) => one.dir === box.dir)
+    expect(entry).toMatchObject({ zoom: 0.5 })
+    expect(entry).not.toHaveProperty('archived')
+  })
+
+  it('shows a known folder in the file manager, and no other', async () => {
+    await ask('projects:reveal', box.dir)
+    expect(revealed).toHaveBeenCalledWith(box.dir)
+    revealed.mockClear()
+    await ask('projects:reveal', join(root, 'gone'))
+    expect(revealed).not.toHaveBeenCalled()
+  })
+
+  it('moves a known folder to the Trash and takes it off the list, and out of last', async () => {
+    expect(await ask('projects:trash', lamp.dir)).toEqual({ ok: true })
+    expect(trashed).toHaveBeenCalledWith(lamp.dir)
+    expect(config.projects).toEqual([box])
+    expect(config).not.toHaveProperty('last')
+  })
+
+  it('keeps last while the project it names is still listed', async () => {
+    expect(await ask('projects:trash', box.dir)).toEqual({ ok: true })
+    expect(config).toMatchObject({ projects: [lamp], last: lamp.dir })
+  })
+
+  it('refuses in words a folder that is not known, the open project and a link, and takes nothing off the list', async () => {
+    const stranger = await folder('stranger')
+    expect(await ask('projects:trash', stranger)).toEqual({ ok: false, problem: `${stranger} is no project MOLDA knows.` })
+    await ask('projects:open', lamp.dir)
+    expect(await ask('projects:trash', lamp.dir)).toEqual({ ok: false, problem: 'Close lamp before moving it to the Trash.' })
+    expect(trashed).not.toHaveBeenCalled()
+    expect(config.projects.map((one) => one.dir).sort()).toEqual([box.dir, lamp.dir])
+  })
+
+  it('refuses while a project is being opened', async () => {
+    let finish!: () => void
+    deps.opened.open = vi.fn(() => new Promise<ProjectInfo>((resolve) => (finish = () => resolve({ id: 'p', dir: box.dir, name: 'box' }))))
+    const opening = ask('projects:open', box.dir)
+    expect(await ask('projects:trash', lamp.dir)).toEqual({ ok: false, problem: 'MOLDA is opening a project. Try again in a moment.' })
+    finish()
+    await opening
+    expect(trashed).not.toHaveBeenCalled()
+    expect(config.projects).toHaveLength(2)
+  })
+
+  it('answers the problem and changes nothing where the Trash cannot take the folder', async () => {
+    trashed.mockRejectedValueOnce(new Error('no Trash here'))
+    expect(await ask('projects:trash', box.dir)).toEqual({ ok: false, problem: `The Trash could not take ${box.dir}: no Trash here` })
+    expect(config.projects).toEqual([lamp, box])
   })
 })
 

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
-import { MAX_KNOWN, configOf, knownWith, knownWithout, listed } from './known'
+import { MAX_KNOWN, configOf, knownArchived, knownWith, knownWithout, listed } from './known'
 
 const made: string[] = []
 const temp = (): string => {
@@ -100,11 +100,45 @@ test('listed marks a folder that is gone as missing and keeps it', async () => {
   const list = ['here', 'gone', 'file'].map((name) => ({ dir: join(dir, name), openedAt: name }))
   rmSync(join(dir, 'gone'), { recursive: true })
   expect(await listed(list)).toEqual([
-    { dir: join(dir, 'here'), name: 'here', openedAt: 'here', missing: false },
-    { dir: join(dir, 'gone'), name: 'gone', openedAt: 'gone', missing: true },
+    { dir: join(dir, 'here'), name: 'here', openedAt: 'here', missing: false, archived: false },
+    { dir: join(dir, 'gone'), name: 'gone', openedAt: 'gone', missing: true, archived: false },
     // No longer a folder.
-    { dir: join(dir, 'file'), name: 'file', openedAt: 'file', missing: true }
+    { dir: join(dir, 'file'), name: 'file', openedAt: 'file', missing: true, archived: false }
   ])
+})
+
+test('listed says which projects are archived', async () => {
+  const dir = temp()
+  mkdirSync(join(dir, 'a'))
+  mkdirSync(join(dir, 'b'))
+  const list = [{ dir: join(dir, 'a'), openedAt: 'x', archived: true as const }, { dir: join(dir, 'b'), openedAt: 'y' }]
+  expect((await listed(list)).map((one) => one.archived)).toEqual([true, false])
+})
+
+test("configOf takes a known project's archived, only as true", () => {
+  const entry = (archived: unknown) => configOf({ projects: [{ dir: '/a', openedAt: 'x', archived }] }).projects[0]
+  expect(entry(true)).toEqual({ dir: '/a', openedAt: 'x', archived: true })
+  for (const bad of [false, 'true', 1, null]) expect(entry(bad)).toEqual({ dir: '/a', openedAt: 'x' })
+})
+
+test("knownArchived marks a folder's entry, by whichever of its paths, and taking it back leaves no key", () => {
+  const dir = temp()
+  mkdirSync(join(dir, 'real'))
+  symlinkSync(join(dir, 'real'), join(dir, 'link'))
+  const other = { dir: '/w/other', openedAt: 'z' }
+  const list = [{ dir: join(dir, 'real'), openedAt: 'then', zoom: 0.5 }, other]
+  const archived = knownArchived(list, join(dir, 'link'), true)
+  expect(archived).toEqual([{ dir: join(dir, 'real'), openedAt: 'then', zoom: 0.5, archived: true }, other])
+  const back = knownArchived(archived, join(dir, 'real'), false)
+  expect(back).toEqual(list)
+  expect(back[0]).not.toHaveProperty('archived')
+  // A folder that is not on the list is not put on.
+  expect(knownArchived(list, '/w/gone', true)).toEqual(list)
+})
+
+test('a project opened again is back on the wall, and keeps its zoom', () => {
+  const list = [{ dir: '/w/a', openedAt: 'then', zoom: 0.5, archived: true as const }]
+  expect(knownWith(list, '/w/a', AT)).toEqual([{ dir: '/w/a', openedAt: AT.toISOString(), zoom: 0.5 }])
 })
 
 test("configOf reads the chat's width, and leaves out one that is none", () => {

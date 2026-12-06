@@ -18,8 +18,8 @@ const draw = (over: Partial<ProjectsRoomProps> = {}): string =>
 
 const day = 86_400_000
 const two: KnownProject[] = [
-  { dir: '/tmp/work/lamp', name: 'lamp', openedAt: new Date(Date.now() - 3 * day - 1000).toISOString(), missing: false },
-  { dir: '/tmp/work/kite', name: 'kite', openedAt: new Date(Date.now() - day - 1000).toISOString(), missing: true }
+  { dir: '/tmp/work/lamp', name: 'lamp', openedAt: new Date(Date.now() - 3 * day - 1000).toISOString(), missing: false, archived: false },
+  { dir: '/tmp/work/kite', name: 'kite', openedAt: new Date(Date.now() - day - 1000).toISOString(), missing: true, archived: false }
 ]
 const question: Entry = { id: 'E1', kind: 'question', scope: { on: 'item', item: 'a' }, text: 'Up or down?', by: 'agent', madeAt: '2026-03-01T10:00:00.000Z', question: { options: ['Up', 'Down'], multi: false, state: 'open' } }
 const summaryOf = (dir: string, over: Partial<ProjectSummary> = {}): ProjectSummary => ({ dir, toolkits: [], items: 0, waiting: [], lastBuild: null, picture: null, ...over })

@@ -14,7 +14,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(join(dir, '..'), { recursive: true, force: true }))
 
-const known = (over: Partial<KnownProject> = {}): KnownProject => ({ dir, name: 'lamp', openedAt: '2026-03-01T10:00:00.000Z', missing: false, ...over })
+const known = (over: Partial<KnownProject> = {}): KnownProject => ({ dir, name: 'lamp', openedAt: '2026-03-01T10:00:00.000Z', missing: false, archived: false, ...over })
 const put = (path: string, text: string | Uint8Array): void => {
   mkdirSync(join(dir, path, '..'), { recursive: true })
   writeFileSync(join(dir, path), text)

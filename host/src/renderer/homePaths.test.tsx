@@ -64,7 +64,7 @@ describe('a path under the home', () => {
   test('in the Projects room: a project’s folder and its tooltip', () => {
     const html = renderToStaticMarkup(
       <ul>
-        <ProjectTag project={{ dir: `${HOME}/work/lamp`, name: 'Desk lamp', openedAt: '2026-03-01T10:00:00.000Z', missing: true }} toolkits={[]} busy={false} onOpen={() => {}} onForget={() => {}} onRename={async () => ({ ok: true })} />
+        <ProjectTag project={{ dir: `${HOME}/work/lamp`, name: 'Desk lamp', openedAt: '2026-03-01T10:00:00.000Z', missing: true, archived: false }} toolkits={[]} busy={false} onOpen={() => {}} onForget={() => {}} onRename={async () => ({ ok: true })} />
       </ul>
     )
     clean(html, '~/work/lamp')

@@ -9,7 +9,7 @@ import { plainText } from '../../../test/plainText'
 import { ProjectTag, type ProjectTagProps } from './ProjectTag'
 
 const NOW = Date.parse('2026-03-10T12:00:00.000Z')
-const lamp: KnownProject = { dir: '/x/lamp', name: 'lamp', openedAt: '2026-03-07T12:00:00.000Z', missing: false }
+const lamp: KnownProject = { dir: '/x/lamp', name: 'lamp', openedAt: '2026-03-07T12:00:00.000Z', missing: false, archived: false }
 const summary = (over: Partial<ProjectSummary> = {}): ProjectSummary => ({ dir: lamp.dir, toolkits: ['kit-a'], items: 3, waiting: [], lastBuild: null, picture: null, ...over })
 const toolkit = (id: string, name: string): ToolkitState => ({ id, name }) as ToolkitState
 const waits = (n: number): ProjectSummary['waiting'] => Array.from({ length: n }, (_, i) => ({ dir: lamp.dir, projectName: 'lamp', scopeLabel: 'a', entry: { id: `E${i}` } as Entry }))

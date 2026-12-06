@@ -196,6 +196,8 @@ let briefWriting: () => Promise<unknown> | null = () => null
 let exportsWriting: () => Promise<unknown> | null = () => null
 /** Under test, what "Show in folder" was asked to show. */
 const revealed: string[] = []
+/** And what "Move to Trash…" of a project was asked to move: under test nothing is trashed. */
+const trashed: string[] = []
 /** The toolkits, once MOLDA has started. */
 let toolkitLoader: Loader | undefined
 /** The builds of the open project. */
@@ -1008,6 +1010,8 @@ async function start(): Promise<void> {
     library: libraries,
     folders,
     rename: (dir, name) => renameProject(dir, name, { opened: holder, known: () => config.read().projects.map((one) => one.dir), offering: (projectId) => folders.offers(projectId) !== null }),
+    reveal: (path) => (isTest ? void revealed.push(path) : shell.showItemInFolder(path)),
+    trash: (path) => (isTest ? Promise.resolve(void trashed.push(path)) : shell.trashItem(path)),
     underTest: isTest
   })
   // What a spec needs of main that it cannot reach through the window.
@@ -1015,7 +1019,7 @@ async function start(): Promise<void> {
     const mcpFor = (projectId: string): { url: string; token: string } => ({ url: http.url(`/mcp/${projectId}`), token: http.grant([`/mcp/${projectId}`]) })
     // A loader of its own, as the bundle has it, for a spec that loads the same folder twice.
     const newLoader = (deps: LoaderDeps): Loader => new Loader(deps)
-    Object.assign(globalThis, { [APP.mainHook]: { mcpFor, loader: newLoader, revealed } })
+    Object.assign(globalThis, { [APP.mainHook]: { mcpFor, loader: newLoader, revealed, trashed } })
   }
 
   // Before the window: the first session is given what they register. One that fails or hangs does not stop the start.
