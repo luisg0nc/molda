@@ -2,7 +2,7 @@
 // A toolkit's panel is one (`ItemPage.tsx`), and so is the app's own, of parts (`PartsPanel.tsx`).
 
 import type { ReactNode, Ref as ElementRef } from 'react'
-import { hint, type KeyId } from '../../shared/keys'
+import { hint, type KeyId } from '../state/keys'
 import { columnActions, useColumns } from '../state/columns'
 import { Chevron } from './Chevron'
 import { Tag } from './kit/Tag'

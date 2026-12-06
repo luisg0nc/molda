@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Adopted, FolderOffer, ItemInfo } from '@molda/sdk'
@@ -167,6 +167,26 @@ describe('asking the toolkits about a folder', () => {
     expect(notices).toHaveLength(1)
     expect(notices[0]).toContain("Bad's offer was not taken")
     expect(notices[0]).toContain(why)
+  })
+
+  // A computer that takes capitals for the same answers a `stat` for any of them: the folder's listing is what says.
+  test('an offer of an item whose folder is spelled in other capitals is refused whole', async () => {
+    note('Shelf-2')
+    recognizers = [answers('bad', 'Bad', offer(['box', 'shelf-2']))]
+    await folders.ask(project)
+    expect(shown()).toBeNull()
+    expect(notices[0]).toContain('there is no folder shelf-2: it is there as Shelf-2, and must be named exactly shelf-2.')
+  })
+
+  test('one whose folder was renamed in its capitals since it was shown is refused as it is taken', async () => {
+    note('box')
+    note('lid')
+    recognizers = [answers('example', 'Example', offer(['box', 'lid']))]
+    await folders.ask(project)
+    renameSync(join(project.dir, 'lid'), join(project.dir, 'Lid'))
+    await folders.take(project.id, ['example'])
+    expect(written()).toBe(false)
+    expect(notices[0]).toContain('there is no folder lid')
   })
 
   test("an offer of a kind that is not the toolkit's is refused whole", async () => {

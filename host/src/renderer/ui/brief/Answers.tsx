@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import { MAX_ENTRY_TEXT } from '../../../shared/brief'
-import { pressed } from '../../../shared/keys'
+import { pressed } from '../../state/keys'
 import { answerFor } from '../chat/ask'
 import { useAct } from './act'
 

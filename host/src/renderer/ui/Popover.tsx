@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type AriaAttributes, type AriaRole, type ReactNode } from 'react'
-import { pressed } from '../../shared/keys'
+import { pressed } from '../state/keys'
 import { placePopover } from './popoverPlace'
 
 export interface PopoverProps extends Pick<AriaAttributes, 'aria-label' | 'aria-labelledby' | 'aria-describedby' | 'aria-modal'> {

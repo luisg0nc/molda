@@ -38,8 +38,12 @@ async function plainBytes(path: string): Promise<Buffer | null> {
   return what?.isFile() ? readFile(path, { flag: constants.O_RDONLY | constants.O_NOFOLLOW }) : null
 }
 
-/** Copies a file the person dropped into the project's references, and says what an entry holds of it. */
-export async function addReference(project: ProjectInfo, source: string): Promise<Reference> {
+/**
+ * Copies a file the person dropped into the project's references, and says what an entry holds of it. `named` answers
+ * the reference file an entry already names that is this one somewhere, as that entry writes it: its name is taken, so
+ * that no two names of one file are made.
+ */
+export async function addReference(project: ProjectInfo, source: string, named: (file: string) => string | null = () => null): Promise<Reference> {
   const name = basename(source)
   const ending = extname(name).toLowerCase()
   const type = Object.hasOwn(TYPES, ending) ? TYPES[ending] : undefined
@@ -53,11 +57,13 @@ export async function addReference(project: ProjectInfo, source: string): Promis
   const data = await readFile(source, { flag: constants.O_RDONLY | constants.O_NOFOLLOW })
   // It may have grown since it was looked at.
   if (data.length > MAX_REFERENCE_BYTES) throw new Error(tooLarge)
-  const copy = `${createHash('sha256').update(data).digest('hex').slice(0, 16)}-${safeName(name)}`
-  const path = join(await ownFolder(project.dir, ...REFERENCE_FOLDERS), copy)
+  const made = [...REFERENCE_FOLDERS, `${createHash('sha256').update(data).digest('hex').slice(0, 16)}-${safeName(name)}`].join('/')
+  // The same name somewhere is the same hash, so the same bytes.
+  const file = named(made) ?? made
+  const path = join(await ownFolder(project.dir, ...REFERENCE_FOLDERS), basename(file))
   // The rename of a whole file takes the place of a link or of half a file, and writes through neither.
   if (!(await plainBytes(path))?.equals(data)) await writeFileAtomic(path, data, { makeFolder: false })
-  return { file: [...REFERENCE_FOLDERS, copy].join('/'), name, type, bytes: data.length }
+  return { file, name, type, bytes: data.length }
 }
 
 /** Deletes a reference's file, which no entry names any more. `file` is one `isReferenceFile` takes. */

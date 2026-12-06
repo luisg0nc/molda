@@ -94,13 +94,13 @@ test('a snippet is put, put again and used into items, and the shelf is kept in 
     await filter.press('Escape')
     await expect(overlay(page)).toHaveCount(0)
     // Its key opens it and closes it, and by keys alone: Enter in the filter opens the chosen row's menu.
-    await page.keyboard.press('Control+Shift+S')
+    await page.keyboard.press('ControlOrMeta+Shift+S')
     await expect(filter).toBeFocused()
     await filter.press('Enter')
     await expect(page.getByRole('menu', { name: 'Put A greeting into' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(overlay(page)).toBeVisible()
-    await page.keyboard.press('Control+Shift+S')
+    await page.keyboard.press('ControlOrMeta+Shift+S')
     await expect(overlay(page)).toHaveCount(0)
 
     // A copy with changes of its own: pressing "Update" asks first. No changes nothing; yes replaces it.
@@ -122,7 +122,7 @@ test('a snippet is put, put again and used into items, and the shelf is kept in 
     await expect(replace.getByRole('button', { name: 'Keep my changes', exact: true })).toBeFocused()
     const places = overlay(page).getByRole('tab')
     expect(await places.count()).toBeGreaterThan(1)
-    await page.keyboard.press('Control+2')
+    await page.keyboard.press('ControlOrMeta+2')
     await expect(places.first()).toHaveAttribute('aria-selected', 'true')
     await expect(replace).toBeVisible()
     // The shelf moves on while the question waits: its yes was to v3, so nothing is written.

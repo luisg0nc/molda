@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { APP } from '../../../shared/app'
 import { type ChatImage, isAppTool, toolLabel } from '../../../shared/chat'
 import { pictureFile } from '../../../shared/chatPicture'
-import { pressed } from '../../../shared/keys'
+import { pressed } from '../../state/keys'
 import { useChatPlace } from './place'
 
 /** A tool as its picture is called by: one of MOLDA's by its own name, another server's as `server · tool`. */

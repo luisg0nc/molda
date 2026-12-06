@@ -1,0 +1,147 @@
+name: macOS
+
+# MOLDA on an Apple silicon Mac, apart from CI: its jobs are no required check, so a Mac never blocks a pull request. One
+# job typechecks, runs the unit tests, makes the dmg and the zip, reads them, installs KiCad and CalculiX as the manual
+# says and runs the packaged app, and keeps both with their sums as an artifact of the run. The other runs the whole e2e
+# suite. It runs when asked by hand, on a pull request into main and once a week. The runner is named by its version, so
+# that the weekly run does not change by itself. Nothing is released, and no job needs a secret.
+
+on:
+  workflow_dispatch:
+    inputs:
+      outside_programs:
+        description: Install KiCad and CalculiX, and run the packaged specs that need them
+        type: boolean
+        default: true
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+# A run is never cancelled for a newer one: the Mac runners' queue can be long.
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # With an exactly empty toolkits.lock.json there is nothing to package: the job says so, and its package steps stand
+  # aside.
+  macos:
+    name: macOS
+    runs-on: macos-26
+    # KiCad's cask is a download of more than a gigabyte.
+    timeout-minutes: 60
+    env:
+      # `off` only in a run asked for by hand that leaves the outside programs out. The packaged specs read it too.
+      MOLDA_OUTSIDE_PROGRAMS: ${{ github.event_name == 'workflow_dispatch' && !inputs.outside_programs && 'off' || 'on' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: lock
+        run: node scripts/package-gate.mjs
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      # The archives `pnpm install` fetches for toolkits.lock.json, kept for as long as the lock is the same.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/molda-toolkits
+          key: molda-toolkits-${{ hashFiles('toolkits.lock.json') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm package
+        if: steps.lock.outputs.empty != 'true'
+        env:
+          # electron-builder signs nothing in a pull request's run unless this is set, since a certificate could be taken
+          # by a fork's code. There is none here: the app is signed ad hoc.
+          CSC_FOR_PULL_REQUEST: 'true'
+      # The outside programs, word for word as the manual tells a person to install them, so that the packaged specs
+      # prove what a person has. After the package, which needs neither.
+      - run: brew install --cask kicad
+        if: steps.lock.outputs.empty != 'true' && env.MOLDA_OUTSIDE_PROGRAMS != 'off'
+      - name: kicad-cli is KiCad 10's
+        if: steps.lock.outputs.empty != 'true' && env.MOLDA_OUTSIDE_PROGRAMS != 'off'
+        run: |
+          said="$(kicad-cli version)"
+          echo "$said"
+          case "$said" in
+            10.*) ;;
+            *) echo "pino needs KiCad 10, and kicad-cli says $said"; exit 1 ;;
+          esac
+      # CalculiX: Homebrew has no formula for it, so it comes from conda-forge into an environment of its own, and its
+      # ccx is linked into a folder MOLDA looks in.
+      - run: brew install micromamba
+        if: steps.lock.outputs.empty != 'true' && env.MOLDA_OUTSIDE_PROGRAMS != 'off'
+      - run: micromamba create --yes --prefix "$HOME/.local/share/calculix" --channel conda-forge calculix=2.24
+        if: steps.lock.outputs.empty != 'true' && env.MOLDA_OUTSIDE_PROGRAMS != 'off'
+      - if: steps.lock.outputs.empty != 'true' && env.MOLDA_OUTSIDE_PROGRAMS != 'off'
+        run: |
+          mkdir -p ~/.local/bin
+          ln -s "$HOME/.local/share/calculix/bin/ccx" ~/.local/bin/ccx
+      # With no environment activated and nothing of the shell's. `ccx -v` exits 201, so its words are what tell.
+      - name: The linked ccx starts, finds its libraries and says 2.24
+        if: steps.lock.outputs.empty != 'true' && env.MOLDA_OUTSIDE_PROGRAMS != 'off'
+        run: |
+          said="$(env -i HOME="$HOME" PATH=/usr/bin:/bin "$HOME/.local/bin/ccx" -v 2>&1)" || true
+          echo "$said"
+          grep -q 'Version 2\.24' <<<"$said"
+      # What the package's files are, then the packaged specs, which run the packaged app in a hidden window.
+      - run: pnpm -C host test:package
+        if: steps.lock.outputs.empty != 'true'
+      # Printed too, so that a downloaded file can be compared with the run's log.
+      - run: shasum -a 256 MOLDA-*.dmg MOLDA-*.zip > SHA256SUMS-macos && cat SHA256SUMS-macos
+        if: steps.lock.outputs.empty != 'true'
+        working-directory: host/dist-package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.lock.outputs.empty != 'true'
+        with:
+          name: molda-macos
+          path: |
+            host/dist-package/MOLDA-*.dmg
+            host/dist-package/MOLDA-*.zip
+            host/dist-package/SHA256SUMS-macos
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: molda-macos-packaged-results
+          path: host/e2e-packaged/.results
+          retention-days: 7
+          if-no-files-found: ignore
+          include-hidden-files: true
+
+  # The whole Playwright suite, host/e2e/*.spec.ts, as CI's E2E job runs it on Linux: hidden windows and the stand-in
+  # agent. A job of its own, so that it runs whatever comes of the package.
+  e2e:
+    name: macOS e2e
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/molda-toolkits
+          key: molda-toolkits-${{ hashFiles('toolkits.lock.json') }}
+      - run: pnpm install --frozen-lockfile
+      # Electron downloads its binary on first use: done here, so that a failed download reads as one.
+      - run: pnpm -C host exec install-electron
+      # `test:e2e` builds the app first.
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: molda-macos-e2e-results
+          path: host/e2e/.results
+          retention-days: 7
+          if-no-files-found: ignore
+          include-hidden-files: true

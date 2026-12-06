@@ -3,7 +3,7 @@
 // two things the person does to it here are.
 
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
-import { pressed } from '../../shared/keys'
+import { pressed } from '../state/keys'
 import type { LibraryRow, LibrarySection } from '../../shared/library'
 import type { ShelfListing, ShelfRow, ShelfUses } from '../../shared/shelf'
 import { shownAt } from '../state/home'

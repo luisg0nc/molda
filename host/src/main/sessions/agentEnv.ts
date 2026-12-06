@@ -11,7 +11,7 @@ const SESSION_VARIABLES = new Set([
 ])
 
 /** MOLDA's own switches, which main and its tests read (listed at the top of `main/index.ts`): they mean nothing to the agent, or mislead what it starts. */
-const OWN_VARIABLES = new Set([...['TEST', 'TEST_PROFILE', 'TEST_SIZE', 'TEST_PARENT', 'TEST_FILE', 'TEST_SHELF','AGENT_CMD', 'CONFIG', 'PROJECT', 'TOOLKITS', 'DEBUG'].map(envName), ...SESSION_VARIABLES])
+const OWN_VARIABLES = new Set([...['TEST', 'TEST_PROFILE', 'TEST_SIZE', 'TEST_PARENT', 'TEST_FILE', 'TEST_SHELF', 'TEST_LOGIN_PATH', 'AGENT_CMD', 'CONFIG', 'PROJECT', 'TOOLKITS', 'DEBUG'].map(envName), ...SESSION_VARIABLES])
 
 /**
  * What a Claude Code session exports to the processes it starts. Only these:
@@ -40,11 +40,11 @@ const APPIMAGE_LISTS = ['PATH', 'LD_LIBRARY_PATH', 'XDG_DATA_DIRS', 'GSETTINGS_S
 /**
  * What MOLDA's own AppImage added is for MOLDA's window alone: claude and what it starts, and the tools it runs are the
  * person's, and would load the mount's old libraries. An empty entry goes too: AppRun leaves one where the list was
- * empty, and the loader reads it as the current folder.
+ * empty, and the loader reads it as the current folder. An AppImage is Linux's: elsewhere these are the person's.
  */
-function withoutAppImage(env: Record<string, string>): Record<string, string> {
+function withoutAppImage(env: Record<string, string>, platform: NodeJS.Platform): Record<string, string> {
   const mount = env.APPDIR
-  if (!mount || mount === '/') return env
+  if (platform !== 'linux' || !mount || mount === '/') return env
   const out = { ...env }
   for (const name of APPIMAGE_VARIABLES) delete out[name]
   for (const name of APPIMAGE_LISTS) {
@@ -60,8 +60,8 @@ function withoutAppImage(env: Record<string, string>): Record<string, string> {
  * The environment every process MOLDA starts inherits (through `agentEnv`, the agent): MOLDA's, without what a session
  * of an outer MOLDA gave it, or its AppImage. MOLDA's switches stay for all but the agent.
  */
-export function withoutSession(env: Record<string, string | undefined>): Record<string, string> {
-  return withoutAppImage(Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined && !SESSION_VARIABLES.has(entry[0]))))
+export function withoutSession(env: Record<string, string | undefined>, platform: NodeJS.Platform = process.platform): Record<string, string> {
+  return withoutAppImage(Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined && !SESSION_VARIABLES.has(entry[0]))), platform)
 }
 
 /**
@@ -69,7 +69,7 @@ export function withoutSession(env: Record<string, string | undefined>): Record<
  * without the marks of a Claude Code session. MOLDA may have been started from
  * inside one, and the agent would then take itself for a child of that session.
  */
-export function agentEnv(env: Record<string, string | undefined>): Record<string, string> {
+export function agentEnv(env: Record<string, string | undefined>, platform: NodeJS.Platform = process.platform): Record<string, string> {
   const kept = (name: string): boolean => !OWN_VARIABLES.has(name) && !PARENT_SESSION_VARIABLES.has(name)
-  return Object.fromEntries(Object.entries(withoutSession(env)).filter(([name]) => kept(name)))
+  return Object.fromEntries(Object.entries(withoutSession(env, platform)).filter(([name]) => kept(name)))
 }

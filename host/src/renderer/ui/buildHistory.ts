@@ -4,7 +4,7 @@
 import { type BuildState, outcomeWords, progressWords } from '../../shared/builds'
 import { causeWords } from '../../shared/buildCause'
 import type { BuildSummary } from '../../shared/compare'
-import { type KeyPress, pressed, which } from '../../shared/keys'
+import { type KeyPress, pressed, which } from '../state/keys'
 import { builtWhen, changedWords, type BuildTone, toneOf } from './BuildRow'
 
 /** The number of the build that runs and has no record yet; null for none. */

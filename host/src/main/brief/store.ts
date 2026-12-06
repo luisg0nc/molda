@@ -12,6 +12,7 @@ import { constants, createReadStream } from 'node:fs'
 import { lstat, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { EntryCheck, EntryKind, EntryScope, Verdict } from '@molda/sdk'
+import { sameFile } from '../../shared/fileNames'
 import { APP_TITLE } from '../../shared/app'
 import {
   AGENT_KINDS,
@@ -177,6 +178,20 @@ function readScope(value: unknown): EntryScope {
 /** Whether a value or a key anywhere in this JSON is these words and no more. */
 const names = (value: unknown, words: string): boolean => JSON.stringify(value).includes(JSON.stringify(words))
 
+/** The first string anywhere in `value`, a key too, that is the reference file `file` somewhere; null for none. */
+function fileIn(value: unknown, file: string): string | null {
+  if (typeof value === 'string') return isReferenceFile(value) && sameFile(value, file) ? value : null
+  if (typeof value !== 'object' || value === null) return null
+  for (const one of Object.entries(value).flat()) {
+    const found = fileIn(one, file)
+    if (found !== null) return found
+  }
+  return null
+}
+
+/** The reference file an entry names that is `file` somewhere, those that are kept and not read too; null for none. */
+const referenceIn = (view: Held['view'], file: string): string | null => fileIn([view.entries.map((entry) => entry.reference?.file), view.kept.map(({ value }) => value)], file)
+
 const sameScope =(a: EntryScope, b: EntryScope): boolean => JSON.stringify(readScope(a)) === JSON.stringify(readScope(b))
 
 /**
@@ -315,6 +330,12 @@ export class BriefStore {
    */
   keptNaming(projectId: string, name: string): number {
     return this.held.get(projectId)?.view.kept.filter(({ value }) => names(value, name)).length ?? 0
+  }
+
+  /** The reference file an entry of the project names that is `file` somewhere, as it writes it; null for none. */
+  referenceNamed(projectId: string, file: string): string | null {
+    const held = this.held.get(projectId)
+    return held ? referenceIn(held.view, file) : null
   }
 
   async add(projectId: string, wanted: NewEntry, who: Who): Promise<Entry> {
@@ -681,7 +702,7 @@ export class BriefStore {
   private async deleteUnnamed(held: Held, files: string[]): Promise<void> {
     for (const file of new Set(files)) {
       await inLine(lines, held.project.dir, async () => {
-        const named = held.view.entries.some((entry) => entry.reference?.file === file) || held.view.kept.some(({ value }) => names(value, file))
+        const named = referenceIn(held.view, file) !== null
         // The entry is gone whether its file goes or not.
         if (!named) await deleteReference(held.project, file).catch((e: unknown) => console.error(e))
       })

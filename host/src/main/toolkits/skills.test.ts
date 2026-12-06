@@ -10,7 +10,7 @@ let root: string
 let into: string
 
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), 'molda-skills-')))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda skills-')))
   into = join(root, 'agent', 'plugin')
 })
 afterEach(() => rm(root, { recursive: true, force: true }))

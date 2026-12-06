@@ -16,6 +16,7 @@ import { PROJECT_FILE, type ItemEntry } from '../shared/projectFile'
 import { itemIdProblem } from '../shared/ref'
 import { said, within } from '../shared/within'
 import type { BriefStore } from './brief/store'
+import { spelled } from './exactName'
 import type { MarkStore } from './marks'
 import type { ProjectBook } from './projectFile'
 
@@ -102,6 +103,9 @@ async function whyRefused(dir: string, from: Recognizer, items: FolderOffer['ite
     if (wrong !== null) return wrong.includes(`"${id}"`) ? wrong : `"${oneLine(id)}" is not an item id. ${wrong}`
     seen.push(id)
     if (!from.kinds.some((one) => one.kind === kind)) return `${from.name} has no item kind ${JSON.stringify(kind)}.`
+    const name = await spelled(dir, id).catch(() => null)
+    if (name && !name.exact && name.other !== null) return `there is no folder ${id}: it is there as ${name.other}, and must be named exactly ${id}.`
+    if (!name?.exact) return `there is no folder ${id}.`
     // A link is no item's folder, wherever it leads.
     if (!(await there(join(dir, id)))?.isDirectory()) return `there is no folder ${id}.`
   }

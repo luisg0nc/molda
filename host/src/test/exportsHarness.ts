@@ -2,7 +2,7 @@
 // and exporters, and builds and exports that stand in for a toolkit's. A build here is a folder with `made.json`: the
 // text of the note and the sections it has. `words` writes `note.txt`; `sheets` writes a file for each section.
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
@@ -22,7 +22,7 @@ interface Made {
 const madeOf = async (out: string): Promise<Made> => JSON.parse(await readFile(join(out, 'made.json'), 'utf8')) as Made
 
 export async function exportsHarness() {
-  const root = mkdtempSync(join(tmpdir(), 'molda-exports-'))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'molda exports-')))
   const project = { id: 'p1', dir: join(root, 'lamp'), name: 'lamp' }
   mkdirSync(project.dir)
   const items: ItemInfo[] = ['todo', 'lid'].map((id) => ({ id, toolkit: 'example', kind: 'note', dir: join(project.dir, id) }))

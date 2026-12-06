@@ -1,7 +1,8 @@
 # MOLDA
 
-A Linux desktop workbench where an AI coding agent builds things with toolkits. The app is one host that opens a
-project folder and runs the agent; what it can build comes from the toolkits it loads.
+A desktop workbench where an AI coding agent builds things with toolkits, for Linux first and for Apple silicon Macs as
+a preview. The app is one host that opens a project folder and runs the agent; what it can build comes from the toolkits
+it loads.
 
 The design in short:
 
@@ -41,8 +42,9 @@ may be empty ("An empty lock", under "Tests"), and then MOLDA comes with the exa
 `@molda/sdk` is not on npm, and the `@molda` name there belongs to someone else: no install of a toolkit may ask a
 registry for it. A toolkit's `package.json` names the file on the SDK's release, by its address, as the dependency
 itself, with no range and no override, and its `main/sdkPin.test.ts` holds the version in the address to the `sdk` range
-of `toolkit.json`. The one override of `pnpm-workspace.yaml`, for `molda-toolkit-example` alone, links the example to
+of `toolkit.json`. The override of `pnpm-workspace.yaml` for `molda-toolkit-example` alone links the example to
 `sdk/`, so no install here asks for the address and no line of the root lock names it (`scripts/sdk-address.test.mjs`).
+Its other overrides hold Astro 6's `esbuild` and `sharp` past their security advisories.
 
 For a toolkit's own repository: `node scripts/standalone-check.mjs <id> --from <folder>` copies it to a temporary folder
 and there installs from its own lock, typechecks, tests and packs it; it refuses a range or an override for `@molda/sdk`
@@ -73,12 +75,14 @@ test; run all of the above before a commit, and `pnpm test:e2e` too: it builds t
 against it in a hidden window (`host/e2e/launch.ts` is the one way a spec starts it). `pnpm start`, which is
 `scripts/molda`, starts the app itself, with a window.
 
-Under test WebGL is drawn by SwiftShader (`host/src/main/index.ts`), so no GPU is needed. A spec that needs WebGL says
+Under test WebGL is drawn by SwiftShader (`host/src/main/testGraphics.ts`), so no GPU is needed; on a Mac it is not
+asked for, and WebGL is what the computer gives. A spec that needs WebGL says
 so with `needsWebGL` (`host/e2e/helpers.ts`), never with a `test.skip` of its own: it is skipped on a computer that
 gives none, and fails under `CI=true`. The hidden window has no frame-rate limit, without which it gets next to no
 frames, so under test it holds its own `requestAnimationFrame` to 60 a second (`renderer/state/pacedFrames.ts`):
 unheld, a camera's move drew thousands of frames a second, and what next waited for the GPU waited seconds for them.
-A 2D canvas is drawn by the CPU under test, never through SwiftShader, where the first read of one could take seconds.
+A 2D canvas is drawn by the CPU under test on every platform, never through SwiftShader, where the first read of one
+could take seconds.
 
 A spec file that runs torno, pino or limite names them at its top with `needsToolkits` (`scripts/lock-words.test.mjs`
 holds it), and reads nothing of theirs while it loads, so that the other specs still run where they are not in
@@ -103,8 +107,10 @@ there or names none of those missing, those specs and the site's build fail with
   must be: read-only by default, no `pull_request_target`, `workflow_run` or secret but `GITHUB_TOKEN`, every action
   pinned by its commit, `ci.yml` runnable by hand, and torno's and pino's `site/` published to GitHub Pages as it is.
   For a toolkit it is run on that repository's folder: `node scripts/community/workflows.test.mjs <folder>`.
-  Change a template and apply it again. `settings.sh` sets a repository's GitHub settings, approval for every outside
-  contributor's workflow runs among them, and is the maintainer's to run.
+  Change a template and apply it again, a Dependabot bump of a workflow too. A toolkit's own templates are in
+  `templates/<id>/`: its `macos.yml`, which installs the programs the manual has a Mac's person install and runs its real
+  script. No `macos.yml`, MOLDA's or a toolkit's, is a required check. `settings.sh` sets a repository's GitHub
+  settings, approval for every outside contributor's workflow runs among them, and is the maintainer's to run.
 - `scripts/audit/` has the audit, `public-candidate.sh` (a one-commit repository of a ref without the plans, which
   writes no file and refuses a ref whose toolkits lock is not the empty one, then the audit of it) and `plans-repo.sh`.
   Neither pushes anything.
@@ -122,6 +128,11 @@ there or names none of those missing, those specs and the site's build fail with
   in `/install/`. A relative link of those files becomes a link to the file on GitHub (`src/rewriteLinks.mjs`).
 - Nothing is fetched from another origin, and there are no analytics or cookies. `test/links.test.mjs` holds that, the
   links and their anchors, each page's title and description, and that no page or file names a local path.
+- The header's link to the repository has its star count, read once at build from GitHub's public API with no token
+  (`src/stars.mjs`, 3 s at most) and written as text: with no answer, or zero, there is no number. `MOLDA_SITE_STARS`
+  (a number, or `none`) is taken in its place and GitHub is not asked: CI's step that runs `pnpm test:site` and the
+  builds of `test/stars.test.mjs` set it, and no `site` script ever does, since a deploy's build has to ask. Run
+  `MOLDA_SITE_STARS=none pnpm test:site` by hand.
 - With `prefers-reduced-motion`, and with no script, a page is whole and still: the model is never fetched, the scroll
   drives nothing and the word stands in the mascot's place. What moves is started through `whenMotion` alone.
 - "How it works" is a section of the home page, `/#how-it-works` (`components/Story.astro`), before the last screen.
@@ -130,6 +141,12 @@ there or names none of those missing, those specs and the site's build fail with
   top, where its view draws nothing, and the story (`story.mjs`) leaves its first frame only below it. The story's script
   and its drawings (files of their own, `pages/story/`) are fetched when the section is near (`story-start.mjs`); the room it takes played is made at once.
   `test/story.test.mjs` holds all of this, and that the last screen is reached with nothing held.
+- The home page asks for each font it draws with from its head (`pages/index.astro`): `load` then waits for them, and a
+  reload part way down ends where it was left. A font first asked for as the page is laid out may come after the browser
+  has put the scroll back, and the reader then moves by as much as the page above shrinks. `test/story.test.mjs` holds
+  that the head's list is what the page asks for when it is handed over with those preloads taken out, since a preload
+  fetches its file whether or not anything is drawn with it: a face the page begins or ceases to draw with fails the test
+  until the list says so.
 - `test/links.test.mjs` lists every address the site ever had, and each still answers.
 - The home page's model is a real MOLDA build of `site/demo/sim-panel/`, kept in `public/model/` and made by hand
   (`site/demo/README.md`). `test/model.test.mjs` holds its size and that it was made from the demo as it is: change a
@@ -193,7 +210,9 @@ there or names none of those missing, those specs and the site's build fail with
 - Tests never run the real `claude` (they set `MOLDA_AGENT_CMD` to `node host/test/fake-agent.mjs`) and never open a
   visible window (`show: false` when `MOLDA_TEST=1`; never `page.screenshot()`, never the clipboard).
 - Chat only. There is no terminal view of a session.
-- Linux first. Apache-2.0.
+- Linux first. macOS on Apple silicon is a preview, said as "built and smoke-tested by CI; a chat with Claude was not
+  tried on a Mac" and never called supported; an Intel Mac cannot run it. Where the platforms pull apart, Linux's
+  behaviour does not change. Apache-2.0.
 - The look's tokens are in `host/src/renderer/styles/tokens.css`, both themes, and only `prefers-color-scheme` on
   `:root` changes one (the theme setting acts through `nativeTheme.themeSource` alone). The accent is a fill, never text
   or a thin line. Fonts are bundled, never fetched. The sheets beside the tokens are one for each area, with no colour
@@ -204,7 +223,7 @@ there or names none of those missing, those specs and the site's build fail with
 
 ## Where MOLDA keeps its files
 
-`host/src/main/paths.ts` owns three roots, each by platform. Only Linux runs; the others are decided and tested.
+`host/src/main/paths.ts` owns three roots, each by platform. Linux and macOS run; Windows is decided and tested.
 
 | Root | Holds | Linux | macOS | Windows |
 |---|---|---|---|---|
@@ -232,10 +251,28 @@ the packaged specs (`host/e2e-packaged/`); neither is in `pnpm test` or `pnpm te
 a pull request into `main` or a run asked for by hand, the specs under `xvfb-run`, and releases nothing.
 
 The packaged specs hold what only the unpacked app can say: `three` through the import map, the two protocols, the
-bundled fonts, where its files go, pino's engine synced and then started after the folder has moved, and a computer
-with no `claude` and no network for uv. `host/e2e-packaged/launch.ts` is the one way one starts the app: a copy of
+bundled fonts, where its files go, pino's engine synced and then started after the folder has moved, the usual folders
+added to a bare `PATH` where the login shell gives nothing, and a computer with no `claude` and no network for uv. `host/e2e-packaged/launch.ts` is the one way one starts the app: a copy of
 `dist-package/linux-unpacked` in a temporary folder with `resources/` read-only, in a hidden window, with the rest as
 `e2e/launch.ts` has it. The sync of pino's engine needs the network.
+
+On a Mac with Apple silicon, `pnpm package` makes `MOLDA-<version>-arm64.dmg` and `.zip` in their place: `package`
+names no platform, so electron-builder makes the one of the computer. The app is signed ad hoc, with no hardened
+runtime and no notarization; `bin/uv` is left out of signing (`signIgnore`), so that it holds the pin's bytes and its
+makers' signature. In a pull request's run electron-builder signs nothing unless `CSC_FOR_PULL_REQUEST` is true.
+`pnpm -C host test:package` there runs `host/package.mac.test.ts` and `host/e2e/packaged.mac.spec.ts` (which
+`test:e2e` leaves out). `host/build/icon.icns` is drawn from `src/assets/molda.svg` by `node scripts/make-icns.mjs`
+(it needs `rsvg-convert`), to be run again when that changes. `.github/workflows/macos.yml`, from its template in
+`scripts/community/`, does all of it on a pull request into `main`, weekly and by hand, keeps the dmg, the zip and
+`SHA256SUMS-macos` as the artefact `molda-macos`, and runs the whole e2e suite in a job of its own; no job of it is a
+required check, and nothing is released. The engines' pytest is not there: their tests are in the toolkits' own
+repositories. Before the packaged specs the job installs KiCad and CalculiX in the manual's own words, and one spec
+starts the app as Finder does (a bare `PATH`, a login shell that gives nothing, `MOLDA_TEST_LOGIN_PATH=1` so that it is
+asked under test) and holds pino's and limite's checks to pass. Where the two are not installed it is skipped with why,
+and fails under `CI=true` (`scripts/outside-programs.mjs`), unless a run asked for by hand turned them off
+(`outside_programs`). With KiCad there, the second-path spec starts the second copy with the first one's path gone and
+holds pino's checks of KiCad to say the same. Of what is kept, one value may name the first copy: `working_dir` in
+KiCad's own `kicad_common.json` under pino's cache (`heldWords`, luisg0nc/pino#31).
 
 With an empty `toolkits.lock.json` the install goes on and says so, and `pnpm package` refuses at its first step
 (`fetch-toolkits.mjs --for-package`), as electron-builder's config does: the package would carry no toolkit. CI's
@@ -256,11 +293,13 @@ On a computer that must not have its home written to, set `XDG_CACHE_HOME`, `ELE
   and the package's test holds that the runtime has no dynamic loader.
 - `executableArgs` is empty, so that the AppImage's desktop entry does not say `--no-sandbox`. electron-builder's
   `AppRun` still adds it where `unshare -Ur true` fails.
-- The window's sandbox is never off without being said (`main/sandbox.ts`): where `app.commandLine` has `no-sandbox`,
-  whoever added it, and not under test, every start sends a notice with two ways to turn it on, each with commands the
-  person runs (an AppArmor profile for the AppImage's path first, then a system-wide sysctl). MOLDA runs neither. The
-  manual and the release notes say the same words. With `"requireSandbox": true` in `config.json`, written by hand (no
-  setting writes it), MOLDA shows those words in a dialog instead and quits.
+- On Linux the window's sandbox is never off without being said (`main/sandbox.ts`): where `app.commandLine` has
+  `no-sandbox`, whoever added it, and not under test, every start sends a notice with two ways to turn it on, each with
+  commands the person runs (an AppArmor profile for the AppImage's path first, then a system-wide sysctl). MOLDA runs
+  neither. The manual and the release notes say the same words. With `"requireSandbox": true` in `config.json`, written
+  by hand (no setting writes it), MOLDA shows those words in a dialog instead and quits. Off Linux `sandbox.ts` does
+  nothing, `requireSandbox` included, and the AppImage's variables are taken out of what MOLDA starts
+  (`sessions/agentEnv.ts`) on Linux alone.
 
 ## Toolkits in the host
 
@@ -323,8 +362,8 @@ connection and a revoked token. Nothing waits on it. `jobs.run` rejects for a jo
 `{ done }` for one it does.
 
 **Adding** (`install.ts`, `addFrom`). From a folder, an archive's file or an archive's https address. It is staged
-first, in `<userData>/toolkits/.adding-*`: a folder's plain files and folders are copied, without `.git` and
-`node_modules` (a link that stays inside is left out), and an archive is unpacked there (`unpack`), a download going
+first, in `<userData>/toolkits/.adding-*`: a folder's plain files and folders are copied, without `.git`,
+`node_modules` and Finder's files (`isFinderFile`; a link that stays inside is left out), and an archive is unpacked there (`unpack`), a download going
 to `<cache>/downloads/<random>.tgz` first and deleted once unpacked. The person is then asked, in the window's own
 dialog, about what was staged: where it came from (an address without its query, fragment, name or password), an
 archive's SHA-256, which is of the bytes unpacked, the version it replaces, and what a yes would do to what runs, which
@@ -379,7 +418,13 @@ yellow-only rule does not cover it.
 ## Builds
 
 `host/src/main/builds/` watches the items whose kind builds, runs one build at a time for each, and holds a turn for
-them (`hold.ts`). `docs/toolkits.md` says what a toolkit sees of it. A cancelled build takes no number and leaves no
+them (`hold.ts`). The watcher (`watch.ts`) is chokidar's, but on macOS `lookWatch.ts`'s: there Node has one stream of
+the system's for all its folder watches, which any watch that starts or stops replaces, dropping what it had not told.
+So macOS gets one recursive watch of the project, whose events only ask for a look: at the folder an event is in, or
+at all for an event that names nothing or the root, for a new rule of what is watched, and once a minute after the last
+such look, since Node passes on no word of a dropped event. A look over 1 s is logged, once. A second `fs.watch` of a
+folder in main would bring the loss back, made good by a later event in that folder or the next look at all.
+`docs/toolkits.md` says what a toolkit sees of it. A cancelled build takes no number and leaves no
 record. The host writes three things for builds, all held to `own.ts`'s rule, which follows no link:
 
 - **`<project>/.molda/builds/<item id>.jsonl`** (`records.ts`): one record to a line, oldest first, the newest 500
@@ -521,9 +566,10 @@ newest good ones as they change, a side of Compare its side's, a picture's the n
 - `main/toolkits/engine.ts` owns every engine process and the toolkit's `uv sync`: each leads its own process group
   and is ended at release, quit and failed exit. An engine's pipes are the toolkit's to speak over; its last 200 lines
   of stderr are kept.
-- uv comes with a package of MOLDA, at `<resources>/bin/uv` (`bundledUv` of `paths.ts`): `scripts/uv.json` pins it
-  and `node scripts/fetch-uv.mjs` puts it at `host/build/bin/uv` (ignored), keeping one that is there only when it has
-  the pin's `binarySha256`: a new version pins both hashes. The one on `PATH` runs when it says, within
+- uv comes with a package of MOLDA, at `<resources>/bin/uv` (`bundledUv` of `paths.ts`): `scripts/uv.json` pins one
+  version, with an archive for each platform (`linux-x64`, `darwin-arm64`), and `node scripts/fetch-uv.mjs` puts that of
+  the platform it runs on at `host/build/bin/uv` (ignored), keeping one that is there only when it has
+  that pin's `binarySha256`: a new version pins both hashes of each platform. The one on `PATH` runs when it says, within
   3 s, a version at least the pinned one; from source there is no other. `Engines` makes the choice (`uvCommand`), and
   every spawn of uv uses it. No environment keeps a path of its toolkit's folder, which in an AppImage is another at
   each start: syncs pass `--no-install-project`, and `host.engine.python` puts the project's `src/` (or its folder) on
@@ -548,6 +594,12 @@ aside). `run.ts` makes a set as a job of its item, `prune.ts` owns the sets' fol
   `orphans`) with the SHA-256 it still has. The new hash is recorded before the renames (`next`), and both are accepted
   until the run ends. For the same pieces the names must be the same. Of two saved exports naming one file, the first
   to write it has it. A departed piece's file stays.
+- Two file names that are one file on any computer MOLDA runs on are one name on all of them: `sameFile` of
+  `shared/fileNames.ts` (NFC, lower case with no locale), which whatever compares export names asks, and the brief's
+  reference files and the shelf's note too. Two chosen pieces
+  whose ids are one name refuse the export before `make`; two such files a `make` names make no set. `exports.json`
+  keeps names as written. What stands at a name is judged by the disk, and a record under another spelling is dropped
+  only where the disk has one file for both (`respelled` of `exports/publish.ts`).
 - Saved exports of an item run one after another. Another job of the item refuses "Export"; "Keep up to date" waits for
   it, takes the newest good build then, and holds no turn.
 - `export` writes into the project, so the CLI asks before it as before `item_new`, and the mode answers
@@ -585,12 +637,14 @@ change at a time; `shelf/copy.ts` is the one code that writes the shelf or a cop
 - A toolkit's shelf kind says what a folder is (`read`, asked of the staged copy, so of what the shelf will hold) and
   where a copy goes in an item (`place`).
 - `shelf_put` takes a folder of an item, or with `from: 'project'` of the project's folder. A copy is plain files and
-  folders, made beside its place under a hidden name and renamed. `.git`, `node_modules` and inner links are left out;
+  folders, made beside its place under a hidden name and renamed. `.git`, `node_modules`, inner links and Finder's files
+  (`.DS_Store`, `._*`: `shared/finderFiles.ts`, which whatever would take one for the person's change asks) are left out;
   a link that leads out refuses the whole, as do 64 MiB and 5000 files and folders.
 - `shelf_use` writes `.shelf.json` (`entry`, `version`, `copiedAt`, `hash` of the files) beside the files, and replaces an
   older copy of the same entry whole. It refuses, in words, a copy whose files differ from the version it names (the
   `hash`; one with none is compared only when it names the shelf's version), unless the call has `replace`. Over any
-  other folder or file it is refused. No link is followed on the way to it.
+  other folder or file it is refused. No link is followed on the way to it. Where a folder to be marked, or an entry,
+  holds a file that is `.shelf.json` on some computer and is not (`noteIsFree`), the put or the use is refused.
 - An entry is updated only from a copy of it (a folder whose `.shelf.json` names it, at the shelf's version) or by a put
   with `replaces: <version>`; any other put of a taken id is refused. Either way the person is asked in every mode, since
   the version that goes cannot be given back. The folder an update was put from gets a `.shelf.json` for the new version (`writeBeside`, which never
@@ -723,6 +777,10 @@ project has opened. A project made by "What are you making?" is not.
 
 ## Items, the scene and marks
 
+- An item's folder is spelled exactly as its id (`main/exactName.ts` asks the listing, since some computers answer a
+  `stat` for any capitals). A new item is refused where an entry of the project's folder is its id in other capitals,
+  so is a folder's offer, and a listed item whose folder is there only so is `folder-missing`, which says how it is
+  spelled, and is not built. MOLDA renames nothing.
 - A scene content's `.glb` is `mm-z-up` (the default) or `gltf` (`SceneContent.space`). `shared/space.ts` has the one
   matrix that takes it into the item's frame, put at the content's root by the window (`renderer/scene/content.ts`) and
   by main where it reads the file (`refCentre.ts`). All else is millimetres, Z up. A field added to a content has to be
@@ -804,6 +862,9 @@ project has opened. A project made by "What are you making?" is not.
   Compare, has the camera's controls (`ui/ViewControls.tsx`), and its parts are listed in the left column ("The tree of
   parts").
   The projection chosen holds for the run; a `CameraState` with a `zoom` is orthographic.
+- A row of `shared/keys.ts` that has `Ctrl` says its form on a Mac too (`mac`), none of them a key macOS or the app's
+  menu owns (`shared/keys.test.ts` holds the list). What removes with `Delete` takes `Backspace` there too. The window
+  asks the table through `renderer/state/keys.ts` alone, which tells it the platform.
 - A view's keys are rows of scope `view` in `shared/keys.ts`, which is what the sheet on `?` (`ui/ViewKeySheet.tsx`)
   lists. A handler of one asks `ui/viewKeys.ts` first, so none is heard while something is typed, or in a menu or a
   dialog. A toolkit's own keys are not in the table.
@@ -880,7 +941,7 @@ time for a project.
 | Under `<project>/.molda/` | Holds | In git |
 |---|---|---|
 | `brief.json` | The entries, the next id's number and `seq` | Kept |
-| `brief/files/` | The references' files, named by a hash of their bytes; one goes with the last entry that names it | Kept |
+| `brief/files/` | The references' files, named by a hash of their bytes; one goes with the last entry that names it, by `sameFile`, and a new entry takes a name that is there | Kept |
 | `brief-state.json` | What is derived: verdicts, and what the prompts have been told | Ignored (`ignored.ts`) |
 
 - What a prompt has told of the person's entries is kept by entry id, each with a mark of what it then said and when
@@ -1054,7 +1115,7 @@ board is in `ui/map/`, and items and links are made on it.
   the gaps, not over the router's limit.
 - **When it runs** (`useMapLayout.ts`): only when what it is given changes, never at each draw. A card is
   `CARD.width` wide, and at least `CARD.height` tall; a taller one is measured, and its height is an input.
-- **The surface** (`view.ts`, `useSurface.ts`): 20 to 150 % by Ctrl+scroll, a pinch, the corner's buttons and the
+- **The surface** (`view.ts`, `useSurface.ts`): 20 to 150 % by Ctrl+scroll (Cmd+scroll too on a Mac), a pinch, the corner's buttons and the
   `board.*` keys, which are heard with the focus on the board or on what is on it; a scroll and a drag on the ground
   pan. It is never scrolled: a scroll the page makes of it, to show what took the focus, is made a pan. Anything drawn
   outside its card, as "Go back" is, is a portal: the board is transformed and clips.
@@ -1172,7 +1233,9 @@ board is in `ui/map/`, and items and links are made on it.
 ## Never run a real agent CLI from tests
 
 Tests set `MOLDA_AGENT_CMD` to the stand-in, `node host/test/fake-agent.mjs`. No test runs `claude`: it spends the
-person's subscription and depends on their login and settings. A check against the real CLI is done by hand.
+person's subscription and depends on their login and settings. A check against the real CLI is done by hand. A spec of
+what a start with a bare `PATH` finds also sets `MOLDA_TEST_LOGIN_PATH=1`, heard only when `MOLDA_TEST=1`: the login
+shell is then asked as at a person's start (`SHELL` is `silentShell()` of `e2e/launch.ts`, which gives nothing).
 `.claude/settings.json` runs `.claude/hooks/guard-bash.sh` (it needs `jq`) before every Bash command. It refuses the
 real `claude` (`claude --version` aside), and `killall`, `pkill` of a bare program name or of a whole user, and
 `kill -1`.

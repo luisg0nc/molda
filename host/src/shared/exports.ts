@@ -5,6 +5,7 @@
 // again with a press, whose files go to `<project>/exports/<item>/` under the same names every time.
 
 import { APP_TITLE } from './app'
+import { apartIn } from './fileNames'
 
 /** Files one export of a toolkit made from one build. The host makes its folder, keeps its record, and prunes it. */
 export interface ExportSet {
@@ -134,6 +135,14 @@ export function safeName(name: unknown): name is string {
   if (typeof name !== 'string' || name === '' || name.length > 500 || /[\u0000-\u001f\\]/.test(name)) return false
   return name.split('/').every((step) => step !== '' && step !== '.' && step !== '..' && step.length <= 255)
 }
+
+/** Why an export of both of these pieces is refused. */
+export const samePiecesWords = (one: string, other: string): string =>
+  `The pieces "${one}" and "${other}" differ only ${apartIn(one, other)}. Some computers take two file names that differ only like that for one file, so one piece's file would replace the other's. Rename one of the two, then export again. Nothing was written.`
+
+/** Why files of these two names are not made or written. */
+export const sameNamesWords = (one: string, other: string): string =>
+  `It named ${one} and ${other}, which differ only ${apartIn(one, other)}. Some computers take two such names for one file. Nothing was written.`
 
 type Newest = { number: number; status: 'ok' | 'failed' } | undefined
 

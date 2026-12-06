@@ -51,7 +51,7 @@ test('no card that opens in or from the bar is part of the window’s drag regio
     await expect(field).toBeVisible()
     expect(await notOutOfDrag(rename)).toEqual([])
     await field.click()
-    await page.keyboard.press('Control+a')
+    await page.keyboard.press('ControlOrMeta+a')
     await page.keyboard.type('Lamp for the desk')
     await expect(field).toHaveValue('Lamp for the desk')
     await page.keyboard.press('Enter')

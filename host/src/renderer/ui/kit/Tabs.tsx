@@ -1,5 +1,5 @@
 import type { KeyboardEvent, ReactNode } from 'react'
-import { pressed } from '../../../shared/keys'
+import { pressed } from '../../state/keys'
 import { classes } from './classes'
 
 export interface TabsProps<Id extends string> {

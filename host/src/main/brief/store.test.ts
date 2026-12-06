@@ -363,6 +363,35 @@ describe('changing an entry', () => {
     await expect(readdir(join(folder(), 'brief', 'files'))).resolves.toEqual([])
   })
 
+  // A pair as a project that came from a computer that tells capitals apart may hold. Its names stay as written.
+  const pair = ['brief/files/0123456789abcdef-X.png', 'brief/files/0123456789abcdef-x.png'] as const
+  const pairOnFile = async (second: object = {}): Promise<void> => {
+    const entry = (n: number) => ({ id: `E${n}`, kind: 'reference', scope: onProject, text: 'x', by: 'person', at: AT, reference: { file: pair[n - 1], name: 'x.png', type: 'image', bytes: 3 }, seq: n })
+    await put('brief.json', JSON.stringify({ format: 1, next: 3, seq: 2, entries: [entry(1), { ...entry(2), ...second }] }))
+    await mkdir(join(folder(), 'brief', 'files'), { recursive: true })
+    await writeFile(join(folder(), pair[0]), 'png')
+  }
+
+  test.each([
+    ['an entry', {}],
+    ['an entry it cannot read', { kind: 'sketch' }]
+  ])('keeps a reference file that %s names in other capitals', async (_what, second) => {
+    await pairOnFile(second)
+    const brief = await store()
+    await brief.remove('p1', 'E1', me)
+    await expect(readFile(join(folder(), pair[0]), 'utf8')).resolves.toBe('png')
+    await expect(readFile(join(folder(), 'brief.json'), 'utf8')).resolves.toContain(pair[1])
+  })
+
+  // On the macOS runner, whose disk takes the two names for one file. Where the disk tells them apart there is no such case.
+  test('on a disk that takes the two names for one file, the file is there under the name that stays', async (ctx) => {
+    await pairOnFile()
+    if ((await stat(join(folder(), pair[1])).catch(() => null)) === null) ctx.skip('this file system tells capital letters apart')
+    const brief = await store()
+    await brief.remove('p1', 'E1', me)
+    await expect(readFile(join(folder(), pair[1]), 'utf8')).resolves.toBe('png')
+  })
+
   test('keeps a reference file that an entry it cannot read names', async () => {
     const name = 'brief/files/0123456789abcdef-x.png'
     const reference = { file: name, name: 'x.png', type: 'image', bytes: 3 }

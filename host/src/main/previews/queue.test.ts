@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Preview } from '@molda/sdk'
 import { MAX_PREVIEW_IMAGE_BYTES, type PreviewKey } from '../../shared/preview'
 import { Previews } from './queue'
@@ -39,7 +39,7 @@ function later<T = void>(): { promise: Promise<T>; done(value: T): void } {
 const tick = (ms = 20): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'molda-previews-'))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda previews-')))
   logs = []
   busy = new Set()
   drawn = 0
@@ -100,6 +100,9 @@ describe('previews', () => {
       order.push('a end')
       return writes(PNG)(out)
     })
+    // A job joins the line once the cache has answered for it, so b is asked only once a runs: else b's answer may come
+    // first (it did on a Mac), and b then runs first, still one at a time.
+    await vi.waitFor(() => expect(order).toEqual(['a start']))
     const next = previews.ask(key('b', { toolkit: 'beta' }), async (out) => {
       order.push('b start')
       return writes(PNG)(out)

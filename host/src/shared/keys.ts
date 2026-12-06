@@ -5,6 +5,11 @@
  *
  * A key is written as it is read: `V`, `?`, `Esc`, `Enter`, `Tab`, `Left`, `F12`, and with what is held
  * before it, `Ctrl+Shift+E`, `Shift+Enter`. `keyName` gives that of a key press.
+ *
+ * A row that has `Ctrl` says its form on a Mac too (darwin), which is read there in place of `keys`: `Cmd` where
+ * that is the Mac's habit, `Ctrl` kept where `Cmd` would take a key of macOS or of the app's menu (`keys.test.ts`
+ * has the list). A row that removes with `Delete` takes `Backspace` there too, which is what the key marked delete
+ * on a Mac sends. The functions here are told the platform; in the window `renderer/state/keys.ts` tells them.
  */
 
 /**
@@ -34,12 +39,14 @@ interface Row<Id extends string> {
   /** What the key does. */
   does: string
   scope: KeyScope
+  /** The keys on a Mac, where they are others: one in the place of each of `keys`, and any a Mac has more after them. */
+  mac?: readonly string[]
 }
 
-const row = <Id extends string>(id: Id, keys: readonly string[], does: string, scope: KeyScope): Row<Id> => ({ id, keys, does, scope })
+const row = <Id extends string>(id: Id, keys: readonly string[], does: string, scope: KeyScope, mac?: readonly string[]): Row<Id> => ({ id, keys, does, scope, ...(mac ? { mac } : {}) })
 
 const ROWS = [
-  row('picker.open', ['Ctrl+P'], 'In a project: go to an item, in the picker; again, put it away', 'project'),
+  row('picker.open', ['Ctrl+P'], 'In a project: go to an item, in the picker; again, put it away', 'project', ['Cmd+P']),
   row('picker.next', ['Down'], 'Item picker, and "Link to…": the next item', 'picker'),
   row('picker.previous', ['Up'], 'Item picker, and "Link to…": the one before', 'picker'),
 
@@ -65,7 +72,8 @@ const ROWS = [
 
   row('chat.send', ['Enter'], 'Chat: send the prompt', 'composer'),
   row('chat.newline', ['Shift+Enter'], 'Chat: a new line in the prompt, not a send', 'composer'),
-  row('chat.stop', ['Esc', 'Ctrl+C'], 'Chat: stop the turn while Claude Code works (Ctrl+C with nothing selected in the box)', 'composer'),
+  // Ctrl on a Mac too: Cmd+C is copy, and Ctrl+C is what stops in a Mac's terminal.
+  row('chat.stop', ['Esc', 'Ctrl+C'], 'Chat: stop the turn while Claude Code works (Ctrl+C with nothing selected in the box)', 'composer', ['Esc', 'Ctrl+C']),
   row('chat.allow', ['Enter'], 'Chat: allow what the card in focus asks (in its reason field, Enter denies)', 'ask'),
   row('ask.option', ['1', '2', '3', '4', '5', '6', '7', '8', '9'], 'Ask: the option of that number picks or toggles it on a question Claude Code asks', 'ask'),
 
@@ -104,19 +112,19 @@ const ROWS = [
   row('brief.next', ['J'], 'Brief page: the next entry', 'brief'),
   row('brief.previous', ['K'], 'Brief page: the entry before', 'brief'),
   row('entry.edit', ['E'], 'On an entry of the brief: edit its words, when they are yours', 'entry'),
-  row('entry.remove', ['Delete'], 'On an entry of the brief: remove it, after a yes', 'entry'),
+  row('entry.remove', ['Delete'], 'On an entry of the brief: remove it, after a yes', 'entry', ['Delete', 'Backspace']),
   row('entry.adopt', ['M'], "On an entry of the brief that is Claude's, but a question: make it yours", 'entry'),
-  row('form.add', ['Ctrl+Enter'], 'New entry of the brief: add it', 'form'),
+  row('form.add', ['Ctrl+Enter'], 'New entry of the brief: add it', 'form', ['Cmd+Enter']),
   row('form.close', ['Esc'], 'New entry of the brief: close the form', 'form'),
 
-  row('shelf.open', ['Ctrl+Shift+S'], 'In a project: the shelf, in a drawer over the chat; again, put it away', 'project'),
+  row('shelf.open', ['Ctrl+Shift+S'], 'In a project: the shelf, in a drawer over the chat; again, put it away', 'project', ['Cmd+Shift+S']),
   row('shelf.filter', ['/'], "Shelf: to the filter, or the library's search", 'shelf'),
   row('shelf.next', ['Down'], 'Shelf: the next entry, from the filter or the list', 'shelf'),
   row('shelf.previous', ['Up'], 'Shelf: the entry before', 'shelf'),
   row('shelf.enter', ['Enter'], 'Shelf, in the filter or on an entry: in the room, into the pane; in the drawer, its "Put into…" or "Use in…"', 'shelf'),
-  row('shelf.remove', ['Delete'], 'Shelf room, on an entry: remove it, after a yes', 'shelf'),
+  row('shelf.remove', ['Delete'], 'Shelf room, on an entry: remove it, after a yes', 'shelf', ['Delete', 'Backspace']),
   row('shelf.back', ['Esc'], "Shelf: clear the filter's words; then, in the drawer, put it away, and in the room, back to the list", 'shelf'),
-  row('shelf.place', ['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7', 'Ctrl+8', 'Ctrl+9'], 'Shelf: the shelf, or the library of that number', 'shelf'),
+  row('shelf.place', ['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7', 'Ctrl+8', 'Ctrl+9'], 'Shelf: the shelf, or the library of that number', 'shelf', ['Cmd+1', 'Cmd+2', 'Cmd+3', 'Cmd+4', 'Cmd+5', 'Cmd+6', 'Cmd+7', 'Cmd+8', 'Cmd+9']),
   row('rail.next', ['Down'], "Shelf room's rail: the next place", 'rail'),
   row('rail.previous', ['Up'], "Shelf room's rail: the place before", 'rail')
 ] as const
@@ -127,6 +135,9 @@ export type KeyRow = Row<KeyId>
 /** Every row. */
 export const KEYS: readonly KeyRow[] = ROWS
 
+/** The keys of a row on a platform, as Node names one. */
+export const keysOn = (r: KeyRow, platform: string): readonly string[] => (platform === 'darwin' ? (r.mac ?? r.keys) : r.keys)
+
 /** Scopes whose keys are heard whatever else is listening: no other row may have one of them. */
 const ALONE: readonly KeyScope[] = ['global']
 
@@ -134,11 +145,11 @@ const ALONE: readonly KeyScope[] = ['global']
  * The keys two rows would both answer to, as `Z (menu)`: two rows of one scope, or a key heard everywhere that a
  * row of another scope has too, as `? (global, menu)`. Empty when the table is sound.
  */
-export function keyClashes(rows: readonly KeyRow[] = KEYS): string[] {
+export function keyClashes(rows: readonly KeyRow[], platform: string): string[] {
   const seen = new Set<string>()
   const clashes = new Set<string>()
   for (const r of rows) {
-    for (const key of r.keys) {
+    for (const key of keysOn(r, platform)) {
       const where = `${key} (${r.scope})`
       if (seen.has(where)) clashes.add(where)
       seen.add(where)
@@ -147,7 +158,7 @@ export function keyClashes(rows: readonly KeyRow[] = KEYS): string[] {
   for (const alone of rows.filter((r) => ALONE.includes(r.scope))) {
     for (const other of rows) {
       if (other.scope === alone.scope) continue
-      for (const key of alone.keys) if (other.keys.includes(key) && !ALONE.includes(other.scope)) clashes.add(`${key} (${alone.scope}, ${other.scope})`)
+      for (const key of keysOn(alone, platform)) if (keysOn(other, platform).includes(key) && !ALONE.includes(other.scope)) clashes.add(`${key} (${alone.scope}, ${other.scope})`)
     }
   }
   return [...clashes]
@@ -168,15 +179,16 @@ const WORDS: Record<string, string> = { Escape: 'Esc', ArrowLeft: 'Left', ArrowR
 /**
  * A key press as the table writes it. A letter is its capital whatever Shift does. Within a chord the key is
  * named by its place on the keyboard where that is known: with Ctrl held, the character a key gives is no
- * longer its letter.
+ * longer its letter. The Command key of a Mac is `Cmd`; the same key anywhere else, `Meta`.
  */
-export function keyName(e: KeyPress): string {
+export function keyName(e: KeyPress, platform: string): string {
   const chord = e.ctrlKey === true || e.altKey === true || e.metaKey === true
   const placed = chord && e.code ? (/^Key([A-Z])$/.exec(e.code)?.[1] ?? /^Digit(\d)$/.exec(e.code)?.[1] ?? (e.code === 'Backquote' ? '`' : undefined)) : undefined
   const base = placed ?? WORDS[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key)
   // Shift is part of the name only where it is not already in the character: `?` is not `Shift+/`.
   const shift = e.shiftKey === true && (chord || base.length > 1)
-  return `${e.ctrlKey ? 'Ctrl+' : ''}${e.altKey ? 'Alt+' : ''}${e.metaKey ? 'Meta+' : ''}${shift ? 'Shift+' : ''}${base}`
+  const meta = platform === 'darwin' ? 'Cmd+' : 'Meta+'
+  return `${e.ctrlKey ? 'Ctrl+' : ''}${e.altKey ? 'Alt+' : ''}${e.metaKey ? meta : ''}${shift ? 'Shift+' : ''}${base}`
 }
 
 const BY_ID = new Map<KeyId, KeyRow>(KEYS.map((r) => [r.id, r]))
@@ -187,28 +199,29 @@ const BY_ID = new Map<KeyId, KeyRow>(KEYS.map((r) => [r.id, r]))
  * that key whatever character the layout gives it (`!`, `1`, `&`): the figure's key is told by its place, in this row
  * only, so that the character itself (`/` is Shift+7 on some layouts) keeps its name everywhere else.
  */
-export function which(e: KeyPress, id: KeyId): number {
+export function which(e: KeyPress, id: KeyId, platform: string): number {
   const r = BY_ID.get(id)!
+  const keys = keysOn(r, platform)
   if (e.shiftKey === true && e.ctrlKey !== true && e.altKey !== true && e.metaKey !== true && e.code) {
     const figure = /^Digit(\d)$/.exec(e.code)?.[1]
-    const placed = figure === undefined ? -1 : r.keys.indexOf(`Shift+${figure}`)
+    const placed = figure === undefined ? -1 : keys.indexOf(`Shift+${figure}`)
     if (placed >= 0) return placed
   }
-  const name = keyName(e)
-  const at = r.keys.indexOf(name)
+  const name = keyName(e, platform)
+  const at = keys.indexOf(name)
   if (at >= 0 || !name.startsWith('Shift+')) return at
-  if (KEYS.some((other) => other.scope === r.scope && other.keys.includes(name))) return -1
-  return r.keys.indexOf(name.replace('Shift+', ''))
+  if (KEYS.some((other) => other.scope === r.scope && keysOn(other, platform).includes(name))) return -1
+  return keys.indexOf(name.replace('Shift+', ''))
 }
 
 /** Whether a press is a key of the row. */
-export function pressed(e: KeyPress, id: KeyId): boolean {
-  return which(e, id) >= 0
+export function pressed(e: KeyPress, id: KeyId, platform: string): boolean {
+  return which(e, id, platform) >= 0
 }
 
-/** A key of a row, as a button or a tooltip shows it: the first, or the one at a place. */
-export function hint(id: KeyId, at = 0): string {
-  return BY_ID.get(id)!.keys[at]
+/** A key of a row, as a button or a tooltip shows it: the one at a place among the row's. */
+export function hint(id: KeyId, at: number, platform: string): string {
+  return keysOn(BY_ID.get(id)!, platform)[at]
 }
 
 /**
@@ -221,6 +234,6 @@ export function typed(name: string): boolean {
   const base = name.endsWith('+') ? '+' : parts.at(-1)!
   const held = new Set(name.endsWith('+') ? parts.slice(0, -2) : parts.slice(0, -1))
   if (/^F\d{1,2}$/.test(base)) return false
-  if (!held.has('Ctrl') && !held.has('Alt') && !held.has('Meta')) return true
+  if (!held.has('Ctrl') && !held.has('Alt') && !held.has('Meta') && !held.has('Cmd')) return true
   return held.has('Ctrl') && held.size === 1 && /^[A-Z]$/.test(base)
 }

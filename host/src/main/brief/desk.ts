@@ -190,12 +190,12 @@ export function briefDesk(deps: BriefDeskDeps) {
       const refusals = new Set<string>()
       for (const path of paths) {
         try {
-          const reference = await addReference(project, path)
+          const reference = await addReference(project, path, (file) => brief.referenceNamed(id, file))
           try {
             added.push(await brief.add(id, { kind: 'reference', scope, text: reference.name.slice(0, MAX_ENTRY_TEXT), reference }, PERSON))
           } catch (e) {
             // A copy that no entry names would stay for ever.
-            if (!brief.list(id).some((one) => one.reference?.file === reference.file)) await deleteReference(project, reference.file)
+            if (brief.referenceNamed(id, reference.file) === null) await deleteReference(project, reference.file)
             throw e
           }
         } catch (e) {

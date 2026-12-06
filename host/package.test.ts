@@ -1,6 +1,6 @@
-// What the package is, read from its files: `pnpm package`, then `pnpm -C host test:package`. Not in `pnpm test`.
+// What the Linux package is, read from its files: `pnpm package`, then `pnpm -C host test:package`. Not in `pnpm test`.
 // Nothing here starts MOLDA or opens a window: the AppImage is only asked to unpack its desktop file, with no display
-// to draw on.
+// to draw on. Off Linux it stands aside: `package.mac.test.ts` reads the Mac's.
 import { execFileSync } from 'node:child_process'
 import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,6 +17,7 @@ const manifest = readJson<{ version: string; description: string; desktopName?: 
 const artifact = (ext: string): string => join(dist, `MOLDA-${manifest.version}-x86_64.${ext}`)
 const resources = join(dist, 'linux-unpacked', 'resources')
 const locked = Object.keys(readJson<{ toolkits: Record<string, unknown> }>(join(root, 'toolkits.lock.json')).toolkits)
+const linux = process.platform === 'linux'
 
 /** The keys of a desktop file's `[Desktop Entry]`. */
 function entry(text: string): Record<string, string> {
@@ -35,6 +36,7 @@ let tarEntries: string[]
 let tarDesktop: Record<string, string>
 
 beforeAll(() => {
+  if (!linux) return
   work = mkdtempSync(join(tmpdir(), 'molda-package-test-'))
   // The AppImage's runtime unpacks and leaves; were it ever to start the app instead, there is no display for it.
   const env = { ...process.env, DISPLAY: '', WAYLAND_DISPLAY: '' }
@@ -52,7 +54,7 @@ afterAll(() => {
   if (work) rmSync(work, { recursive: true, force: true })
 })
 
-describe('the desktop files', () => {
+describe.skipIf(!linux)('the desktop files', () => {
   it("the AppImage's desktop file says StartupWMClass=molda", () => {
     expect(appImage.StartupWMClass).toBe('molda')
     expect(appImage.Name).toBe('MOLDA')
@@ -84,7 +86,7 @@ describe('the desktop files', () => {
   })
 })
 
-describe("the AppImage's runtime", () => {
+describe.skipIf(!linux)("the AppImage's runtime", () => {
   // The program at the head of the AppImage, which mounts the rest. With no dynamic loader it is linked statically, so
   // it asks the computer for no library, libfuse2 among them.
   it('is linked statically', () => {
@@ -105,7 +107,7 @@ describe("the AppImage's runtime", () => {
   })
 })
 
-describe('the resources', () => {
+describe.skipIf(!linux)('the resources', () => {
   it("resources/toolkits holds exactly the lock's ids, no example, no test folder", () => {
     expect(locked.length, 'toolkits.lock.json is empty: a package of it carries no toolkit').toBeGreaterThan(0)
     const folder = join(resources, 'toolkits')

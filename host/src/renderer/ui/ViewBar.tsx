@@ -4,7 +4,7 @@
 // the one too.
 
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react'
-import { hint, type KeyId, pressed } from '../../shared/keys'
+import { hint, type KeyId, pressed } from '../state/keys'
 import { markActions, type Tool, useMarks } from '../state/marks'
 import { sceneTools } from '../state/sceneTools'
 import { ViewKeySheet } from './ViewKeySheet'

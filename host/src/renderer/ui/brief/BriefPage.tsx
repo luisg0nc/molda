@@ -5,7 +5,7 @@
 import type { EntryScope } from '@molda/sdk'
 import { useEffect, useRef, useState } from 'react'
 import { type Entry, KIND_WORDS, type KeptApart } from '../../../shared/brief'
-import { pressed } from '../../../shared/keys'
+import { pressed } from '../../state/keys'
 import type { ItemState } from '../../../shared/items'
 import type { LinkState } from '../../../shared/links'
 import { useBrief } from '../../state/brief'

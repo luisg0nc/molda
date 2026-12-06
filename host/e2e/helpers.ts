@@ -1,9 +1,10 @@
 // What the specs do and ask of a run, in one place.
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { resolve } from 'node:path'
 import { standingAside, toolkitsMissing } from '../../scripts/lock-words.mjs'
+import { workingFolder } from '../src/test/processes'
 import { expect, type ElectronApplication, type Locator, type Page, test } from '@playwright/test'
 
 /**
@@ -128,7 +129,7 @@ export function readConfig(path: string): { projects: Array<{ dir: string }>; la
 
 /**
  * The stand-in agents running in a folder (given by its real path, which is how a process sees its cwd), by pid.
- * Linux only (`/proc`). It only looks.
+ * It only looks.
  */
 export function agentsIn(dir: string): number[] {
   let pids: number[]
@@ -139,7 +140,7 @@ export function agentsIn(dir: string): number[] {
   }
   return pids.filter((pid) => {
     try {
-      return readlinkSync(`/proc/${pid}/cwd`) === dir
+      return workingFolder(pid) === dir
     } catch {
       return false // gone, or not ours
     }

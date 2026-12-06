@@ -8,7 +8,7 @@ let root: string
 let dirs: { builtIn: string; installed: string }
 
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), 'molda-locate-')))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda locate-')))
   dirs = { builtIn: join(root, 'built-in'), installed: join(root, 'installed') }
   await mkdir(dirs.builtIn)
   await mkdir(dirs.installed)

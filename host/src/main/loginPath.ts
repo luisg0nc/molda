@@ -8,16 +8,26 @@ const MARK = `__${envName('PATH')}__`
 /** How long the login shell has to answer before it is killed. */
 export const SHELL_TIMEOUT_MS = 5000
 
-/** Where the tools MOLDA starts are usually found, though a start from a desktop entry may not have them on its PATH. */
-export function fallbackDirs(home: string): string[] {
-  return [join(home, '.local', 'bin'), '/usr/local/bin', join(home, '.claude', 'local')]
+/**
+ * Where the tools MOLDA starts are usually found, though a start from a desktop entry, or from Finder, may not have
+ * them on its PATH. A Mac's Homebrew has a folder of its own.
+ */
+export function fallbackDirs(home: string, platform: NodeJS.Platform = process.platform): string[] {
+  const homebrew = platform === 'darwin' ? ['/opt/homebrew/bin'] : []
+  return [join(home, '.local', 'bin'), '/usr/local/bin', ...homebrew, join(home, '.claude', 'local')]
 }
 
 /**
  * The shell's entries first, then those of the current PATH it lacks, then those of the fallbacks it still lacks
  * and that exist. No entry comes twice, and none is empty or relative.
  */
-export function mergedPath(fromShell: string | null, current: string, home: string, exists: (dir: string) => boolean): string {
+export function mergedPath(
+  fromShell: string | null,
+  current: string,
+  home: string,
+  exists: (dir: string) => boolean,
+  platform: NodeJS.Platform = process.platform
+): string {
   const seen = new Set<string>()
   const out: string[] = []
   const add = (dir: string, needExist: boolean): void => {
@@ -27,7 +37,7 @@ export function mergedPath(fromShell: string | null, current: string, home: stri
   }
   for (const dir of (fromShell ?? '').split(delimiter)) add(dir, false)
   for (const dir of current.split(delimiter)) add(dir, false)
-  for (const dir of fallbackDirs(home)) add(dir, true)
+  for (const dir of fallbackDirs(home, platform)) add(dir, true)
   return out.join(delimiter)
 }
 
@@ -65,10 +75,11 @@ export function shellPath(shell: string, timeoutMs = SHELL_TIMEOUT_MS): Promise<
 /**
  * Outside a test: sets `env.PATH` to the login shell's, with the fallbacks. A start from a launcher's desktop entry
  * has the session's PATH, in which `claude` need not be. Everything MOLDA starts takes its environment from
- * `process.env`.
+ * `process.env`. Under test the PATH is left as the run gave it, but where the run asks for this too, to see what a
+ * start with a bare PATH finds.
  */
 export async function applyLoginPath(env: NodeJS.ProcessEnv = process.env, timeoutMs = SHELL_TIMEOUT_MS): Promise<void> {
-  if (env[envName('TEST')] === '1') return
+  if (env[envName('TEST')] === '1' && env[envName('TEST_LOGIN_PATH')] !== '1') return
   const shell = env.SHELL || '/bin/sh'
   const found = await shellPath(shell, timeoutMs)
   if (found === null) console.error(`${APP_TITLE}: the login shell ${shell} gave no PATH; using the usual folders only`)

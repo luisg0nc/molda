@@ -7,13 +7,14 @@ import { join } from 'node:path'
 import type { Engine } from '@molda/sdk'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import pin from '../../../../scripts/uv.json'
+import { alive, groupOf } from '../../test/processes'
 import { BUNDLED_UV_VERSION, Engines } from './engine'
 
 let root: string
 let engines: Engines
 
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), 'molda-engine-')))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda engine-')))
   engines = new Engines({ envs: () => join(root, 'envs') })
 })
 
@@ -21,16 +22,6 @@ afterEach(async () => {
   await engines.disposeAll()
   await rm(root, { recursive: true, force: true })
 })
-
-const alive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    // A process that has ended and waits to be reaped is not running.
-    return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, 'utf8'))
-  } catch {
-    return false
-  }
-}
 
 // An engine. Its first argument says what it does.
 const RAW = `
@@ -170,7 +161,7 @@ describe('an engine', () => {
     for (const end of ['dispose', 'kill']) {
       const engine = startRaw('child')
       const { pid, child } = await hello(engine)
-      expect(readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')[2]).toBe(String(pid))
+      expect(groupOf(pid)).toBe(pid)
       if (end === 'dispose') await engine.dispose()
       else process.kill(pid, 'SIGKILL')
       await engine.exited
@@ -508,9 +499,14 @@ describe('which uv is run', () => {
 
   test('the version is the one scripts/uv.json pins', () => {
     expect(BUNDLED_UV_VERSION).toBe(pin.version)
-    expect(pin.url).toBe(`https://github.com/astral-sh/uv/releases/download/${pin.version}/uv-x86_64-unknown-linux-musl.tar.gz`)
-    expect(pin.sha256).toMatch(/^[0-9a-f]{64}$/)
-    expect(pin.binarySha256).toMatch(/^[0-9a-f]{64}$/)
+    const targets = { 'linux-x64': 'x86_64-unknown-linux-musl', 'darwin-arm64': 'aarch64-apple-darwin' } as const
+    expect(Object.keys(pin.platforms)).toEqual(Object.keys(targets))
+    for (const [platform, target] of Object.entries(targets)) {
+      const one = pin.platforms[platform as keyof typeof targets]
+      expect(one.url).toBe(`https://github.com/astral-sh/uv/releases/download/${pin.version}/uv-${target}.tar.gz`)
+      expect(one.sha256).toMatch(/^[0-9a-f]{64}$/)
+      expect(one.binarySha256).toMatch(/^[0-9a-f]{64}$/)
+    }
   })
 
   test('a uv on PATH older than the bundled one is passed over', async () => {
