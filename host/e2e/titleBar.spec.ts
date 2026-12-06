@@ -17,8 +17,12 @@ test('"Rename" has the keys as it opens, at the head and in the room: what is ty
   const { app, page } = await launch({ project: tempProject('desk-lamp') })
   try {
     await expect(barName(page)).toHaveText('desk-lamp')
-    const typedInto = async (called: string, typed: string): Promise<void> => {
-      await page.getByRole('button', { name: `Rename ${called}`, exact: true }).click()
+    const typedInto = async (called: string, typed: string, inRoom = false): Promise<void> => {
+      // In the room, Rename is a choice of the card's menu.
+      if (inRoom) {
+        await page.getByRole('button', { name: `Menu of ${called}`, exact: true }).click()
+        await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
+      } else await page.getByRole('button', { name: `Rename ${called}`, exact: true }).click()
       const field = page.getByRole('dialog', { name: `Rename ${called}` }).getByRole('textbox', { name: 'Name of the project' })
       await expect(field).toBeFocused()
       await page.keyboard.press('End')
@@ -29,7 +33,7 @@ test('"Rename" has the keys as it opens, at the head and in the room: what is ty
     await typedInto('desk-lamp', ' two')
     await expect(barName(page)).toHaveText('desk-lamp two')
     await page.getByRole('button', { name: 'Close project', exact: true }).click()
-    await typedInto('desk-lamp two', ' of 3')
+    await typedInto('desk-lamp two', ' of 3', true)
     await expect(page.locator('.project-row .project-name')).toHaveText('desk-lamp two of 3')
   } finally {
     await app.close()
