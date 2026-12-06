@@ -152,7 +152,8 @@ const { version: current } = JSON.parse(readFileSync(new URL('../../../package.j
 describe.each([
   ['manual/install.md', current],
   ['release-1.0.0.md', '1.0.0'],
-  ['release-1.1.0.md', '1.1.0']
+  ['release-1.1.0.md', '1.1.0'],
+  ['release-1.1.1.md', '1.1.1']
 ])('docs/%s', (file, version) => {
   const text = (): string => readFileSync(new URL(`../../../docs/${file}`, import.meta.url), 'utf8')
   /** Prose is wrapped in the file where the app wraps it as it draws. */
