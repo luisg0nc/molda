@@ -135,6 +135,25 @@ export const projects = {
     await window.molda.projects.forget(dir).catch((e: unknown) => actions.problem(reason(e)))
     await refresh()
   },
+  /** Puts a project off the wall of the room into "Archived", or back. */
+  async archive(dir: string, archived: boolean): Promise<void> {
+    await window.molda.projects.archive(dir, archived).catch((e: unknown) => actions.problem(reason(e)))
+    await refresh()
+  },
+  async reveal(dir: string): Promise<void> {
+    await window.molda.projects.reveal(dir).catch((e: unknown) => actions.problem(reason(e)))
+  },
+  /** Moves a project's folder to the Trash, which the person said yes to. A refusal is said in the room; the list is read again either way. */
+  async trash(dir: string): Promise<void> {
+    actions.problem(null)
+    await window.molda.projects.trash(dir).then(
+      (result) => {
+        if (!result.ok) actions.problem(result.problem)
+      },
+      (e: unknown) => actions.problem(reason(e))
+    )
+    await refresh()
+  },
   async close(): Promise<void> {
     await inTurn(async () => {
       await window.molda.projects.close()

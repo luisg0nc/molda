@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { barName, closeToolkitList, needsWebGL, newSession, openFolder, readConfig, rooms as roomLinks, screen, sizeOf, status, toolkitList, tree, turn } from './helpers'
 import { launch, tempFolder, tempProject } from './launch'
 
@@ -264,8 +264,12 @@ test("a project is renamed at its head and in the room: molda.json's name, which
   const dir = tempProject('desk-lamp')
   const { app, page } = await launch({ project: dir, agent: true })
   try {
-    const renameAs = async (from: string, to: string): Promise<void> => {
-      await page.getByRole('button', { name: `Rename ${from}`, exact: true }).click()
+    const renameAs = async (from: string, to: string, inRoom = false): Promise<void> => {
+      // In the room, Rename is a choice of the card's menu.
+      if (inRoom) {
+        await page.getByRole('button', { name: `Menu of ${from}`, exact: true }).click()
+        await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
+      } else await page.getByRole('button', { name: `Rename ${from}`, exact: true }).click()
       const card = page.getByRole('dialog', { name: `Rename ${from}` })
       await card.getByRole('textbox', { name: 'Name of the project' }).fill(to)
       await card.getByRole('textbox', { name: 'Name of the project' }).press('Enter')
@@ -286,7 +290,7 @@ test("a project is renamed at its head and in the room: molda.json's name, which
     await closeProject(page)
     await expect(rows(page).locator('.project-name')).toHaveText('Lamp for the desk')
     await expect(rows(page).locator('.project-folder')).toHaveText(dir)
-    await renameAs('Lamp for the desk', 'Shade v2.1')
+    await renameAs('Lamp for the desk', 'Shade v2.1', true)
     await expect(rows(page).locator('.project-name')).toHaveText('Shade v2.1')
     expect(written()).toBe('Shade v2.1')
     expect(existsSync(dir)).toBe(true)
@@ -303,6 +307,103 @@ test('under test the folder dialogs choose nothing, and are never shown', async 
   try {
     // A dialog would hold the main process's answer until someone closed it: both answer at once.
     expect(await page.evaluate(() => Promise.all([window.molda.projects.pickFolder(), window.molda.projects.pickParent()]))).toEqual([null, null])
+  } finally {
+    await app.close()
+  }
+})
+
+/** What the Projects room's cards asked of main under test: nothing is shown in a file manager or trashed. */
+const hook = (app: ElectronApplication, name: 'revealed' | 'trashed'): Promise<string[]> =>
+  app.evaluate((_electron, key) => (globalThis as unknown as { __moldaMain: Record<string, string[]> }).__moldaMain[key]!, name)
+
+test("a project card's menu: it opens by its button and by Shift+F10, archives and puts back, shows the folder, asks before the Trash and takes a project off the list", async () => {
+  const lamp = tempProject('lamp')
+  const kite = tempProject('kite')
+  const config = join(tempFolder('config'), 'config.json')
+  const OPENED = '2026-03-01T10:00:00.000Z'
+  writeFileSync(config, JSON.stringify({ projects: [{ dir: lamp, openedAt: OPENED }, { dir: kite, openedAt: OPENED }], theme: 'system' }))
+  const { app, page } = await launch({ config })
+  try {
+    const card = (name: string) => rows(page).filter({ has: page.locator('.project-name', { hasText: name }) })
+    const wall = page.locator('ul.project-list').first()
+    const menuOf = (name: string) => page.getByRole('menu', { name: `Menu of ${name}` })
+    const press = (name: string) => card(name).getByRole('button', { name: `Menu of ${name}` })
+    const choose = async (name: string, item: string) => {
+      await press(name).click()
+      await menuOf(name).getByRole('menuitem', { name: item, exact: true }).click()
+    }
+    const archived = page.locator('.projects-archived')
+    await expect(rows(page)).toHaveCount(2)
+    await expect(page.getByText('2 on the wall.')).toBeVisible()
+    // No Rename of its own on the card any more: it is in the menu.
+    await expect(page.getByRole('button', { name: 'Rename lamp', exact: true })).toHaveCount(0)
+
+    // By its button: the choices in order, and Escape puts it away and gives the focus back to the button.
+    await press('lamp').click()
+    await expect(menuOf('lamp')).toBeVisible()
+    await expect(menuOf('lamp').getByRole('menuitem')).toHaveText(['Rename', 'Show in folder', 'Archive', 'Remove from list', 'Move to Trash…'])
+    await page.keyboard.press('Escape')
+    await expect(menuOf('lamp')).toHaveCount(0)
+    await expect(press('lamp')).toBeFocused()
+
+    // By its key, with the focus on the card.
+    await card('kite').locator('.project-open').focus()
+    await page.keyboard.press('Shift+F10')
+    await expect(menuOf('kite')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(menuOf('kite')).toHaveCount(0)
+
+    // Rename, from the menu, in a card that stands from the button.
+    await choose('lamp', 'Rename')
+    const rename = page.getByRole('dialog', { name: 'Rename lamp' })
+    await expect(rename).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(rename).toHaveCount(0)
+
+    // Archive takes the card off the wall into the folded row, and Put back returns it.
+    await choose('lamp', 'Archive')
+    await expect(wall.locator('.project-row')).toHaveCount(1)
+    await expect(page.getByText('1 on the wall.')).toBeVisible()
+    await expect(archived.locator('summary')).toHaveText('Archived (1)')
+    await expect(card('lamp')).toBeHidden()
+    await expect.poll(() => readConfig(config)?.projects.find((one) => one.dir === lamp)).toMatchObject({ archived: true })
+    await archived.locator('summary').click()
+    await expect(card('lamp')).toBeVisible()
+    await press('lamp').click()
+    await expect(menuOf('lamp').getByRole('menuitem')).toHaveText(['Rename', 'Show in folder', 'Put back', 'Remove from list', 'Move to Trash…'])
+    await menuOf('lamp').getByRole('menuitem', { name: 'Put back', exact: true }).click()
+    await expect(archived).toHaveCount(0)
+    await expect(wall.locator('.project-row')).toHaveCount(2)
+    await expect.poll(() => readConfig(config)?.projects.find((one) => one.dir === lamp)).not.toHaveProperty('archived')
+
+    // Show in folder: main is asked to show the project's folder.
+    await choose('lamp', 'Show in folder')
+    await expect.poll(() => hook(app, 'revealed')).toEqual([lamp])
+
+    // Move to Trash asks first; "Keep it" changes nothing.
+    await choose('lamp', 'Move to Trash…')
+    const question = page.getByRole('alertdialog', { name: 'Move lamp to the Trash?' })
+    await expect(question).toContainText('goes to the system Trash, where you can get it back. MOLDA takes it off the list.')
+    await question.getByRole('button', { name: 'Keep it', exact: true }).click()
+    await expect(question).toHaveCount(0)
+    await expect(rows(page)).toHaveCount(2)
+    expect(await hook(app, 'trashed')).toEqual([])
+
+    // The yes hands the folder to the Trash and takes the card off the list; the folder is not touched under test.
+    await choose('lamp', 'Move to Trash…')
+    await question.getByRole('button', { name: 'Move to Trash', exact: true }).click()
+    await expect(rows(page)).toHaveCount(1)
+    await expect(card('kite')).toBeVisible()
+    await expect.poll(() => hook(app, 'trashed')).toEqual([lamp])
+    expect(existsSync(lamp)).toBe(true)
+    await expect.poll(() => readConfig(config)?.projects.map((one) => one.dir)).toEqual([kite])
+
+    // Remove from list: no question, the folder stays.
+    await choose('kite', 'Remove from list')
+    await expect(rows(page)).toHaveCount(0)
+    expect(existsSync(kite)).toBe(true)
+    await expect.poll(() => readConfig(config)?.projects).toEqual([])
+    expect(await hook(app, 'trashed')).toEqual([lamp])
   } finally {
     await app.close()
   }

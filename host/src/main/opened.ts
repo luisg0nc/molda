@@ -15,6 +15,8 @@ export interface Opened {
    */
   open(dir: string, opts?: { made?: boolean }): Promise<ProjectInfo>
   close(): Promise<void>
+  /** Runs what must see no project open or close while it runs, in the turn openings and closings take. */
+  exclusive<T>(run: () => Promise<T>): Promise<T>
   /** Told of every project opened, and of null when one is closed and none takes its place. */
   onChange(cb: (p: ProjectInfo | null) => void): void
   /** Told of the open project when it is called otherwise: its file's name has changed (`projectFile.ts`). */
@@ -121,6 +123,7 @@ export function openedHolder(deps: OpenedDeps): Opened {
         await leave()
         tell()
       }),
+    exclusive: (run) => inTurn(run),
     onChange: (cb) => void listeners.push(cb),
     onRename: (cb) => void renameListeners.push(cb)
   }
