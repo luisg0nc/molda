@@ -35,7 +35,7 @@
     "@types/semver": "^7.7.0",
     "@types/three": "0.186.0",
     "@vitejs/plugin-react": "^5.2.0",
-    "animejs": "4.5.0",
+    "animejs": "5.0.0",
     "electron": "^44.11.6",
     "electron-builder": "26.18.0",
     "electron-vite": "^5.0.0",
