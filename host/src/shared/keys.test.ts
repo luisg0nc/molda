@@ -7,6 +7,16 @@ it('has no two rows on one key in one scope, on Linux or on a Mac', () => {
   expect(new Set(KEYS.map((row) => row.id)).size).toBe(KEYS.length)
 })
 
+it("has the menu of a project's card in the Projects room on the keys of the Map card's, in a scope of its own", () => {
+  const board = KEYS.find((r) => r.id === 'board.menu')!
+  const card = KEYS.find((r) => r.id === 'projects.menu')!
+  expect(card.scope).toBe('projects')
+  expect(card.keys).toEqual(board.keys)
+  expect(which({ key: 'F10', shiftKey: true, code: 'F10' }, 'projects.menu', 'linux')).toBe(0)
+  expect(pressed({ key: 'ContextMenu' }, 'projects.menu', 'linux')).toBe(true)
+  expect(pressed({ key: 'F10' }, 'projects.menu', 'linux')).toBe(false)
+})
+
 it('says what each row does in sentence case', () => {
   for (const row of KEYS) expect([row.id, /^[A-Z]/.test(row.does), row.keys.length > 0]).toEqual([row.id, true, true])
 })
@@ -157,7 +167,8 @@ it('on linux every row reads as before', () => {
     'shelf.back [shelf]: Esc',
     'shelf.place [shelf]: Ctrl+1 Ctrl+2 Ctrl+3 Ctrl+4 Ctrl+5 Ctrl+6 Ctrl+7 Ctrl+8 Ctrl+9',
     'rail.next [rail]: Down',
-    'rail.previous [rail]: Up'
+    'rail.previous [rail]: Up',
+    'projects.menu [projects]: Shift+F10 ContextMenu'
   ])
 })
 

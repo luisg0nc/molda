@@ -12,7 +12,7 @@ const draw = (over: Partial<ProjectsRoomProps> = {}): string =>
   renderToStaticMarkup(
     createElement(ProjectsRoom, {
       known: [], summaries: [], toolkits: [], busy: false, problem: null, claude: true, starting: false,
-      onOpen: nothing, onForget: nothing, onRename: async () => ({ ok: true as const }), onNew: nothing, onLeaveNew: nothing, onPick: nothing, onPickParent: async () => null, onStart: nothing, onAnswer: nothing, ...over
+      onOpen: nothing, onForget: nothing, onRename: async () => ({ ok: true as const }), onArchive: nothing, onReveal: nothing, onTrash: nothing, archivedOpen: false, onArchivedOpen: nothing, onNew: nothing, onLeaveNew: nothing, onPick: nothing, onPickParent: async () => null, onStart: nothing, onAnswer: nothing, ...over
     })
   )
 
@@ -24,6 +24,8 @@ const two: KnownProject[] = [
 const question: Entry = { id: 'E1', kind: 'question', scope: { on: 'item', item: 'a' }, text: 'Up or down?', by: 'agent', madeAt: '2026-03-01T10:00:00.000Z', question: { options: ['Up', 'Down'], multi: false, state: 'open' } }
 const summaryOf = (dir: string, over: Partial<ProjectSummary> = {}): ProjectSummary => ({ dir, toolkits: [], items: 0, waiting: [], lastBuild: null, picture: null, ...over })
 const waiting = summaryOf('/tmp/work/lamp', { waiting: [{ dir: '/tmp/work/lamp', projectName: 'lamp', scopeLabel: 'a', entry: question }] })
+
+const kept = (dir: string, name: string): KnownProject => ({ dir, name, openedAt: new Date(Date.now() - day).toISOString(), missing: false, archived: true })
 
 describe('the Projects room', () => {
   it('hangs a tag for each known project on the pegboard, with a last one that makes another', () => {
@@ -73,5 +75,53 @@ describe('the Projects room', () => {
       expect(plainText(draw({ known, claude: false }))).toContain('Claude Code was not found')
       expect(plainText(draw({ known, claude: null }))).not.toContain('Claude Code was not found')
     }
+  })
+
+  describe('with archived projects', () => {
+    const kite = kept('/tmp/work/kite', 'kite')
+    const box = kept('/tmp/work/box', 'box')
+    const wall = (html: string): string => /<ul class="project-list">(.*?)<\/ul>/s.exec(html)![1]!
+    const archive = (html: string): string => /<details class="projects-archived"[^>]*>(.*?)<\/details>/s.exec(html)?.[1] ?? ''
+
+    it('hangs on the wall only those that are not archived, and counts them alone', () => {
+      const html = draw({ known: [two[0]!, kite, box] })
+      expect(wall(html).match(/project-row/g)).toHaveLength(1)
+      expect(wall(html)).toContain('lamp')
+      expect(wall(html)).not.toContain('kite')
+      expect(plainText(html)).toContain('1 on the wall. Open one to see its map.')
+    })
+
+    it('has under the wall "Archived (N)", folded at first, with the archived projects in it as the same cards', () => {
+      const html = draw({ known: [two[0]!, kite, box] })
+      expect(html).toMatch(/<details class="projects-archived"(?![^>]* open)[^>]*><summary[^>]*>Archived \(2\)<\/summary>/)
+      expect(archive(html).match(/project-row/g)).toHaveLength(2)
+      expect(archive(html)).toContain('kite')
+      expect(archive(html)).toContain('box')
+      expect(html.indexOf('project-list')).toBeLessThan(html.indexOf('projects-archived'))
+    })
+
+    it('is open when the window says it is', () => {
+      expect(draw({ known: [two[0]!, kite], archivedOpen: true })).toMatch(/<details class="projects-archived" open=""/)
+    })
+
+    it('has no such row while none is archived', () => {
+      expect(draw({ known: two })).not.toContain('projects-archived')
+    })
+
+    it('is no start screen where all are archived: the wall is empty, with its New project and the row', () => {
+      const html = draw({ known: [kite, box] })
+      expect(plainText(html)).toContain('0 on the wall. Open one to see its map.')
+      expect(plainText(html)).not.toContain('What are you making?')
+      expect(wall(html)).not.toContain('project-row')
+      expect(wall(html)).toContain('project-new')
+      expect(archive(html).match(/project-row/g)).toHaveLength(2)
+    })
+
+    it('still lists the questions that wait in an archived project', () => {
+      const asking = summaryOf(kite.dir, { waiting: [{ dir: kite.dir, projectName: 'kite', scopeLabel: 'a', entry: question }] })
+      const html = draw({ known: [two[0]!, kite], summaries: [asking] })
+      expect(plainText(html)).toContain('Up or down?')
+      expect(html).toContain('projects-waited')
+    })
   })
 })

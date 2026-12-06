@@ -242,9 +242,55 @@
   box-shadow: inset 0 0 0 2px var(--warn);
 }
 
-.project-rename {
+.project-menu-button {
   align-self: flex-end;
   margin-top: 8px;
+  padding: 0 8px;
+}
+
+.project-menu-button[aria-expanded='true'] {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+/* A card's menu (ui/projects/ProjectMenu.tsx), which stands from the button above. */
+.project-menu-card {
+  padding: 6px;
+}
+
+.project-menu-list {
+  display: grid;
+}
+
+.project-menu-item {
+  width: 100%;
+}
+
+.project-menu-rule {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line-2);
+}
+
+/* "Archived (N)" under the wall: folded at first, the same cards in it. */
+.projects-archived {
+  margin-top: 40px;
+}
+
+.projects-archived > summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--ink-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.projects-archived > summary:hover {
+  color: var(--ink);
+}
+
+.projects-archived > .project-list {
+  margin-top: 24px;
 }
 
 /* "Rename"'s card. */

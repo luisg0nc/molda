@@ -1,14 +1,16 @@
 // No room or page shows a path under the person's home whole: each place that shows one, drawn with such a path.
 
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ToolkitState } from '../shared/toolkits'
 import { toolLabel } from '../shared/chat'
+import { drive, find } from '../test/drive'
 import { plainText } from '../test/plainText'
 import { actions, store } from './state/store'
 import { homes, setHomes } from './state/home'
 import { AskedAbout } from './ui/AddToolkit'
 import { Notices } from './ui/Notices'
+import { ProjectMenu } from './ui/projects/ProjectMenu'
 import { ProjectTag } from './ui/projects/ProjectTag'
 import { NewName } from './ui/projects/StartProject'
 import { reason } from './ui/reason'
@@ -18,6 +20,12 @@ import { ToolkitsRoom } from './ui/ToolkitsRoom'
 
 const HOME = '/home/ana'
 beforeAll(() => setHomes([HOME]))
+// `Confirm` looks at what has the focus as it is asked, and there is no document here.
+beforeEach(() => {
+  vi.stubGlobal('HTMLElement', class {})
+  vi.stubGlobal('document', { activeElement: null, body: null })
+})
+afterEach(() => vi.unstubAllGlobals())
 afterAll(() => {
   setHomes([])
   actions.reset()
@@ -61,10 +69,21 @@ describe('a path under the home', () => {
     clean(html, '~/lamp')
   })
 
+  test('in the Projects room: the folder the question of the Trash names', () => {
+    const project = { dir: `${HOME}/work/lamp`, name: 'lamp', openedAt: '2026-03-01T10:00:00.000Z', missing: false, archived: false }
+    const props = { project, toolkits: [], busy: false, onOpen: () => {}, onForget: () => {}, onRename: async () => ({ ok: true as const }), onArchive: () => {}, onReveal: () => {}, onTrash: () => {} }
+    const html = drive(ProjectTag, props, [
+      (tree) => find(tree, (one) => one.props['aria-label'] === 'Menu of lamp').props.onClick(),
+      (tree) => find(tree, (one) => one.type === ProjectMenu).props.onChoose('trash')
+    ])
+    expect(html).toContain('alertdialog')
+    clean(html, 'Its folder, ~/work/lamp, goes to the system Trash')
+  })
+
   test('in the Projects room: a project’s folder and its tooltip', () => {
     const html = renderToStaticMarkup(
       <ul>
-        <ProjectTag project={{ dir: `${HOME}/work/lamp`, name: 'Desk lamp', openedAt: '2026-03-01T10:00:00.000Z', missing: true, archived: false }} toolkits={[]} busy={false} onOpen={() => {}} onForget={() => {}} onRename={async () => ({ ok: true })} />
+        <ProjectTag project={{ dir: `${HOME}/work/lamp`, name: 'Desk lamp', openedAt: '2026-03-01T10:00:00.000Z', missing: true, archived: false }} toolkits={[]} busy={false} onOpen={() => {}} onForget={() => {}} onRename={async () => ({ ok: true })} onArchive={() => {}} onReveal={() => {}} onTrash={() => {}} />
       </ul>
     )
     clean(html, '~/work/lamp')

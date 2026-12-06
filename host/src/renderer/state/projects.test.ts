@@ -26,6 +26,9 @@ beforeEach(() => {
     pickFolder: vi.fn(async () => lamp.dir),
     pickParent: vi.fn(async () => '/tmp'),
     forget: vi.fn(async () => {}),
+    archive: vi.fn(async () => {}),
+    reveal: vi.fn(async () => {}),
+    trash: vi.fn(async () => ({ ok: true })),
     close: vi.fn(async () => {}),
     current: vi.fn(async () => null),
     onChange: vi.fn((cb: typeof changed) => ((changed = cb), () => {}))
@@ -149,6 +152,42 @@ describe('the list of projects', () => {
     await projects.forget(row.dir)
     expect(bridge.forget).toHaveBeenCalledWith(row.dir)
     expect(store.getState().known).toEqual([])
+  })
+
+  it('archives a project and puts it back, then reads the list again', async () => {
+    bridge.known!.mockClear()
+    await projects.archive(row.dir, true)
+    expect(bridge.archive).toHaveBeenCalledWith(row.dir, true)
+    bridge.known!.mockResolvedValue([{ ...row, archived: true }])
+    await projects.archive(row.dir, false)
+    expect(bridge.archive).toHaveBeenLastCalledWith(row.dir, false)
+    expect(bridge.known).toHaveBeenCalledTimes(2)
+    expect(store.getState().known).toEqual([{ ...row, archived: true }])
+  })
+
+  it('shows a folder in the file manager and says why where that fails', async () => {
+    await projects.reveal(row.dir)
+    expect(bridge.reveal).toHaveBeenCalledWith(row.dir)
+    bridge.reveal!.mockRejectedValue(new Error('No file manager.'))
+    await projects.reveal(row.dir)
+    expect(store.getState().problem).toBe('No file manager.')
+  })
+
+  it('moves a folder to the Trash and reads the list again, with no problem said', async () => {
+    actions.problem('Old words.')
+    bridge.known!.mockResolvedValue([])
+    await projects.trash(row.dir)
+    expect(bridge.trash).toHaveBeenCalledWith(row.dir)
+    expect(store.getState().known).toEqual([])
+    expect(store.getState().problem).toBeNull()
+  })
+
+  it('says in the room the refusal of the Trash, in main\'s words, and keeps the list', async () => {
+    bridge.trash!.mockResolvedValue({ ok: false, problem: 'Close lamp before moving it to the Trash.' })
+    bridge.known!.mockClear()
+    await projects.trash(row.dir)
+    expect(store.getState().problem).toBe('Close lamp before moving it to the Trash.')
+    expect(bridge.known).toHaveBeenCalled()
   })
 
   it('has its summaries read again once a question is answered from the room', async () => {
