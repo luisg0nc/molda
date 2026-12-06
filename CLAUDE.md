@@ -44,7 +44,6 @@ registry for it. A toolkit's `package.json` names the file on the SDK's release,
 itself, with no range and no override, and its `main/sdkPin.test.ts` holds the version in the address to the `sdk` range
 of `toolkit.json`. The override of `pnpm-workspace.yaml` for `molda-toolkit-example` alone links the example to
 `sdk/`, so no install here asks for the address and no line of the root lock names it (`scripts/sdk-address.test.mjs`).
-Its other overrides hold Astro 6's `esbuild` and `sharp` past their security advisories.
 
 For a toolkit's own repository: `node scripts/standalone-check.mjs <id> --from <folder>` copies it to a temporary folder
 and there installs from its own lock, typechecks, tests and packs it; it refuses a range or an override for `@molda/sdk`
@@ -120,7 +119,8 @@ there or names none of those missing, those specs and the site's build fail with
 
 ## The site
 
-`site/` is molda.luisg.me: Astro 6 (it stays on Vite 7, as the rest of the workspace does) with static output.
+`site/` is molda.luisg.me: Astro 7 (on Vite 8, as the rest of the workspace is) with static output. Its Markdown is made by `@astrojs/markdown-remark`'s
+`unified` (`astro.config.mjs`), not Astro's default Sätteri, since the link rewrite is a rehype plugin.
 `pnpm site` builds it into `site/dist/`.
 
 - It reads the repository around it at build: the app's `tokens.css` as it is, the toolkits' logos and manifests, each
@@ -222,7 +222,7 @@ there or names none of those missing, those specs and the site's build fail with
   of their own (`styles.test.ts`). No stylesheet is copied from the apps MOLDA comes from (`NOTICE`).
 - The SDK follows semver from 1.0: a removal or a change of meaning is 2.0, and the three.js version it hands over and
   zod 4 are part of the major version. Its doc comments and `docs/toolkits.md` ("Versions") are the contract.
-- pnpm, never npm. Node 22.12 or later.
+- pnpm, never npm. Node 22.23.4 or later.
 
 ## Where MOLDA keeps its files
 
