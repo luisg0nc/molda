@@ -107,28 +107,49 @@ export function watchSources(root: string, onChange: (item: string, path: string
   }
 
   function following() {
-    const watcher = watch(root, { ignoreInitial: true, followSymlinks: false, ignored: (path) => rules.passedOver(namesOf(path)) })
-    const ready = new Promise<void>((resolve) => watcher.once('ready', () => resolve()))
-    watcher.on('all', (event, path) => {
-      // A folder that comes or goes is told of by the files in it.
-      if (event === 'add' || event === 'change' || event === 'unlink') changed(path)
-    })
     let failed = false
-    watcher.on('error', (e) => {
-      if (failed) return
-      failed = true
-      log(`changes in ${root} may not be seen: ${String(e)}`)
-    })
+    let stopped = false
+    const open = () => {
+      const watcher = watch(root, { ignoreInitial: true, followSymlinks: false, ignored: (path) => rules.passedOver(namesOf(path)) })
+      const ready = new Promise<void>((resolve) => watcher.once('ready', () => resolve()))
+      watcher.on('all', (event, path) => {
+        // A folder that comes or goes is told of by the files in it.
+        if (event === 'add' || event === 'change' || event === 'unlink') changed(path)
+      })
+      watcher.on('error', (e) => {
+        if (failed) return
+        failed = true
+        log(`changes in ${root} may not be seen: ${String(e)}`)
+      })
+      return { watcher, ready }
+    }
+    const first = open()
+    let current = first
+    /** The watches that have not looked at the folder yet. */
+    const coming = new Set<ReturnType<typeof open>>()
     return {
-      // One passed over until now is found by looking at the project's folder again, as are the folders that hold shared
-      // files once a kind says it shares some; one not there yet is seen when it is made. The first are given before
-      // the watch has looked at anything. An item's folder is never asked for by itself: it would be watched as a root
-      // of its own.
+      // One passed over until now is found by looking at the project's folder anew, as are the folders that hold shared
+      // files once a kind says it shares some; one not there yet is seen when it is made. chokidar looks again at a
+      // folder it already watches only when it is closed and watched anew, so a second watch looks, and takes over once
+      // it has: the first goes on telling of what it sees until then. The first are given before the watch has looked at
+      // anything. An item's folder is never asked for by itself: it would be watched as a root of its own.
       folders: (more: boolean) => {
-        if (more) watcher.add(root)
+        if (!more || stopped) return
+        const next = open()
+        coming.add(next)
+        void next.ready.then(() => {
+          if (stopped || !coming.delete(next)) return
+          const before = current
+          current = next
+          void before.watcher.close()
+        })
       },
-      ready: () => ready,
-      close: () => watcher.close()
+      ready: () => first.ready,
+      close: async () => {
+        stopped = true
+        await Promise.all([current, ...coming].map(({ watcher }) => watcher.close()))
+        coming.clear()
+      }
     }
   }
 
