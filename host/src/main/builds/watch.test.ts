@@ -230,6 +230,26 @@ describe('watchSources', () => {
     })
   })
 
+  // Each look anew is a watch of its own, and one that read the folder under older rules must not take over from a newer
+  // one that was ready first: a large item makes the older look the slower.
+  test('of two looks anew close together, the newer one stays, whichever was ready first', async () => {
+    await watch.close()
+    for (let i = 0; i < 2000; i++) put(`big/d${i}/e/f.md`)
+    put('x/a.md')
+    put('y/a.md')
+    watch = watchSources(project, (item) => heard.push(item))
+    watch.set([folder('todo'), folder('big')])
+    await watch.ready()
+    await settle()
+    watch.set([folder('todo'), folder('big'), folder('x')])
+    await new Promise((done) => setTimeout(done, 5))
+    watch.set([folder('todo'), folder('x'), folder('y')])
+    await new Promise((done) => setTimeout(done, 6000))
+    take()
+    put('y/b.md')
+    await hears('y')
+  }, 20000)
+
   // The system's watch of macOS drops what it has not yet told of when another watch of a folder starts or stops.
   test('on a Mac one watch of the system serves every item, and a source whose event was lost is heard with the next', async () => {
     await watch.close()
