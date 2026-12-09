@@ -8,7 +8,7 @@ export default async function* aside(events) {
   for await (const { type, data } of events) {
     if ((type === 'test:pass' || type === 'test:fail') && typeof data.skip === 'string') reasons.push(data.skip)
   }
-  const line = siteAsideLine(reasons, standingAside(root, ['torno', 'pino', 'limite'])?.ids ?? [])
+  const line = siteAsideLine(reasons, standingAside(root, ['torno', 'pino', 'limite', 'tunel'])?.ids ?? [])
   const said = []
   summarise(line, process.env, (one) => said.push(one))
   for (const one of said) yield `${one}\n`
