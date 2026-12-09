@@ -239,8 +239,11 @@ export interface Reads {
    * build that runs. `'wait'` does neither: the host builds it only for a change of its own sources, a
    * `builds.request`, the person's Rebuild and its first build, and a build of it that runs ends on what it was handed.
    * Meanwhile `BuildState.behind` names the items read that have a newer good build than the one its newest good build
-   * read, and the window says it is out of date. For a build too long to start at each save of what it reads. Any other
-   * value is a fault of the item's own, as a bad answer is. Since 1.1.
+   * read, and those it reads now that that build did not read and that have a good build, and the window says it is
+   * out of date. For a build too long to start at each save of what it reads. The host keeps the folders of the builds
+   * it read only while a build of it is on its way or runs: by the time it is built again they may have been pruned, so
+   * such a kind keeps what it needs of a build it read (to compare frames, or to carry refs from) in its own build's
+   * folder. Any other value is a fault of the item's own, as a bad answer is. Since 1.1.
    */
   onChange?: 'build' | 'wait'
 }

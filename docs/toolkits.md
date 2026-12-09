@@ -483,7 +483,13 @@ A new good build of an item it reads then neither builds the item again nor canc
 what it was handed. MOLDA builds it only for a change of its own sources, `host.builds.request`, the person's Rebuild
 and its first build; opening the project builds it only if its own sources need it. While it waits,
 `BuildState.behind` names the items it reads whose newest good build is newer than the one its newest good build read,
-and the item's card on the Map and the head of its page say "Out of date: bracket built since." with a Rebuild.
+and those it reads now that that build did not read and that have a good build. The item's card on the Map and the
+head of its page say "Out of date: bracket built since." with a Rebuild.
+
+MOLDA keeps the folders of the builds an item read only while a build of the item is on its way or runs. Between two
+builds of a reader that waits, which may be days apart, the builds it read go on and their folders past the newest 5
+are deleted. So such a kind keeps in its own build's folder whatever it needs of a build it read: what it compares the
+next frames with, or what it carries refs from.
 `onChange: 'build'`, or none, is what the list above says. Any other value is a fault of the item's own, as a bad answer
 is. It came in SDK 1.1, so a toolkit that answers it says `"sdk": "^1.1.0"`.
 

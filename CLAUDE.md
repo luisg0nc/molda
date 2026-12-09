@@ -519,9 +519,12 @@ in `queue.ts`): limite's refs carry from there.
 it not and cancels nothing of it (`readAgain` passes it over): its running build ends on what it was handed. It is built
 for its own sources, a request (the person's Rebuild too) and its first build; `lookReader` at an open builds it only
 when its own sources need it, but for a record that is a fault of the host's. `BuildState.behind` (the window's and the
-SDK's, from `Builds.behind`) names what it reads whose newest good build is newer than its newest good build read, and
-the Map's card and the item's head say "Out of date: … built since." with a Rebuild (`ui/BuildLine.tsx`, beside
-`builtWith`). A move is no build: a kind that cares compares frames itself. Another `onChange` is a fault of its own.
+SDK's, from `Builds.behind`) names what it reads whose newest good build is newer than its newest good build read, then
+what it reads now that that build did not read and that has a good build, and the Map's card and the item's head say
+"Out of date: … built since." with a Rebuild (`ui/BuildLine.tsx`, beside `builtWith`). `holdPast` holds nothing of it
+between its builds, so the folders it read may be pruned by its next one: such a kind keeps what it needs of them in its
+own build's folder (the SDK's doc and the guide say so). A move is no build: a kind that cares compares frames itself.
+Another `onChange` is a fault of its own.
 
 **Placed with** (`Reads.placedWith`, which `Items` is handed as `placedWith`, from the reads graph; `Builds` says when
 it would answer another, and main then calls `Items.changed` and the checks). Such an item has no place of its own.

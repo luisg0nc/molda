@@ -546,8 +546,14 @@ export class Builds {
   /** `BuildState.behind` of an item that waits to be asked: what it reads has newer good builds than its own read. */
   private behind({ reads, records, project }: Running, itemId: string): string[] {
     if (!reads.waits(project.id, itemId)) return []
-    const read = records.newestOk(itemId)?.reads ?? {}
-    return Object.entries(read).flatMap(([id, number]) => ((records.newestOk(id)?.number ?? -1) > number ? [id] : []))
+    const built = records.newestOk(itemId)
+    if (!built) return []
+    const read = built.reads ?? {}
+    // What its good build read that has a newer good build, then what it reads now that its good build did not read
+    // and that has a good build.
+    const newer = Object.entries(read).flatMap(([id, number]) => ((records.newestOk(id)?.number ?? -1) > number ? [id] : []))
+    const added = reads.reads(project.id, itemId).filter((id) => !Object.hasOwn(read, id) && records.newestOk(id) !== undefined)
+    return [...newer, ...added]
   }
 
   /**

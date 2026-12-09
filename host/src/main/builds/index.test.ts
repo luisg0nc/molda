@@ -3569,6 +3569,27 @@ describe('an item whose build reads other items', () => {
       expect(states.filter((one) => one.item === 's1').at(-1)).not.toHaveProperty('behind')
     })
 
+    test('behind names too an item it reads now that its good build did not read, once that one has a good build', async () => {
+      await waiting()
+      await lists({ a: null, b: null, s1: ['a', 'b'] })
+      await flush(SETTLE_MS)
+      // b is new: until it has a good build there is nothing it is behind.
+      expect(builds.state('s1')).not.toHaveProperty('behind')
+      await call('b').end()
+      await flush(10_000)
+      expect(numbers('s1')).toEqual([1])
+      expect(builds.state('s1').behind).toEqual(['b'])
+      expect(standing('s1').behind).toEqual(['b'])
+      expect(states.filter((one) => one.item === 's1').at(-1)).toMatchObject({ behind: ['b'] })
+      // The record's first, then the new ones.
+      await rebuilt('a')
+      expect(builds.state('s1').behind).toEqual(['a', 'b'])
+      // Read no longer, it is named no longer.
+      await lists({ a: null, b: null, s1: ['a'] })
+      await flush(10_000)
+      expect(builds.state('s1').behind).toEqual(['a'])
+    })
+
     test('a waiting reader that is behind is not built when the project opens again', async () => {
       await waiting()
       await rebuilt('a')
