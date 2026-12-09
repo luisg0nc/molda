@@ -178,6 +178,13 @@ A manifest key that a MOLDA doesn't know is never a problem, at the top of `tool
 or in an entry of `items`, `views` or `panels`. MOLDA ignores it with a warning and loads the toolkit, so you can use a
 key that a later 1.y adds and still load on an older one.
 
+### What each 1.y added
+
+- **1.1**: a long kind may set its own time limit, `limitMinutes` ([Long builds](#long-builds)); a reader may answer
+  `onChange: 'wait'`, and `BuildState.behind` names what it is behind ([A reader that waits to be
+  asked](#a-reader-that-waits-to-be-asked)). MOLDA with SDK 1.1 also asks the person before a quit or a close loses a
+  long build, which needs nothing of a toolkit.
+
 ### Using something newer
 
 If your toolkit can't work without something that came in a later version, say so in its range, such as `^1.2.0`, and

@@ -16,7 +16,9 @@ const DOMAIN = [
   'tessellat\\w*',
   'torno_kernel', 'board\\.py', 'model\\.py',
   // What the solver toolkit works with, and its name.
-  'gmsh', 'calculix', 'ccx', 'von mises', 'limite'
+  'gmsh', 'calculix', 'ccx', 'von mises', 'limite',
+  // What the flow toolkit works with, and its name. Stems: aerodynamic, aerodynamics; turbulent, turbulence.
+  'tunel', 'openfoam', 'snappyhexmesh', 'blockmesh', 'simplefoam', 'cfd', 'aerodynamic\\w*', 'reynolds', 'turbulen\\w*'
 ]
 // The apps MOLDA comes from, named only where their env prefixes are listed (SIBLING_PREFIXES).
 const SIBLINGS = ['torno', 'pino']
@@ -58,8 +60,18 @@ describe('the guard', () => {
       expect(findings('a.ts', `see ${word} here`)).toEqual([`a.ts:1: ${word}`])
     })
 
+  test('names each word of the flow toolkit on a line', () => {
+    expect(findings('a.ts', 'tunel runs OpenFOAM: blockMesh, snappyHexMesh and simpleFoam, CFD of aerodynamics, Reynolds and turbulence')).toEqual(
+      ['tunel', 'OpenFOAM', 'blockMesh', 'snappyHexMesh', 'simpleFoam', 'CFD', 'aerodynamics', 'Reynolds', 'turbulence'].map((word) => `a.ts:1: ${word}`)
+    )
+  })
+
+  test.each(['Aerodynamic', 'turbulent', 'tunels'])('refuses %s', (word) => {
+    expect(findings('a.ts', `see ${word} here`)).toEqual([`a.ts:1: ${word}`])
+  })
+
   test('takes a word only whole', () => {
-    expect(findings('a.ts', 'pinot, tornado, TORNO_SESSION, keyboard.py, boardXpy, data-model.python')).toEqual([])
+    expect(findings('a.ts', 'pinot, tornado, TORNO_SESSION, keyboard.py, boardXpy, data-model.python, tunnel, cfds_x')).toEqual([])
   })
 
   test('lets shared/app.ts name the sibling apps, and no domain word', () => {
