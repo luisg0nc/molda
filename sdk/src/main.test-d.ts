@@ -221,7 +221,7 @@ test("how an item's builds stand, and how a job ends", () => {
 })
 
 test("an engine is a process whose pipes are the toolkit's", () => {
-  expectTypeOf<Parameters<MainHost['engine']['start']>>().toEqualTypeOf<[spec: { command: string[]; cwd?: string; env?: Record<string, string> }]>()
+  expectTypeOf<Parameters<MainHost['engine']['start']>>().toEqualTypeOf<[spec: { command: string[]; cwd?: string; env?: Record<string, string>; reads?: string[]; writes?: string[] }]>()
   expectTypeOf<ReturnType<MainHost['engine']['start']>>().toEqualTypeOf<Engine>()
   expectTypeOf<Engine>().toEqualTypeOf<{
     readonly stdin: NodeJS.WritableStream
@@ -233,8 +233,18 @@ test("an engine is a process whose pipes are the toolkit's", () => {
 })
 
 test("a Python module may be asked for with no sync, and the toolkit's environment asked about", () => {
-  expectTypeOf<MainHost['engine']['python']>().parameters.toEqualTypeOf<[spec: { project: string; module: string; args?: string[]; sync?: boolean }]>()
-  expectTypeOf<MainHost['engine']['environment']>().toEqualTypeOf<() => Promise<{ made: boolean; current: boolean; dir: string }>>()
+  expectTypeOf<MainHost['engine']['python']>().parameters.toEqualTypeOf<[spec: { project: string; module: string; args?: string[]; sync?: boolean; reads?: string[]; writes?: string[] }]>()
+  expectTypeOf<MainHost['engine']['python']>().returns.toEqualTypeOf<{ command: string[]; env: Record<string, string>; reads?: string[]; writes?: string[] }>()
+  expectTypeOf<MainHost['engine']['environment']>().toEqualTypeOf<
+    () => Promise<{ made: boolean; current: boolean; dir: string; problem?: string; image?: { ref: string; megabytes?: number; bytes?: number } }>
+  >()
+})
+
+test('1.2: a toolkit asks where its engines run, and of the container runtime', () => {
+  expectTypeOf<MainHost['engine']['where']>().toEqualTypeOf<(() => 'native' | 'container') | undefined>()
+  expectTypeOf<MainHost['engine']['runtime']>().toEqualTypeOf<
+    (() => Promise<{ found: false } | { found: true; kind: 'docker' | 'podman'; version?: string; usable: boolean; problem?: string }>) | undefined
+  >()
 })
 
 test("a toolkit has the host make its Python environment, and asks whether uv is there", () => {

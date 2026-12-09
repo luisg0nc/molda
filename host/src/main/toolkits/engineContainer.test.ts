@@ -1,0 +1,330 @@
+// `Engines` where the person chose a container for a toolkit: run through the stand-in runtime
+// (`test/fake-container.mjs`), whose book says what a real one would have running. No test starts a real container.
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import type { Engine } from '@molda/sdk'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { alive } from '../../test/processes'
+import { type ContainerOffer, LOCK_LABEL } from './container'
+import { Engines, type EnginesOptions } from './engine'
+
+const FAKE = resolve(__dirname, '../../../test/fake-container.mjs')
+const REF = `ghcr.io/someone/kit-engine@sha256:${'a'.repeat(64)}`
+const OFFER: ContainerOffer = { ref: REF, network: false, megabytes: 1200 }
+
+interface Contained {
+  pid: number
+  client: number
+  ref: string
+  labels: Record<string, string>
+  user: string | null
+  network: string | null
+  shm: string | null
+  workdir: string | null
+  mounts: Array<{ source: string; target: string; mode: string }>
+  env: Record<string, string>
+  command: string[]
+}
+interface Book {
+  registry?: Record<string, { labels?: Record<string, string>; platform?: string }>
+  images?: Record<string, { labels?: Record<string, string>; platform?: string; size?: number }>
+  containers?: Record<string, Contained>
+  calls?: string[][]
+}
+
+let root: string
+let toolkit: string
+let project: string
+let book: string
+let engines: Engines
+let lock: string
+const made: Engines[] = []
+
+const read = (): Book => (existsSync(book) ? (JSON.parse(readFileSync(book, 'utf8')) as Book) : {})
+const seed = (value: Book): Promise<void> => writeFile(book, JSON.stringify(value))
+const containers = (): Contained[] => Object.values(read().containers ?? {})
+
+function enginesWith(more: Partial<EnginesOptions> = {}): Engines {
+  const own = new Engines({
+    envs: () => join(root, 'envs'),
+    env: { ...process.env, MOLDA_FAKE_CONTAINER_BOOK: book, MOLDA_FAKE_CONTAINER_PULL_MS: '30' },
+    runtimeCommand: [process.execPath, FAKE],
+    containerFor: () => OFFER,
+    placesFor: () => ({ project, cache: join(root, 'cache', 'kit'), previews: join(root, 'cache', 'previews', '.working'), shelf: null }),
+    runId: 'this-run',
+    home: join(root, 'home'),
+    platform: 'linux/amd64',
+    ...more
+  })
+  made.push(own)
+  return own
+}
+
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), 'molda engine container-')))
+  toolkit = join(root, 'kit')
+  project = join(root, 'project')
+  book = join(root, 'book.json')
+  await mkdir(join(toolkit, 'engine', 'src'), { recursive: true })
+  await writeFile(join(toolkit, 'engine', 'uv.lock'), 'version = 1\n')
+  lock = createHash('sha256').update('version = 1\n').digest('hex')
+  await writeFile(join(toolkit, 'serve.mjs'), RAW)
+  await mkdir(project)
+  await mkdir(join(root, 'home'))
+  engines = enginesWith()
+})
+
+afterEach(async () => {
+  for (const one of made.splice(0)) await one.disposeAll()
+  for (const { pid } of containers()) {
+    try {
+      process.kill(-pid, 'SIGKILL')
+    } catch {}
+  }
+  await rm(root, { recursive: true, force: true })
+})
+
+// An engine: says where it is and what it sees, echoes its input, and leaves when its input ends unless it is deaf.
+const RAW = `
+process.stdout.write(JSON.stringify({ pid: process.pid, cwd: process.cwd(), env: { ...process.env } }) + '\\n')
+if (process.argv[2] === 'deaf') { process.on('SIGTERM', () => {}); setInterval(() => {}, 1000) }
+else process.stdin.pipe(process.stdout)
+`
+
+const hello = (engine: Engine): Promise<{ pid: number; cwd: string; env: Record<string, string> }> =>
+  new Promise((done) => {
+    let heard = ''
+    const hear = (chunk: Buffer): void => {
+      heard += chunk.toString()
+      if (!heard.includes('\n')) return
+      engine.stdout.removeListener('data', hear)
+      done(JSON.parse(heard.slice(0, heard.indexOf('\n'))))
+    }
+    engine.stdout.on('data', hear)
+  })
+
+const until = async (what: () => boolean, ms = 8000): Promise<void> => {
+  const end = Date.now() + ms
+  while (!what()) {
+    if (Date.now() > end) throw new Error('waited too long')
+    await new Promise((r) => setTimeout(r, 25))
+  }
+}
+
+const serve = (mode = 'echo', more: { reads?: string[]; writes?: string[] } = {}, own = engines) =>
+  own.start('kit', { command: [process.execPath, join(toolkit, 'serve.mjs'), mode], ...more }, toolkit)
+
+describe('where an engine runs', () => {
+  test("where() is the container where one is chosen and offered, and this computer where not", () => {
+    expect(engines.where('kit')).toBe('container')
+    expect(enginesWith({ containerFor: () => null }).where('kit')).toBe('native')
+    expect(new Engines().where('kit')).toBe('native')
+  })
+})
+
+describe('python in a container', () => {
+  test('answers the module run by the image\'s Python, from the source in the toolkit, with nothing of uv; sync is passed over', () => {
+    for (const sync of [true, false, undefined]) {
+      expect(engines.python('kit', toolkit, { project: 'engine', module: 'kit_engine', args: ['--serve'], ...(sync === undefined ? {} : { sync }) })).toEqual({
+        command: ['/opt/venv/bin/python', '-m', 'kit_engine', '--serve'],
+        env: { PYTHONPATH: join(toolkit, 'engine', 'src') }
+      })
+    }
+  })
+
+  test('hands on reads and writes for start, and refuses a project outside the toolkit as natively', () => {
+    expect(engines.python('kit', toolkit, { project: 'engine', module: 'm', reads: ['/a'], writes: ['/b'] })).toMatchObject({ reads: ['/a'], writes: ['/b'] })
+    expect(() => engines.python('kit', toolkit, { project: '..', module: 'm' })).toThrow(/no Python project inside/)
+  })
+})
+
+describe('start in a container', () => {
+  test('runs the command through the runtime, with its pipes, as the person, with no network and every mount at its own path', async () => {
+    await seed({ images: { [REF]: {} } })
+    const engine = serve()
+    const said = await hello(engine)
+    const [box] = containers()
+    expect(box).toMatchObject({
+      ref: REF,
+      labels: { 'me.luisg.molda.run': 'this-run' },
+      user: `${process.getuid!()}:${process.getgid!()}`,
+      network: 'none',
+      workdir: toolkit
+    })
+    expect(box!.mounts).toEqual([
+      { source: toolkit, target: toolkit, mode: 'ro' },
+      { source: project, target: project, mode: 'ro' },
+      { source: join(project, '.molda', 'kit'), target: join(project, '.molda', 'kit'), mode: 'rw' },
+      { source: join(root, 'cache', 'kit'), target: join(root, 'cache', 'kit'), mode: 'rw' },
+      { source: join(root, 'cache', 'previews', '.working'), target: join(root, 'cache', 'previews', '.working'), mode: 'rw' }
+    ])
+    // Its home is under the toolkit's cache, and nothing of the app's own environment goes in.
+    expect(said.env.HOME).toBe(join(root, 'cache', 'kit', '_home'))
+    expect(said.env.XDG_CONFIG_HOME).toBe(join(root, 'cache', 'kit', '_home', '.config'))
+    expect(said.env.MOLDA_FAKE_CONTAINER_BOOK).toBeUndefined()
+    const back = new Promise<Buffer>((done) => engine.stdout.once('data', done))
+    engine.stdin.write('ping\n')
+    expect((await back).toString()).toBe('ping\n')
+    await engine.dispose()
+    expect(containers()).toEqual([])
+  })
+
+  test("python's answer, passed to start, runs in the image with its env and reads", async () => {
+    await seed({ images: { [REF]: {} } })
+    const picked = join(root, 'scan.stl')
+    await writeFile(picked, 'solid')
+    const spec = engines.python('kit', toolkit, { project: 'engine', module: 'kit_engine', reads: [picked] })
+    // The stand-in runs /opt/venv/bin/python as python3: here the command that matters is what the runtime was told.
+    engines.start('kit', spec, toolkit)
+    await until(() => (read().calls ?? []).some((call) => call[0] === 'run'))
+    const run = read().calls!.find((call) => call[0] === 'run')!
+    expect(run.slice(-3)).toEqual(['/opt/venv/bin/python', '-m', 'kit_engine'])
+    expect(run).toContain(`${picked}:${picked}:ro`)
+    expect(run).toContain(`PYTHONPATH=${join(toolkit, 'engine', 'src')}`)
+  })
+
+  test('the network and shm the manifest asks for', async () => {
+    await seed({ images: { [REF]: {} } })
+    const own = enginesWith({ containerFor: () => ({ ...OFFER, network: true, shm: '1g' }) })
+    await hello(serve('echo', {}, own))
+    expect(containers()[0]).toMatchObject({ network: null, shm: '1g' })
+  })
+
+  test('reads and writes are mounted, and one that is not there, a link or the home folder is refused before the runtime runs', async () => {
+    await seed({ images: { [REF]: {} } })
+    const out = join(root, 'out')
+    await mkdir(out)
+    await hello(serve('echo', { writes: [out] }))
+    expect(containers()[0]!.mounts.at(-1)).toEqual({ source: out, target: out, mode: 'rw' })
+    const before = read().calls!.length
+    expect(() => serve('echo', { reads: [join(root, 'gone')] })).toThrow(/reads\[0\] is not there/)
+    expect(() => serve('echo', { writes: [join(root, 'home')] })).toThrow(/writes\[0\] is the home folder/)
+    expect(read().calls!.length).toBe(before)
+  })
+
+  test('an image that is not present is never pulled by a run: the engine ends, and says why', async () => {
+    await seed({ registry: { [REF]: {} } })
+    const engine = serve()
+    const how = await engine.exited
+    expect(how.code).not.toBe(0)
+    expect(engine.stderrTail()).toMatch(/No such image/)
+    expect(read().images).toEqual({})
+  })
+
+  test('with no runtime, the engine ends at once and says so', async () => {
+    const own = enginesWith({ runtimeCommand: undefined, env: { PATH: join(root, "empty") } })
+    const engine = serve('echo', {}, own)
+    expect((await engine.exited).code).toBeNull()
+    expect(engine.stderrTail()).toMatch(/no Docker or Podman/i)
+  })
+
+  test('a native start of a toolkit with no container ignores reads and writes', async () => {
+    const own = enginesWith({ containerFor: () => null })
+    const engine = serve('echo', { reads: [join(root, 'gone')] }, own)
+    expect((await hello(engine)).cwd).toBe(toolkit)
+    expect(read().calls ?? []).toEqual([])
+  })
+})
+
+describe('ending a container', () => {
+  test('dispose of an engine that will not leave kills its container by name after the grace', async () => {
+    await seed({ images: { [REF]: {} } })
+    const engine = serve('deaf')
+    const { pid } = await hello(engine)
+    const [{ client }] = containers() as [Contained]
+    await engine.dispose()
+    expect(read().calls!.some((call) => call[0] === 'kill')).toBe(true)
+    expect(containers()).toEqual([])
+    expect(alive(pid)).toBe(false)
+    expect(alive(client)).toBe(false)
+  }, 15_000)
+
+  test('a client killed by SIGKILL leaves its container, which is killed by name', async () => {
+    await seed({ images: { [REF]: {} } })
+    const engine = serve()
+    const { pid } = await hello(engine)
+    process.kill(containers()[0]!.client, 'SIGKILL')
+    await engine.exited
+    await until(() => containers().length === 0)
+    await until(() => !alive(pid))
+  })
+
+  test('killAll kills each container by name, as a quit that cannot wait does', async () => {
+    await seed({ images: { [REF]: {} } })
+    const [a, b] = [serve(), serve()]
+    const pids = (await Promise.all([hello(a), hello(b)])).map(({ pid }) => pid)
+    engines.killAll()
+    await until(() => containers().length === 0)
+    await until(() => pids.every((pid) => !alive(pid)))
+  })
+
+  test('closing a project ends the containers that mount it, and leaves those of no project', async () => {
+    await seed({ images: { [REF]: {} } })
+    const kept = enginesWith({ placesFor: () => ({ project: null, cache: join(root, 'cache', 'kit'), previews: join(root, 'cache', 'previews', '.working'), shelf: null }) })
+    await hello(serve('echo', {}, kept))
+    await hello(serve())
+    await Promise.all([engines.projectClosed(project), kept.projectClosed(project)])
+    expect(containers()).toHaveLength(1)
+    expect(containers()[0]!.mounts.map((m) => m.source)).not.toContain(project)
+  })
+
+  test("sweep removes what an earlier run left, and none of this run's", async () => {
+    await seed({ images: { [REF]: {} } })
+    await hello(serve())
+    const stale = enginesWith({ runId: 'old-run' })
+    const left = serve('echo', {}, stale)
+    await hello(left)
+    // A crash leaves it: its client is gone and nothing ends it.
+    process.kill(containers().find((one) => one.labels['me.luisg.molda.run'] === 'old-run')!.client, 'SIGKILL')
+    made.splice(made.indexOf(stale), 1)
+    await engines.sweep()
+    expect(containers().map((one) => one.labels['me.luisg.molda.run'])).toEqual(['this-run'])
+  })
+})
+
+describe('the image', () => {
+  test('environment answers by the image and its lock label: absent, present and current, made from another lock, of another platform', async () => {
+    expect(await engines.environmentOf('kit', toolkit, 'engine')).toMatchObject({ made: false, current: false, problem: expect.stringMatching(/Get the image/), image: { ref: REF, megabytes: 1200 } })
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: lock }, size: 5_000_000 } } })
+    expect(await engines.environmentOf('kit', toolkit, 'engine')).toEqual({ made: true, current: true, dir: '/opt/venv', image: { ref: REF, megabytes: 1200, bytes: 5_000_000 } })
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: 'e'.repeat(64) } } } })
+    expect(await engines.environmentOf('kit', toolkit, 'engine')).toMatchObject({ made: true, current: false, problem: expect.stringMatching(/another uv\.lock/) })
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: lock }, platform: 'linux/arm64' } } })
+    expect(await engines.environmentOf('kit', toolkit, 'engine')).toMatchObject({ made: false, problem: expect.stringMatching(/linux\/arm64/) })
+  })
+
+  test('environment with no runtime says so', async () => {
+    const own = enginesWith({ runtimeCommand: undefined, env: { PATH: join(root, "empty") } })
+    expect(await own.environmentOf('kit', toolkit, 'engine')).toMatchObject({ made: false, current: false, problem: expect.stringMatching(/no Docker or Podman/i) })
+  })
+
+  test('sync pulls the image with its lines, which then is current, and tells who listens', async () => {
+    await seed({ registry: { [REF]: { labels: { [LOCK_LABEL]: lock } } } })
+    const lines: string[] = []
+    const synced: string[] = []
+    engines.onSynced((owner) => synced.push(owner))
+    await engines.sync('kit', toolkit, { project: 'engine' }, (line) => lines.push(line), new AbortController().signal)
+    expect(lines.length).toBeGreaterThan(3)
+    expect(read().calls!.filter((call) => call[0] === 'pull')).toEqual([['pull', REF]])
+    expect(synced).toEqual(['kit'])
+    // The project is known now, from the pull, without a python call.
+    expect(await enginesWith().environmentOf('kit', toolkit)).toMatchObject({ made: true, current: true })
+  })
+
+  test('a pull of an image made from another lock rejects in words', async () => {
+    await seed({ registry: { [REF]: { labels: { [LOCK_LABEL]: 'e'.repeat(64) } } } })
+    await expect(engines.sync('kit', toolkit, { project: 'engine' }, () => {}, new AbortController().signal)).rejects.toThrow(/another uv\.lock/)
+  })
+
+  test('a pull can be cancelled: it rejects as cancelled and the image is not there', async () => {
+    await seed({ registry: { [REF]: { labels: { [LOCK_LABEL]: lock } } } })
+    const own = enginesWith({ env: { ...process.env, MOLDA_FAKE_CONTAINER_BOOK: book, MOLDA_FAKE_CONTAINER_PULL_MS: '2000' } })
+    const stop = new AbortController()
+    const pulling = own.sync('kit', toolkit, { project: 'engine' }, () => stop.abort(), stop.signal)
+    await expect(pulling).rejects.toThrow(/cancelled/)
+    expect(read().images).toEqual({})
+  })
+})

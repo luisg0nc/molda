@@ -48,6 +48,7 @@ import { shelfTools } from './mcp/shelfTools'
 import { LibraryDesk } from './library/desk'
 import { librariesOf } from './library/registry'
 import { forgetWhenReadinessChanges } from './previews/again'
+import { PREVIEWS, WORKING } from './previews/cache'
 import { Previews } from './previews/queue'
 import { DRAW_TIMEOUT_MS, type DrawRequest, PREVIEW_SIZE } from '../shared/preview'
 import { ShelfStore } from './shelf/store'
@@ -76,6 +77,7 @@ import { listPrompts } from './sessions/prompts'
 import { KnownModels } from './sessions/models'
 import { makeTestProfile, removeTestProfileAfterExit } from './testProfile'
 import { ToolCalls } from './toolkits/calls'
+import { type ContainerOffer, containerOf, type MountPlaces, platformOf } from './toolkits/container'
 import { Engines } from './toolkits/engine'
 import { Loader, type LoaderDeps } from './toolkits/loader'
 import { locate } from './toolkits/locate'
@@ -179,8 +181,24 @@ let sessions: Sessions | undefined
 let opened: Opened | undefined
 /** A line of a toolkit's, or about one, for whoever reads MOLDA's own log. */
 const toolkitLog = (id: string, message: string): void => console.error(`[${APP.name}] ${id}: ${message}`)
-/** The processes of the toolkits: none outlives the app. */
-const engines = new Engines({ bundled: () => bundledUv() })
+/** Where each toolkit's engines run, and what a container of one mounts: set once the config and the toolkits are there. */
+let engineChoice: (owner: string) => ContainerOffer | null = () => null
+let enginePlaces: (owner: string) => Omit<MountPlaces, 'toolkitDir' | 'toolkitId'> = () => {
+  throw new Error('no engine runs in a container before the start')
+}
+/** Under test, the stand-in for Docker or Podman: a JSON list, or words split at spaces. */
+const containerCommand = ((): string[] | undefined => {
+  const given = isTest ? env('CONTAINER_CMD') : undefined
+  if (!given) return undefined
+  return given.trim().startsWith('[') ? (JSON.parse(given) as string[]) : given.trim().split(/\s+/)
+})()
+/** The processes of the toolkits: none outlives the app, nor any container it started. */
+const engines = new Engines({
+  bundled: () => bundledUv(),
+  containerFor: (owner) => engineChoice(owner),
+  placesFor: (owner) => enginePlaces(owner),
+  ...(containerCommand ? { runtimeCommand: containerCommand } : {})
+})
 /** The long jobs of items: their signals abort with the app. */
 const jobs = new Jobs({ log: toolkitLog })
 /** The calls of toolkits' tools under way: their signals abort with a switch and with a project that closes. */
@@ -512,6 +530,24 @@ async function start(): Promise<void> {
     log: toolkitLog
   })
   toolkitLoader = loader
+  // A toolkit's engines run in its container where the person chose that on this computer and the manifest offers one
+  // for its platform; anywhere else on this computer, as they always did.
+  engineChoice = (owner) => {
+    if (config.read().engineIn?.[owner] !== 'container') return null
+    const manifest = loader.loaded().find((one) => one.manifest.id === owner)?.manifest
+    return manifest ? containerOf(manifest, platformOf()) : null
+  }
+  enginePlaces = (owner) => {
+    const shelf = shelfDir(config.read().shelf)
+    return {
+      project: opened?.project()?.dir ?? null,
+      cache: parts.cacheOf(owner),
+      previews: join(isTest ? testCacheDir(dataDir) : cacheDir(), PREVIEWS, WORKING),
+      shelf: existsSync(shelf) ? shelf : null
+    }
+  }
+  // What a crash or a failed exit left running, on a computer where any toolkit is set to run in a container.
+  if (Object.keys(config.read().engineIn ?? {}).length > 0) void engines.sweep().catch((e: unknown) => console.error(e))
   const { registry, readiness } = parts
   cancelActions = () => readiness.cancelAll()
   /** What the session being started is given of the toolkits that are loaded then. */
@@ -820,6 +856,8 @@ async function start(): Promise<void> {
         checker.open(project.id)
         throw e
       }
+      // A container mounts the project it was started for: its engine goes with it.
+      await engines.projectClosed(project.dir)
     }
   }))
   // Before `registerIpc`, so that a selection is cleared before the window is told of another project.

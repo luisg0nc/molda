@@ -207,6 +207,7 @@ function run(given) {
     withBook((book) => {
       book.containers[flags.name] = {
         pid: child.pid,
+        client: process.pid,
         ref,
         labels: flags.labels,
         user: flags.user ?? null,

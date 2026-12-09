@@ -176,7 +176,7 @@ test('a SIGTERM of the client is passed on: the command ends and the container g
 })
 
 test('ps lists the names by label, with or without its value, and rm -f ends each', async () => {
-  const pids = [1, 2, 3].map((n) => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' }))
+  const pids = [1, 2, 3].map(() => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' }))
   for (const child of pids) started.push(child)
   const box = (n: number, run: string) => ({ pid: pids[n]!.pid!, labels: { [RUN]: run }, mounts: [], command: [], user: null, userns: null, network: null })
   seed({ containers: { 'molda-a-00000001': box(0, 'old'), 'molda-b-00000002': box(1, 'now'), 'other': { ...box(2, 'x'), labels: {} } } })
