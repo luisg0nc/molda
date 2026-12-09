@@ -27,7 +27,7 @@ import mono500 from '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-nor
 
 const fonts = [barlow400, barlowExt400, barlow500, barlow600, barlowExt600, barlow700, condensed700, condensedExt700, mono400, mono500]
 
-const icons = import.meta.glob('../../../toolkits/{torno,pino,limite}/icons/{torno,pino,limite}.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+const icons = import.meta.glob('../../../toolkits/{torno,pino,limite,tunel}/icons/{torno,pino,limite,tunel}.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const icon = (id: string) => icons[`../../../toolkits/${id}/icons/${id}.svg`]
 
 const { study, link } = made

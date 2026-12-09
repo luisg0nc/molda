@@ -66,7 +66,7 @@ test('no link inside the site is broken', () => {
 })
 
 /** Every address the site has ever had. One is taken off this list on purpose, or not at all. */
-const ADDRESSES = ['/', '/404.html', '/first-run/', '/how-it-works/', '/install/', '/limite/', '/part-and-board/', '/pino/', '/third-party-licenses.txt', '/toolkits/', '/torno/', '/write-a-toolkit/']
+const ADDRESSES = ['/', '/404.html', '/first-run/', '/how-it-works/', '/install/', '/limite/', '/part-and-board/', '/pino/', '/third-party-licenses.txt', '/toolkits/', '/torno/', '/tunel/', '/write-a-toolkit/']
 
 test('every address the site ever had still answers', () => {
   assert.deepEqual(ADDRESSES.filter((address) => fileOf(address) === null), [])
