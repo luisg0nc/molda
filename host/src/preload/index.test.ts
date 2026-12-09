@@ -50,7 +50,7 @@ it('is window.molda, with what the renderer may ask and nothing else', () => {
   expect(paths(bridge.goBack).sort()).toEqual(['go', 'plan'])
   expect(paths(bridge.toolkitUi).sort()).toEqual(['call', 'onEvent', 'report'])
   expect(paths(bridge.notices)).toEqual(['onNotice'])
-  expect(paths(bridge.view).sort()).toEqual(['answer', 'looking', 'onAsk', 'resolveShow', 'selectShown'])
+  expect(paths(bridge.view).sort()).toEqual(['answer', 'heard', 'looking', 'onAsk', 'resolveShow', 'selectShown'])
   expect(paths(bridge.scene).sort()).toEqual(['content', 'onChanged'])
   expect(paths(bridge.items).sort()).toEqual(['create', 'createFor', 'kinds', 'list', 'onChange', 'place', 'removal', 'remove'])
   expect(paths(bridge.marks).sort()).toEqual(['add', 'addOnRef', 'edit', 'list', 'onChange', 'resolve'])

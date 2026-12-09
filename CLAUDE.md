@@ -515,6 +515,17 @@ handed to a running build is not pruned until that build returns (`holdOut` in `
 its way or runs, nor are the folders its newest record, its newest good one and its last run were handed (`holdPast`
 in `queue.ts`): limite's refs carry from there.
 
+**A reader that waits** (`Reads.onChange: 'wait'`, SDK 1.1; `ReadsGraph.waits`). A good build of what it reads builds
+it not and cancels nothing of it (`readAgain` passes it over): its running build ends on what it was handed. It is built
+for its own sources, a request (the person's Rebuild too) and its first build; `lookReader` at an open builds it only
+when its own sources need it, but for a record that is a fault of the host's. `BuildState.behind` (the window's and the
+SDK's, from `Builds.behind`) names what it reads whose newest good build is newer than its newest good build read, then
+what it reads now that that build did not read and that has a good build, and the Map's card and the item's head say
+"Out of date: … built since." with a Rebuild (`ui/BuildLine.tsx`, beside `builtWith`). `holdPast` holds nothing of it
+between its builds, so the folders it read may be pruned by its next one: such a kind keeps what it needs of them in its
+own build's folder (the SDK's doc and the guide say so). A move is no build: a kind that cares compares frames itself.
+Another `onChange` is a fault of its own.
+
 **Placed with** (`Reads.placedWith`, which `Items` is handed as `placedWith`, from the reads graph; `Builds` says when
 it would answer another, and main then calls `Items.changed` and the checks). Such an item has no place of its own.
 Every reader of a place asks `standingFrame` (`main/frame.ts`), which follows to the end of the chain (`standsOn`),
@@ -548,6 +559,21 @@ that looks, whichever turn started it (`SessionBuilds`). The next prompt and `bu
 progress, and say that `build_wait` may be called again to keep waiting (120 s at most each time). The person's Cancel (`Builds.cancel`, long builds only; no tool
 does it) aborts as a change does, and `open` then does nothing for that item until `change` (a source, a request, a new
 build of what it reads) or its kind is followed anew; the next prompt says it was cancelled. It is not kept across runs.
+A build has `BUILD_TIMEOUT_MS` (10 min), or a long kind's `limitMinutes` (SDK 1.1, a whole number from 10 to 720;
+`registerKind` refuses it without `long`), as `limitOf` of `queue.ts` says, and its failure's words say those minutes.
+
+**Before a long build is lost** (`builds/lost.ts`, pure). While one runs, a quit (the window's `close`, and on a Mac
+`before-quit` too, through `askBeforeQuit` of `quit.ts`) and a close of its project, or an open of another folder (`OpenedDeps.mayLeave`
+of `opened.ts`), ask first, in the window's own dialog (`view:ask` kind `leave`, `ui/LeaveAsk.tsx`, heard whatever the
+window shows): "solve is still building (solving, 50%). Quit and lose it?", "Quit" or "Close" and "Keep building". A no
+keeps everything as it was (`projects:close` answers false, an open throws `KeptOpen`); a yes goes on as before, and
+after a yes to a quit no other attempt asks. No answer in 5 min is a no. A window that cannot ask is none, and what it
+held goes on (`leaveAnswer`, `NotHeard` of `window.ts`): no window, or one whose page is gone or does not respond
+(`watchRenderer`), or whose page has not said it has the question (`view:heard`) within 3 s. On Linux what comes to
+`before-quit` asks nothing and is never held: there a person quits by the window's close, and the rest are SIGTERM,
+SIGHUP and SIGINT, which Chromium turns into a quit before Node hears them (a logout's SIGTERM among them), and MOLDA's
+own quits. A failed exit (`app.exit`) and a crash ask nothing. Under test main's hook answers (`leaving` of `__moldaMain`: yes,
+no, or `window` to ask the window), yes unless a spec says otherwise, and keeps each question asked.
 
 **In a toolkit's UI.** Each state the window is told carries `standing`, what `host.builds.state` answers on the main
 side (`Builds.forWindow`), so the queue tells of a change of what is on its way too. `UiHost.builds.on` reads that alone

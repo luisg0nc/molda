@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { connectPreviewDraw } from './previewDraw'
 import { connectBrief } from './state/brief'
 import { connectChat } from './state/chat'
+import { connectLeaveAsk } from './state/leaveAsk'
 import { connectMarks } from './state/marks'
 import { connectNotices, noticeActions, useNotices } from './state/notices'
 import { connectProjects } from './state/projects'
@@ -12,6 +13,7 @@ import { useStore } from './state/store'
 import { connectToolkitUis } from './toolkits/uiLoader'
 import { connectToolkits } from './state/toolkits'
 import { usageActions } from './state/usage'
+import { LeaveAsk } from './ui/LeaveAsk'
 import { Notices } from './ui/Notices'
 import { ProjectScreen } from './ui/ProjectScreen'
 import { Rooms } from './ui/Rooms'
@@ -33,6 +35,8 @@ export function App() {
     const offMarks = connectMarks()
     const offBrief = connectBrief()
     const offPreviewDraw = connectPreviewDraw()
+    // Whatever the window shows: a quit may be asked about from any room.
+    const offLeaveAsk = connectLeaveAsk()
     // Before any project is open, so that its Escape is heard ahead of every scene's.
     const offSceneTools = connectSceneTools(window)
     return () => {
@@ -46,6 +50,7 @@ export function App() {
       offMarks()
       offBrief()
       offPreviewDraw()
+      offLeaveAsk()
     }
   }, [])
   // What was drawn of one project's usage is put away with it.
@@ -56,6 +61,7 @@ export function App() {
     <div className={project ? 'shell shell-project' : 'shell'}>
       <TitleBar />
       <Notices notices={notices} onDismiss={noticeActions.dismiss} />
+      <LeaveAsk />
       {project ? (
         <>
           <ProjectScreen key={project.id} project={project} />

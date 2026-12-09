@@ -178,6 +178,13 @@ A manifest key that a MOLDA doesn't know is never a problem, at the top of `tool
 or in an entry of `items`, `views` or `panels`. MOLDA ignores it with a warning and loads the toolkit, so you can use a
 key that a later 1.y adds and still load on an older one.
 
+### What each 1.y added
+
+- **1.1**: a long kind may set its own time limit, `limitMinutes` ([Long builds](#long-builds)); a reader may answer
+  `onChange: 'wait'`, and `BuildState.behind` names what it is behind ([A reader that waits to be
+  asked](#a-reader-that-waits-to-be-asked)). MOLDA with SDK 1.1 also asks the person before a quit or a close loses a
+  long build, which needs nothing of a toolkit.
+
 ### Using something newer
 
 If your toolkit can't work without something that came in a later version, say so in its range, such as `^1.2.0`, and
@@ -425,7 +432,8 @@ kind says so with `reads(item, { project, signal })`, which works from the item'
 ```
 
 `items` holds the ids of up to 16 other items of the project, each of a kind that builds. `placedWith`, which is
-optional, is described [below](#placed-with-another-item). MOLDA calls `reads` when the project opens, after each
+optional, is described [below](#placed-with-another-item), and so is `onChange` ([A reader that waits to be
+asked](#a-reader-that-waits-to-be-asked)). MOLDA calls `reads` when the project opens, after each
 change to the item's sources and before its build is queued, and when the project's items change, which includes any
 item being placed or moved. It has 4 seconds, and
 `signal` aborts when they are up. MOLDA uses the answer until it asks again.
@@ -461,6 +469,32 @@ If the cause is outside the item, there is no record, no number and no hold. Tha
 no good build yet and none on its way, or when that item's toolkit isn't loaded or is switched off in the project.
 `BuildState.blocked` says why, for example `Not built: bracket has no good build yet`. It goes away when the cause
 does, and MOLDA builds the item then.
+
+#### A reader that waits to be asked
+
+A build that runs for hours should not start, and be cancelled, each time someone saves an item it reads. Such a kind
+answers `onChange: 'wait'`:
+
+```ts
+{ items: ['other'], onChange: 'wait' }
+```
+
+A new good build of an item it reads then neither builds the item again nor cancels its build that runs, which ends on
+what it was handed. MOLDA builds it only for a change of its own sources, `host.builds.request`, the person's Rebuild
+and its first build; opening the project builds it only if its own sources need it. While it waits,
+`BuildState.behind` names the items it reads whose newest good build is newer than the one its newest good build read,
+and those it reads now that that build did not read and that have a good build. The item's card on the Map and the
+head of its page say "Out of date: bracket built since." with a Rebuild.
+
+MOLDA keeps the folders of the builds an item read only while a build of the item is on its way or runs. Between two
+builds of a reader that waits, which may be days apart, the builds it read go on and their folders past the newest 5
+are deleted. So such a kind keeps in its own build's folder whatever it needs of a build it read: what it compares the
+next frames with, or what it carries refs from.
+`onChange: 'build'`, or none, is what the list above says. Any other value is a fault of the item's own, as a bad answer
+is. It came in SDK 1.1, so a toolkit that answers it says `"sdk": "^1.1.0"`.
+
+A move of an item is no build, so it doesn't make a reader behind. A kind that depends on where items stand compares
+the frames itself.
 
 #### Placed with another item
 
@@ -909,8 +943,8 @@ one that says why.
 closed and when the app quits. Stop your work when it does. MOLDA still waits for your `build` to return before it
 starts the item's next one. A cancelled build leaves no record and takes no number, whatever it answers or throws.
 
-A build has 10 minutes. After that its `signal` aborts, and it is recorded as failed with "The build did not finish in
-10 minutes."
+A build has 10 minutes, unless its kind is [long](#long-builds) and sets `limitMinutes`. After that its `signal`
+aborts, and it is recorded as failed with "The build did not finish in 10 minutes." (or the kind's minutes).
 
 #### How many run at once
 
@@ -933,7 +967,18 @@ failed after the turn ended holds the next turn, like any failed build the agent
 The window offers Cancel beside a long build. A build the person cancels leaves no record and takes no number, as when
 a source changes, and the next prompt tells the agent. MOLDA doesn't build the item again until one of its sources
 changes, an item it [reads](#items-that-read-other-items) gets a new good build, or `host.builds.request` asks for it.
-Opening the project again builds it too, if it still needs a build. The 10-minute limit still applies.
+Opening the project again builds it too, if it still needs a build.
+
+While a long build runs, quitting MOLDA and closing its project ask the person first, in the window, naming each such
+item with its progress line: "solve is still building (solving, 50%). Quit and lose it?", with "Quit" and "Keep
+building". A yes goes on as it would have, and the build is lost, with no record. A failed exit and a crash ask
+nothing, and nor does a window that cannot ask (its page is gone or does not respond). On Linux a signal (as at a
+logout) quits without asking.
+
+A long build has 10 minutes too, unless the kind sets `limitMinutes`: a whole number of minutes from 10 to 720, such as
+`limitMinutes: 240` for a solve that may take hours. `registerKind` throws for another value, and for `limitMinutes`
+on a kind that is not long. Nothing else changes: the turn's hold, `build_wait`, Cancel, progress and a quit behave as
+for any long build. It came in SDK 1.1, so a toolkit that sets it says `"sdk": "^1.1.0"`.
 
 Every build, long or not, can say what it is doing with `ctx.progress(line, fraction)`. `fraction`, from 0 to 1, is
 optional. The call is cheap, so make it as often as you like. MOLDA keeps the newest line, cut to 200 characters, until
@@ -1085,7 +1130,8 @@ In a `BuildState`, `status` is `pending` while a change settles or a build waits
 about. `stale` means something is drawn from an older build. `counts` comes with `ok` and `failed`. While a build runs,
 `progress` may hold the newest line it gave with [`ctx.progress`](#long-builds) (`line`, `fraction` if it gave one, and
 `since`). A pending build may list in `waitsFor` the items it [waits for](#items-that-read-other-items), and `blocked`
-says why an item isn't being built when the cause is outside it.
+says why an item isn't being built when the cause is outside it. `behind` names what an item that [waits to be
+asked](#a-reader-that-waits-to-be-asked) reads and has been built since its newest good build.
 
 Use `current` rather than hashing the folder yourself. It applies MOLDA's own rules for [sources](#sources). It also
 returns `false` when it can't tell, for example for an item nothing builds or a folder it can't read.
@@ -2856,10 +2902,10 @@ A name in capitals is the constant in MOLDA's source. A later 1.y may make a lim
 | A part's `promptContext` | 4 s |
 | A Stop's whole answer, which is MOLDA's hold for builds (`STOP_TIMEOUT_MS`) | 20 s |
 | Its wait for a build the turn started (`HOLD_WAIT_MS`) | 15 s of those |
-| A long build's turn: after that wait the turn may end, and the build runs on, to a build's 10 min | 15 s |
+| A long build's turn: after that wait the turn may end, and the build runs on, to the end of its time | 15 s |
 | After the last change to a source, before a build starts (`SETTLE_MS`) | 300 ms |
 | A kind's `reads` (`READS_TIMEOUT_MS`), asked after that and before the build is due | 4 s |
-| A build (`BUILD_TIMEOUT_MS`); no kind may lengthen it | 10 min |
+| A build (`BUILD_TIMEOUT_MS`); a long kind may set its own with `limitMinutes`, from 10 to 720 | 10 min |
 | A toolkit's hold of an item's turn (`TURN_HOLD_MS`), from when it starts | 2 min |
 | A job whose signal has aborted, before it is given up on (`JOB_GIVE_UP_MS`); a job that runs has no limit | 10 s |
 | A kind's `diff` (`DIFF_TIMEOUT_MS`), the only thing that aborts its signal | 30 s |

@@ -1616,6 +1616,38 @@ describe("a long build's progress and the person's Cancel", () => {
   })
 })
 
+describe("a long kind's own limit", () => {
+  /** The item opened and built, and a second build of it under way. */
+  async function running(): Promise<Call> {
+    await opened('todo')
+    await save('todo')
+    await flush(SETTLE_MS)
+    return calls.shift()!
+  }
+
+  test("a long kind's build runs past ten minutes to its own limit", async () => {
+    kind = { ...fakeKind(), long: true, limitMinutes: 30 }
+    const call = await running()
+    await flush(BUILD_TIMEOUT_MS + 1)
+    expect([call.signal.aborted, numbers(), builds.state('todo').status]).toEqual([false, [1], 'building'])
+    await flush(30 * 60_000 - BUILD_TIMEOUT_MS - 2)
+    expect(call.signal.aborted).toBe(false)
+    await flush(1)
+    expect(call.signal.aborted).toBe(true)
+    expect(records().at(-1)).toMatchObject({ number: 2, status: 'failed', verdict: 'The build did not finish in 30 minutes.' })
+  })
+
+  test('a kind with no limit keeps ten minutes', async () => {
+    kind = { ...fakeKind(), long: true }
+    const call = await running()
+    await flush(BUILD_TIMEOUT_MS - 1)
+    expect(call.signal.aborted).toBe(false)
+    await flush(1)
+    expect(call.signal.aborted).toBe(true)
+    expect(records().at(-1)).toMatchObject({ number: 2, status: 'failed', verdict: 'The build did not finish in 10 minutes.' })
+  })
+})
+
 describe('a kind that builds one at a time', () => {
   /** The three opened and built, and from now on built one at a time. */
   async function capped(...ids: string[]): Promise<void> {
@@ -3423,5 +3455,192 @@ describe('an item whose build reads other items', () => {
     await builds.start(project)
     await vi.waitFor(() => expect(builds.latest('s1')[0]).toMatchObject({ status: 'ok', verdict: 'Read a #1.', reads: { a: 1 } }), { timeout: 10_000 })
     expect(JSON.parse(readFileSync(join(folderOf(1, 's1'), 'handed.json'), 'utf8'))).toEqual(['a #1'])
+  })
+
+  describe('a reader that waits to be asked (`onChange: wait`)', () => {
+    /** What each reader answers as its `onChange`, by its id; none for one not named. */
+    let onChange: Map<string, unknown>
+
+    beforeEach(() => {
+      onChange = new Map()
+      const plain = reader
+      reader = {
+        ...plain,
+        reads: async (item) => {
+          const said = onChange.has(item.id) ? { onChange: onChange.get(item.id) as 'build' | 'wait' } : {}
+          return { items: readsOf.get(item.id) ?? [], ...said }
+        }
+      }
+    })
+
+    /** Opens the project with `s1` reading `a`, waiting, both built. */
+    async function waiting(): Promise<void> {
+      onChange.set('s1', 'wait')
+      await start({ a: null, s1: ['a'] })
+      expect(numbers('s1')).toEqual([1])
+    }
+
+    test('a waiting reader is not built again by a good build of what it reads', async () => {
+      await waiting()
+      await rebuilt('a')
+      await rebuilt('a')
+      await flush(10_000)
+      expect(calls).toEqual([])
+      expect(numbers('s1')).toEqual([1])
+      expect(records('s1')[0].reads).toEqual({ a: 1 })
+    })
+
+    test('its running build is not cancelled, and ends on what it read', async () => {
+      await waiting()
+      await save('s1')
+      await flush(SETTLE_MS)
+      const running = call('s1')
+      expect(running.reads.a.number).toBe(1)
+      for (let i = 0; i < 3; i++) await rebuilt('a')
+      expect(running.signal.aborted).toBe(false)
+      await running.end()
+      expect(records('s1').at(-1)).toMatchObject({ number: 2, status: 'ok', reads: { a: 1 } })
+      await flush(10_000)
+      expect(calls).toEqual([])
+      expect(builds.state('s1').behind).toEqual(['a'])
+    })
+
+    test('it is still built for its own source, a request and as a new item', async () => {
+      await waiting()
+      await rebuilt('a')
+      await save('s1')
+      await flush(SETTLE_MS)
+      const own = call('s1')
+      expect(own.reads.a.number).toBe(2)
+      await own.end()
+      await rebuilt('a')
+      builds.request('s1', 'request', { by: 'person' })
+      await flush(SETTLE_MS)
+      const asked = call('s1')
+      expect(asked.reads.a.number).toBe(3)
+      await asked.end()
+      expect(records('s1').at(-1)).toMatchObject({ cause: { by: 'person' } })
+      onChange.set('s2', 'wait')
+      await lists({ a: null, s1: ['a'], s2: ['a'] })
+      await flush(SETTLE_MS)
+      await call('s2').end()
+      expect(records('s2')).toEqual([expect.objectContaining({ number: 1, status: 'ok', reads: { a: 3 } })])
+      await flush(10_000)
+      expect(calls).toEqual([])
+    })
+
+    test('a new waiting reader whose read item has no good build yet is built once that one has one', async () => {
+      onChange.set('s1', 'wait')
+      await lists({ a: null, s1: ['a'] })
+      await builds.start(project)
+      await flush()
+      expect(builds.state('s1')).toMatchObject({ waitsFor: ['a'] })
+      await call('a').end()
+      await flush(SETTLE_MS)
+      await call('s1').end()
+      expect(records('s1')).toEqual([expect.objectContaining({ number: 1, reads: { a: 1 } })])
+    })
+
+    test('behind names the item until the reader builds', async () => {
+      onChange.set('s1', 'wait')
+      await start({ a: null, b: null, s1: ['a', 'b'] })
+      expect(records('s1')[0].reads).toEqual({ a: 1, b: 1 })
+      expect(builds.state('s1')).not.toHaveProperty('behind')
+      expect(standing('s1')).not.toHaveProperty('behind')
+      states.length = 0
+      await rebuilt('a')
+      await flush(10_000)
+      expect(builds.state('s1').behind).toEqual(['a'])
+      expect(standing('s1').behind).toEqual(['a'])
+      expect(builds.states(project.id).find((one) => one.item === 's1')).toMatchObject({ behind: ['a'], standing: { behind: ['a'] } })
+      expect(states.filter((one) => one.item === 's1').at(-1)).toMatchObject({ behind: ['a'] })
+      // A failed build of the other names nothing more.
+      await rebuilt('b', failure())
+      await rebuilt('b')
+      expect(builds.state('s1').behind).toEqual(['a', 'b'])
+      // While the reader builds, it is behind still; once it lands, it is not.
+      await save('s1')
+      await flush(SETTLE_MS)
+      const one = call('s1')
+      expect(builds.state('s1').behind).toEqual(['a', 'b'])
+      await one.end()
+      expect(builds.state('s1')).not.toHaveProperty('behind')
+      expect(standing('s1')).not.toHaveProperty('behind')
+      expect(states.filter((one) => one.item === 's1').at(-1)).not.toHaveProperty('behind')
+    })
+
+    test('behind names too an item it reads now that its good build did not read, once that one has a good build', async () => {
+      await waiting()
+      await lists({ a: null, b: null, s1: ['a', 'b'] })
+      await flush(SETTLE_MS)
+      // b is new: until it has a good build there is nothing it is behind.
+      expect(builds.state('s1')).not.toHaveProperty('behind')
+      await call('b').end()
+      await flush(10_000)
+      expect(numbers('s1')).toEqual([1])
+      expect(builds.state('s1').behind).toEqual(['b'])
+      expect(standing('s1').behind).toEqual(['b'])
+      expect(states.filter((one) => one.item === 's1').at(-1)).toMatchObject({ behind: ['b'] })
+      // The record's first, then the new ones.
+      await rebuilt('a')
+      expect(builds.state('s1').behind).toEqual(['a', 'b'])
+      // Read no longer, it is named no longer.
+      await lists({ a: null, b: null, s1: ['a'] })
+      await flush(10_000)
+      expect(builds.state('s1').behind).toEqual(['a'])
+    })
+
+    test('a waiting reader that is behind is not built when the project opens again', async () => {
+      await waiting()
+      await rebuilt('a')
+      await builds.stop()
+      builds = makeBuilds()
+      await builds.start(project)
+      await flush(10_000)
+      expect(calls).toEqual([])
+      expect(numbers('s1')).toEqual([1])
+      expect(builds.state('s1').behind).toEqual(['a'])
+    })
+
+    test('a waiting reader whose read item is switched off and on again is not built for it', async () => {
+      await waiting()
+      away.set('a', 'off')
+      await lists({ s1: ['a'] })
+      await flush(10_000)
+      expect(builds.state('s1').blocked).toBeUndefined()
+      away.delete('a')
+      await lists({ a: null, s1: ['a'] })
+      await flush(10_000)
+      expect(calls).toEqual([])
+      expect(numbers('s1')).toEqual([1])
+    })
+
+    test('a reader with no onChange, or with build, behaves as before', async () => {
+      onChange.set('s2', 'build')
+      await start({ a: null, s1: ['a'], s2: ['a'] })
+      await save('s1')
+      await flush(SETTLE_MS)
+      const running = call('s1')
+      await rebuilt('a')
+      expect(running.signal.aborted).toBe(true)
+      await running.end()
+      expect(builds.state('s1')).not.toHaveProperty('behind')
+      expect(builds.state('s2')).not.toHaveProperty('behind')
+      await finish()
+      expect(numbers('s1')).toEqual([1, 2])
+      expect(numbers('s2')).toEqual([1, 2])
+      expect(records('s2').at(-1)!.reads).toEqual({ a: 2 })
+    })
+
+    test("an onChange that is neither word is the reader's own fault", async () => {
+      onChange.set('s1', 'later')
+      await start({ a: null, s1: ['a'] })
+      expect(records('s1').at(-1)).toMatchObject({
+        status: 'failed',
+        verdict: "Not built: Kit answered an onChange that is neither 'build' nor 'wait'",
+        problems: [{ code: 'reads' }],
+        kept: false
+      })
+    })
   })
 })

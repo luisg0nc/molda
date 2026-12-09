@@ -14,7 +14,8 @@ export interface Opened {
    * is a project the app has just made, of which nothing is asked (`ask`).
    */
   open(dir: string, opts?: { made?: boolean }): Promise<ProjectInfo>
-  close(): Promise<void>
+  /** Closes the open project. False when the person kept it open (`mayLeave`); true when none is open after. */
+  close(): Promise<boolean>
   /** Runs what must see no project open or close while it runs, in the turn openings and closings take. */
   exclusive<T>(run: () => Promise<T>): Promise<T>
   /** Told of every project opened, and of null when one is closed and none takes its place. */
@@ -22,6 +23,9 @@ export interface Opened {
   /** Told of the open project when it is called otherwise: its file's name has changed (`projectFile.ts`). */
   onRename(cb: (p: ProjectInfo) => void): void
 }
+
+/** The person kept the open project open, when opening another would have lost its long build. */
+export class KeptOpen extends Error {}
 
 export interface OpenedDeps {
   /** Reads the file of a project that is about to be the open one. It does not reject. */
@@ -31,6 +35,11 @@ export interface OpenedDeps {
    * it is asked here (`folders.ts`).
    */
   ask?(p: ProjectInfo): void
+  /**
+   * Asked first of a project that is about to be left: whether it may be, as when the person's yes is needed before a
+   * long build of it is lost. A no keeps it open and does nothing else of the leaving.
+   */
+  mayLeave?(p: ProjectInfo): Promise<boolean>
   /**
    * Told of a project that is about to be left while it is still the open one, and waited for: what needs it open is
    * done here. It is left whatever becomes of that.
@@ -70,9 +79,11 @@ export function openedHolder(deps: OpenedDeps): Opened {
     return done
   }
 
-  const leave = async (): Promise<void> => {
+  /** False when the person kept the project open. */
+  const leave = async (): Promise<boolean> => {
     const leaving = current
-    if (leaving === null) return
+    if (leaving === null) return true
+    if (deps.mayLeave && !(await deps.mayLeave(leaving))) return false
     await deps.beforeLeave?.(leaving)?.catch((e: unknown) => console.error(e))
     // No longer the open one from here on, so that nothing new is started for it while it is closed.
     const its = book
@@ -85,6 +96,7 @@ export function openedHolder(deps: OpenedDeps): Opened {
       book = its
       throw e
     }
+    return true
   }
 
   const tell = (): void => {
@@ -107,7 +119,8 @@ export function openedHolder(deps: OpenedDeps): Opened {
         const next = await projectOf(dir)
         // The one that is open: its session goes on.
         if (current?.id === next.id) return current
-        await leave()
+        const was = current
+        if (!(await leave())) throw new KeptOpen(`${was!.name} was kept open, so that its long build goes on.`)
         // Read after the last one is left, and before anyone is told: whoever hears of the project finds its file read.
         const read = await deps.openBook(next)
         current = next
@@ -119,9 +132,10 @@ export function openedHolder(deps: OpenedDeps): Opened {
       }),
     close: () =>
       inTurn(async () => {
-        if (current === null) return
-        await leave()
+        if (current === null) return true
+        if (!(await leave())) return false
         tell()
+        return true
       }),
     exclusive: (run) => inTurn(run),
     onChange: (cb) => void listeners.push(cb),
