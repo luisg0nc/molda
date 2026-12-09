@@ -497,6 +497,46 @@ function ccxRule(read) {
   })
 }
 
+const PAGES = () => readFile(new URL('templates/pages/.github/workflows/pages.yml', import.meta.url), 'utf8')
+const REPOS = async () => JSON.parse(await readFile(new URL('repos.json', import.meta.url), 'utf8'))
+
+/** What a workflow that publishes site/ to GitHub Pages must be. */
+function pagesRules(text) {
+  assert.deepEqual(block(text, 'on'), ['  push:', '    branches: [main]'])
+  // No install and no build: nothing runs but the actions.
+  assert.doesNotMatch(text, /^\s*(- )?run:/m)
+  const actions = [...text.matchAll(/^\s*(?:- )?uses: ([\w./-]+)@/gm)].map((m) => m[1])
+  assert.deepEqual(actions, ['actions/checkout', 'actions/upload-pages-artifact', 'actions/deploy-pages'])
+  assert.deepEqual(text.match(/^ +path: .+$/gm)?.map((line) => line.trim()), ['path: site'])
+  // Left to itself the upload drops every file whose name starts with a dot.
+  assert.match(text, /^ +include-hidden-files: true$/m)
+
+  // The job that holds the repository's files may only read; the one that may publish checks nothing out.
+  const jobs = [...jobBlocks(text).values()]
+  const publishing = jobs.filter((lines) => lines.some((line) => line.includes('actions/deploy-pages@')))
+  assert.equal(publishing.length, 1)
+  assert.deepEqual(jobPermissions(publishing[0]), ['      id-token: write', '      pages: write'])
+  assert.ok(!publishing[0].some((line) => line.includes('actions/checkout@')), 'the publishing job checks out')
+  assert.ok(publishing[0].includes('      name: github-pages'), 'it names no github-pages environment')
+  for (const lines of jobs) if (lines !== publishing[0]) assert.equal(jobPermissions(lines), null)
+}
+
+describe('templates/pages', () => {
+  test('pages.yml publishes site/ as it is, and may only read, names no secret and pins every action', async () => {
+    const text = await PAGES()
+    pagesRules(text)
+    assert.deepEqual(block(text, 'permissions'), ['  contents: read'])
+    assert.deepEqual(unsafe(text), [])
+    assert.deepEqual(loose(text), [])
+  })
+
+  test("repos.json names each toolkit's site at a name of its own, and MOLDA's none", async () => {
+    const repos = await REPOS()
+    for (const id of ['torno', 'pino', 'limite', 'tunel']) assert.equal(repos[id].pages, `https://${id}.luisg.me`, id)
+    assert.equal(repos.molda.pages, undefined)
+  })
+})
+
 // The templates themselves, which this tree holds whether or not a toolkit's repository is at hand.
 for (const id of Object.keys(ON_THE_MAC)) {
   describe(`templates/${id}`, () => {
@@ -670,23 +710,13 @@ for (const root of here) {
         return
       }
       assert.ok(pages, 'there is a site/ and no pages.yml')
-      assert.deepEqual(block(pages.text, 'on'), ['  push:', '    branches: [main]'])
-      // No install and no build: nothing runs but the actions.
-      assert.doesNotMatch(pages.text, /^\s*(- )?run:/m)
-      const actions = [...pages.text.matchAll(/^\s*(?:- )?uses: ([\w./-]+)@/gm)].map((m) => m[1])
-      assert.deepEqual(actions, ['actions/checkout', 'actions/upload-pages-artifact', 'actions/deploy-pages'])
-      assert.deepEqual(pages.text.match(/^ +path: .+$/gm)?.map((line) => line.trim()), ['path: site'])
-      // Left to itself the upload drops every file whose name starts with a dot.
-      assert.match(pages.text, /^ +include-hidden-files: true$/m)
-
-      // The job that holds the repository's files may only read; the one that may publish checks nothing out.
-      const jobs = [...jobBlocks(pages.text).values()]
-      const publishing = jobs.filter((lines) => lines.some((line) => line.includes('actions/deploy-pages@')))
-      assert.equal(publishing.length, 1)
-      assert.deepEqual(jobPermissions(publishing[0]), ['      id-token: write', '      pages: write'])
-      assert.ok(!publishing[0].some((line) => line.includes('actions/checkout@')), 'the publishing job checks out')
-      assert.ok(publishing[0].includes('      name: github-pages'), 'it names no github-pages environment')
-      for (const lines of jobs) if (lines !== publishing[0]) assert.equal(jobPermissions(lines), null)
+      pagesRules(pages.text)
+      // The same workflow as every other toolkit's, which apply.mjs writes, at the address repos.json names.
+      assert.equal(pages.text, await PAGES(), 'pages.yml is not as templates/pages/ has it')
+      const address = (await REPOS())[repo]?.pages
+      assert.ok(address, `repos.json names no "pages" address for ${repo}`)
+      const cname = join(root, 'site', 'CNAME')
+      if (existsSync(cname)) assert.equal((await readFile(cname, 'utf8')).trim(), new URL(address).host, 'site/CNAME')
     })
 
     test('no file names an email address', async () => {
