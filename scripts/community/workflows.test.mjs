@@ -27,6 +27,9 @@ const PICTURE = /@\d+x\.(?:png|jpe?g|webp|svg)$/i
 /** A lock file is the package manager's, and quotes what a dependency's registry entry says, its authors' too. */
 const LOCKS = new Set(['pnpm-lock.yaml', 'uv.lock'])
 
+/** Toolkits whose outside program has no build for the Mac that MOLDA's workflows install: they have no macos.yml. */
+const LINUX_ONLY = new Set(['tunel'])
+
 const SETTINGS = fileURLToPath(new URL('settings.sh', import.meta.url))
 /** A repository's workflow for the Mac. It never blocks a pull request, so its jobs are the ones no check requires. */
 const MACOS = 'macos.yml'
@@ -86,7 +89,7 @@ function targets() {
   const named = process.argv[2] ?? process.env.COMMUNITY_TARGET
   if (named) return [resolve(named)]
   // A toolkit that `pnpm install` fetched from the lock is no repository of ours to check: it holds no workflow.
-  return ['torno', 'pino', 'limite']
+  return ['torno', 'pino', 'limite', 'tunel']
     .map((id) => fileURLToPath(new URL(`../../toolkits/${id}/`, import.meta.url)))
     .filter((dir) => existsSync(join(dir, '.github')))
 }
@@ -632,13 +635,19 @@ for (const root of here) {
       assert.deepEqual(contexts.sort(), names.sort())
     })
 
-    macRules(repo, async () => {
-      const found = (await workflows(root)).find((w) => w.name === MACOS)
-      assert.ok(found, `there is no ${MACOS}`)
-      return found.text
-    })
+    if (LINUX_ONLY.has(repo)) {
+      test('there is no macos.yml, since it runs OpenFOAM, which is Linux only here', async () => {
+        assert.equal((await workflows(root)).find((w) => w.name === MACOS), undefined)
+      })
+    } else {
+      macRules(repo, async () => {
+        const found = (await workflows(root)).find((w) => w.name === MACOS)
+        assert.ok(found, `there is no ${MACOS}`)
+        return found.text
+      })
+    }
 
-    if (repo !== 'molda') {
+    if (repo !== 'molda' && !LINUX_ONLY.has(repo)) {
       test("macos.yml runs the engine's tests as ci.yml does", async () => {
         const found = await workflows(root)
         const of = (name) => commands(found.find((w) => w.name === name)?.text ?? '').filter((line) => line.includes('pytest'))
