@@ -109,13 +109,14 @@ brief and the first thing Claude is sent. If you already have a folder, press "O
 
 ## The toolkits
 
-Three toolkits come with MOLDA, each from a repository of its own.
+Four toolkits come with MOLDA, each from a repository of its own.
 
 | Toolkit | What it does | What it needs |
 |---|---|---|
 | [torno](https://github.com/luisg0nc/torno) | Parts to make, each a Python model written with [build123d](https://github.com/gumyr/build123d) | Nothing to install. Its first setup downloads about 900 MB |
 | [pino](https://github.com/luisg0nc/pino) | Circuit boards, each a `board.py` file that [KiCad](https://www.kicad.org/) builds into a schematic, a board and a 3D model | KiCad 10 with its symbol and footprint libraries |
 | [limite](https://github.com/luisg0nc/limite) | Strength checks of torno parts, meshed with gmsh and solved with CalculiX | CalculiX 2.20 or later, and torno |
+| [tunel](https://github.com/luisg0nc/tunel) | Flow studies of torno parts in a wind tunnel on your computer: the drag, the lift and the pressure on the skin, meshed with gmsh and solved with OpenFOAM | OpenFOAM from ESI (openfoam.com), version v2406 or later, and torno. Linux only |
 
 <table>
   <tr>

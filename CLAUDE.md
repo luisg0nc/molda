@@ -28,8 +28,9 @@ toolkit.
 - `toolkits/example/`: the one toolkit of this tree, which shows the contract. It builds into its own `dist/`, which
   `pnpm build` and `pnpm test:e2e` do before the app.
 
-**The toolkits that come with MOLDA** are torno (parts in Python), pino (circuit boards in Python, built with KiCad) and
-limite (strength checks of torno parts, meshed with gmsh and solved with CalculiX). Each has a repository of its own,
+**The toolkits that come with MOLDA** are torno (parts in Python), pino (circuit boards in Python, built with KiCad),
+limite (strength checks of torno parts, meshed with gmsh and solved with CalculiX) and tunel (flow studies of torno
+parts, meshed with gmsh and solved by OpenFOAM, which the person installs). Each has a repository of its own,
 `github.com/luisg0nc/<id>`, with its code, its engine and that engine's tests; a change to one is made there and reaches
 MOLDA as a release. `toolkits.lock.json` pins a version of each, and `pnpm install` fetches what it names into
 `toolkits/<id>/` (`scripts/fetch-toolkits.mjs`): the release's archive, with its test archive in `test/`, which has the
@@ -66,9 +67,13 @@ pnpm test:site                          # builds site/ and runs its tests on wha
 bash .claude/hooks/guard-bash.test.sh   # the Bash guard's cases
 ```
 
-The unit tests and the engines' tests of torno, pino and limite are in their repositories, as their READMEs say. Here
-the e2e specs run them as fetched, each against its toolkit's stand-in engine from `test/` (`MOLDA_PINO_KERNEL`, and
-`MOLDA_LIMITE_ENGINE`, heard only when `MOLDA_TEST=1`), so no test here needs uv's environments, KiCad or CalculiX.
+The unit tests and the engines' tests of torno, pino, limite and tunel are in their repositories, as their READMEs say.
+Here the e2e specs run them as fetched, each against its toolkit's stand-in engine from `test/` (`MOLDA_PINO_KERNEL`,
+and `MOLDA_LIMITE_ENGINE` and `MOLDA_TUNEL_ENGINE`, heard only when `MOLDA_TEST=1`), so no test here needs uv's
+environments, KiCad, CalculiX or OpenFOAM. tunel's engine is tested in its own repository, in `engine/`: `uv sync
+--frozen`, then `uv run --no-sync pytest -m "not gmsh and not openfoam"`. Its stand-in is `test/fake-engine.mjs`, and
+`node test/real-solve.mjs` there is run by hand, with OpenFOAM installed, after a change to the engine or to how it is
+spoken to.
 
 One file: `pnpm -C host exec vitest run <file>`, for example `src/domain.test.ts` (`-C sdk` for the SDK's). While iterating run the focused
 test; run all of the above before a commit, and `pnpm test:e2e` too: it builds the app and runs `host/e2e/*.spec.ts`
@@ -84,7 +89,7 @@ unheld, a camera's move drew thousands of frames a second, and what next waited 
 A 2D canvas is drawn by the CPU under test on every platform, never through SwiftShader, where the first read of one
 could take seconds.
 
-A spec file that runs torno, pino or limite names them at its top with `needsToolkits` (`scripts/lock-words.test.mjs`
+A spec file that runs torno, pino, limite or tunel names them at its top with `needsToolkits` (`scripts/lock-words.test.mjs`
 holds it), and reads nothing of theirs while it loads, so that the other specs still run where they are not in
 `toolkits/`.
 
@@ -102,14 +107,14 @@ there or names none of those missing, those specs and the site's build fail with
 
 ## Going public
 
-- `scripts/community/` holds the security and community files of MOLDA and of the three toolkits' repositories.
+- `scripts/community/` holds the security and community files of MOLDA and of the four toolkits' repositories.
   `apply.mjs` writes them from its templates, and `workflows.test.mjs` holds what each repository's workflows and files
   must be: read-only by default, no `pull_request_target`, `workflow_run` or secret but `GITHUB_TOKEN`, every action
   pinned by its commit, `ci.yml` runnable by hand, and torno's and pino's `site/` published to GitHub Pages as it is.
   For a toolkit it is run on that repository's folder: `node scripts/community/workflows.test.mjs <folder>`.
   Change a template and apply it again, a Dependabot bump of a workflow too. A toolkit's own templates are in
   `templates/<id>/`: its `macos.yml`, which installs the programs the manual has a Mac's person install and runs its real
-  script. No `macos.yml`, MOLDA's or a toolkit's, is a required check. `settings.sh` sets a repository's GitHub
+  script (tunel has none: it is not run on a Mac). No `macos.yml`, MOLDA's or a toolkit's, is a required check. `settings.sh` sets a repository's GitHub
   settings, approval for every outside contributor's workflow runs among them, and is the maintainer's to run.
 - `scripts/audit/` has the audit, `public-candidate.sh` (a one-commit repository of a ref without the plans, which
   writes no file and refuses a ref whose toolkits lock is not the empty one, then the audit of it) and `plans-repo.sh`.
