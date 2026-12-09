@@ -8,6 +8,7 @@ import type {
   LibraryDef, LibraryEntry, MainHost, Mark, MarkAnchor, Picture, Plane, Preview, ProjectRef, ReadinessCheck, Reads, Ref, RequirementCheckDef, SceneContent,
   SceneControls, SessionPart, ShelfEntry, ShelfKindDef, ToolDef, Vec3, Verdict
 } from './index'
+import type { containerChecks } from './index'
 
 // What 1.0 cut. Each alias is exported: an unused one is an error of its own on its line, which would meet the
 // `@ts-expect-error` whether or not the thing is gone.
@@ -175,6 +176,11 @@ test('a readiness check may carry an action, which the toolkit runs', () => {
 test('a readiness check may wait for another of the answer, or say that a first-run step is what it lacks', () => {
   expectTypeOf<ReadinessCheck['waitsFor']>().toEqualTypeOf<string | undefined>()
   expectTypeOf<ReadinessCheck['setup']>().toEqualTypeOf<true | undefined>()
+})
+
+test("1.2: a readiness check may say how the person fixes it, and the SDK's containerChecks answers checks", () => {
+  expectTypeOf<ReadinessCheck['how']>().toEqualTypeOf<{ label: string; intro: string; steps: Array<{ words: string; commands: string }> } | undefined>()
+  expectTypeOf<typeof containerChecks>().toEqualTypeOf<(host: Pick<MainHost, 'engine'>) => Promise<ReadinessCheck[]>>()
 })
 
 test('a readiness check may be named optional, and a tool names the checks it needs', () => {

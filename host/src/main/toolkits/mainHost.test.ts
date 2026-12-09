@@ -1644,3 +1644,54 @@ describe('an interface one toolkit publishes and another uses, as the loader sta
     expect((globalThis as unknown as { moldaLate: () => void }).moldaLate).toThrow('provide is taken before activate returns')
   })
 })
+
+describe('1.2: where its engines run', () => {
+  const FAKE = join(__dirname, '../../../test/fake-container.mjs')
+  const REF = `ghcr.io/someone/example-engine@sha256:${'a'.repeat(64)}`
+  let book: string
+  const contained = (): Engines =>
+    new Engines({
+      envs: () => join(root, 'envs'),
+      env: { ...process.env, MOLDA_FAKE_CONTAINER_BOOK: book },
+      runtimeCommand: [process.execPath, FAKE],
+      containerFor: () => ({ ref: REF, network: false }),
+      placesFor: () => ({ project: null, cache: join(root, 'cache', 'toolkits', 'example'), previews: join(root, 'cache', 'previews', '.working'), shelf: null }),
+      home: join(root, 'home'),
+      runId: 'r1'
+    })
+  const readBook = async () => JSON.parse(await import('node:fs/promises').then((fs) => fs.readFile(book, 'utf8'))) as { containers: Record<string, { mounts: Array<{ source: string }> }>; calls: string[][] }
+
+  beforeEach(async () => {
+    book = join(root, 'book.json')
+    await writeFile(book, JSON.stringify({ images: { [REF]: {} } }))
+    await mkdir(join(root, 'home'))
+  })
+
+  test('where() is native unless the engines say a container, and runtime() asks the runtime', async () => {
+    expect(host.engine.where!()).toBe('native')
+    await parts.engines.disposeAll()
+    parts.engines = contained()
+    const there = makeMainHost(manifest, dir, parts)
+    expect(there.engine.where!()).toBe('container')
+    expect(await there.engine.runtime!()).toEqual({ found: true, kind: 'docker', version: '27.3.1', usable: true })
+  })
+
+  test("reads and writes reach the engines: a start in a container mounts them, and the toolkit's folder", async () => {
+    await parts.engines.disposeAll()
+    parts.engines = contained()
+    const there = makeMainHost(manifest, dir, parts)
+    const picked = join(root, 'picked.txt')
+    await writeFile(picked, 'x')
+    const engine = there.engine.start({ command: [process.execPath, '-e', "process.stdout.write('up\\n'); process.stdin.resume()"], reads: [picked] })
+    await new Promise((done) => engine.stdout.once('data', done))
+    const [box] = Object.values((await readBook()).containers)
+    expect(box!.mounts.map((one) => one.source)).toEqual([dir, join(root, 'cache', 'toolkits', 'example'), join(root, 'cache', 'previews', '.working'), picked])
+    expect(() => there.engine.start({ command: ['x'], reads: [join(root, 'gone')] })).toThrow(/reads\[0\] is not there/)
+    await engine.dispose()
+  })
+
+  test('a native start passes over reads and writes, even of what is not there', async () => {
+    const engine = host.engine.start({ command: [process.execPath, '-e', ''], reads: [join(root, 'gone')], writes: ['relative'] })
+    expect((await engine.exited).code).toBe(0)
+  })
+})

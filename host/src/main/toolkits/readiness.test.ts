@@ -519,3 +519,21 @@ describe('optional checks', () => {
     expect(await run).toMatchObject({ state: 'no-answer', checks: [{ id: 'check', ok: false }] })
   })
 })
+
+describe("a check's how (1.2): the person's own steps, folded under it", () => {
+  const how = { label: 'How to start Docker', intro: 'Docker is here and does not answer.', steps: [{ words: 'Start its daemon:', commands: 'sudo systemctl start docker' }] }
+
+  test('a whole how is kept', async () => {
+    const book = new ReadinessBook()
+    book.set('kit', async () => [{ ...missing, how }])
+    expect((await book.run('kit')).checks).toEqual([{ ...missing, how }])
+  })
+
+  test('one that is not whole is left out, and the check is kept', async () => {
+    const book = new ReadinessBook()
+    for (const bad of [{ label: 'x' }, { ...how, steps: [{ words: 1, commands: '' }] }, { ...how, intro: null }, 'how', { ...how, steps: 'x' }]) {
+      book.set('kit', async () => [{ ...missing, how: bad as never }])
+      expect((await book.run('kit')).checks).toEqual([missing])
+    }
+  })
+})

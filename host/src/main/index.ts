@@ -77,7 +77,7 @@ import { listPrompts } from './sessions/prompts'
 import { KnownModels } from './sessions/models'
 import { makeTestProfile, removeTestProfileAfterExit } from './testProfile'
 import { ToolCalls } from './toolkits/calls'
-import { type ContainerOffer, containerOf, type MountPlaces, platformOf } from './toolkits/container'
+import { chosenContainer, type ContainerOffer, type MountPlaces, platformOf } from './toolkits/container'
 import { Engines } from './toolkits/engine'
 import { Loader, type LoaderDeps } from './toolkits/loader'
 import { locate } from './toolkits/locate'
@@ -533,9 +533,8 @@ async function start(): Promise<void> {
   // A toolkit's engines run in its container where the person chose that on this computer and the manifest offers one
   // for its platform; anywhere else on this computer, as they always did.
   engineChoice = (owner) => {
-    if (config.read().engineIn?.[owner] !== 'container') return null
     const manifest = loader.loaded().find((one) => one.manifest.id === owner)?.manifest
-    return manifest ? containerOf(manifest, platformOf()) : null
+    return manifest ? chosenContainer(config.read().engineIn, manifest, platformOf()) : null
   }
   enginePlaces = (owner) => {
     const shelf = shelfDir(config.read().shelf)

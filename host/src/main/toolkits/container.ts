@@ -21,6 +21,11 @@ export function platformOf(arch: string = process.arch): ContainerPlatform | nul
   return arch === 'x64' ? 'linux/amd64' : arch === 'arm64' ? 'linux/arm64' : null
 }
 
+/** The image `manifest`'s engines run in on this computer: where the person chose a container for it, and it offers one. */
+export function chosenContainer(engineIn: Readonly<Record<string, 'container'>> | undefined, manifest: ToolkitManifest, platform: ContainerPlatform | null): ContainerOffer | null {
+  return engineIn?.[manifest.id] === 'container' ? containerOf(manifest, platform) : null
+}
+
 /** The image the manifest names for `platform`; null where it names none. */
 export function containerOf(manifest: ToolkitManifest, platform: ContainerPlatform | null): ContainerOffer | null {
   const digest = platform === null ? undefined : manifest.container?.digests[platform]

@@ -46,12 +46,25 @@ function buttonOf(value: unknown): ReadinessCheck['action'] | null {
   return typeof id === 'string' && typeof label === 'string' ? { id, label } : null
 }
 
+/** A check's `how` as the contract has it: a label, an intro and steps of words and commands; null for any other. */
+function howOf(value: unknown): ReadinessCheck['how'] | null {
+  const { label, intro, steps } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  if (typeof label !== 'string' || typeof intro !== 'string' || !Array.isArray(steps)) return null
+  const kept: Array<{ words: string; commands: string }> = []
+  for (const step of steps as unknown[]) {
+    const { words, commands } = (typeof step === 'object' && step !== null ? step : {}) as Record<string, unknown>
+    if (typeof words !== 'string' || typeof commands !== 'string') return null
+    kept.push({ words, commands })
+  }
+  return { label, intro, steps: kept }
+}
+
 /** What a check answered, kept to what the contract has, so that it can be sent anywhere; null for anything else. */
 function checksOf(answer: unknown): ReadinessCheck[] | null {
   if (!Array.isArray(answer)) return null
   const checks: ReadinessCheck[] = []
   for (const one of answer as unknown[]) {
-    const { id, label, ok, found, fix, action, waitsFor, setup } = (typeof one === 'object' && one !== null ? one : {}) as Record<string, unknown>
+    const { id, label, ok, found, fix, action, waitsFor, setup, how } = (typeof one === 'object' && one !== null ? one : {}) as Record<string, unknown>
     if (typeof id !== 'string' || typeof label !== 'string' || typeof ok !== 'boolean') return null
     const button = action === undefined ? undefined : buttonOf(action)
     if (button === null) return null
@@ -61,7 +74,9 @@ function checksOf(answer: unknown): ReadinessCheck[] | null {
       ...(typeof fix === 'string' ? { fix } : {}),
       ...(button ? { action: button } : {}),
       ...(typeof waitsFor === 'string' ? { waitsFor } : {}),
-      ...(setup === true ? { setup } : {})
+      ...(setup === true ? { setup } : {}),
+      // A `how` that is not whole is left out: it is help, and the check stands without it.
+      ...(how === undefined || howOf(how) === null ? {} : { how: howOf(how)! })
     })
   }
   return checks

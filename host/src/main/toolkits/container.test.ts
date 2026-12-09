@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'vitest'
 import type { ToolkitManifest } from '@molda/sdk'
-import { containerName, containerOf, handedProblem, imageVerdict, LOCK_LABEL, mountsFor, platformOf, RUN_LABEL, runArgs, runtimeOf } from './container'
+import { chosenContainer, containerName, containerOf, handedProblem, imageVerdict, LOCK_LABEL, mountsFor, platformOf, RUN_LABEL, runArgs, runtimeOf } from './container'
 
 const amd = `sha256:${'a'.repeat(64)}`
 const manifest = (container?: ToolkitManifest['container']): ToolkitManifest => ({
@@ -179,4 +179,13 @@ describe('imageVerdict', () => {
   test('with no lock known to compare: made, not current', () => {
     expect(imageVerdict(inspect({ [LOCK_LABEL]: lock }), 'linux/amd64', null)).toMatchObject({ made: true, current: false })
   })
+})
+
+test("chosenContainer: the manifest's image only where the person chose a container for that toolkit on this computer", () => {
+  const m = manifest({ image: 'ghcr.io/someone/kit-engine', digests: { 'linux/amd64': amd } })
+  expect(chosenContainer({ kit: 'container' }, m, 'linux/amd64')).toEqual({ ref: `ghcr.io/someone/kit-engine@${amd}`, network: false })
+  expect(chosenContainer(undefined, m, 'linux/amd64')).toBeNull()
+  expect(chosenContainer({ other: 'container' }, m, 'linux/amd64')).toBeNull()
+  expect(chosenContainer({ kit: 'container' }, m, 'linux/arm64')).toBeNull()
+  expect(chosenContainer({ kit: 'container' }, manifest(), 'linux/amd64')).toBeNull()
 })

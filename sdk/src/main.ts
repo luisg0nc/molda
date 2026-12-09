@@ -48,6 +48,12 @@ export interface ReadinessCheck {
    * toolkit is not set up yet rather than that it failed. It needs an `action`: without one it is ignored.
    */
   setup?: true
+  /**
+   * What the person can do about it themselves, folded under the check until they ask (Since 1.2): a label, a line of
+   * what is wrong, and steps, each with the commands they run as they stand, which the room offers to copy. MOLDA runs
+   * none of them. One that is not whole is left out, and the check stands without it.
+   */
+  how?: { label: string; intro: string; steps: Array<{ words: string; commands: string }> }
 }
 
 /** What a tool answers the agent. */
