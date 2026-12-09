@@ -3,7 +3,7 @@
 
 import { APP } from '../../shared/app'
 import { pressWords, setupSteps } from '../../shared/readiness'
-import type { ToolkitLight, ToolkitState } from '../../shared/toolkits'
+import type { ToolkitEngine, ToolkitLight, ToolkitState } from '../../shared/toolkits'
 import { fullName, type ToolRegistry } from '../mcp/registry'
 import { systemPrompt } from '../prompt'
 import { said } from '../../shared/within'
@@ -16,10 +16,12 @@ export interface StateParts {
   loader: Pick<Loader, 'states' | 'loaded'>
   registry: ToolRegistry
   readiness: ReadinessBook
+  /** Where a loaded toolkit's engines run on this computer, for the room; not said where not given. */
+  engine?: (id: string) => Promise<ToolkitEngine>
 }
 
 /** By name, as the window and the `project` tool have them. One that is not loaded has nothing laid over it. */
-export async function toolkitStates({ loader, registry, readiness }: StateParts): Promise<ToolkitState[]> {
+export async function toolkitStates({ loader, registry, readiness, engine }: StateParts): Promise<ToolkitState[]> {
   const manifests = new Map(loader.loaded().map((one) => [one.manifest.id, one.manifest]))
   return Promise.all(
     loader.states().map(async (state) => {
@@ -27,9 +29,11 @@ export async function toolkitStates({ loader, registry, readiness }: StateParts)
       if (!manifest) return state
       const read = manifest.agents === undefined ? { agents: [], problems: [] } : await readAgents(state.dir, manifest.agents)
       const action = readiness.acting(state.id)
+      const where = engine ? await engine(state.id) : undefined
       return {
         ...state,
         ...(action ? { action } : {}),
+        ...(where ? { engine: where } : {}),
         tools: registry.list().filter((t) => t.owner === state.id).map((t) => fullName(t.owner, t.name)),
         agents: read.agents.map(({ name, description, model }) => ({ name, description, model })),
         agentProblems: read.problems,

@@ -216,3 +216,18 @@ export function imageVerdict(inspected: string | null, platform: ContainerPlatfo
   }
   return { made: true, current: true, ...size }
 }
+
+/** What a test run asks for a runtime when it names no stand-in: no such command, so none is found. */
+export const NO_RUNTIME_UNDER_TEST = '/nonexistent/molda-container-runtime'
+
+/**
+ * The runtime's command a run is given, or undefined for the one on `PATH` (`docker`, then `podman`). Under test it is
+ * `MOLDA_CONTAINER_CMD`, a JSON list or words, and with none a command that is not there: a test never asks a real
+ * Docker or Podman anything, since even `docker info` may start its daemon.
+ */
+export function runtimeCommandOf(env: Record<string, string | undefined>, test: boolean): string[] | undefined {
+  if (!test) return undefined
+  const given = env.MOLDA_CONTAINER_CMD?.trim()
+  if (!given) return [NO_RUNTIME_UNDER_TEST]
+  return given.startsWith('[') ? (JSON.parse(given) as string[]) : given.split(/\s+/)
+}

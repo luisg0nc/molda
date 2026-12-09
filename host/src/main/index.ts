@@ -77,7 +77,8 @@ import { listPrompts } from './sessions/prompts'
 import { KnownModels } from './sessions/models'
 import { makeTestProfile, removeTestProfileAfterExit } from './testProfile'
 import { ToolCalls } from './toolkits/calls'
-import { chosenContainer, type ContainerOffer, type MountPlaces, platformOf } from './toolkits/container'
+import { chosenContainer, type ContainerOffer, containerOf, type MountPlaces, platformOf, runtimeCommandOf } from './toolkits/container'
+import { engineChoice as choosingEngines } from './toolkits/engineChoice'
 import { Engines } from './toolkits/engine'
 import { Loader, type LoaderDeps } from './toolkits/loader'
 import { locate } from './toolkits/locate'
@@ -186,12 +187,8 @@ let engineChoice: (owner: string) => ContainerOffer | null = () => null
 let enginePlaces: (owner: string) => Omit<MountPlaces, 'toolkitDir' | 'toolkitId'> = () => {
   throw new Error('no engine runs in a container before the start')
 }
-/** Under test, the stand-in for Docker or Podman: a JSON list, or words split at spaces. */
-const containerCommand = ((): string[] | undefined => {
-  const given = isTest ? env('CONTAINER_CMD') : undefined
-  if (!given) return undefined
-  return given.trim().startsWith('[') ? (JSON.parse(given) as string[]) : given.trim().split(/\s+/)
-})()
+/** Under test, the stand-in for Docker or Podman that `MOLDA_CONTAINER_CMD` names, and with none no runtime at all. */
+const containerCommand = runtimeCommandOf(process.env, isTest)
 /** The processes of the toolkits: none outlives the app, nor any container it started. */
 const engines = new Engines({
   bundled: () => bundledUv(),
@@ -971,7 +968,51 @@ async function start(): Promise<void> {
   // The host's tools that have a file of their own.
   for (const tool of [...exportTools({ exporter, saved: savedExports, sessionMode: (id) => running.mode(id) }), ...shelfTools({ shelf, sessionToolkits: switchedOn, sessionMode: (id) => running.mode(id) }), ...libraryTool({ library: libraries, sessionToolkits: switchedOn })]) registry.add(tool)
   // A download is saved in the cache while it is added: under test in the run's profile.
+  /** The items of a toolkit whose builds run or wait in the open project, the one project that builds. */
+  const buildingWith = (toolkit: string): string[] => {
+    const project = opened?.project()
+    if (!project || !builds) return []
+    const mine = new Set(items.all(project).filter((item) => item.toolkit === toolkit).map((item) => item.id))
+    return builds.underWay(project.id).filter((one) => mine.has(one.item)).map((one) => one.item)
+  }
+  // Where each toolkit's engines run, as the person chooses in the Toolkits room (`toolkits/engineChoice.ts`).
+  const engineChoices = choosingEngines({
+    offer: (id) => {
+      const manifest = loader.loaded().find((one) => one.manifest.id === id)?.manifest
+      return manifest ? containerOf(manifest, platformOf()) : null
+    },
+    where: (id) => engines.where(id),
+    runtime: async () => {
+      const found = await engines.runtime()
+      return found ? { found: true as const, kind: found.kind, usable: true } : { found: false as const }
+    },
+    save: (id, where) => {
+      const { engineIn, ...rest } = config.read()
+      const next: Record<string, 'container'> = { ...engineIn }
+      if (where === 'container') next[id] = 'container'
+      else delete next[id]
+      return config.save({ ...rest, ...(Object.keys(next).length > 0 ? { engineIn: next } : {}) })
+    },
+    endEngines: (id) => engines.disposeOwner(id),
+    check: (id) => readiness.run(id),
+    building: buildingWith,
+    stopBuilds: (id) => {
+      const project = opened?.project()
+      if (!project) return
+      for (const item of buildingWith(id)) {
+        try {
+          building.cancel(project.id, item)
+        } catch {
+          // Not a long build: it ends with the engines it ran on.
+        }
+      }
+    },
+    // The checks that run again tell the window.
+    changed: () => {},
+    name: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id
+  })
   const desk = toolkitsDesk({
+    engines: engineChoices,
     loader, registry, readiness, into: installedToolkitsDir(), downloads: join(isTest ? testCacheDir(dataDir) : cacheDir(), 'downloads'),
     pickFolder: () => pickFolder('toolkit'), pickFile: pickArchive,
     notify: (id, text) => notices.notify(id, text)

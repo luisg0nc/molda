@@ -364,6 +364,11 @@ export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBac
     action(id: string, actionId: string): Promise<void>
     /** Aborts the signal of the toolkit's action under way. */
     cancelAction(id: string): Promise<void>
+    /**
+     * Where the toolkit's engines run on this computer. A change while one of its builds runs is refused with the items
+     * that build, unless `stopBuilds` says the person said yes to stopping them.
+     */
+    setEngineIn(id: string, where: 'native' | 'container', opts?: { stopBuilds?: boolean }): Promise<{ ok: true } | { ok: false; problem: string; building?: string[] }>
     /** Each line an action says, as it says it. The list holds them too (`ToolkitState.action`). */
     onActionLine(cb: (line: ActionLine) => void): () => void
     /**

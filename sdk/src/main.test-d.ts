@@ -180,7 +180,7 @@ test('a readiness check may wait for another of the answer, or say that a first-
 
 test("1.2: a readiness check may say how the person fixes it, and the SDK's containerChecks answers checks", () => {
   expectTypeOf<ReadinessCheck['how']>().toEqualTypeOf<{ label: string; intro: string; steps: Array<{ words: string; commands: string }> } | undefined>()
-  expectTypeOf<typeof containerChecks>().toEqualTypeOf<(host: Pick<MainHost, 'engine'>) => Promise<ReadinessCheck[]>>()
+  expectTypeOf<typeof containerChecks>().toEqualTypeOf<(host: Pick<MainHost, 'engine'>, opts?: { imageAction?: string }) => Promise<ReadinessCheck[]>>()
 })
 
 test('a readiness check may be named optional, and a tool names the checks it needs', () => {

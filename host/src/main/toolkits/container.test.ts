@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'vitest'
 import type { ToolkitManifest } from '@molda/sdk'
-import { chosenContainer, containerName, containerOf, handedProblem, imageVerdict, LOCK_LABEL, mountsFor, platformOf, RUN_LABEL, runArgs, runtimeOf } from './container'
+import { chosenContainer, containerName, containerOf, handedProblem, imageVerdict, LOCK_LABEL, mountsFor, NO_RUNTIME_UNDER_TEST, platformOf, RUN_LABEL, runArgs, runtimeCommandOf, runtimeOf } from './container'
 
 const amd = `sha256:${'a'.repeat(64)}`
 const manifest = (container?: ToolkitManifest['container']): ToolkitManifest => ({
@@ -188,4 +188,21 @@ test("chosenContainer: the manifest's image only where the person chose a contai
   expect(chosenContainer({ other: 'container' }, m, 'linux/amd64')).toBeNull()
   expect(chosenContainer({ kit: 'container' }, m, 'linux/arm64')).toBeNull()
   expect(chosenContainer({ kit: 'container' }, manifest(), 'linux/amd64')).toBeNull()
+})
+
+describe('the runtime a run asks', () => {
+  test('outside a test, the one on PATH: none is named, and the variable is not heard', () => {
+    expect(runtimeCommandOf({ MOLDA_CONTAINER_CMD: 'node fake.mjs' }, false)).toBeUndefined()
+  })
+
+  test('under test, the stand-in it names, as a JSON list or as words', () => {
+    expect(runtimeCommandOf({ MOLDA_CONTAINER_CMD: '["/usr/bin/node", "/a b/fake.mjs"]' }, true)).toEqual(['/usr/bin/node', '/a b/fake.mjs'])
+    expect(runtimeCommandOf({ MOLDA_CONTAINER_CMD: ' node  fake.mjs ' }, true)).toEqual(['node', 'fake.mjs'])
+  })
+
+  test('under test with none named, a command that is not there: a real Docker or Podman is never asked', () => {
+    expect(runtimeCommandOf({}, true)).toEqual([NO_RUNTIME_UNDER_TEST])
+    expect(runtimeCommandOf({ MOLDA_CONTAINER_CMD: '  ' }, true)).toEqual([NO_RUNTIME_UNDER_TEST])
+    expect(NO_RUNTIME_UNDER_TEST).toMatch(/^\/nonexistent\//)
+  })
 })

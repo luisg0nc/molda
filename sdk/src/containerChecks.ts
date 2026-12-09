@@ -1,6 +1,7 @@
-// The check every toolkit that offers a container gives while its engine runs in one (Since 1.2): that a runtime is
-// here and answers. The toolkit spreads what this answers into its own answer to `readiness.register`; natively it is
-// nothing. MOLDA runs none of the commands it offers: they are the person's.
+// The checks every toolkit that offers a container gives while its engine runs in one (Since 1.2): that a runtime is
+// here and answers, and, given the action that gets it, that its image is. The toolkit spreads what this answers into
+// its own answer to `readiness.register`; natively it is nothing. MOLDA runs none of the commands it offers: they are
+// the person's.
 
 import type { MainHost, ReadinessCheck } from './main'
 
@@ -38,31 +39,58 @@ const START: Record<keyof typeof NAMES, NonNullable<ReadinessCheck['how']>> = {
   }
 }
 
+/** The check of the engine's image, where the toolkit names the action of its that gets it. */
+async function imageCheck(host: Pick<MainHost, 'engine'>, action: string): Promise<ReadinessCheck> {
+  const environment = await host.engine.environment()
+  const megabytes = environment.image?.megabytes
+  if (environment.made && environment.current) {
+    const bytes = environment.image?.bytes
+    return { id: 'image', label: "The engine's image is here", ok: true, ...(bytes === undefined ? {} : { found: `${Math.round(bytes / 1_000_000).toLocaleString('en-US')} MB` }) }
+  }
+  return {
+    id: 'image',
+    label: environment.made ? "The engine's image is out of date" : "The engine's image is not here yet",
+    ok: false,
+    ...(environment.problem ? { fix: environment.problem } : {}),
+    action: { id: action, label: megabytes === undefined ? 'Get the image' : `Get the image, about ${megabytes.toLocaleString('en-US')} MB` },
+    // An image that never came is a first-run step; one that is out of date is not.
+    ...(environment.made ? {} : { setup: true as const }),
+    waitsFor: 'container'
+  }
+}
+
 /**
- * The check `container`, while the toolkit's engine runs in a container (`host.engine.where()`): it passes while Docker
- * or Podman is here and answers, and fails with a `how` the person follows where not. Natively, and on a host before
- * 1.2, it answers no check. Spread it into the answer of the toolkit's own readiness check:
+ * The checks of a toolkit's engine while it runs in a container (`host.engine.where()`). `container` passes while
+ * Docker or Podman is here and answers, and fails with a `how` the person follows where not. Given `imageAction`, the id
+ * of the toolkit's action that gets the image (its `readiness.onAction` calls `host.engine.sync`), `image` says whether
+ * the image is here and made from the toolkit's `uv.lock`: a first-run step until it is, whose button says about how
+ * much there is to download where the manifest says. Natively, and on a host before 1.2, it answers no check. Spread
+ * it into the answer of the toolkit's own readiness check:
  *
  * ```ts
- * host.readiness.register(async () => [...(await containerChecks(host)), ...myChecks()])
+ * host.readiness.register(async () => [...(await containerChecks(host, { imageAction: 'get-image' })), ...myChecks()])
+ * host.readiness.onAction('get-image', (say, signal) => host.engine.sync({ project: 'engine' }, say, signal))
  * ```
  */
-export async function containerChecks(host: Pick<MainHost, 'engine'>): Promise<ReadinessCheck[]> {
+export async function containerChecks(host: Pick<MainHost, 'engine'>, opts: { imageAction?: string } = {}): Promise<ReadinessCheck[]> {
   if (host.engine.where?.() !== 'container') return []
+  const image = opts.imageAction === undefined ? [] : [await imageCheck(host, opts.imageAction)]
+  return [await runtimeCheck(host), ...image]
+}
+
+async function runtimeCheck(host: Pick<MainHost, 'engine'>): Promise<ReadinessCheck> {
   const state = await host.engine.runtime?.()
   if (!state || !state.found) {
-    return [
-      {
-        id: 'container',
-        label: 'No Docker or Podman was found',
-        ok: false,
-        fix: 'Install one, or choose to run the engine on this computer in the Toolkits room.',
-        how: INSTALL
-      }
-    ]
+    return {
+      id: 'container',
+      label: 'No Docker or Podman was found',
+      ok: false,
+      fix: 'Install one, or choose to run the engine on this computer in the Toolkits room.',
+      how: INSTALL
+    }
   }
   const name = NAMES[state.kind]
   const found = state.version ? { found: state.version } : {}
-  if (state.usable) return [{ id: 'container', label: `${name} is here`, ok: true, ...found }]
-  return [{ id: 'container', label: `${name} does not answer`, ok: false, ...found, fix: state.problem ?? `${name} does not answer.`, how: START[state.kind] }]
+  if (state.usable) return { id: 'container', label: `${name} is here`, ok: true, ...found }
+  return { id: 'container', label: `${name} does not answer`, ok: false, ...found, fix: state.problem ?? `${name} does not answer.`, how: START[state.kind] }
 }

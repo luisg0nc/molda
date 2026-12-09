@@ -63,7 +63,7 @@ import type { ViewDesk } from './window'
 //            links:list, links:add, links:edit, links:removal, links:remove,
 //            pictures:list, usage:project, ready:host, ready:homes, scene:content, selection:get, selection:said, selection:set,
 //            project:toolkits, project:setToolkit,
-//            toolkits:list, toolkits:check, toolkits:add, toolkits:addFrom (under test only), toolkits:remove,
+//            toolkits:list, toolkits:check, toolkits:setEngineIn, toolkits:add, toolkits:addFrom (under test only), toolkits:remove,
 //            toolkits:removeOther, toolkits:cancelDownload,
 //            toolkits:action, toolkits:cancelAction,
 //            items:list, items:kinds, items:create, items:createFor, items:place, items:removal, items:remove, builds:state, builds:request, builds:cancel, builds:list, builds:compare, jobs:list, jobs:cancel, toolkit:call,
@@ -483,6 +483,9 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
 
   handle('toolkits:list', () => toolkits.list())
   handle('toolkits:check', (id: unknown) => toolkits.check(String(id)))
+  handle('toolkits:setEngineIn', (id: unknown, where: unknown, opts: unknown) =>
+    toolkits.setEngineIn(String(id), where === 'container' ? 'container' : 'native', { stopBuilds: (opts as { stopBuilds?: unknown } | null)?.stopBuilds === true })
+  )
   handle('toolkits:add', (how: unknown) => toolkits.add(readHow(how)))
   // A toolkit is code that runs here: outside a test its folder or file is the one the person chose in the dialog.
   handle('toolkits:addFrom', (source: unknown) => {

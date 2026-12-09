@@ -93,6 +93,7 @@ export function ListedToolkits({ at }: { at?: string }) {
       onCheck={(id) => void toolkitActions.check(id)}
       onAction={(id, actionId) => void toolkitActions.action(id, actionId)}
       onCancelAction={(id) => void toolkitActions.cancelAction(id)}
+      onEngineIn={toolkitActions.engineIn}
       onRemove={(id) => void toolkitActions.remove(id)}
       onRemoveOther={(id, dir) => void toolkitActions.removeOther(id, dir)}
       onAdd={(how) => void toolkitActions.add(how)}

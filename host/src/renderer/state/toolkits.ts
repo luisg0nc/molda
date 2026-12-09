@@ -103,6 +103,13 @@ export const toolkitActions = {
     return window.molda.toolkits.action(id, actionId).catch(say)
   },
   cancelAction: (id: string): Promise<void> => window.molda.toolkits.cancelAction(id).catch(say),
+  /** Where a toolkit's engines run. A change while it builds is answered with the items that build, for the room to ask about. */
+  async engineIn(id: string, where: 'native' | 'container', opts?: { stopBuilds?: boolean }): Promise<{ ok: true } | { ok: false; problem: string; building?: string[] }> {
+    toolkitsStore.setState({ problem: null })
+    const answer = await window.molda.toolkits.setEngineIn(id, where, opts).catch((e: unknown) => ({ ok: false as const, problem: e instanceof Error ? e.message : String(e) }))
+    await toolkitActions.refresh()
+    return answer
+  },
   check: (id: string): Promise<void> => window.molda.toolkits.check(id).catch(say),
   add: (how: AddHow) => adding(() => window.molda.toolkits.add(how)),
   /** Under test, where no dialog is shown. */

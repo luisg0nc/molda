@@ -1,0 +1,18 @@
+{
+  "id": "boxed",
+  "name": "Boxed",
+  "version": "1.0.0",
+  "sdk": "^1.2.0",
+  "description": "A fixture whose engine may run in a container, which the tests' stand-in runtime starts.",
+  "items": [{ "kind": "box", "name": "Box" }],
+  "dependsOn": [],
+  "main": "main.mjs",
+  "container": {
+    "image": "localhost/molda-test/boxed-engine",
+    "digests": {
+      "linux/amd64": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "linux/arm64": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "megabytes": 3
+  }
+}
