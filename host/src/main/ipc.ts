@@ -127,7 +127,7 @@ export interface IpcDeps {
   /** Removing an item, which the window asks after the person's yes (`itemRemoval.ts`). */
   itemRemoval: Pick<ItemRemoval, 'removal' | 'remove'>
   /** The builds of the open project. */
-  builds: Pick<Builds, 'states' | 'request' | 'cancel' | 'onChange' | 'latest' | 'versionOf'>
+  builds: Pick<Builds, 'states' | 'request' | 'cancel' | 'onChange' | 'latest' | 'versionOf' | 'whereOf'>
   /** Two builds of an item of the open project, and what changed between them. */
   compare(project: ProjectInfo, ask: CompareAsk): Promise<CompareAnswer>
   /** Go back, which is the person's alone. */
@@ -543,7 +543,12 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
     // A cause names its turn by the prompt's id: the person knows a prompt by its number and its words, which the chat's
     // logs give.
     const prompts = records.some((one) => one.cause?.turn) ? await listPrompts(project.dir) : []
-    return buildSummaries(records, prompts, (number) => builds.versionOf(String(itemId), number))
+    return buildSummaries(
+      records,
+      prompts,
+      (number) => builds.versionOf(String(itemId), number),
+      (number) => builds.whereOf(String(itemId), number)
+    )
   })
   handle('builds:compare', (id: unknown, asked: { item?: unknown; from?: unknown; to?: unknown } | undefined) => {
     const project = mustBeOpen(id)

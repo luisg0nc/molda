@@ -47,7 +47,7 @@ const read = (book: string): Book => JSON.parse(readFileSync(book, 'utf8')) as B
 const containers = (book: string): string[] => Object.keys(read(book).containers)
 const row = (page: Page) => page.locator('.toolkit-row[data-toolkit="boxed"]')
 const status = (page: Page) => page.locator('[data-region="status"]')
-const records = (project: string): Array<{ status: string; verdict?: string }> => {
+const records = (project: string): Array<{ status: string; verdict?: string; where?: string }> => {
   try {
     return readFileSync(join(project, '.molda', 'builds', 'crate.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { status: string })
   } catch {
@@ -83,6 +83,7 @@ test('an engine in a container: chosen in the room, its image got there, built i
     await openFolder(page, project)
     await expect.poll(() => records(project).at(-1)?.status, { timeout: 30_000 }).toBe('ok')
     expect(records(project).at(-1)!.verdict).toMatch(/^Boxed: first at .+_home$/)
+    expect(records(project).at(-1)!.where).toBe(`container:${DIGEST.slice('sha256:'.length, 'sha256:'.length + 12)}`)
     const run = read(book).calls.find((call) => call[0] === 'run')!
     expect(run.join(' ')).toContain('--network none')
     expect(run.join(' ')).toContain('--pull never')

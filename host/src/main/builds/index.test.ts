@@ -233,6 +233,27 @@ describe("the toolkit's version", () => {
   })
 })
 
+describe('where its engines ran', () => {
+  test("is written on each record's line as the build began, and read back by number", async () => {
+    let where = 'native'
+    builds = makeBuilds({ toolkitWhere: (id) => (id === 'kit' ? where : undefined) })
+    await list('todo')
+    await builds.start(project)
+    await flush()
+    // The person moves it while the build runs: that build ran where it began.
+    where = 'container:0123456789ab'
+    await calls.splice(0)[0]!.end()
+    await save('todo')
+    await flush(SETTLE_MS)
+    await calls.splice(0)[0]!.end()
+    await builds.writing()
+    const lines = readFileSync(join(project.dir, '.molda', 'builds', 'todo.jsonl'), 'utf8').trim().split('\n')
+    expect(lines.map((line) => (JSON.parse(line) as { where?: string }).where)).toEqual(['native', 'container:0123456789ab'])
+    expect([builds.whereOf('todo', 1), builds.whereOf('todo', 2), builds.whereOf('../x', 1)]).toEqual(['native', 'container:0123456789ab', undefined])
+    for (const one of records()) expect(one).not.toHaveProperty('where')
+  })
+})
+
 describe('a newest good build of another version of the toolkit', () => {
   let version: string | undefined
 

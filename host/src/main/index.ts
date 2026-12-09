@@ -601,6 +601,11 @@ async function start(): Promise<void> {
     items,
     toolkitName: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id,
     toolkitVersion: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.version,
+    // Where its engines run, by the image's digest where in a container: a build's line says it.
+    toolkitWhere: (id) => {
+      const offer = engines.where(id) === 'container' ? engineChoice(id) : null
+      return offer ? `container:${offer.ref.slice(offer.ref.indexOf('@sha256:') + '@sha256:'.length).slice(0, 12)}` : 'native'
+    },
     log: (line) => console.error(`[${APP.name}] ${line}`),
     // Where an item stands may be another: the window lists them again, and the checks run. `checkSoon` is made below.
     placedWithChanged: () => {

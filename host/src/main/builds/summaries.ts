@@ -19,21 +19,27 @@ function readsChanged(reads: Record<string, number>, older: readonly BuildRecord
 }
 
 /**
- * `records` is newest first, and what comes back is too. `prompts` is the project's (`listPrompts`), and `versionOf`
- * says the toolkit's version of a build of theirs (`Builds.versionOf`).
+ * `records` is newest first, and what comes back is too. `prompts` is the project's (`listPrompts`), `versionOf`
+ * says the toolkit's version of a build of theirs (`Builds.versionOf`) and `whereOf` where its engines ran
+ * (`Builds.whereOf`).
  */
 export function buildSummaries(
   records: readonly BuildRecord[],
   prompts: readonly PromptRow[],
-  versionOf: (number: number) => string | undefined = () => undefined
+  versionOf: (number: number) => string | undefined = () => undefined,
+  whereOf: (number: number) => string | undefined = () => undefined
 ): BuildSummary[] {
   const byId = new Map(prompts.map((row) => [row.id, row]))
+  const good = records.find((one) => one.status === 'ok')
+  const goodWhere = good && whereOf(good.number)
   return records.map((record, at) => {
     const { number, status, verdict, kept, counts, endedAt, backTo, cause, changed, changedShared, changedMore, reads } = record
     const row = byId.get(cause?.turn?.prompt ?? '')
     const said = cutWords(row?.text.replace(/\s+/g, ' ').trim() ?? '', PROMPT_SAID_MOST)
     const because = cause?.by === 'reads' && reads ? readsChanged(reads, records.slice(at + 1)) : []
     const version = versionOf(number)
+    const where = whereOf(number)
+    const container = where?.startsWith('container:') && where !== goodWhere ? where.slice('container:'.length) : undefined
     return {
       number,
       status,
@@ -49,7 +55,8 @@ export function buildSummaries(
       ...(row ? { prompt: row.number } : {}),
       ...(said ? { promptSaid: said } : {}),
       ...(because.length > 0 ? { readsChanged: because } : {}),
-      ...(version === undefined ? {} : { toolkitVersion: version })
+      ...(version === undefined ? {} : { toolkitVersion: version }),
+      ...(container === undefined ? {} : { container })
     }
   })
 }
