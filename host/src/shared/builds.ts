@@ -30,6 +30,11 @@ export interface BuildState {
   alternates?: AlternateName[]
   /** The version of the toolkit that made the newest good build, when its record's line says one and it is not the loaded toolkit's. */
   builtWith?: string
+  /**
+   * Of an item whose kind waits to be asked (the SDK's `Reads.onChange`): the items it reads whose newest good build is
+   * newer than the one its newest good build read (the SDK's `BuildState.behind`).
+   */
+  behind?: string[]
   /** How many problems of each severity the last build had, when the status is its record's. */
   counts?: BuildRecord['counts']
   /** Of a build that is due: the items it waits for, whose builds are on their way (the SDK's `BuildState.waitsFor`). */
@@ -116,6 +121,9 @@ export function madeWithErrors({ status, counts }: Outcome): string | null {
   const warnings = counts.warning ? [some(counts.warning, 'warning')] : []
   return ['made', some(counts.error, 'error'), ...warnings].join(', ')
 }
+
+/** What is said of an item that waits to be asked and is behind what it reads (`BuildState.behind`). */
+export const behindWords = (items: string[]): string => `Out of date: ${items.join(', ')} built since.`
 
 /** What is said of an item whose newest good build another version of its toolkit made (`BuildState.builtWith`). */
 export const builtWithWords = (toolkit: string, version: string): string => `Built with ${toolkit} ${version}: Rebuild to bring it up to date`

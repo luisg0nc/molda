@@ -234,6 +234,15 @@ export interface Reads {
    * named has left the project, each stands at its own frame.
    */
   placedWith?: string
+  /**
+   * What a new good build of an item of `items` does to this one. `'build'`, the default, builds it again and cancels its
+   * build that runs. `'wait'` does neither: the host builds it only for a change of its own sources, a
+   * `builds.request`, the person's Rebuild and its first build, and a build of it that runs ends on what it was handed.
+   * Meanwhile `BuildState.behind` names the items read that have a newer good build than the one its newest good build
+   * read, and the window says it is out of date. For a build too long to start at each save of what it reads. Any other
+   * value is a fault of the item's own, as a bad answer is. Since 1.1.
+   */
+  onChange?: 'build' | 'wait'
 }
 
 /** A kind of item, and what the app asks the toolkit about one. */
@@ -350,9 +359,9 @@ export interface KindDef {
    * the item's sources and before its build is queued, and when the project's items change, a move of one included; 4 s,
    * and `signal` aborts then. What it answers holds until it is asked again.
    *
-   * The host then: builds the item again after each new good build of an item it reads; does not start its build while
-   * one of those has a build on its way (`BuildState.waitsFor`); cancels a build of it that runs when one of those lands
-   * a new good build; hands the build the newest good build of each (`BuildContext.reads`) and records their numbers
+   * The host then: builds the item again after each new good build of an item it reads, unless it answered
+   * `onChange: 'wait'`; does not start its build while one of those has a build on its way (`BuildState.waitsFor`);
+   * cancels a build of it that runs when one of those lands a new good build, unless it answered `'wait'`; hands the build the newest good build of each (`BuildContext.reads`) and records their numbers
    * (`BuildRecord.reads`); counts a record as current only while those are still the newest good builds; and keeps the
    * folder of each build a running build was handed until that build has returned, whatever the newest 5 say. While a
    * build of the item waits or runs, it keeps too the folders its newest record, its newest good one and its last run

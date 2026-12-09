@@ -236,13 +236,20 @@ export class Builds {
       const stale = Boolean(this.scene(this.running!.project.id, itemId))
       const waits = coming.waitsFor ? { waitsFor: coming.waitsFor } : {}
       const progress = coming.progress ? { progress: coming.progress } : {}
-      return { item: itemId, status: coming.startedAt === null ? 'pending' : 'building', number: coming.number, stale, ...waits, ...progress }
+      const behind = this.behindOf(itemId)
+      return { item: itemId, status: coming.startedAt === null ? 'pending' : 'building', number: coming.number, stale, ...waits, ...progress, ...behind }
     }
     const { stale, blocked } = this.state(itemId)
-    const why = blocked === undefined ? {} : { blocked }
+    const why = { ...(blocked === undefined ? {} : { blocked }), ...this.behindOf(itemId) }
     const last = ITEM_ID.test(itemId) ? this.latest(itemId)[0] : undefined
     if (!last) return { item: itemId, status: 'idle', number: null, stale: false, ...why }
     return { item: itemId, status: last.status, number: last.number, stale, counts: last.counts, ...why }
+  }
+
+  /** `{ behind }` of the item, as its state says it; nothing where none is behind. */
+  private behindOf(itemId: string): { behind?: string[] } {
+    const behind = this.queueFor(itemId)?.state().behind
+    return behind ? { behind } : {}
   }
 
   /** The items this one's kind says it reads (`Reads.items`), as last asked; none for a project that is not open. */
@@ -485,10 +492,12 @@ export class Builds {
       if (this.running !== running || queue.following !== kind) return
       const fault = faulty()
       const last = records.newest(item.id)
+      // One that waits to be asked is built for its own sources alone, and the first time.
+      const waits = reads.waits(project.id, item.id) && last !== undefined && !isHostFault(last)
       if (fault !== null) {
         if (!isRecordOf(last, fault)) queue.faulted(fault)
-      } else if (reads.blocked(project.id, item.id, (id) => this.standing(id)) !== null) queue.open(fresh ? 'open' : 'reads')
-      else if (last && (isHostFault(last) || !sameReads(last.reads ?? {}, readNumbers(this.handed(running, item.id))))) queue.open(fresh ? 'open' : 'reads')
+      } else if (!waits && reads.blocked(project.id, item.id, (id) => this.standing(id)) !== null) queue.open(fresh ? 'open' : 'reads')
+      else if (!waits && last && (isHostFault(last) || !sameReads(last.reads ?? {}, readNumbers(this.handed(running, item.id))))) queue.open(fresh ? 'open' : 'reads')
       else if (fresh) await this.look(running, queue, item, kind)
     } catch (e) {
       this.log(`whether ${item.id} needs a build could not be told: ${said(e)}`)
@@ -521,12 +530,24 @@ export class Builds {
     )
   }
 
-  /** A new good build of an item: each that reads it is built again, and a build of one that runs is cancelled. */
+  /**
+   * A new good build of an item: each that reads it is built again, and a build of one that runs is cancelled. Not one
+   * that waits to be asked (`Reads.onChange`): its build that runs ends on what it read, and it says it is behind.
+   */
   private readAgain(running: Running, itemId: string): void {
-    const readers = new Set(running.reads.readersOf(running.project.id, itemId))
+    const { reads, project } = running
+    const readers = new Set(reads.readersOf(project.id, itemId))
     for (const [id, queue] of running.queues) {
-      if (id !== itemId && (readers.has(id) || queue.reading(itemId))) queue.change(this.cause(running.project.id, 'reads'))
+      if (id === itemId || reads.waits(project.id, id)) continue
+      if (readers.has(id) || queue.reading(itemId)) queue.change(this.cause(project.id, 'reads'))
     }
+  }
+
+  /** `BuildState.behind` of an item that waits to be asked: what it reads has newer good builds than its own read. */
+  private behind({ reads, records, project }: Running, itemId: string): string[] {
+    if (!reads.waits(project.id, itemId)) return []
+    const read = records.newestOk(itemId)?.reads ?? {}
+    return Object.entries(read).flatMap(([id, number]) => ((records.newestOk(id)?.number ?? -1) > number ? [id] : []))
   }
 
   /**
@@ -617,6 +638,7 @@ export class Builds {
         if (this.running === running) this.recheckFaults(running, item.id)
       },
       gate: (item) => this.gate(running, item.id),
+      behind: (item) => this.behind(running, item),
       handed: (item) => this.handed(running, item.id),
       // Looked at again: their folders were kept for it.
       returned: (items) => {

@@ -65,6 +65,11 @@ export interface QueueDeps {
   gate(item: ItemInfo): Gate
   /** The newest good build of each item this one reads. */
   handed(item: ItemInfo): Record<string, CheckBuild>
+  /**
+   * `BuildState.behind`: of an item whose kind waits to be asked (`Reads.onChange`), the items it reads whose newest good
+   * build is newer than the one its newest good build read. None for any other.
+   */
+  behind(item: string): string[]
   /** Folders of builds of these items are kept no longer, as when a build that was handed them has returned. */
   returned(items: string[]): void
   /** The item's state, or whether a build of it is on its way, may be another: what reads it may stand otherwise. */
@@ -401,7 +406,8 @@ export class ItemQueue {
   /** How the item stands. A change of what it answers is told (`tell`), one of the loaded toolkit's version too. */
   state(): BuildState {
     const older = this.builtWith()
-    return older === undefined ? this.standsAt() : { ...this.standsAt(), builtWith: older }
+    const behind = this.kind?.reads ? this.deps.behind(this.id) : []
+    return { ...this.standsAt(), ...(older === undefined ? {} : { builtWith: older }), ...(behind.length > 0 ? { behind } : {}) }
   }
 
   /** `BuildState.builtWith`: nothing of an item nothing builds, of a line with no version, or with no toolkit loaded. */

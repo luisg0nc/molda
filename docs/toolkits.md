@@ -425,7 +425,8 @@ kind says so with `reads(item, { project, signal })`, which works from the item'
 ```
 
 `items` holds the ids of up to 16 other items of the project, each of a kind that builds. `placedWith`, which is
-optional, is described [below](#placed-with-another-item). MOLDA calls `reads` when the project opens, after each
+optional, is described [below](#placed-with-another-item), and so is `onChange` ([A reader that waits to be
+asked](#a-reader-that-waits-to-be-asked)). MOLDA calls `reads` when the project opens, after each
 change to the item's sources and before its build is queued, and when the project's items change, which includes any
 item being placed or moved. It has 4 seconds, and
 `signal` aborts when they are up. MOLDA uses the answer until it asks again.
@@ -461,6 +462,26 @@ If the cause is outside the item, there is no record, no number and no hold. Tha
 no good build yet and none on its way, or when that item's toolkit isn't loaded or is switched off in the project.
 `BuildState.blocked` says why, for example `Not built: bracket has no good build yet`. It goes away when the cause
 does, and MOLDA builds the item then.
+
+#### A reader that waits to be asked
+
+A build that runs for hours should not start, and be cancelled, each time someone saves an item it reads. Such a kind
+answers `onChange: 'wait'`:
+
+```ts
+{ items: ['other'], onChange: 'wait' }
+```
+
+A new good build of an item it reads then neither builds the item again nor cancels its build that runs, which ends on
+what it was handed. MOLDA builds it only for a change of its own sources, `host.builds.request`, the person's Rebuild
+and its first build; opening the project builds it only if its own sources need it. While it waits,
+`BuildState.behind` names the items it reads whose newest good build is newer than the one its newest good build read,
+and the item's card on the Map and the head of its page say "Out of date: bracket built since." with a Rebuild.
+`onChange: 'build'`, or none, is what the list above says. Any other value is a fault of the item's own, as a bad answer
+is. It came in SDK 1.1, so a toolkit that answers it says `"sdk": "^1.1.0"`.
+
+A move of an item is no build, so it doesn't make a reader behind. A kind that depends on where items stand compares
+the frames itself.
 
 #### Placed with another item
 
@@ -1090,7 +1111,8 @@ In a `BuildState`, `status` is `pending` while a change settles or a build waits
 about. `stale` means something is drawn from an older build. `counts` comes with `ok` and `failed`. While a build runs,
 `progress` may hold the newest line it gave with [`ctx.progress`](#long-builds) (`line`, `fraction` if it gave one, and
 `since`). A pending build may list in `waitsFor` the items it [waits for](#items-that-read-other-items), and `blocked`
-says why an item isn't being built when the cause is outside it.
+says why an item isn't being built when the cause is outside it. `behind` names what an item that [waits to be
+asked](#a-reader-that-waits-to-be-asked) reads and has been built since its newest good build.
 
 Use `current` rather than hashing the folder yourself. It applies MOLDA's own rules for [sources](#sources). It also
 returns `false` when it can't tell, for example for an item nothing builds or a folder it can't read.

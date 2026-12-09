@@ -101,7 +101,7 @@ test("a scene's content may say the space its .glb is in, what its colours mean 
 })
 
 test('a kind may say what other items its builds read, and which of them it stands with', () => {
-  expectTypeOf<Reads>().toEqualTypeOf<{ items: string[]; placedWith?: string }>()
+  expectTypeOf<Reads>().toEqualTypeOf<{ items: string[]; placedWith?: string; onChange?: 'build' | 'wait' }>()
   expectTypeOf<undefined>().toExtend<KindDef['reads']>()
   expectTypeOf<NonNullable<KindDef['reads']>>().parameters.toEqualTypeOf<[item: ItemInfo, ctx: { project: ProjectRef; signal: AbortSignal }]>()
   expectTypeOf<NonNullable<KindDef['reads']>>().returns.toEqualTypeOf<Promise<Reads>>()
@@ -215,6 +215,7 @@ test("how an item's builds stand, and how a job ends", () => {
     progress?: { line: string; fraction?: number; since: string }
     waitsFor?: string[]
     blocked?: string
+    behind?: string[]
   }>()
   expectTypeOf<JobEnd>().toEqualTypeOf<{ verdict: string; problems?: BuildProblem[] }>()
 })

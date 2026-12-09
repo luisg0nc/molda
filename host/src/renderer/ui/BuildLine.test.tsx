@@ -139,6 +139,42 @@ describe('an item whose newest good build an older toolkit made', () => {
   })
 })
 
+describe('an item that waits to be asked and is behind what it reads', () => {
+  const behind: BuildState = { item: 'study', status: 'ok', number: 2, stale: false, behind: ['body', 'wing'] }
+  const words = 'Out of date: body, wing built since.'
+  const card = (one: BuildState): string => renderToStaticMarkup(<ItemBuild toolkit="Kit" state={one} onRebuild={() => {}} />)
+  const head = (one: BuildState | undefined): string => renderToStaticMarkup(<BuiltWithHead toolkit="Kit" state={one} onRebuild={() => {}} />)
+
+  test('the card says Out of date with Rebuild', () => {
+    const html = card(behind)
+    expect(plainText(html)).toContain(words)
+    expect(html.indexOf('aria-label="Rebuild study"')).toBeLessThan(html.indexOf('Out of date'))
+    expect(html.match(/<button/g)).toHaveLength(1)
+  })
+
+  test("the head of the item's page says it, with a Rebuild beside it", () => {
+    const html = head(behind)
+    expect(plainText(html)).toContain(words)
+    expect(html.match(/<button[^>]*aria-label="Rebuild study"[^>]*>Rebuild<\/button>/g)).toHaveLength(1)
+    let asked = 0
+    for (const button of buttons(BuiltWithHead({ toolkit: 'Kit', state: behind, onRebuild: () => void asked++ }))) button.props.onClick()
+    expect(asked).toBe(1)
+  })
+
+  test('with an older toolkit too, both are said over one Rebuild', () => {
+    const html = head({ ...behind, builtWith: '1.0.0' })
+    expect(plainText(html)).toContain('Built with Kit 1.0.0: Rebuild to bring it up to date')
+    expect(plainText(html)).toContain(words)
+    expect(html.match(/<button/g)).toHaveLength(1)
+  })
+
+  test('is said of no other item', () => {
+    const { behind: _, ...current } = behind
+    expect(card(current)).not.toContain('Out of date')
+    expect(head(current)).toBe('')
+  })
+})
+
 describe("an item's last build in the Map", () => {
   test('reads the counts of one made with errors, as the status line does', () => {
     const badly: BuildState = { ...state, status: 'ok', stale: false, counts: { error: 3, warning: 1, info: 0 } }
