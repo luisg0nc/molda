@@ -217,6 +217,8 @@ export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBac
     onAsk(cb: (question: { id: number; kind: string; request: unknown }) => void): () => void
     /** The answer to a question; `{ error }` refuses it, in words. */
     answer(id: number, answer: unknown): void
+    /** The window has the question and shows it: said at once, for one main must know is shown (`heardMs`). */
+    heard(id: number): void
     /** The window shows this view of the open project from now on. */
     looking(projectId: string, view: string): void
     /** Selects, as Claude's, a ref Claude asked to be shown selected, now that it is shown. */

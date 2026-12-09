@@ -1,4 +1,5 @@
 import type { LeaveQuestion } from './builds/lost'
+import { NotHeard } from './window'
 
 /**
  * How long a quit waits, for what runs to end and for what is being written: more than sessions that will not leave
@@ -95,5 +96,20 @@ export function askBeforeQuit(deps: { question(): LeaveQuestion | null; ask(ques
         return answer
       })
     return open
+  }
+}
+
+/**
+ * What the question before a long build is lost comes to: the person's answer; a yes where the window could not take
+ * it (`NotHeard`: none, closed, a page that is gone or does not respond, or no word that it had it in time), since there
+ * is nobody to ask and MOLDA must still go; a no where it took it and no answer came, or anything else went wrong.
+ */
+export async function leaveAnswer(asking: Promise<boolean>): Promise<boolean> {
+  try {
+    return await asking
+  } catch (e) {
+    if (e instanceof NotHeard) return true
+    console.error(e)
+    return false
   }
 }

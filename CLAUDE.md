@@ -562,13 +562,17 @@ build of what it reads) or its kind is followed anew; the next prompt says it wa
 A build has `BUILD_TIMEOUT_MS` (10 min), or a long kind's `limitMinutes` (SDK 1.1, a whole number from 10 to 720;
 `registerKind` refuses it without `long`), as `limitOf` of `queue.ts` says, and its failure's words say those minutes.
 
-**Before a long build is lost** (`builds/lost.ts`, pure). While one runs, a quit (`before-quit` and the window's `close`,
-through `askBeforeQuit` of `quit.ts`) and a close of its project, or an open of another folder (`OpenedDeps.mayLeave`
+**Before a long build is lost** (`builds/lost.ts`, pure). While one runs, a quit (the window's `close`, and on a Mac
+`before-quit` too, through `askBeforeQuit` of `quit.ts`) and a close of its project, or an open of another folder (`OpenedDeps.mayLeave`
 of `opened.ts`), ask first, in the window's own dialog (`view:ask` kind `leave`, `ui/LeaveAsk.tsx`, heard whatever the
 window shows): "solve is still building (solving, 50%). Quit and lose it?", "Quit" or "Close" and "Keep building". A no
 keeps everything as it was (`projects:close` answers false, an open throws `KeptOpen`); a yes goes on as before, and
-after a yes to a quit no other attempt asks. No answer in 5 min is a no; with no window there is nothing to ask. A
-failed exit (`app.exit`) and a crash ask nothing. Under test main's hook answers (`leaving` of `__moldaMain`: yes,
+after a yes to a quit no other attempt asks. No answer in 5 min is a no. A window that cannot ask is none, and what it
+held goes on (`leaveAnswer`, `NotHeard` of `window.ts`): no window, or one whose page is gone or does not respond
+(`watchRenderer`), or whose page has not said it has the question (`view:heard`) within 3 s. On Linux what comes to
+`before-quit` asks nothing and is never held: there a person quits by the window's close, and the rest are SIGTERM,
+SIGHUP and SIGINT, which Chromium turns into a quit before Node hears them (a logout's SIGTERM among them), and MOLDA's
+own quits. A failed exit (`app.exit`) and a crash ask nothing. Under test main's hook answers (`leaving` of `__moldaMain`: yes,
 no, or `window` to ask the window), yes unless a spec says otherwise, and keeps each question asked.
 
 **In a toolkit's UI.** Each state the window is told carries `standing`, what `host.builds.state` answers on the main

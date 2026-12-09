@@ -64,7 +64,7 @@ import { ProjectBook } from './projectFile'
 import { drawnBox } from './refCentre'
 import { unplacedLine } from '../shared/place'
 import { registerSchemes, serveProtocols } from './protocols'
-import { askBeforeQuit, leaveOnce, QUIT_LIMIT_MS, quitGate } from './quit'
+import { askBeforeQuit, leaveAnswer, leaveOnce, QUIT_LIMIT_MS, quitGate } from './quit'
 import { SceneDesk } from './sceneContent'
 import { pinOnRef } from './pinRef'
 import { selectionLine, selectionOver, selectionSaid } from './selection'
@@ -89,7 +89,7 @@ import { UiCalls } from './uiCalls'
 import { resolveShow } from './show'
 import { heedSandbox, programPath } from './sandbox'
 import { sceneViews } from './sceneViews'
-import { type AskWindow, ViewDesk, windowAsker } from './window'
+import { type AskWindow, ViewDesk, watchRenderer, windowAsker } from './window'
 
 // Environment switches:
 //   MOLDA_TEST=1             the window is created hidden and never shown, the profile is a temporary folder, any
@@ -210,22 +210,33 @@ let askWindow: AskWindow | undefined
 
 /** How long the window's question before a long build is lost stands: then it goes, and nothing is lost. */
 const LEAVE_ASK_MS = 5 * 60_000
+/** How soon the window says it has that question: a page that does not is taken for none, and MOLDA goes. */
+const LEAVE_HEARD_MS = 3000
 /**
  * Under test, the questions asked before a quit or a close would lose a long build, and what each is answered: yes, no,
  * or `window`, to ask the window as for the person. The question is a spec's to see, through main's test hook.
  */
 const leaving = { answer: true as boolean | 'window', asked: [] as LeaveQuestion[] }
 
-/** The person's yes before a long build is lost (`builds/lost.ts`). With no window to ask, nothing stands in the way. */
+/**
+ * The person's yes before a long build is lost (`builds/lost.ts`). A window that cannot take the question (none, a page
+ * that is gone or does not respond, or no word in `LEAVE_HEARD_MS` that it has it) stands in nobody's way (`leaveAnswer`).
+ */
 async function askLeave(question: LeaveQuestion): Promise<boolean> {
   if (isTest) {
     leaving.asked.push(question)
     if (leaving.answer !== 'window') return leaving.answer
   }
-  if (!askWindow || !mainWindow || mainWindow.isDestroyed()) return true
-  const { yes } = await askWindow<{ yes?: unknown }>('leave', { ...question, timeoutMs: LEAVE_ASK_MS }, LEAVE_ASK_MS + 5_000)
-  return yes === true
+  if (!askWindow) return true
+  const asking = askWindow<{ yes?: unknown }>('leave', { ...question, timeoutMs: LEAVE_ASK_MS }, LEAVE_ASK_MS + 5_000, { heardMs: LEAVE_HEARD_MS })
+  return leaveAnswer(asking.then(({ yes }) => yes === true))
 }
+
+/**
+ * A quit has gone through `before-quit`: the window that closes with it asks nothing. On Linux that is every quit but the
+ * window's own close (a signal, which a logout sends too, or MOLDA's own code), and it is never held.
+ */
+let quitting = false
 
 /** Before a quit loses a long build of the open project: null when it may go through now (`quit.ts`). */
 const mayQuit = askBeforeQuit({
@@ -342,8 +353,11 @@ function createWindow(theme: Theme): BrowserWindow {
   win.on('closed', () => {
     mainWindow = null
   })
-  // Closing the window quits: one that would lose a long build asks first, and a no keeps the window.
+  watchRenderer(win)
+  // Closing the window quits: one that would lose a long build asks first, and a no keeps the window. Not as the app
+  // quits, which has asked already where it asks at all.
   win.on('close', (event) => {
+    if (quitting) return
     const asked = mayQuit()
     if (!asked) return
     event.preventDefault()
@@ -989,6 +1003,7 @@ async function start(): Promise<void> {
     resolveShow: (project, asked) => resolveShow({ items, builds: building, jobs }, project, asked),
     views: {
       takeAnswer: asker.takeAnswer,
+      takeHeard: asker.takeHeard,
       tellLooking: (id, view) => {
         views.tellLooking(id, view)
         pictures.shown(id)
@@ -1096,13 +1111,17 @@ const quitWaits = quitGate(QUIT_LIMIT_MS)
 const leave = leaveOnce(() => ({ sessions, toolkits: toolkitLoader, engines }))
 
 app.on('before-quit', (event) => {
-  // Before anything ends: a quit that would lose a long build asks, and a no keeps MOLDA as it was.
-  const asked = mayQuit()
+  // Before anything ends, on a Mac, whose Cmd+Q comes here: a quit that would lose a long build asks, and a no keeps
+  // MOLDA as it was. On Linux a person quits by closing the window, which asks (`createWindow`), and what comes here
+  // is a signal (SIGTERM, SIGHUP, SIGINT, which Chromium turns into a quit before Node hears them, as at a logout) or
+  // MOLDA's own: never held.
+  const asked = isMac ? mayQuit() : null
   if (asked) {
     event.preventDefault()
     void asked.then((yes) => yes && app.quit())
     return
   }
+  quitting = true
   // First, and at once: a build is aborted before its engine goes, so that it leaves no record.
   void builds?.stop()
   cancelActions?.()

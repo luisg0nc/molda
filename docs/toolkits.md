@@ -972,7 +972,8 @@ Opening the project again builds it too, if it still needs a build.
 While a long build runs, quitting MOLDA and closing its project ask the person first, in the window, naming each such
 item with its progress line: "solve is still building (solving, 50%). Quit and lose it?", with "Quit" and "Keep
 building". A yes goes on as it would have, and the build is lost, with no record. A failed exit and a crash ask
-nothing.
+nothing, and nor does a window that cannot ask (its page is gone or does not respond). On Linux a signal (as at a
+logout) quits without asking.
 
 A long build has 10 minutes too, unless the kind sets `limitMinutes`: a whole number of minutes from 10 to 720, such as
 `limitMinutes: 240` for a solve that may take hours. `registerKind` throws for another value, and for `limitMinutes`

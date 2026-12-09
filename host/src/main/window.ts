@@ -20,35 +20,83 @@ export type AskKind = 'show' | 'look' | 'confirm' | 'leave' | 'preview'
 export class NoAnswer extends Error {}
 
 /**
- * Asks the window to do something it alone can, and waits for what it answers. Rejects with the window's own words when
- * it answers `{ error }`, and with `NoAnswer` when there is no window, it does not answer in time, or it is closed
- * meanwhile.
+ * The window could not take the question: there is none, it was closed, its page is gone or does not respond, or it
+ * did not say it had the question in its `heardMs`. Whoever asked may go on as if there were no window to ask.
  */
-export type AskWindow = <T>(kind: AskKind, request: unknown, timeoutMs: number) => Promise<T>
+export class NotHeard extends NoAnswer {}
 
-export function windowAsker(window: () => BrowserWindow | null): { askWindow: AskWindow; takeAnswer(id: unknown, answer: unknown): void } {
+/** Of each window `watchRenderer` was handed: whether its page is gone, or does not respond now. */
+const renderers = new WeakMap<BrowserWindow, { gone: boolean; stuck: boolean }>()
+
+/**
+ * Keeps how the window's page stands, for the questions asked of it: gone (`render-process-gone`, until a page loads
+ * again) and not responding (`unresponsive`, until `responsive`). Called once, as the window is made.
+ */
+export function watchRenderer(win: BrowserWindow): void {
+  const state = { gone: false, stuck: false }
+  renderers.set(win, state)
+  win.on('unresponsive', () => void (state.stuck = true))
+  win.on('responsive', () => void (state.stuck = false))
+  win.webContents.on('render-process-gone', () => void (state.gone = true))
+  win.webContents.on('did-finish-load', () => void (state.gone = false))
+}
+
+/** Why the window's page cannot take a question now; null when it can. */
+function down(win: BrowserWindow): string | null {
+  const state = renderers.get(win)
+  if (state?.gone || win.webContents.isCrashed?.()) return "the window's page is gone"
+  return state?.stuck ? "the window's page does not respond" : null
+}
+
+/**
+ * Asks the window to do something it alone can, and waits for what it answers. Rejects with the window's own words when
+ * it answers `{ error }`, and with `NoAnswer` when it does not answer in time. Rejects with `NotHeard` when there is no
+ * window, it is closed meanwhile, its page is gone or does not respond (before or while it is asked), or, with
+ * `heardMs`, when it has not said it has the question (`takeHeard`) by then.
+ */
+export type AskWindow = <T>(kind: AskKind, request: unknown, timeoutMs: number, opts?: { heardMs?: number }) => Promise<T>
+
+export function windowAsker(window: () => BrowserWindow | null): {
+  askWindow: AskWindow
+  takeAnswer(id: unknown, answer: unknown): void
+  takeHeard(id: unknown): void
+} {
   /** What waits for the answer to each question, by its id. */
   const waiting = new Map<number, (answer: unknown) => void>()
+  /** What waits for the window to say it has the question, by its id. */
+  const hearing = new Map<number, () => void>()
   let nextId = 1
 
-  const askWindow = <T>(kind: AskKind, request: unknown, timeoutMs: number): Promise<T> => {
+  const askWindow = <T>(kind: AskKind, request: unknown, timeoutMs: number, opts?: { heardMs?: number }): Promise<T> => {
     const win = window()
-    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return Promise.reject(new NoAnswer('there is no window'))
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return Promise.reject(new NotHeard('there is no window'))
+    const why = down(win)
+    if (why) return Promise.reject(new NotHeard(why))
     return new Promise<T>((resolve, reject) => {
       const id = nextId++
+      let unheard: ReturnType<typeof setTimeout> | undefined
       const end = (): void => {
         waiting.delete(id)
+        hearing.delete(id)
         clearTimeout(timer)
+        clearTimeout(unheard)
         win.removeListener('closed', closed)
+        win.removeListener('unresponsive', stuck)
+        win.webContents.removeListener('render-process-gone', gone)
       }
-      const closed = (): void => {
+      const give = (error: Error): void => {
         end()
-        reject(new NoAnswer('the window was closed'))
+        reject(error)
       }
-      const timer = setTimeout(() => {
-        end()
-        reject(new NoAnswer(`the window did not answer in ${timeoutMs / 1000} s`))
-      }, timeoutMs)
+      const closed = (): void => give(new NotHeard('the window was closed'))
+      const stuck = (): void => give(new NotHeard("the window's page does not respond"))
+      const gone = (): void => give(new NotHeard("the window's page is gone"))
+      const timer = setTimeout(() => give(new NoAnswer(`the window did not answer in ${timeoutMs / 1000} s`)), timeoutMs)
+      if (opts?.heardMs !== undefined) {
+        const heardMs = opts.heardMs
+        unheard = setTimeout(() => give(new NotHeard(`the window did not take the question in ${heardMs / 1000} s`)), heardMs)
+        hearing.set(id, () => clearTimeout(unheard))
+      }
       waiting.set(id, (answer) => {
         end()
         const error = (answer as { error?: unknown } | null | undefined)?.error
@@ -56,6 +104,8 @@ export function windowAsker(window: () => BrowserWindow | null): { askWindow: As
         else resolve(answer as T)
       })
       win.once('closed', closed)
+      win.once('unresponsive', stuck)
+      win.webContents.once('render-process-gone', gone)
       win.webContents.send('view:ask', { id, kind, request })
     })
   }
@@ -65,6 +115,10 @@ export function windowAsker(window: () => BrowserWindow | null): { askWindow: As
     /** The window's answer to question `id`. One that is late, repeated or of no question is dropped. */
     takeAnswer(id, answer) {
       if (typeof id === 'number') waiting.get(id)?.(answer)
+    },
+    /** The window says it has question `id`, and will show it: its `heardMs` is over. */
+    takeHeard(id) {
+      if (typeof id === 'number') hearing.get(id)?.()
     }
   }
 }

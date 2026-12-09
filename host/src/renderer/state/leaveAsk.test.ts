@@ -4,6 +4,7 @@ import { connectLeaveAsk, leaveAskActions, leaveAskStore } from './leaveAsk'
 
 let ask: (question: { id: number; kind: string; request: unknown }) => void
 let answer: ReturnType<typeof vi.fn>
+let heard: ReturnType<typeof vi.fn>
 let off: ReturnType<typeof vi.fn>
 
 const request = (more: Partial<LeaveRequest> = {}): LeaveRequest => ({
@@ -18,8 +19,9 @@ const request = (more: Partial<LeaveRequest> = {}): LeaveRequest => ({
 beforeEach(() => {
   vi.useFakeTimers()
   answer = vi.fn()
+  heard = vi.fn()
   off = vi.fn()
-  vi.stubGlobal('window', { molda: { view: { answer, onAsk: (cb: typeof ask) => ((ask = cb), off) } } })
+  vi.stubGlobal('window', { molda: { view: { answer, heard, onAsk: (cb: typeof ask) => ((ask = cb), off) } } })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -38,6 +40,15 @@ describe('the question before a quit or a close loses a long build', () => {
     expect(leaveAskStore.getState().asked).toBeNull()
     stop()
     expect(off).toHaveBeenCalled()
+  })
+
+  test('says at once that it has the question, and of no other kind', () => {
+    const stop = connectLeaveAsk()
+    ask({ id: 7, kind: 'leave', request: request() })
+    expect(heard.mock.calls).toEqual([[7]])
+    ask({ id: 8, kind: 'confirm', request: { projectId: 'p1', label: 'Make it?', lines: [], timeoutMs: 1000 } })
+    expect(heard.mock.calls).toEqual([[7]])
+    stop()
   })
 
   test('leaves the other questions main asks alone', () => {

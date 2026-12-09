@@ -69,7 +69,7 @@ import type { ViewDesk } from './window'
 //            items:list, items:kinds, items:create, items:createFor, items:place, items:removal, items:remove, builds:state, builds:request, builds:cancel, builds:list, builds:compare, jobs:list, jobs:cancel, toolkit:call,
 //            view:selectShown, view:resolveShow, builds:problems, goBack:plan, goBack:go, and those of `ipc/exports.ts`,
 //            which sends exports:change
-//   sent:    chat:answer, view:answer, view:looking, toolkits:answer, toolkit:uiState, notices:listen, window:minimize, window:toggleMaximize, window:close
+//   sent:    chat:answer, view:answer, view:heard, view:looking, toolkits:answer, toolkit:uiState, notices:listen, window:minimize, window:toggleMaximize, window:close
 //   to the window: projects:change, session:status, chat:item, chat:meta, chat:capabilities,
 //            toolkits:change, toolkits:ask, toolkits:actionLine, toolkits:download, builds:change, jobs:change, toolkit:event, scene:changed, selection:change, marks:change, brief:change, links:change, pictures:change, items:change, notices:notice, window:state (whoever makes the window tells it), view:ask (`window.ts`)
 // What the window names (a project, a session) is not taken at its word: a project must be the one that is open.
@@ -103,7 +103,7 @@ export interface IpcDeps {
   /** What the next prompt will say of a project's selection (`selectionSaid`). */
   selectionSaid(projectId: string): Promise<SelectionSaid>
   /** What the window answers main, the view it says it shows, and what it lets be shown (`window.ts`). */
-  views: Pick<ViewDesk, 'tellLooking' | 'selectShown'> & { takeAnswer(id: unknown, answer: unknown): void }
+  views: Pick<ViewDesk, 'tellLooking' | 'selectShown'> & { takeAnswer(id: unknown, answer: unknown): void; takeHeard(id: unknown): void }
   /** Where a show of the person's goes (`resolveShow`), by the project's file's switches, or why it is refused. */
   resolveShow(project: ProjectInfo, asked: ShowAsked): Promise<ShowResolved>
   /** The marks of the open project. */
@@ -434,6 +434,7 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
   selection.onChange((projectId, now) => broadcast('selection:change', { projectId, selection: now }))
 
   hear('view:answer',(id: unknown, answer: unknown) => views.takeAnswer(id, answer))
+  hear('view:heard', (id: unknown) => views.takeHeard(id))
   hear('view:looking', (id: unknown, view: unknown) => {
     const project = openProject(id)
     if (project) views.tellLooking(project.id, view)

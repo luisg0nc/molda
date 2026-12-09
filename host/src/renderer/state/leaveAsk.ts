@@ -36,8 +36,11 @@ export const leaveAskActions = {
 export function connectLeaveAsk(): () => void {
   const off = window.molda.view.onAsk(({ id, kind, request }) => {
     if (kind !== 'leave') return
+    // Main takes a page that does not say so at once for one that cannot ask, and goes on with the quit or the close.
+    window.molda.view.heard(id)
     const { label, lines, accept, cancel, timeoutMs } = request as LeaveRequest
-    // Main asks one at a time: one still here is one it has given up.
+    // One question is drawn at a time. Main may have two open, a close's and then a quit's: the newer takes the place
+    // of the older, which is answered no, so that what it held stays as it was.
     leaveAskActions.answer(false)
     leaveAskStore.setState({ asked: { id, label, lines, accept, cancel } })
     gone = setTimeout(take, timeoutMs)

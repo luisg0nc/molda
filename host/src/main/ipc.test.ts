@@ -198,7 +198,7 @@ beforeEach(async () => {
     // The open project has one item, `box`.
     selection: (selection = new SelectionBook({ items: (id) => (deps.opened.project()?.id === id ? ['box'] : null) })),
     selectionSaid: async (id: string) => ({ entries: selection.get(id).refs.map((ref) => ({ ref })), more: 0 }),
-    views: (views = { takeAnswer: vi.fn(), tellLooking: vi.fn(), selectShown: vi.fn(() => ({ ok: true })) }) as unknown as IpcDeps['views'],
+    views: (views = { takeAnswer: vi.fn(), takeHeard: vi.fn(), tellLooking: vi.fn(), selectShown: vi.fn(() => ({ ok: true })) }) as unknown as IpcDeps['views'],
     marks: marks as unknown as IpcDeps['marks'],
     pinOnRef: (pinOnRef = vi.fn(async () => ({ id: '9' }))) as unknown as IpcDeps['pinOnRef'],
     brief: briefDeskFake as unknown as IpcDeps['brief'],
@@ -702,6 +702,8 @@ describe('what the window shows', () => {
     const project = await deps.opened.open(join(root, 'lamp'))
     tell('view:answer', 3, { outcome: 'shown' })
     expect(views.takeAnswer).toHaveBeenCalledWith(3, { outcome: 'shown' })
+    tell('view:heard', 4)
+    expect(views.takeHeard).toHaveBeenCalledWith(4)
     tell('view:looking', project.id, 'todo/text')
     expect(views.tellLooking).toHaveBeenCalledWith(project.id, 'todo/text')
     expect(await ask('view:selectShown', project.id, 'todo/title')).toEqual({ ok: true })
