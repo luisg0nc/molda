@@ -93,6 +93,30 @@ export interface ToolkitManifest {
    * `light` taking the whole set it is in with it, and the host draws the toolkit's initial where it has no logo.
    */
   icon?: ToolkitIcon
+  /**
+   * The image the toolkit's engine may run in, on a computer where the person chose that for it (SDK 1.2). With none, or
+   * none for this computer's platform, its engine runs on this computer alone, as it always did.
+   */
+  container?: ToolkitContainer
+}
+
+/** The platforms an engine's image may be made for: a Linux on either processor, which a Mac's runtime runs too. */
+export type ContainerPlatform = 'linux/amd64' | 'linux/arm64'
+
+/**
+ * An engine's image, which carries its Python environment at `/opt/venv` and the programs it runs, and never its own
+ * source: the host mounts the toolkit's folder and runs the engine from there. The host only ever pulls and runs
+ * `image@digest`, never a tag, and only after the person's press.
+ */
+export interface ToolkitContainer {
+  /** Its registry address with no tag and no digest, small letters, such as `ghcr.io/someone/example-engine`. */
+  image: string
+  /** The digest of the image for each platform it is made for, `sha256:` and 64 small hex digits; one at least. */
+  digests: Partial<Record<ContainerPlatform, string>>
+  /** Whether the engine may reach the network; it may not when left out. */
+  network?: boolean
+  /** The shared memory the engine needs, such as `1g`: a whole number of `k`, `m` or `g`, at most `4g`. */
+  shm?: string
 }
 
 const ID = /^[a-z][a-z0-9-]{1,30}$/
@@ -182,6 +206,41 @@ function unlistedKinds(items: unknown, field: 'views' | 'panels', list: unknown)
   })
 }
 
+const PLATFORMS: readonly ContainerPlatform[] = ['linux/amd64', 'linux/arm64']
+/** A path's part in a registry's address: small letters and digits, joined by one `.` or `_`, two `_`, or hyphens. */
+const IMAGE_PART = '[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*'
+/** A registry (a host with a dot, or `localhost`, and a port if any) and a path under it, with no tag and no digest. */
+const IMAGE = new RegExp(`^(?:localhost|[a-z0-9-]+(?:\\.[a-z0-9-]+)+)(?::\\d{1,5})?(?:/${IMAGE_PART})+$`)
+const DIGEST = /^sha256:[0-9a-f]{64}$/
+const SHM = /^([1-9]\d{0,9})([kmg])$/
+const MOST_SHM = 4 * 1024 ** 3
+const SHM_UNITS = { k: 1024, m: 1024 ** 2, g: 1024 ** 3 }
+
+const isShm = (value: string): boolean => {
+  const [, count, unit] = SHM.exec(value) ?? []
+  return count !== undefined && Number(count) * SHM_UNITS[unit as keyof typeof SHM_UNITS] <= MOST_SHM
+}
+
+const container = z.object(
+  {
+    image: text((v) => v.length <= 255 && IMAGE.test(v), 'must be a registry address with no tag or digest, in small letters, such as ghcr.io/someone/engine'),
+    digests: z
+      .record(z.string(), z.unknown(), { error: 'must be an object of platforms and their digests' })
+      .superRefine((digests, ctx) => {
+        const entries = Object.entries(digests)
+        if (entries.length === 0) ctx.addIssue({ code: 'custom', message: `must name the digest of one platform at least, of ${PLATFORMS.join(' or ')}` })
+        for (const [platform, digest] of entries) {
+          if (!PLATFORMS.includes(platform as ContainerPlatform)) ctx.addIssue({ code: 'custom', message: `has ${JSON.stringify(platform.split(LINE_BREAKS).join(' '))}, which is not ${PLATFORMS.join(' or ')}` })
+          else if (typeof digest !== 'string' || !DIGEST.test(digest)) ctx.addIssue({ code: 'custom', message: `has a digest for ${platform} that is not sha256: and 64 small hex digits` })
+        }
+      })
+      .transform((digests) => digests as Partial<Record<ContainerPlatform, string>>),
+    network: z.boolean({ error: 'must be true or false' }).optional(),
+    shm: text(isShm, 'must be a whole number of k, m or g, such as 1g, and at most 4g').optional()
+  },
+  { error: 'must be an object with an image and its digests' }
+)
+
 /** Every key of a manifest but `icon`, which is read apart. */
 const fields = {
   id: text(isId, ID_MUST),
@@ -202,7 +261,8 @@ const fields = {
   views: drawnList,
   panels: drawnList,
   skill: text(isInside, 'must be the relative path of a folder inside the toolkit, with / and no ".."').optional(),
-  agents: text(isInside, 'must be the relative path of a folder inside the toolkit, with / and no ".."').optional()
+  agents: text(isInside, 'must be the relative path of a folder inside the toolkit, with / and no ".."').optional(),
+  container: container.optional()
 }
 
 const schema: z.ZodType<ToolkitManifest> = z.object(fields, { error: 'the manifest must be an object' })
@@ -227,6 +287,7 @@ function unknownInFields(value: Record<string, unknown>): string[] {
   const lists = [['items', item], ['views', drawn], ['panels', drawn]] as const
   return [
     ...unknownKeys(value, [...Object.keys(fields), 'icon'], ''),
+    ...unknownKeys(value.container, Object.keys(container.shape), 'container.'),
     ...lists.flatMap(([name, entry]) =>
       ((value[name] ?? []) as unknown[]).flatMap((one, i) => unknownKeys(one, Object.keys(entry.shape), `${name}[${i}].`))
     )

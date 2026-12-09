@@ -1,6 +1,6 @@
 {
   "name": "@molda/sdk",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "license": "Apache-2.0",
   "description": "The contract between MOLDA and a toolkit: the manifest and what a toolkit is handed",
   "repository": {

@@ -11,5 +11,12 @@
   "views": [{ "id": "text", "kind": "note", "name": "Text" }],
   "panels": [{ "id": "lines", "kind": "note", "name": "Lines" }],
   "skill": "skill",
-  "agents": "agents"
+  "agents": "agents",
+  "container": {
+    "image": "ghcr.io/luisg0nc/example-engine",
+    "digests": {
+      "linux/amd64": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+      "linux/arm64": "sha256:0000000000000000000000000000000000000000000000000000000000000002"
+    }
+  }
 }
