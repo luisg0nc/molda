@@ -299,7 +299,7 @@ describe('the container an engine may run in (1.2)', () => {
   const container = { image: 'ghcr.io/someone/example-engine', digests: { 'linux/amd64': amd, 'linux/arm64': arm } }
 
   test('a whole one parses, network and shm with it', () => {
-    const whole = { ...container, network: true, shm: '1g' }
+    const whole = { ...container, network: true, shm: '1g', megabytes: 1200 }
     expect(parseManifest({ ...good, container: whole })).toStrictEqual({ ok: true, manifest: { ...good, views: [], panels: [], container: whole } })
   })
 
@@ -324,6 +324,9 @@ describe('the container an engine may run in (1.2)', () => {
     ['shm that is no size', { ...container, shm: 'lots' }, /container\.shm/],
     ['shm of nothing', { ...container, shm: '0m' }, /container\.shm/],
     ['no image', { digests: container.digests }, /container\.image/],
+    ['megabytes of nothing', { ...container, megabytes: 0 }, /container\.megabytes/],
+    ['megabytes past 20000', { ...container, megabytes: 20001 }, /container\.megabytes/],
+    ['megabytes that are no whole number', { ...container, megabytes: 1.5 }, /container\.megabytes/],
     ['no object', 'ghcr.io/someone/example-engine', /container/]
   ])('refuses %s', (_what, value, why) => {
     expect(problemsOf({ ...good, container: value }).join(' ')).toMatch(why)

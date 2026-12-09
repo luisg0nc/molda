@@ -117,6 +117,11 @@ export interface ToolkitContainer {
   network?: boolean
   /** The shared memory the engine needs, such as `1g`: a whole number of `k`, `m` or `g`, at most `4g`. */
   shm?: string
+  /**
+   * About how many megabytes a pull of the image downloads, a whole number from 1 to 20000, which the toolkit's release
+   * writes beside the digests. The person is told it before they press to get the image; without it they are told no size.
+   */
+  megabytes?: number
 }
 
 const ID = /^[a-z][a-z0-9-]{1,30}$/
@@ -236,7 +241,8 @@ const container = z.object(
       })
       .transform((digests) => digests as Partial<Record<ContainerPlatform, string>>),
     network: z.boolean({ error: 'must be true or false' }).optional(),
-    shm: text(isShm, 'must be a whole number of k, m or g, such as 1g, and at most 4g').optional()
+    shm: text(isShm, 'must be a whole number of k, m or g, such as 1g, and at most 4g').optional(),
+    megabytes: z.number({ error: 'must be a whole number from 1 to 20000' }).int({ error: 'must be a whole number from 1 to 20000' }).min(1, { error: 'must be a whole number from 1 to 20000' }).max(20000, { error: 'must be a whole number from 1 to 20000' }).optional()
   },
   { error: 'must be an object with an image and its digests' }
 )
