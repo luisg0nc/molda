@@ -23,8 +23,11 @@ export const MAX_KNOWN = 200
  * `requireSandbox` is written by hand alone: with it MOLDA quits where the window's sandbox is off (`sandbox.ts`).
  */
 export interface Config {
-  /** Each with the zoom of its Map where that is not 100 % (`shared/mapZoom.ts`). */
-  projects: Array<{ dir: string; openedAt: string; zoom?: number }>
+  /**
+   * Each with the zoom of its Map where that is not 100 % (`shared/mapZoom.ts`), and `archived` where the person put it
+   * off the wall of the Projects room: written only as true and taken out to clear. Opening it puts it back (`knownWith`).
+   */
+  projects: Array<{ dir: string; openedAt: string; zoom?: number; archived?: true }>
   last?: string
   theme: Theme
   chatWidth?: number
@@ -50,10 +53,10 @@ export function configOf(value: unknown): Config {
   const projects: Config['projects'] = []
   const seen = new Set<string>()
   for (const entry of Array.isArray(file.projects) ? file.projects : []) {
-    const { dir, openedAt, zoom } = record(entry)
+    const { dir, openedAt, zoom, archived } = record(entry)
     if (!wholePath(dir) || typeof openedAt !== 'string' || seen.has(dir)) continue
     seen.add(dir)
-    projects.push({ dir, openedAt, ...(isMapZoom(zoom) ? { zoom } : {}) })
+    projects.push({ dir, openedAt, ...(isMapZoom(zoom) ? { zoom } : {}), ...(archived === true ? { archived: true as const } : {}) })
     if (projects.length === MAX_KNOWN) break
   }
   const foldedPanels = [...new Set((Array.isArray(file.foldedPanels) ? file.foldedPanels : []).filter(isPanelKey))].slice(-MOST_FOLDED_PANELS)
@@ -105,7 +108,17 @@ export function knownZoomed(list: Config['projects'], dir: string, zoom: number)
   })
 }
 
-/** The list with a folder opened at `now`: it comes first, is there once, and the oldest beyond `MAX_KNOWN` go. */
+/** The list with a folder's entry archived or put back, `archived` taken out of it to clear; a folder that is not on it is not put on. */
+export function knownArchived(list: Config['projects'], dir: string, archived: boolean): Config['projects'] {
+  const entry = knownEntry(list, dir)
+  return list.map((one) => {
+    if (one !== entry) return one
+    const { archived: _, ...rest } = one
+    return archived ? { ...rest, archived: true as const } : rest
+  })
+}
+
+/** The list with a folder opened at `now`: it comes first, is there once, is on the wall again, and the oldest beyond `MAX_KNOWN` go. */
 export function knownWith(list: Config['projects'], dir: string, now: Date): Config['projects'] {
   const zoom = knownEntry(list, dir)?.zoom
   return [{ dir, openedAt: now.toISOString(), ...(zoom === undefined ? {} : { zoom }) }, ...knownWithout(list, dir)].slice(0, MAX_KNOWN)
@@ -117,12 +130,12 @@ export function knownWith(list: Config['projects'], dir: string, now: Date): Con
  */
 export function listed(list: Config['projects']): Promise<KnownProject[]> {
   return Promise.all(
-    list.map(async ({ dir, openedAt }) => {
+    list.map(async ({ dir, openedAt, archived }) => {
       const missing = !(await stat(dir).then(
         (s) => s.isDirectory(),
         () => false
       ))
-      return { dir, name: missing ? folderName(dir) : await nameIn(dir), openedAt, missing }
+      return { dir, name: missing ? folderName(dir) : await nameIn(dir), openedAt, missing, archived: archived === true }
     })
   )
 }

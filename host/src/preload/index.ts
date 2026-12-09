@@ -46,6 +46,9 @@ const bridge: Bridge = {
     pickParent: () => invoke('projects:pickParent'),
     rename: (dir, name) => invoke('projects:rename', dir, name),
     forget: (dir) => invoke('projects:forget', dir),
+    archive: (dir, archived) => invoke('projects:archive', dir, archived),
+    reveal: (dir) => invoke('projects:reveal', dir),
+    trash: (dir) => invoke('projects:trash', dir),
     close: () => invoke('projects:close'),
     current: () => invoke('projects:current'),
     onChange: (cb) => subscribe('projects:change', cb)
@@ -89,6 +92,7 @@ const bridge: Bridge = {
   view: {
     onAsk: (cb) => subscribe('view:ask', cb),
     answer: (id, answer) => ipcRenderer.send('view:answer', id, answer),
+    heard: (id) => ipcRenderer.send('view:heard', id),
     looking: (projectId, view) => ipcRenderer.send('view:looking', projectId, view),
     selectShown: (projectId, ref) => invoke('view:selectShown', projectId, ref),
     resolveShow: (projectId, asked) => invoke('view:resolveShow', projectId, asked)

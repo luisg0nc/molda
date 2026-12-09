@@ -1,3 +1,6 @@
+import type { LeaveQuestion } from './builds/lost'
+import { NotHeard } from './window'
+
 /**
  * How long a quit waits, for what runs to end and for what is being written: more than sessions that will not leave
  * (2 s), a toolkit whose `deactivate` takes all of its 5 s and the engines after it need together.
@@ -63,5 +66,50 @@ export function quitGate(limitMs: number): (writing: ReadonlyArray<Promise<unkno
         resolve()
       })
     })
+  }
+}
+
+/**
+ * The person's yes before a quit loses a build of a long kind (`builds/lost.ts`). Each call is one attempt to quit: null
+ * when it may go through now, as with no such build running or after a yes, or else the answer to the question, which
+ * is asked one at a time: an attempt while it is open waits for the same answer. A no keeps MOLDA open, and the next
+ * attempt asks again; a question that gets no answer is a no. A failed exit and a crash go by no attempt, and ask
+ * nothing.
+ */
+export function askBeforeQuit(deps: { question(): LeaveQuestion | null; ask(question: LeaveQuestion): Promise<boolean> }): () => Promise<boolean> | null {
+  let yes = false
+  let open: Promise<boolean> | null = null
+  return () => {
+    if (yes) return null
+    if (open) return open
+    const question = deps.question()
+    if (!question) return null
+    open = deps
+      .ask(question)
+      .catch((e: unknown) => {
+        console.error(e)
+        return false
+      })
+      .then((answer) => {
+        open = null
+        yes = answer
+        return answer
+      })
+    return open
+  }
+}
+
+/**
+ * What the question before a long build is lost comes to: the person's answer; a yes where the window could not take
+ * it (`NotHeard`: none, closed, a page that is gone or does not respond, or no word that it had it in time), since there
+ * is nobody to ask and MOLDA must still go; a no where it took it and no answer came, or anything else went wrong.
+ */
+export async function leaveAnswer(asking: Promise<boolean>): Promise<boolean> {
+  try {
+    return await asking
+  } catch (e) {
+    if (e instanceof NotHeard) return true
+    console.error(e)
+    return false
   }
 }

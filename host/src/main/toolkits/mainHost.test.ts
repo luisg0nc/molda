@@ -693,6 +693,29 @@ describe('the host a toolkit is handed', () => {
     expect(() => host.items.registerKind({ kind: 'note', name: 'Note', atOnce })).not.toThrow()
   })
 
+  test('registerKind refuses limitMinutes without long', () => {
+    expect(() => host.items.registerKind({ kind: 'note', name: 'Note', limitMinutes: 30 })).toThrow("a kind's limitMinutes is for a long kind alone")
+    expect(kindsOf('example', parts).size).toBe(0)
+  })
+
+  test.each<[string, unknown]>([
+    ['9', 9],
+    ['721', 721],
+    ['10.5', 10.5],
+    ['no number', '30'],
+    ['no end', Infinity],
+    ['null', null]
+  ])('registerKind refuses limitMinutes of %s', (_what, limitMinutes) => {
+    expect(() => host.items.registerKind({ kind: 'note', name: 'Note', long: true, limitMinutes: limitMinutes as number })).toThrow(
+      "a kind's limitMinutes is a whole number from 10 to 720"
+    )
+    expect(kindsOf('example', parts).size).toBe(0)
+  })
+
+  test.each([10, 240, 720])('registerKind takes limitMinutes of %d with long', (limitMinutes) => {
+    expect(() => host.items.registerKind({ kind: 'note', name: 'Note', long: true, limitMinutes })).not.toThrow()
+  })
+
   /** The host of another toolkit, `second`, in the same app. */
   const second = (): MainHost => makeMainHost({ ...manifest, id: 'second' }, dir, parts)
   const leaningOn = (...dependsOn: string[]): MainHost => makeMainHost({ ...manifest, id: 'leaning', dependsOn }, dir, parts)

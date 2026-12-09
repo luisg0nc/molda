@@ -30,8 +30,9 @@
  * - `shelf`: in the Shelf room and in the shelf's drawer over a project, outside a menu and a question
  *   (`ui/shelf/keys.ts`, which says on what each is heard). The drawer keeps its Escape to itself.
  *   `rail`: on a place in the room's rail, a list that runs downwards.
+ * - `projects`: with the focus on a project's card in the Projects room, outside its menu and its questions.
  */
-export type KeyScope = 'global' | 'composer' | 'ask' | 'tabs' | 'start' | 'field' | 'menu' | 'sheet' | 'view' | 'board' | 'builds' | 'export' | 'project' | 'picker' | 'entry' | 'brief' | 'form' | 'shelf' | 'rail'
+export type KeyScope = 'global' | 'composer' | 'ask' | 'tabs' | 'start' | 'field' | 'menu' | 'sheet' | 'view' | 'board' | 'builds' | 'export' | 'project' | 'picker' | 'entry' | 'brief' | 'form' | 'shelf' | 'rail' | 'projects'
 
 interface Row<Id extends string> {
   id: Id
@@ -126,7 +127,9 @@ const ROWS = [
   row('shelf.back', ['Esc'], "Shelf: clear the filter's words; then, in the drawer, put it away, and in the room, back to the list", 'shelf'),
   row('shelf.place', ['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7', 'Ctrl+8', 'Ctrl+9'], 'Shelf: the shelf, or the library of that number', 'shelf', ['Cmd+1', 'Cmd+2', 'Cmd+3', 'Cmd+4', 'Cmd+5', 'Cmd+6', 'Cmd+7', 'Cmd+8', 'Cmd+9']),
   row('rail.next', ['Down'], "Shelf room's rail: the next place", 'rail'),
-  row('rail.previous', ['Up'], "Shelf room's rail: the place before", 'rail')
+  row('rail.previous', ['Up'], "Shelf room's rail: the place before", 'rail'),
+
+  row('projects.menu', ['Shift+F10', 'ContextMenu'], "Projects room, on a project's card: its menu", 'projects')
 ] as const
 
 export type KeyId = (typeof ROWS)[number]['id']

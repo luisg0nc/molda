@@ -20,8 +20,11 @@ import { type readSources, sameSources, type SharedRead, type Sources } from './
 
 /** How long after the last change to a source a build starts. */
 export const SETTLE_MS = 300
-/** How long a build is given. */
+/** How long a build is given, unless its kind is long and says otherwise (`KindDef.limitMinutes`). */
 export const BUILD_TIMEOUT_MS = 600_000
+
+/** How long a build of this kind is given, in ms. */
+export const limitOf = ({ long, limitMinutes }: KindDef): number => (long && limitMinutes !== undefined ? limitMinutes * 60_000 : BUILD_TIMEOUT_MS)
 /** How long a toolkit's hold of an item's turn is given, from when it starts. */
 export const TURN_HOLD_MS = 120_000
 
@@ -62,6 +65,11 @@ export interface QueueDeps {
   gate(item: ItemInfo): Gate
   /** The newest good build of each item this one reads. */
   handed(item: ItemInfo): Record<string, CheckBuild>
+  /**
+   * `BuildState.behind`: of an item whose kind waits to be asked (`Reads.onChange`), the items it reads whose newest good
+   * build is newer than the one its newest good build read. None for any other.
+   */
+  behind(item: string): string[]
   /** Folders of builds of these items are kept no longer, as when a build that was handed them has returned. */
   returned(items: string[]): void
   /** The item's state, or whether a build of it is on its way, may be another: what reads it may stand otherwise. */
@@ -398,7 +406,8 @@ export class ItemQueue {
   /** How the item stands. A change of what it answers is told (`tell`), one of the loaded toolkit's version too. */
   state(): BuildState {
     const older = this.builtWith()
-    return older === undefined ? this.standsAt() : { ...this.standsAt(), builtWith: older }
+    const behind = this.kind?.reads ? this.deps.behind(this.id) : []
+    return { ...this.standsAt(), ...(older === undefined ? {} : { builtWith: older }), ...(behind.length > 0 ? { behind } : {}) }
   }
 
   /** `BuildState.builtWith`: nothing of an item nothing builds, of a line with no version, or with no toolkit loaded. */
@@ -579,7 +588,7 @@ export class ItemQueue {
   /** Sees a build to its end, or to the end of its time. */
   private async see(run: Run): Promise<void> {
     let deadline: ReturnType<typeof setTimeout> | undefined
-    const outOfTime = new Promise<null>((resolve) => (deadline = setTimeout(() => resolve(null), BUILD_TIMEOUT_MS)))
+    const outOfTime = new Promise<null>((resolve) => (deadline = setTimeout(() => resolve(null), limitOf(run.kind))))
     // What it was handed is kept until it returns, which one out of time may not have done.
     const work = this.work(run).finally(() => this.release(run.held.splice(0)))
     const outcome = await Promise.race([work, outOfTime])
@@ -723,7 +732,7 @@ export class ItemQueue {
     }
     const failure = (verdict: string): BuildAnswer => ({ ok: false, verdict })
     let taken: { answer: BuildAnswer; counts?: BuildRecord['counts'] }
-    if (outcome === null) taken = { answer: failure(`The build did not finish in ${BUILD_TIMEOUT_MS / 60_000} minutes.`) }
+    if (outcome === null) taken = { answer: failure(`The build did not finish in ${limitOf(run.kind) / 60_000} minutes.`) }
     else if ('fault' in outcome) {
       const verdict = oneLine(outcome.fault)
       taken = { answer: { ...failure(verdict), problems: [{ message: verdict, severity: 'error', code: READS_CODE }] } }

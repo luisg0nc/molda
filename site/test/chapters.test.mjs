@@ -6,14 +6,14 @@ import { test } from 'node:test'
 import { EMPTY_LOCK, standingAside, toolkitsMissing } from '../../scripts/lock-words.mjs'
 import { dist, headings, read, root, words } from './pages.mjs'
 
-const THREE = ['torno', 'pino', 'limite']
+const FOUR = ['torno', 'pino', 'limite', 'tunel']
 const lock = JSON.parse(readFileSync(join(root, 'toolkits.lock.json'), 'utf8'))
 const chapterOf = (id) => join(root, 'toolkits', id, 'manual', 'index.md')
 // Until the toolkits move out, the lock names none and they are this repository's own folders.
 const here = readdirSync(join(root, 'toolkits')).filter((id) => existsSync(chapterOf(id)))
-const ids = [...new Set([...THREE, ...Object.keys(lock.toolkits), ...here])].sort()
+const ids = [...new Set([...FOUR, ...Object.keys(lock.toolkits), ...here])].sort()
 // With an exactly empty lock, the chapters of those that are not here stand aside, and their tests with them.
-const aside = standingAside(root, THREE)
+const aside = standingAside(root, FOUR)
 const stands = (id) => (aside?.ids.includes(id) ? aside.why : false)
 
 /** Every heading of a Markdown file is a heading of the page, in the same order. */
