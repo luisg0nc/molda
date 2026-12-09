@@ -1616,6 +1616,38 @@ describe("a long build's progress and the person's Cancel", () => {
   })
 })
 
+describe("a long kind's own limit", () => {
+  /** The item opened and built, and a second build of it under way. */
+  async function running(): Promise<Call> {
+    await opened('todo')
+    await save('todo')
+    await flush(SETTLE_MS)
+    return calls.shift()!
+  }
+
+  test("a long kind's build runs past ten minutes to its own limit", async () => {
+    kind = { ...fakeKind(), long: true, limitMinutes: 30 }
+    const call = await running()
+    await flush(BUILD_TIMEOUT_MS + 1)
+    expect([call.signal.aborted, numbers(), builds.state('todo').status]).toEqual([false, [1], 'building'])
+    await flush(30 * 60_000 - BUILD_TIMEOUT_MS - 2)
+    expect(call.signal.aborted).toBe(false)
+    await flush(1)
+    expect(call.signal.aborted).toBe(true)
+    expect(records().at(-1)).toMatchObject({ number: 2, status: 'failed', verdict: 'The build did not finish in 30 minutes.' })
+  })
+
+  test('a kind with no limit keeps ten minutes', async () => {
+    kind = { ...fakeKind(), long: true }
+    const call = await running()
+    await flush(BUILD_TIMEOUT_MS - 1)
+    expect(call.signal.aborted).toBe(false)
+    await flush(1)
+    expect(call.signal.aborted).toBe(true)
+    expect(records().at(-1)).toMatchObject({ number: 2, status: 'failed', verdict: 'The build did not finish in 10 minutes.' })
+  })
+})
+
 describe('a kind that builds one at a time', () => {
   /** The three opened and built, and from now on built one at a time. */
   async function capped(...ids: string[]): Promise<void> {

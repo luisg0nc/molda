@@ -180,7 +180,7 @@ export interface BuildContext {
   /**
    * Aborts when the host cancels the build (newer changes make it stale, the item is deleted, the toolkit is switched
    * off or unloaded, the project is closed, the app quits, an item it reads lands a new good build, or the person
-   * cancels a long one) and when its 10 minutes are up, which records it as failed. For a cancelled build the host
+   * cancels a long one) and when its time is up (10 minutes, or a long kind's `limitMinutes`), which records it as failed. For a cancelled build the host
    * still waits for `build` to return before it starts the item's next one; for one out of time it waits no longer. A
    * source that changed while `build` ran, which the host looks for when it returns, cancels it then too, after it has
    * answered: a toolkit that holds what a build made lets it go when this aborts. An answer may also be recorded as
@@ -335,7 +335,8 @@ export interface KindDef {
    * newest record does not match its sources or whose drawn build has lost its folder or files, when an item it reads
    * lands a good build, when the person asks for a rebuild and at `builds.request`. It does so whatever the readiness
    * checks say. An item has one build at a time: a change during one aborts it, and one more follows. Builds of
-   * different items overlap, unless `atOnce` says otherwise. A build has 10 minutes. See `BuildRecord`.
+   * different items overlap, unless `atOnce` says otherwise. A build has 10 minutes, or a long kind's `limitMinutes`. See
+   * `BuildRecord`.
    */
   build?(item: ItemInfo, ctx: BuildContext): Promise<BuildAnswer>
   /**
@@ -371,10 +372,16 @@ export interface KindDef {
    * says the agent may go on waiting. The prompt says how it ended once it has, and one that failed after the turn had
    * ended holds the next turn, as any failed build not yet answered does. The window offers Cancel beside it. A
    * person's Cancel leaves no record and no number, and the item is not built again until one of its sources changes,
-   * an item it reads lands a good build, `builds.request` or the project is opened again. The 10 minutes of a build
-   * hold.
+   * an item it reads lands a good build, `builds.request` or the project is opened again. A build has 10 minutes, unless
+   * `limitMinutes` says otherwise.
    */
   long?: true
+  /**
+   * With `long`, how long a build of this kind may run before the host stops it, in minutes: a whole number from 10 to
+   * 720. Without it, 10. A build out of time is recorded as failed, and its words say the kind's minutes. `registerKind`
+   * throws for another value, and for one with no `long`. Since 1.1.
+   */
+  limitMinutes?: number
   /**
    * Called once when the item is removed, its toolkit switched off in the project, or the project closed, after any
    * build of the item has ended, whether or not anything was built. Until it returns, or its 5 s are up, no build or

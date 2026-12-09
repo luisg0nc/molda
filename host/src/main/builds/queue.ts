@@ -20,8 +20,11 @@ import { type readSources, sameSources, type SharedRead, type Sources } from './
 
 /** How long after the last change to a source a build starts. */
 export const SETTLE_MS = 300
-/** How long a build is given. */
+/** How long a build is given, unless its kind is long and says otherwise (`KindDef.limitMinutes`). */
 export const BUILD_TIMEOUT_MS = 600_000
+
+/** How long a build of this kind is given, in ms. */
+export const limitOf = ({ long, limitMinutes }: KindDef): number => (long && limitMinutes !== undefined ? limitMinutes * 60_000 : BUILD_TIMEOUT_MS)
 /** How long a toolkit's hold of an item's turn is given, from when it starts. */
 export const TURN_HOLD_MS = 120_000
 
@@ -579,7 +582,7 @@ export class ItemQueue {
   /** Sees a build to its end, or to the end of its time. */
   private async see(run: Run): Promise<void> {
     let deadline: ReturnType<typeof setTimeout> | undefined
-    const outOfTime = new Promise<null>((resolve) => (deadline = setTimeout(() => resolve(null), BUILD_TIMEOUT_MS)))
+    const outOfTime = new Promise<null>((resolve) => (deadline = setTimeout(() => resolve(null), limitOf(run.kind))))
     // What it was handed is kept until it returns, which one out of time may not have done.
     const work = this.work(run).finally(() => this.release(run.held.splice(0)))
     const outcome = await Promise.race([work, outOfTime])
@@ -723,7 +726,7 @@ export class ItemQueue {
     }
     const failure = (verdict: string): BuildAnswer => ({ ok: false, verdict })
     let taken: { answer: BuildAnswer; counts?: BuildRecord['counts'] }
-    if (outcome === null) taken = { answer: failure(`The build did not finish in ${BUILD_TIMEOUT_MS / 60_000} minutes.`) }
+    if (outcome === null) taken = { answer: failure(`The build did not finish in ${limitOf(run.kind) / 60_000} minutes.`) }
     else if ('fault' in outcome) {
       const verdict = oneLine(outcome.fault)
       taken = { answer: { ...failure(verdict), problems: [{ message: verdict, severity: 'error', code: READS_CODE }] } }

@@ -909,8 +909,8 @@ one that says why.
 closed and when the app quits. Stop your work when it does. MOLDA still waits for your `build` to return before it
 starts the item's next one. A cancelled build leaves no record and takes no number, whatever it answers or throws.
 
-A build has 10 minutes. After that its `signal` aborts, and it is recorded as failed with "The build did not finish in
-10 minutes."
+A build has 10 minutes, unless its kind is [long](#long-builds) and sets `limitMinutes`. After that its `signal`
+aborts, and it is recorded as failed with "The build did not finish in 10 minutes." (or the kind's minutes).
 
 #### How many run at once
 
@@ -933,7 +933,12 @@ failed after the turn ended holds the next turn, like any failed build the agent
 The window offers Cancel beside a long build. A build the person cancels leaves no record and takes no number, as when
 a source changes, and the next prompt tells the agent. MOLDA doesn't build the item again until one of its sources
 changes, an item it [reads](#items-that-read-other-items) gets a new good build, or `host.builds.request` asks for it.
-Opening the project again builds it too, if it still needs a build. The 10-minute limit still applies.
+Opening the project again builds it too, if it still needs a build.
+
+A long build has 10 minutes too, unless the kind sets `limitMinutes`: a whole number of minutes from 10 to 720, such as
+`limitMinutes: 240` for a solve that may take hours. `registerKind` throws for another value, and for `limitMinutes`
+on a kind that is not long. Nothing else changes: the turn's hold, `build_wait`, Cancel, progress and a quit behave as
+for any long build. It came in SDK 1.1, so a toolkit that sets it says `"sdk": "^1.1.0"`.
 
 Every build, long or not, can say what it is doing with `ctx.progress(line, fraction)`. `fraction`, from 0 to 1, is
 optional. The call is cheap, so make it as often as you like. MOLDA keeps the newest line, cut to 200 characters, until
@@ -2856,10 +2861,10 @@ A name in capitals is the constant in MOLDA's source. A later 1.y may make a lim
 | A part's `promptContext` | 4 s |
 | A Stop's whole answer, which is MOLDA's hold for builds (`STOP_TIMEOUT_MS`) | 20 s |
 | Its wait for a build the turn started (`HOLD_WAIT_MS`) | 15 s of those |
-| A long build's turn: after that wait the turn may end, and the build runs on, to a build's 10 min | 15 s |
+| A long build's turn: after that wait the turn may end, and the build runs on, to the end of its time | 15 s |
 | After the last change to a source, before a build starts (`SETTLE_MS`) | 300 ms |
 | A kind's `reads` (`READS_TIMEOUT_MS`), asked after that and before the build is due | 4 s |
-| A build (`BUILD_TIMEOUT_MS`); no kind may lengthen it | 10 min |
+| A build (`BUILD_TIMEOUT_MS`); a long kind may set its own with `limitMinutes`, from 10 to 720 | 10 min |
 | A toolkit's hold of an item's turn (`TURN_HOLD_MS`), from when it starts | 2 min |
 | A job whose signal has aborted, before it is given up on (`JOB_GIVE_UP_MS`); a job that runs has no limit | 10 s |
 | A kind's `diff` (`DIFF_TIMEOUT_MS`), the only thing that aborts its signal | 30 s |

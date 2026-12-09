@@ -111,6 +111,10 @@ test('a kind may say its builds run long, and only that', () => {
   expectTypeOf<KindDef['long']>().toEqualTypeOf<true | undefined>()
 })
 
+test('a long kind may say how many minutes its builds have', () => {
+  expectTypeOf<KindDef['limitMinutes']>().toEqualTypeOf<number | undefined>()
+})
+
 test('a toolkit has a folder in the cache of this computer', () => {
   expectTypeOf<MainHost['cache']>().toEqualTypeOf<{ dir(...inside: string[]): Promise<string> }>()
 })
