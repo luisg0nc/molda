@@ -956,6 +956,11 @@ a source changes, and the next prompt tells the agent. MOLDA doesn't build the i
 changes, an item it [reads](#items-that-read-other-items) gets a new good build, or `host.builds.request` asks for it.
 Opening the project again builds it too, if it still needs a build.
 
+While a long build runs, quitting MOLDA and closing its project ask the person first, in the window, naming each such
+item with its progress line: "solve is still building (solving, 50%). Quit and lose it?", with "Quit" and "Keep
+building". A yes goes on as it would have, and the build is lost, with no record. A failed exit and a crash ask
+nothing.
+
 A long build has 10 minutes too, unless the kind sets `limitMinutes`: a whole number of minutes from 10 to 720, such as
 `limitMinutes: 240` for a solve that may take hours. `registerKind` throws for another value, and for `limitMinutes`
 on a kind that is not long. Nothing else changes: the turn's hold, `build_wait`, Cancel, progress and a quit behave as

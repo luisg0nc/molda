@@ -29,7 +29,7 @@ beforeEach(() => {
     archive: vi.fn(async () => {}),
     reveal: vi.fn(async () => {}),
     trash: vi.fn(async () => ({ ok: true })),
-    close: vi.fn(async () => {}),
+    close: vi.fn(async () => true),
     current: vi.fn(async () => null),
     onChange: vi.fn((cb: typeof changed) => ((changed = cb), () => {}))
   }
@@ -231,5 +231,12 @@ describe('what main says', () => {
     expect(store.getState()).toMatchObject({ project: lamp, notice: 'The session would not end.' })
     await projects.close()
     expect(store.getState().project).toBeNull()
+  })
+
+  it('stays on the project when the person kept it open for its long build, with nothing said', async () => {
+    actions.openProject(lamp)
+    bridge.close!.mockResolvedValueOnce(false)
+    await projects.close()
+    expect(store.getState()).toMatchObject({ project: lamp, notice: null })
   })
 })

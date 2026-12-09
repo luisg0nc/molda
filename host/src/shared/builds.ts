@@ -56,6 +56,23 @@ export interface BuildProgressNote {
   since: string
 }
 
+/**
+ * What main asks the window before a quit of MOLDA or a close of the project loses a build of a long kind (`view:ask`,
+ * kind `leave`): the question, a line for each build where there are several, and the two answers, `accept` losing
+ * them. The window answers `{ yes }`.
+ */
+export interface LeaveQuestion {
+  label: string
+  lines: string[]
+  accept: string
+  cancel: string
+}
+
+/** A `LeaveQuestion` as it is sent: with how long main waits for the answer. */
+export interface LeaveRequest extends LeaveQuestion {
+  timeoutMs: number
+}
+
 /** The longest one call of `build_wait` waits, in seconds. */
 export const LONGEST_WAIT_S = 120
 
@@ -123,7 +140,7 @@ export function madeWithErrors({ status, counts }: Outcome): string | null {
 }
 
 /** What is said of an item that waits to be asked and is behind what it reads (`BuildState.behind`). */
-export const behindWords = (items: string[]): string => `Out of date: ${items.join(', ')} built since.`
+export const behindWords = (items: readonly string[]): string => `Out of date: ${listWords(items)} built since.`
 
 /** What is said of an item whose newest good build another version of its toolkit made (`BuildState.builtWith`). */
 export const builtWithWords = (toolkit: string, version: string): string => `Built with ${toolkit} ${version}: Rebuild to bring it up to date`

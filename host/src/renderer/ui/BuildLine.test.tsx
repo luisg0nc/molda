@@ -141,7 +141,7 @@ describe('an item whose newest good build an older toolkit made', () => {
 
 describe('an item that waits to be asked and is behind what it reads', () => {
   const behind: BuildState = { item: 'study', status: 'ok', number: 2, stale: false, behind: ['body', 'wing'] }
-  const words = 'Out of date: body, wing built since.'
+  const words = 'Out of date: body and wing built since.'
   const card = (one: BuildState): string => renderToStaticMarkup(<ItemBuild toolkit="Kit" state={one} onRebuild={() => {}} />)
   const head = (one: BuildState | undefined): string => renderToStaticMarkup(<BuiltWithHead toolkit="Kit" state={one} onRebuild={() => {}} />)
 

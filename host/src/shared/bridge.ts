@@ -148,7 +148,8 @@ export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBac
      * refused in words for the open project, a link and a folder that is not known or not there.
      */
     trash(dir: string): Promise<TrashResult>
-    close(): Promise<void>
+    /** False when the person kept the project open, as when a long build of it would have been lost. */
+    close(): Promise<boolean>
     current(): Promise<ProjectInfo | null>
     onChange(cb: (p: ProjectInfo | null) => void): () => void
   }

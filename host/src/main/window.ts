@@ -10,10 +10,11 @@ import type { ShowAnswer, ShowRequest } from '../shared/views'
 import type { SelectionBook } from './selection'
 
 /**
- * `confirm`: a question the person answers yes or no (`ConfirmItemRequest`). `preview`: a binary glTF to draw as a PNG
+ * `confirm`: a question the person answers yes or no (`ConfirmItemRequest`). `leave`: the yes before a quit or a close
+ * loses a long build (`LeaveRequest`), asked whatever the window shows. `preview`: a binary glTF to draw as a PNG
  * (`DrawRequest`), for a shelf entry's or a library entry's picture, which belongs to no project.
  */
-export type AskKind = 'show' | 'look' | 'confirm' | 'preview'
+export type AskKind = 'show' | 'look' | 'confirm' | 'leave' | 'preview'
 
 /** The window gave no answer: there is none, it took too long, or it was closed. */
 export class NoAnswer extends Error {}

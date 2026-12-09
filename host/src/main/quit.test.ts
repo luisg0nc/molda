@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEACTIVATE_TIMEOUT_MS } from './toolkits/loader'
-import { leaveOnce, QUIT_LIMIT_MS, quitGate } from './quit'
+import { askBeforeQuit, leaveOnce, QUIT_LIMIT_MS, quitGate } from './quit'
 
 /** What a quit ends, each part ending when the test says. */
 function running() {
@@ -150,5 +150,65 @@ describe('quitGate', () => {
     const gate = quitGate(2000)
     await gate([Promise.resolve()])
     expect(gate([new Promise<void>(() => {})])).toBeNull()
+  })
+})
+
+describe('askBeforeQuit', () => {
+  const question = { label: 'solve is still building. Quit and lose it?', lines: [], accept: 'Quit', cancel: 'Keep building' }
+
+  function asker(lost: boolean) {
+    const asked: unknown[] = []
+    const answers: Array<(yes: boolean) => void> = []
+    let failing = false
+    const mayQuit = askBeforeQuit({
+      question: () => (lost ? question : null),
+      ask: (q) => {
+        asked.push(q)
+        if (failing) return Promise.reject(new Error('the window did not answer'))
+        return new Promise<boolean>((resolve) => answers.push(resolve))
+      }
+    })
+    return { mayQuit, asked, answers, fail: () => void (failing = true) }
+  }
+
+  it('asks nothing with no long build running', () => {
+    const { mayQuit, asked } = asker(false)
+    expect(mayQuit()).toBeNull()
+    expect(asked).toEqual([])
+  })
+
+  it('a no keeps MOLDA open, and the next quit asks again', async () => {
+    const { mayQuit, asked, answers } = asker(true)
+    const first = mayQuit()
+    expect(asked).toEqual([question])
+    answers[0](false)
+    await expect(first).resolves.toBe(false)
+    const second = mayQuit()
+    expect(second).not.toBeNull()
+    expect(asked).toHaveLength(2)
+  })
+
+  it('a yes quits, and the quit that follows it is let through unasked', async () => {
+    const { mayQuit, asked, answers } = asker(true)
+    const first = mayQuit()
+    answers[0](true)
+    await expect(first).resolves.toBe(true)
+    expect(mayQuit()).toBeNull()
+    expect(asked).toHaveLength(1)
+  })
+
+  it('one question at a time: a quit while it is open waits for the same answer', async () => {
+    const { mayQuit, asked, answers } = asker(true)
+    const first = mayQuit()
+    const second = mayQuit()
+    expect(asked).toHaveLength(1)
+    answers[0](false)
+    await expect(Promise.all([first, second])).resolves.toEqual([false, false])
+  })
+
+  it('a question with no answer keeps MOLDA open', async () => {
+    const { mayQuit, fail } = asker(true)
+    fail()
+    await expect(mayQuit()).resolves.toBe(false)
   })
 })

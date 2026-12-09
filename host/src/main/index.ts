@@ -13,6 +13,7 @@ import { briefPrompt } from './brief/promptLine'
 import { Questions } from './brief/questions'
 import { answerElsewhere, BriefStore } from './brief/store'
 import { Builds } from './builds'
+import { type LeaveQuestion, leaveQuestion, lostBuilds } from './builds/lost'
 import { followGoodBuilds } from './builds/followed'
 import { SessionBuilds } from './builds/hold'
 import { Carry, type StampDeps } from './carry'
@@ -63,7 +64,7 @@ import { ProjectBook } from './projectFile'
 import { drawnBox } from './refCentre'
 import { unplacedLine } from '../shared/place'
 import { registerSchemes, serveProtocols } from './protocols'
-import { leaveOnce, QUIT_LIMIT_MS, quitGate } from './quit'
+import { askBeforeQuit, leaveOnce, QUIT_LIMIT_MS, quitGate } from './quit'
 import { SceneDesk } from './sceneContent'
 import { pinOnRef } from './pinRef'
 import { selectionLine, selectionOver, selectionSaid } from './selection'
@@ -88,7 +89,7 @@ import { UiCalls } from './uiCalls'
 import { resolveShow } from './show'
 import { heedSandbox, programPath } from './sandbox'
 import { sceneViews } from './sceneViews'
-import { ViewDesk, windowAsker } from './window'
+import { type AskWindow, ViewDesk, windowAsker } from './window'
 
 // Environment switches:
 //   MOLDA_TEST=1             the window is created hidden and never shown, the profile is a temporary folder, any
@@ -204,6 +205,36 @@ let toolkitLoader: Loader | undefined
 let builds: Builds | undefined
 /** Aborts the readiness actions under way: their signals, before the engines they may use go. */
 let cancelActions: (() => void) | undefined
+/** What main asks of the window, once MOLDA has started. */
+let askWindow: AskWindow | undefined
+
+/** How long the window's question before a long build is lost stands: then it goes, and nothing is lost. */
+const LEAVE_ASK_MS = 5 * 60_000
+/**
+ * Under test, the questions asked before a quit or a close would lose a long build, and what each is answered: yes, no,
+ * or `window`, to ask the window as for the person. The question is a spec's to see, through main's test hook.
+ */
+const leaving = { answer: true as boolean | 'window', asked: [] as LeaveQuestion[] }
+
+/** The person's yes before a long build is lost (`builds/lost.ts`). With no window to ask, nothing stands in the way. */
+async function askLeave(question: LeaveQuestion): Promise<boolean> {
+  if (isTest) {
+    leaving.asked.push(question)
+    if (leaving.answer !== 'window') return leaving.answer
+  }
+  if (!askWindow || !mainWindow || mainWindow.isDestroyed()) return true
+  const { yes } = await askWindow<{ yes?: unknown }>('leave', { ...question, timeoutMs: LEAVE_ASK_MS }, LEAVE_ASK_MS + 5_000)
+  return yes === true
+}
+
+/** Before a quit loses a long build of the open project: null when it may go through now (`quit.ts`). */
+const mayQuit = askBeforeQuit({
+  question: () => {
+    const project = opened?.project()
+    return project && builds ? leaveQuestion(lostBuilds(builds.underWay(project.id)), 'quit') : null
+  },
+  ask: askLeave
+})
 
 /** What each folder dialog asks for, and what its button says. */
 const DIALOGS = {
@@ -310,6 +341,15 @@ function createWindow(theme: Theme): BrowserWindow {
   win.webContents.on('did-finish-load', told)
   win.on('closed', () => {
     mainWindow = null
+  })
+  // Closing the window quits: one that would lose a long build asks first, and a no keeps the window.
+  win.on('close', (event) => {
+    const asked = mayQuit()
+    if (!asked) return
+    event.preventDefault()
+    void asked.then((yes) => {
+      if (yes && !win.isDestroyed()) win.close()
+    })
   })
 
   // The renderer is a single local page: it opens no windows and goes nowhere else. It may reload itself, which is
@@ -742,6 +782,11 @@ async function start(): Promise<void> {
     ask: (project) => void folders.ask(project).catch((e: unknown) => console.error(e)),
     // The builds after the sessions, and waited for: their records are written before the project can be opened again.
     // While it is still the open one: the window can still draw it.
+    // First: a close that would lose a long build asks the person, and a no keeps the project open.
+    mayLeave: async (project) => {
+      const question = leaveQuestion(lostBuilds(building.underWay(project.id)), 'close')
+      return question === null || (await askLeave(question).catch((e: unknown) => (console.error(e), false)))
+    },
     beforeLeave: (project) => pictures.leaving(project.id),
     beforeClose: async (project) => {
       // First: no export that waits for a job starts as the jobs are cancelled.
@@ -827,6 +872,7 @@ async function start(): Promise<void> {
   })
   // What main asks of the window, and what is kept of the view it shows.
   const asker = windowAsker(() => mainWindow)
+  askWindow = asker.askWindow
   const views = new ViewDesk(asker.askWindow, selection)
   // And what a toolkit asks of the same views (`host.scene.look` and `show`), by the rules of the agent's tools.
   parts.viewing = sceneViews({
@@ -1019,7 +1065,7 @@ async function start(): Promise<void> {
     const mcpFor = (projectId: string): { url: string; token: string } => ({ url: http.url(`/mcp/${projectId}`), token: http.grant([`/mcp/${projectId}`]) })
     // A loader of its own, as the bundle has it, for a spec that loads the same folder twice.
     const newLoader = (deps: LoaderDeps): Loader => new Loader(deps)
-    Object.assign(globalThis, { [APP.mainHook]: { mcpFor, loader: newLoader, revealed, trashed } })
+    Object.assign(globalThis, { [APP.mainHook]: { mcpFor, loader: newLoader, revealed, trashed, leaving } })
   }
 
   // Before the window: the first session is given what they register. One that fails or hangs does not stop the start.
@@ -1050,6 +1096,13 @@ const quitWaits = quitGate(QUIT_LIMIT_MS)
 const leave = leaveOnce(() => ({ sessions, toolkits: toolkitLoader, engines }))
 
 app.on('before-quit', (event) => {
+  // Before anything ends: a quit that would lose a long build asks, and a no keeps MOLDA as it was.
+  const asked = mayQuit()
+  if (asked) {
+    event.preventDefault()
+    void asked.then((yes) => yes && app.quit())
+    return
+  }
   // First, and at once: a build is aborted before its engine goes, so that it leaves no record.
   void builds?.stop()
   cancelActions?.()
