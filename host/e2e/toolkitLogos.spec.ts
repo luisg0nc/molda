@@ -129,13 +129,13 @@ test('in a project, the switches, the Map’s chips and the bar’s item links h
 })
 
 test.describe('the toolkits of the lock', () => {
-  needsToolkits('torno', 'pino', 'limite')
+  needsToolkits('torno', 'pino', 'limite', 'tunel')
 
   test('each toolkit that comes with MOLDA and names an icon has all of it drawn', async () => {
     const { app, page } = await launch()
     try {
       await goToRoom(page, 'Toolkits')
-      await expect(page.locator('.toolkit-row img.toolkit-logo')).toHaveCount(3)
+      await expect(page.locator('.toolkit-row img.toolkit-logo')).toHaveCount(4)
       await expect(page.locator('.toolkit-warning')).toHaveCount(0)
       const widths = await page.evaluate(async () => {
         const kits = (await window.molda.toolkits.list()).flatMap((one) => (one.icon ? [one.icon] : []))
