@@ -10,6 +10,13 @@ export interface Asker {
   by: 'agent' | 'person'
   /** The prompt of the turn the agent's call was made in. */
   turn?: { prompt: string }
+  /** Of the person's: the toolkit whose UI made the call, whose handler runs. */
+  toolkit?: string
+  /**
+   * Of the person's: the window made the call in the handler of their own act, a press, a key or a choice in a field
+   * (`renderer/state/press.ts`), with the browser's transient activation. What only such a call may do asks it.
+   */
+  pressed?: true
 }
 
 const calls = new AsyncLocalStorage<Asker & { over: boolean }>()
@@ -27,5 +34,13 @@ export async function asking<T>(who: Asker, fn: () => T | Promise<T>): Promise<T
 /** Who the call under way here is for; null outside one, and in what outlived one. */
 export function asker(): Asker | null {
   const call = calls.getStore()
-  return call && !call.over ? { by: call.by, ...(call.turn ? { turn: call.turn } : {}) } : null
+  if (!call || call.over) return null
+  const { over: _, ...who } = call
+  return who
+}
+
+/** Whether the call under way here is the person's press in the UI of the toolkit of this id, and its handler still runs. */
+export const pressedIn = (toolkit: string): boolean => {
+  const who = asker()
+  return who?.by === 'person' && who.toolkit === toolkit && who.pressed === true
 }

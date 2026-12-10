@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ProjectInfo } from '../shared/project'
 import { MAX_BODY_BYTES } from '../shared/uiBody'
+import { asker, pressedIn } from './toolkits/asker'
 import { CALL_TIMEOUT_MS, UiCalls } from './uiCalls'
 
 const lamp: ProjectInfo = { id: 'p1', dir: '/projects/lamp', name: 'lamp' }
@@ -37,6 +38,34 @@ describe('what a toolkit UI asks of its main side', () => {
     expect(() => calls.handle('kit', '', () => 2)).toThrow(/an op is a name/)
     expect(() => calls.handle('kit', 'write', 'no' as never)).toThrow(/a function/)
     expect(() => calls.handle('other', 'read', () => 2)).not.toThrow()
+  })
+
+  test("marks the handler's run as the person's, in this toolkit's UI, and as a press only when the window said so", async () => {
+    const seen: unknown[] = []
+    let later: () => unknown = () => null
+    calls.handle('kit', 'apply', async () => {
+      seen.push(asker())
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      // Still the call's after an await and a timer it waits for.
+      seen.push(pressedIn('kit'), pressedIn('other'))
+      later = () => [asker(), pressedIn('kit')]
+    })
+    await calls.call('kit', 'apply', null, true)
+    await calls.call('kit', 'apply', null)
+    await calls.call('kit', 'apply', null, 'yes')
+    expect(seen).toEqual([
+      { by: 'person', toolkit: 'kit', pressed: true },
+      true,
+      false,
+      { by: 'person', toolkit: 'kit' },
+      false,
+      false,
+      { by: 'person', toolkit: 'kit' },
+      false,
+      false
+    ])
+    // What the handler left behind is nobody's.
+    expect(later()).toEqual([null, false])
   })
 
   test("answers a handler's throw with its message", async () => {

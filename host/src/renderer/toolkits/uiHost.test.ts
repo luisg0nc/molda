@@ -25,7 +25,7 @@ const toolkit: ToolkitState = {
 
 /** The bridge's events, as main sends them to whoever listens. */
 let listeners: Set<(m: ToolkitEvent) => void>
-let call: ReturnType<typeof vi.fn<(id: string, op: string, body: unknown) => Promise<CallResult>>>
+let call: ReturnType<typeof vi.fn<(id: string, op: string, body: unknown, pressed?: boolean) => Promise<CallResult>>>
 let set: ReturnType<typeof vi.fn>
 let addMark: ReturnType<typeof vi.fn>
 let addEntry: ReturnType<typeof vi.fn>
@@ -202,7 +202,34 @@ describe('the host a toolkit UI is handed', () => {
 
   test('call asks main under its id, and answers with the value', async () => {
     expect(await make().host.call('read', { item: 'todo' })).toEqual({ text: 'hi' })
-    expect(call).toHaveBeenCalledWith('kit', 'read', { item: 'todo' })
+    expect(call).toHaveBeenCalledWith('kit', 'read', { item: 'todo' }, false)
+  })
+
+  test("call says it was made in the person's press only from the press's own handler, with transient activation", async () => {
+    vi.stubGlobal('navigator', { userActivation: { isActive: true } })
+    const rig = pressRig()
+    const { host } = make()
+    let later: Promise<unknown> | undefined
+    rig.deal('click', () => {
+      void host.call('apply', { n: 1 })
+      // What the handler asks after an await is no longer in the press.
+      later = Promise.resolve().then(() => host.call('apply', { n: 2 }))
+    })
+    await later
+    expect(call.mock.calls.map(([, , body, pressed]) => [body, pressed])).toEqual([
+      [{ n: 1 }, true],
+      [{ n: 2 }, false]
+    ])
+    // Out of any press, and in one with no activation, as Escape gives none.
+    await host.call('apply', { n: 3 })
+    vi.stubGlobal('navigator', { userActivation: { isActive: false } })
+    rig.deal('keydown', () => void host.call('apply', { n: 4 }))
+    await Promise.resolve()
+    expect(call.mock.calls.slice(2).map(([, , body, pressed]) => [body, pressed])).toEqual([
+      [{ n: 3 }, false],
+      [{ n: 4 }, false]
+    ])
+    rig.stop()
   })
 
   test("call rejects with main's words, such as for an op no handler has or a handler that threw", async () => {

@@ -14,6 +14,7 @@ import { briefActions } from '../state/brief'
 import { composerInsert } from '../state/composerInsert'
 import { markActions } from '../state/marks'
 import { navActions } from '../state/nav'
+import { inPress } from '../state/press'
 import { selectionActions } from '../state/selection'
 import { store } from '../state/store'
 import { alternatesPart } from './uiParts/alternates'
@@ -153,11 +154,13 @@ export function makeUiHost(toolkit: ToolkitState, violated: (reason: string) => 
   const host: UiHost = {
     toolkit: { id, version },
     call: async <T>(op: string, body?: unknown): Promise<T> => {
+      // Asked before anything is awaited: whether the person's act is being dealt now, as `chat.insert` asks.
+      const pressed = inPress() && globalThis.navigator?.userActivation?.isActive === true
       check()
       // Refused here, so that nothing of it is sent.
       const read = jsonBody(body)
       if (!read.ok) throw new Error(read.problem)
-      const answer = await window.molda.toolkitUi.call(id, op, read.body)
+      const answer = await window.molda.toolkitUi.call(id, op, read.body, pressed)
       if (!answer.ok) throw new Error(answer.problem)
       return answer.value as T
     },
