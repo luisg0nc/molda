@@ -148,6 +148,99 @@ describe('the host a toolkit is handed', () => {
     })
   })
 
+  describe("a source of the toolkit's own item, read and changed for the person", () => {
+    /** What the app was asked to read and write. */
+    let done: string[]
+    beforeEach(() => {
+      done = []
+      parts.sources = {
+        read: async (item, kind, path) => (done.push(`read ${item.id} ${kind.kind} ${String(path)}`), { text: 'x', sha256: 'a'.repeat(64) }),
+        write: async (open, item, kind, name, edit) => (done.push(`write ${open.id} ${item.id} ${kind.kind} ${name} ${JSON.stringify(edit)}`), { sha256: 'b'.repeat(64) })
+      }
+      host.items.registerKind({ kind: 'note', name: 'Note', sources: ['*.json'], build: async () => ({ ok: true, verdict: 'Made.' }) })
+    })
+    const edit = { path: 'a.json', text: '{}', was: 'a'.repeat(64) }
+    const pressedCall = (pressed?: boolean) => parts.ui.call('example', 'write', null, pressed)
+
+    test('readSource reads a source of its own item, whoever asks', async () => {
+      expect(await host.items.readSource!(project, 'todo', 'a.json')).toEqual({ text: 'x', sha256: 'a'.repeat(64) })
+      expect(done).toEqual(['read todo note a.json'])
+    })
+
+    test("writeSource is honoured in the toolkit's own UI handler that the person's press reached, while it runs", async () => {
+      host.ui.handle('write', async () => host.items.writeSource!(project, 'todo', edit))
+      expect(await pressedCall(true)).toEqual({ ok: true, value: { sha256: 'b'.repeat(64) } })
+      expect(done).toEqual([`write ${project.id} todo note Example ${JSON.stringify(edit)}`])
+    })
+
+    test('writeSource hands the app a way to ask again, just before it writes, whether the press is still under way', async () => {
+      let still: (() => boolean) | undefined
+      parts.sources!.write = async (_open, _item, _kind, _name, _edit, pressed) => {
+        still = pressed
+        expect(pressed()).toBe(true)
+        return { sha256: 'b'.repeat(64) }
+      }
+      host.ui.handle('write', async () => host.items.writeSource!(project, 'todo', edit))
+      expect(await pressedCall(true)).toMatchObject({ ok: true })
+      // The handler has answered: the press is over.
+      expect(still?.()).toBe(false)
+    })
+
+    test('writeSource is refused in words from a call the window made outside a press, a tool, activate, a timer and what a call left behind', async () => {
+      const words = "items.writeSource is for a change the person asked for with a press in Example's own panel"
+      host.ui.handle('write', async () => host.items.writeSource!(project, 'todo', edit))
+      expect(await pressedCall(false)).toMatchObject({ ok: false, problem: expect.stringContaining(words) })
+      expect(await pressedCall()).toMatchObject({ ok: false, problem: expect.stringContaining(words) })
+
+      // A tool's run.
+      host.tools.register(echo(async () => (await host.items.writeSource!(project, 'todo', edit), { text: 'wrote' })))
+      expect(await said()).toContain(words)
+
+      // Not in any call, as activate and an engine's event are.
+      await expect(host.items.writeSource!(project, 'todo', edit)).rejects.toThrow(words)
+
+      // A timer set in a pressed handler, and what the handler left behind it.
+      let late: Promise<unknown> = Promise.resolve()
+      host.ui.handle('later', async () => {
+        late = new Promise((resolve) => setTimeout(() => resolve(host.items.writeSource!(project, 'todo', edit).catch((e: Error) => e.message)), 0))
+        return null
+      })
+      await parts.ui.call('example', 'later', null, true)
+      expect(await late).toContain(words)
+      expect(done).toEqual([])
+    })
+
+    test("writeSource is refused from another toolkit's pressed handler", async () => {
+      const other = makeMainHost({ ...manifest, id: 'other', name: 'Other' }, dir, parts)
+      other.ui.handle('write', async () => host.items.writeSource!(project, 'todo', edit))
+      expect(await parts.ui.call('other', 'write', null, true)).toMatchObject({ ok: false, problem: expect.stringContaining("press in Example's own panel") })
+      expect(done).toEqual([])
+    })
+
+    test("both refuse another toolkit's item, an unknown item, a kind with no sources and a project not open", async () => {
+      host.ui.handle('write', async (body) => host.items.writeSource!((body as { project: typeof project }).project, (body as { item: string }).item, edit))
+      const writes = (item: string, open: { id: string } = project) => parts.ui.call('example', 'write', { item, project: open }, true)
+      await expect(host.items.readSource!(project, 'desk', 'a.json')).rejects.toThrow("desk is not Example's: a toolkit reads and changes the sources of its own items alone.")
+      expect(await writes('desk')).toMatchObject({ problem: expect.stringContaining("desk is not Example's") })
+      await expect(host.items.readSource!(project, 'nothing', 'a.json')).rejects.toThrow('The project lamp has no item "nothing".')
+      expect(await writes('nothing')).toMatchObject({ problem: expect.stringContaining('has no item "nothing"') })
+      await expect(host.items.readSource!({ ...project, id: 'p999' }, 'todo', 'a.json')).rejects.toThrow('no project "p999" is open')
+      expect(await writes('todo', { id: 'p999' })).toMatchObject({ problem: expect.stringContaining('no project "p999" is open') })
+      await expect(host.items.readSource!(project, '../x', 'a.json')).rejects.toThrow()
+      expect(done).toEqual([])
+
+      const bare = makeMainHost({ ...manifest, id: 'bare' }, dir, { ...parts, items: (open) => [{ id: 'todo', toolkit: 'bare', kind: 'note', dir: join(open.dir, 'todo') }] })
+      bare.items.registerKind({ kind: 'note', name: 'Note', scene: async () => null })
+      await expect(bare.items.readSource!(project, 'todo', 'a.json')).rejects.toThrow('todo is not built from sources')
+    })
+
+    test('a released host takes neither', async () => {
+      release('example', parts)
+      await expect(host.items.readSource!(project, 'todo', 'a.json')).rejects.toThrow('has released the toolkit example')
+      await expect(host.items.writeSource!(project, 'todo', edit)).rejects.toThrow('has released the toolkit example')
+    })
+  })
+
   test('registerKind refuses a createInput that is no zod shape', () => {
     const kind = (createInput: unknown) => ({ kind: 'note', name: 'Note', createInput: createInput as never })
     for (const wrong of [z.object({ a: z.string() }), { a: 'string' }, 'a', null]) {

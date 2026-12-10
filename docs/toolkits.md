@@ -201,6 +201,10 @@ key that a later 1.y adds and still load on an older one.
   `python` and `start` take `reads` and `writes`, and `environment()` may answer `problem` and `image`. A readiness
   check may carry `how`, the steps the person follows ([`host.readiness`](#hostreadiness)), and the SDK exports
   `containerChecks`.
+- **1.3**: `host.items` gains `readSource` and `writeSource`, so that a panel can change a source of its own item for
+  the person, by their press ([Changing a source for the person](#changing-a-source-for-the-person)). A `host.call`
+  made in the person's press says so to the main module's handler, which is the only place `writeSource` is honoured.
+  `cause.by` `person` also covers the build after such a change.
 
 ### Using something newer
 
@@ -638,6 +642,92 @@ waiting.
 
 Unloading or removing your toolkit calls `deactivate`, not `forget`. A quit calls `forget` with `closed` but doesn't
 wait for it, so end your processes in `deactivate` too. torno ends the item's engine in `forget`.
+
+#### Changing a source for the person
+
+Since 1.3, a panel of yours can let the person change one of an item's sources by hand, without asking the agent. Say a
+flow study is a `study.json` with an airspeed and a level of detail. The panel shows the two values with a field for
+each and an "Apply" button. The press sends the new values to your main module, and MOLDA writes the file for the
+person. The item then builds as it would after any save.
+
+A toolkit never writes in an item's folder itself. MOLDA does it, through two optional members of `host.items`:
+
+- `readSource(project, itemId, path)` answers `{ text, sha256 }`: the file as UTF-8 text, with a byte order mark kept,
+  and the SHA-256 of its bytes.
+- `writeSource(project, itemId, { path, text, was })` replaces the file with `text` and answers `{ sha256 }`, the hash
+  of the new bytes. `was` is the hash you read.
+
+```ts
+// main: what the panel's "Apply" asks for.
+host.ui.handle('apply', async (body, { project }) => {
+  const { item, airspeed, detail, was } = body as { item: string; airspeed: number; detail: number; was: string }
+  if (!project) throw new Error('no project is open')
+  const now = await host.items.readSource!(project, item, 'study.json')
+  const study = { ...JSON.parse(now.text), airspeed, detail }
+  return host.items.writeSource!(project, item, { path: 'study.json', text: `${JSON.stringify(study, null, 2)}\n`, was })
+})
+
+// UI: the press, and nothing else, asks for it.
+apply.onclick = () => {
+  host.call<{ sha256: string }>('apply', { item: ctx.item.id, airspeed: speed.valueAsNumber, detail: detail.valueAsNumber, was })
+    .then((written) => (was = written.sha256), (e) => (said.textContent = e.message))
+}
+```
+
+The example does the same with a note's title, in its Lines panel.
+
+**The press is the person's yes.** MOLDA asks no second question, so the duty is yours:
+
+- Show the person what will change before they press: the values as the file has them now, and what the press writes.
+- Call `writeSource` only for what they asked for, in the handler that their press reached. Never call it when a panel
+  loads, on a timer, or to put a file back the way your toolkit would like it.
+- Make the `host.call` in the press's own handler, before anything is awaited, as with
+  [the chat's box](#the-chats-box). MOLDA marks such a call as the person's press in your toolkit's UI, and honours
+  `writeSource` only inside the handler of `ui.handle` it reaches, while that handler runs. Awaiting inside the handler
+  is fine, for as long as the window waits for the answer (30 seconds). MOLDA asks again just before it writes, so a
+  write that had to wait longer, behind a Go back of the item for one, is refused and writes nothing. A tool's `run`, `activate`, another toolkit's
+  handler, a timer that outlives the handler and an engine's event are all refused. The agent changes files with its
+  own tools and gets no new way to write.
+
+This guards against a mistake, not against a toolkit that means harm. Every toolkit's UI runs in the same window, and
+MOLDA takes the window's word that a press made the call. A toolkit is [trusted code](#trust) all the same.
+
+**What MOLDA holds it to.**
+
+- The file is a source of one of your own items, by its kind's `sources`, and it is there already. MOLDA makes no file
+  and removes none, and touches no other. A [shared file](#shared-files) is never written this way, nor is a file MOLDA
+  leaves out of the sources: over 2 MiB, past the first 2000, unreadable, or a link (a folder on the way that is a link
+  counts too).
+- `text` is at most 2 MiB as UTF-8, with no lone surrogate. It replaces the file whole.
+- MOLDA writes only over the bytes you read. If the file changed since, because the agent or an editor saved it, the
+  call is refused and nothing is written. Read it again and show the person what it says now. A save in between is
+  never lost.
+- Before it writes, MOLDA keeps the bytes the file has in the project's history, as it keeps a build's sources. If it
+  can't keep them it refuses, since it could not give them back. The write is all or nothing, as with
+  [Going back](#going-back), and a crash can leave the same hidden files, which the next such write of the item removes.
+- Text whose bytes are the file's already writes nothing and starts no build. The answer is the same hash.
+
+**When it refuses.** `writeSource` rejects with words a panel can show as they are:
+
+- outside the person's press in your own UI, as above;
+- while the agent's turn runs, or waits for the person in the chat;
+- while a job of the item runs;
+- while a [long build](#long-builds) of the item runs, since the change would cancel it and lose its work: the person
+  cancels it first, or waits. A build that isn't long is cancelled by the change, as by any save;
+- when your toolkit is switched off in the project, the item has gone, or the project isn't open or is closing;
+- for a path, a text or a `was` against the rules above, another toolkit's item, and a kind with no `sources`.
+
+`readSource` refuses the same paths, other toolkits' items and kinds with no `sources`, and a file that isn't UTF-8. It
+is not tied to a press.
+
+**What follows.** The build that follows has `cause.by` `person` ([Why a build was made](#why-a-build-was-made)), even
+if the watcher hears the file after the write. If another save lands before that build reads the sources, it is that
+save's build instead. The agent's next prompt says once that the person changed `<item>/<file>` in your toolkit's panel,
+so that it reads the file again before it changes it: `The person changed box/study.json in Example's panel. Read it
+again before you change it.` It names no build, since one that began before the write may end after it.
+
+Both members are optional. On a MOLDA before 1.3 they aren't there: test for them
+([Using something newer](#using-something-newer)) and don't offer the control.
 
 ### Scene content
 
@@ -1097,7 +1187,7 @@ MOLDA writes three things in a record about what led to the build. A build's ans
 | `by` | The build was asked for by |
 |---|---|
 | `agent` | The agent: one of its tool calls, or a source that a Write or Edit of its own named. |
-| `person` | The person in the window: "Rebuild", a call from your UI, or "Go back". |
+| `person` | The person in the window: "Rebuild", a call from your UI, "Go back", or a source they changed in your panel ([`writeSource`](#changing-a-source-for-the-person)). |
 | `toolkit` | A `builds.request` that MOLDA could tie to neither a tool call nor a UI call. |
 | `outside` | Any other change to a source, including one made while the agent was working. |
 | `reads` | A change in what the item [reads](#items-that-read-other-items). |
@@ -1290,7 +1380,8 @@ refuses while the agent's turn or a job of the item runs, while a build of the i
 and when a file changed after the person was shown the plan. `molda.json`, the brief, the links and the marks stay as
 they are. Only the person can go back. The agent can read what a build was made of with the `build_sources` tool. If a
 crash stops a write partway, hidden `.<name>.molda-back-*` files can stay in the item's folder. The next Go back of
-that item deletes them.
+that item deletes them, as does the next [change of a source in your panel](#changing-a-source-for-the-person), which
+is written the same way and waits for a Go back of the item to end, as a Go back waits for it.
 
 If your toolkit keeps something about an item besides its sources, the kind's
 `wentBack(item, { project, to, signal })` can restore it from `to.data`, where `to` is the record they went back to.
@@ -2293,6 +2384,10 @@ const note = await host.call<{ text: string }>('read', { item: ctx.item.id })
 `call` rejects if no handler has that name, if the handler throws, after 30 seconds, and for a body or an answer that
 is not JSON or is over 4 MB. `host.on(event, fn)` hears what the main module sends with `host.ui.send`, and returns what
 stops it.
+
+Since 1.3, a `call` made in the handler of the person's own act, before anything is awaited (the acts that count are
+[the chat's box](#the-chats-box)'s), reaches its handler as the person's press. That is the one place where
+[`writeSource`](#changing-a-source-for-the-person) is honoured. Any other call reaches it as before.
 
 To load a file you wrote under `<project>/.molda/<id>/`, such as a picture, `host.storage.url(project, 'cache',
 'plot.png')` gives its `molda-project://` address. That protocol serves files under the open project's `.molda/`, up to

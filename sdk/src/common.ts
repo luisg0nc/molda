@@ -357,7 +357,7 @@ export interface BuildCause {
   /**
    * Who or what asked, and that only. `agent` is the chat's agent: one of its tool calls, or a source that a write or
    * an edit of its own named. `person` is the person in the window, and also a Go back (`BuildRecord.backTo` says which
-   * build). `toolkit` is a `builds.request` the host could tie to neither. `outside` is any other change of a source,
+   * build) and, since 1.3, a source the person changed in a toolkit's panel (`MainHost.items.writeSource`). `toolkit` is a `builds.request` the host could tie to neither. `outside` is any other change of a source,
    * also one made while the agent worked. `reads` is a change in what the item reads. `open` is a build made because the project was
    * opened, or the item was new to the host, and no build of it was current. A 1.y may add more: pass over one you do
    * not know.

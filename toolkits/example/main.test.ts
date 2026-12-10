@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type { BuildAnswer, Engine, ExportDef,ItemInfo, JobEnd, KindDef, LibraryDef, MainHost, ReadinessCheck, RequirementCheckDef, SessionPart, ShelfKindDef, ToolDef } from '@molda/sdk'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { z, type ZodRawShape } from 'zod'
-import { activate, deactivate } from './main/index'
+import { activate, deactivate, withTitle } from './main/index'
 import { lineEngine } from './main/lines'
 import { noteAssets } from './noteAssets.mjs'
 import manifest from './toolkit.json'
@@ -455,7 +455,7 @@ test("a note's title is described as note.md has it, and a ref it does not know 
 test("the UI's read answers the note of an item of the open project, and of nothing outside its folder", async () => {
   const seen = recording()
   await activate(seen.host)
-  expect([...seen.handlers.keys()]).toEqual(['read'])
+  expect([...seen.handlers.keys()]).toEqual(['read', 'retitle'])
   const dir = mkdtempSync(join(tmpdir(), 'molda-example-'))
   try {
     mkdirSync(join(dir, 'todo'))
@@ -472,6 +472,70 @@ test("the UI's read answers the note of an item of the open project, and of noth
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+describe("the note's title, set in the panel for the person (SDK 1.3)", () => {
+  const sha = (n: number) => String(n).repeat(64)
+  /** A host that reads and writes sources as the app does, over one note held in memory. */
+  function reading(note = { text: '# todo\nmilk\n', sha256: sha(1) }) {
+    const seen = recording()
+    const wrote: unknown[] = []
+    seen.host.items.readSource = async (_project, item, path) => {
+      if (item !== 'todo' || path !== 'note.md') throw new Error(`${item}/${path} is no source`)
+      return note
+    }
+    seen.host.items.writeSource = async (_project, _item, edit) => (wrote.push(edit), { sha256: sha(2) })
+    activate(seen.host)
+    const open = { project }
+    const call = (op: string, body: unknown, ctx: { project: typeof project | null } = open) => seen.handlers.get(op)!(body, ctx)
+    return { seen, wrote, call }
+  }
+
+  test('read answers the hash of the note from an app that reads sources', async () => {
+    const { seen, call } = reading()
+    expect([...seen.handlers.keys()]).toEqual(['read', 'retitle'])
+    expect(await call('read', { item: 'todo' })).toEqual({ text: '# todo\nmilk\n', sha256: sha(1) })
+    await expect(call('read', { item: 'lid' })).rejects.toThrow('lid has no note.md to read: lid/note.md is no source')
+  })
+
+  test('retitle writes the note with its title changed and nothing else, over the hash the panel read', async () => {
+    const { wrote, call } = reading()
+    expect(await call('retitle', { item: 'todo', title: '  Groceries ', was: sha(1) })).toEqual({ sha256: sha(2) })
+    expect(wrote).toEqual([{ path: 'note.md', text: '# Groceries\nmilk\n', was: sha(1) }])
+  })
+
+  test('retitle refuses a note changed since the panel read it, a bad title or item, and no project, writing nothing', async () => {
+    const { wrote, call } = reading()
+    await expect(call('retitle', { item: 'todo', title: 'A', was: sha(9) })).rejects.toThrow("todo's note.md changed since the panel read it")
+    for (const title of ['', '   ', 'two\nlines', 'x'.repeat(121), 7]) {
+      await expect(call('retitle', { item: 'todo', title, was: sha(1) })).rejects.toThrow('A title is one line of 1 to 120 characters')
+    }
+    await expect(call('retitle', { item: '..', title: 'A', was: sha(1) })).rejects.toThrow('retitle takes the id of an item')
+    await expect(call('retitle', { item: 'todo', title: 'A' })).rejects.toThrow('retitle takes the SHA-256 the panel read')
+    await expect(call('retitle', { item: 'todo', title: 'A', was: sha(1) }, { project: null })).rejects.toThrow('no project is open')
+    expect(wrote).toEqual([])
+  })
+
+  test('an app before 1.3 has neither: read answers no hash, and retitle says what it needs', async () => {
+    const seen = recording()
+    activate(seen.host)
+    await expect(seen.handlers.get('retitle')!({ item: 'todo', title: 'A', was: sha(1) }, { project })).rejects.toThrow(
+      'Setting a title here needs a MOLDA whose SDK is 1.3 or later'
+    )
+  })
+
+  test.each([
+    ['# todo\nmilk\n', '# Groceries\nmilk\n'],
+    ['intro\n# todo\n## more\n# second\n', 'intro\n# Groceries\n## more\n# second\n'],
+    ['no title\n', '# Groceries\nno title\n'],
+    ['', '# Groceries\n']
+  ])('withTitle sets the first title of %j', (text, titled) => {
+    expect(withTitle(text, 'Groceries')).toBe(titled)
+  })
+
+  test('withTitle takes a title with $ as it is', () => {
+    expect(withTitle('# a\n', 'Cost $& $1')).toBe('# Cost $& $1\n')
+  })
 })
 
 test('it publishes, once and before activate returns, a count of the words of a text', async () => {

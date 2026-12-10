@@ -49,6 +49,11 @@ export interface HostDomainOptions {
   builds?: HostBuilds
   /** The lines of a prompt about the times the person went back since the last one, which are then said; '' for none. */
   wentBack?(projectId: string): string
+  /**
+   * The lines of a prompt about the sources the person changed in toolkits' panels since the last one, which are then
+   * said; '' for none (`sourceEdit.ts`).
+   */
+  edited?(projectId: string): string
   /** The lines of a prompt about the jobs that ended since the last one, which are then said; '' for none. */
   jobs?(projectId: string): string
   /**
@@ -107,11 +112,13 @@ export class HostDomain implements SessionDomain {
     // All are taken only now: what is taken, the prompt carries.
     // That the person went back comes before the builds' lines, which may tell of the build it names.
     const back = this.takeWentBack(project.id)
+    // So does a change the person made in a panel, which the agent may have read as it was before.
+    const edited = this.takeEdited(project.id)
     const builds = this.fromBuilds('', (heard) => heard.lines(project.id))
     const jobs = this.takeJobs(project.id)
     const marks = this.takeMarks(project)
     // After the host's own lines, so that a cut of the whole never takes them.
-    sections.splice(1, 0, back, builds, jobs, marks.text, this.takeBrief(project))
+    sections.splice(1, 0, back, edited, builds, jobs, marks.text, this.takeBrief(project))
     return { text: capText(sections.filter(Boolean).join('\n'), CONTEXT_LIMIT), sentMarkIds: marks.ids }
   }
 
@@ -134,6 +141,15 @@ export class HostDomain implements SessionDomain {
       return this.opts.wentBack?.(projectId) ?? ''
     } catch (e) {
       this.log(HOST, `going back failed: ${said(e)}`)
+      return ''
+    }
+  }
+
+  private takeEdited(projectId: string): string {
+    try {
+      return capText(this.opts.edited?.(projectId) ?? '', HOST_LIMIT)
+    } catch (e) {
+      this.log(HOST, `the changes made in panels failed: ${said(e)}`)
       return ''
     }
   }

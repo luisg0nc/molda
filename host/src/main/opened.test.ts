@@ -279,3 +279,43 @@ describe('a project whose long build would be lost', () => {
     expect(seen).toEqual([])
   })
 })
+
+describe('the project being left', () => {
+  test('is said from the question to the end of the close, and to a no, and not after either', async () => {
+    const { a } = folders()
+    const seen: Array<string | null> = []
+    const answer = { yes: false }
+    const opened = openedHolder({
+      openBook: async () => ({}) as ProjectBook,
+      mayLeave: async () => {
+        seen.push(opened.leaving()?.name ?? null)
+        return answer.yes
+      },
+      beforeLeave: async () => void seen.push(opened.leaving()?.name ?? null),
+      beforeClose: async () => void seen.push(opened.leaving()?.name ?? null)
+    })
+    expect(opened.leaving()).toBeNull()
+    await opened.open(a)
+    expect(opened.leaving()).toBeNull()
+    await opened.close()
+    expect(opened.leaving()).toBeNull()
+    answer.yes = true
+    await opened.close()
+    expect(opened.leaving()).toBeNull()
+    expect(seen).toEqual(['a', 'a', 'a', 'a'])
+  })
+
+  test('is not said once a close that failed has kept the project open', async () => {
+    const { a } = folders()
+    const opened = openedHolder({
+      openBook: async () => ({}) as ProjectBook,
+      beforeClose: async () => {
+        throw new Error('a session would not leave')
+      }
+    })
+    await opened.open(a)
+    await expect(opened.close()).rejects.toThrow('a session would not leave')
+    expect(opened.project()?.name).toBe('a')
+    expect(opened.leaving()).toBeNull()
+  })
+})

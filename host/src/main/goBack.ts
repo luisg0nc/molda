@@ -52,7 +52,7 @@ export function notKeptWords(record: Pick<BuildRecord, 'number' | 'skipped'>, pa
 }
 
 /** What a path inside the item leads to, no link followed on the way. `none` is also for a folder on the way that is not there. */
-async function standingAt(dir: string, path: string): Promise<'file' | 'none' | 'link' | 'other'> {
+export async function standingAt(dir: string, path: string): Promise<'file' | 'none' | 'link' | 'other'> {
   const names = path.split('/')
   let at = dir
   for (const [i, name] of names.entries()) {
@@ -142,7 +142,7 @@ export interface GoBackRun {
 /**
  * Does what a plan says, which the person has said yes to: the files are written and removed, all of them or none, the
  * item's next record is to say where it went back to, and the kind's `wentBack` is waited for. The build that follows is
- * the caller's to ask for, and nothing is to build in the folder until this has answered (`Builds.goingBack`). A refusal
+ * the caller's to ask for, and nothing is to build in the folder until this has answered (`Builds.personWrites`). A refusal
  * means that nothing was done.
  */
 export async function goBack(project: ProjectInfo, item: ItemInfo, kind: KindDef, plan: GoBackPlan, deps: GoBackRun): Promise<{ done: true } | { refusal: string }> {
@@ -201,7 +201,7 @@ async function restore(project: ProjectInfo, item: ItemInfo, kind: KindDef, to: 
 export interface GoBackDeskDeps {
   /** The item and its kind, or why there is none to ask. */
   items: Pick<Items, 'all' | 'find'>
-  builds: Pick<Builds, 'latest' | 'underWay' | 'goingBack'>
+  builds: Pick<Builds, 'latest' | 'underWay' | 'personWrites'>
   /** Whether the turn of the project's session runs, or waits for the person. */
   turn(projectId: string): boolean
   /** What the job that runs on the item is called; null for none. */
@@ -254,7 +254,7 @@ export class GoBackDesk {
     if ('problem' in found) return refused(sentence(found.problem))
     const { item, kind } = found
     try {
-      const answer = await this.deps.builds.goingBack(
+      const answer = await this.deps.builds.personWrites(
         itemId,
         async (records) => {
           const done = await goBack(project, item, kind, plan, { busy: () => this.busy(project, itemId), records, ...(this.deps.log ? { log: this.deps.log } : {}) })

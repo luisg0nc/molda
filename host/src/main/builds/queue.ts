@@ -10,6 +10,7 @@ import { APP_TITLE } from '../../shared/app'
 import type { BuildState } from '../../shared/builds'
 import type { ProjectInfo } from '../../shared/project'
 import { said } from '../../shared/within'
+import { unmarked } from '../toolkits/asker'
 import { alternatesRefusal, countsOf, legendRefusal,oneLine, readAnswer, readData, readPlaces } from './answer'
 import { causeWith, changedBetween, changedFrom } from './cause'
 import type { keepSources } from './history'
@@ -98,7 +99,7 @@ interface Run {
   read?: Sources
   /** The build's folder, once it is made. */
   out?: string
-  /** Of the first build after a Go back, what that one did. */
+  /** Of the first build after a Go back or the person's change in a toolkit's panel, what that one wrote. */
   wentBack?: WentBack
   /** Of a build the host records as failed without calling the kind: why. It takes no turn of its kind. */
   fault?: string
@@ -138,10 +139,10 @@ export interface UnderWay {
 
 /**
  * The cause the run's record is given. A fault the host records is of what the item reads. A build that read what a Go
- * back wrote is the person's, whatever was heard of those files after.
+ * back, or the person's change in a toolkit's panel, wrote is the person's, whatever was heard of those files after.
  */
-function causeOfRun({ cause, fault }: Run, backTo: number | undefined): BuildCause {
-  const by = fault !== undefined ? 'reads' : backTo !== undefined ? 'person' : cause.by
+function causeOfRun({ cause, fault }: Run, person: boolean): BuildCause {
+  const by = fault !== undefined ? 'reads' : person ? 'person' : cause.by
   return by === cause.by ? cause : causeWith(by, cause.turn?.prompt)
 }
 
@@ -190,13 +191,19 @@ export class Turns {
     this.pass()
   }
 
-  /** Runs `fn`, after whatever held the folder before: no build starts in it until then. `fn` does not reject. */
+  /**
+   * Runs `fn`, after whatever held the folder before: no build starts in it until then. `fn` does not reject. `fn` runs
+   * as the one who asked; what starts when the folder is let go is nobody's (`unmarked`), the asker's call being no
+   * longer what it does.
+   */
   holdBack(dir: string, fn: () => Promise<void>): void {
-    const done: Promise<void> = (this.holds.get(dir) ?? Promise.resolve()).then(fn).then(() => {
-      if (this.holds.get(dir) !== done) return
-      this.holds.delete(dir)
-      this.pass()
-    })
+    const done: Promise<void> = (this.holds.get(dir) ?? Promise.resolve()).then(fn).then(() =>
+      unmarked(() => {
+        if (this.holds.get(dir) !== done) return
+        this.holds.delete(dir)
+        this.pass()
+      })
+    )
     this.holds.set(dir, done)
   }
 
@@ -770,8 +777,10 @@ export class ItemQueue {
     const changed = before && run.read ? changedBetween(before, run.read) : {}
     // Only of sources that are the ones written back: what else was written since is not what that build had. Go back
     // writes no shared file, so a shared file that is not as that build had it leaves the build with no `backTo` too.
+    // The same of a change the person made in a toolkit's panel, which has no `to`.
     const { wentBack, read } = run
-    const backTo = wentBack && read && sameSources(wentBack.sources, read.sources) && sameSources(wentBack.shared, read.shared) ? wentBack.to : undefined
+    const theirs = wentBack !== undefined && read !== undefined && sameSources(wentBack.sources, read.sources) && sameSources(wentBack.shared, read.shared)
+    const backTo = theirs ? wentBack.to : undefined
     const record: BuildRecord = {
       item: this.id,
       number: run.number,
@@ -789,7 +798,7 @@ export class ItemQueue {
       ...(answer.alternates === undefined ? {} : { alternates: answer.alternates }),
       ...(answer.data === undefined ? {} : { data: answer.data }),
       ...(backTo === undefined ? {} : { backTo }),
-      cause: causeOfRun(run, backTo),
+      cause: causeOfRun(run, theirs),
       ...changed,
       ...(Object.keys(run.reads).length === 0 ? {} : { reads: readNumbers(run.reads) })
     }

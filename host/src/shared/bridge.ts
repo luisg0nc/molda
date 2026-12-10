@@ -394,8 +394,11 @@ export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBac
   }
   /** What the toolkits' UI modules, which run in the window, need of main. */
   toolkitUi: {
-    /** What a toolkit's UI asks its main side (`host.call`). A refusal is an answer, not a failed call. */
-    call(id: string, op: string, body: unknown): Promise<CallResult>
+    /**
+     * What a toolkit's UI asks its main side (`host.call`). A refusal is an answer, not a failed call. `pressed`: it was
+     * made in the handler of the person's own act (`renderer/state/press.ts`), with the browser's transient activation.
+     */
+    call(id: string, op: string, body: unknown, pressed?: boolean): Promise<CallResult>
     /** How a toolkit's UI module stands. */
     report(report: UiReport): void
     /** What the main side of a toolkit sends its UI. */

@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import type { ItemInfo, KindDef } from '@molda/sdk'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ProjectInfo } from '../../shared/project'
-import { keepSources, readSource } from './history'
+import { keepBytes, keepSources, readSource } from './history'
 import { Builds } from './index'
 import { MAX_HASHED_BYTES, MAX_SOURCE_BYTES, MOST_SOURCE_FILES, readSources } from './sources'
 
@@ -196,6 +196,21 @@ describe('keepSources', () => {
       skipped: [{ path: 'note.md', why: 'could not be kept in the history' }]
     })
     expect(await readdir(join(temp, 'elsewhere'))).toEqual([])
+  })
+})
+
+describe('keepBytes', () => {
+  test('keeps the bytes under their hash, once, and answers the hash', async () => {
+    expect(await keepBytes(project, Buffer.from('kept'))).toBe(sha('kept'))
+    expect(await readFile(placeOf(sha('kept')), 'utf8')).toBe('kept')
+    expect(await keepBytes(project, Buffer.from('kept'))).toBe(sha('kept'))
+    expect(await held()).toEqual([sha('kept')])
+  })
+
+  test('rejects where the history cannot hold them', async () => {
+    await mkdir(join(project.dir, '.molda'), { recursive: true })
+    await writeFile(join(project.dir, '.molda', 'history'), 'a file')
+    await expect(keepBytes(project, Buffer.from('kept'))).rejects.toThrow()
   })
 })
 

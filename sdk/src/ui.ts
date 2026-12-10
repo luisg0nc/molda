@@ -337,6 +337,10 @@ export interface UiHost {
   /**
    * Asks the toolkit's main side: what it registered for `op` with `host.ui.handle`. It rejects, in words, for an op
    * with no handler, a handler that throws, after 30 s, and for a body or an answer that is not JSON or is over 4 MB.
+   *
+   * A call made in the handler of the person's own act (a press, a key, a choice in a field), before any timer or
+   * awaited call there, and with the browser's transient activation, reaches the handler as one the person made: only
+   * there is `MainHost.items.writeSource` honoured. Since 1.3.
    */
   call<T = unknown>(op: string, body?: unknown): Promise<T>
   /** Hears what the toolkit's main side sends with `host.ui.send`, from now on. Returns what stops it. */

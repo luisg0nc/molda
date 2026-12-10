@@ -41,8 +41,11 @@ export class UiCalls {
     this.handlers.delete(id)
   }
 
-  /** What the UI of the toolkit of this id asks. It does not reject. */
-  async call(id: string, op: string, body: unknown): Promise<CallResult> {
+  /**
+   * What the UI of the toolkit of this id asks. It does not reject. `pressed`: the window made the call in the handler of
+   * the person's own act, which the handler's mark says (`Asker.pressed`); only `true` counts.
+   */
+  async call(id: string, op: string, body: unknown, pressed?: unknown): Promise<CallResult> {
     const refused = (problem: string): CallResult => ({ ok: false, problem })
     const name = this.deps.name(id)
     const handler = this.handlers.get(id)?.get(op)
@@ -53,8 +56,12 @@ export class UiCalls {
     const project = this.deps.project()
     try {
       const done = await within(
-        // What it goes on to ask of the app is the person's.
-        asking({ by: 'person' }, () => handler(read.body, { project: project && { ...project } })),
+        // What it goes on to ask of the app is the person's, in this toolkit's UI; a press, only while the window waits.
+        asking(
+          { by: 'person', toolkit: id, ...(pressed === true ? { pressed: true as const } : {}) },
+          () => handler(read.body, { project: project && { ...project } }),
+          { pressedFor: CALL_TIMEOUT_MS }
+        ),
         CALL_TIMEOUT_MS
       )
       if (!done) return refused(`${name} did not answer "${op}" in ${CALL_TIMEOUT_MS / 1000} s`)

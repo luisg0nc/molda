@@ -181,7 +181,7 @@ const bridge: Bridge = {
     answer: (ask, yes) => ipcRenderer.send('toolkits:answer', ask, yes)
   },
   toolkitUi: {
-    call: (id, op, body) => invoke('toolkit:call', { id, op, body }),
+    call: (id, op, body, pressed) => invoke('toolkit:call', { id, op, body, pressed: pressed === true }),
     report: (report) => ipcRenderer.send('toolkit:uiState', report),
     onEvent: (cb) => subscribe('toolkit:event', cb)
   },
