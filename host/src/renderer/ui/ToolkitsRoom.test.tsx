@@ -407,3 +407,48 @@ describe("a toolkit's logo in the room", () => {
     expect(draw({ asked: ASKED })).toMatch(/<h3 class="confirm-title"[^>]*><span class="toolkit-logo toolkit-logo-neutral" data-initial="K"/)
   })
 })
+
+describe('where its engine runs (SDK 1.2)', () => {
+  const offering = (engine: Partial<NonNullable<ToolkitState['engine']>> = {}): Partial<ToolkitState> => ({
+    engine: { offers: true, where: 'native', runtime: 'docker', ...engine }
+  })
+  const radio = (markup: string, label: string): string => markup.match(new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? ''
+
+  test('there is no choice where the manifest offers no container for this computer', () => {
+    expect(lines(rowOf({})).join('\n')).not.toContain('engine runs')
+    expect(lines(rowOf({ engine: { offers: false, where: 'native', runtime: 'docker' } })).join('\n')).not.toContain('engine runs')
+  })
+
+  test('where it offers one: on this computer or in a container, the one chosen checked, with the runtime and the size', () => {
+    const markup = rowOf({ ...offering({ megabytes: 1200 }) })
+    const read = lines(markup).join('\n')
+    expect(markup).toContain('Where Sample&#x27;s engine runs')
+    expect(read).toContain('On this computer')
+    expect(read).toContain('In a container')
+    expect(read).toContain('With Docker. Its image is about 1,200 MB to download.')
+    expect(radio(markup, 'On this computer')).toContain('checked')
+    expect(radio(markup, 'In a container')).not.toContain('checked')
+    expect(radio(markup, 'In a container')).not.toContain('disabled')
+  })
+
+  test('chosen, the container is checked, and with no size none is said', () => {
+    const markup = rowOf({ ...offering({ where: 'container', runtime: 'podman' }) })
+    expect(radio(markup, 'In a container')).toContain('checked')
+    expect(lines(markup).join('\n')).toContain('With Podman.')
+    expect(lines(markup).join('\n')).not.toContain('MB to download')
+  })
+
+  test('with no Docker or Podman, a container cannot be chosen, and it says how to get one', () => {
+    const markup = rowOf({ ...offering({ runtime: null }) })
+    expect(radio(markup, 'In a container')).toContain('disabled')
+    expect(lines(markup).join('\n')).toContain('This needs Docker or Podman, and neither was found. Install one, then press Check again.')
+  })
+})
+
+test("a check's how is folded under it, with its commands as they stand", () => {
+  const how = { label: 'How to start Docker', intro: 'Docker does not answer.', steps: [{ words: 'Start its service:', commands: 'sudo systemctl enable --now docker' }] }
+  const markup = rowOf({ readiness: { state: 'needs', checks: [{ id: 'container', label: 'Docker does not answer', ok: false, fix: 'It said no.', how }] } })
+  expect(markup).toMatch(/<details[^>]*><summary>How to start Docker<\/summary>/)
+  expect(lines(markup)).toContain('Docker does not answer.')
+  expect(markup).toContain('<pre class="notice-commands">sudo systemctl enable --now docker</pre>')
+})

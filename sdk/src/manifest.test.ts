@@ -27,7 +27,7 @@ test('the tokens of the look that 1.0 promises', () => {
 test('SDK_VERSION is the version of the package', () => expect(SDK_VERSION).toBe(packageJson.version))
 
 test('the versions of the contract and of its three.js', () => {
-  expect(SDK_VERSION).toBe('1.1.0')
+  expect(SDK_VERSION).toBe('1.2.0')
   expect(THREE_VERSION).toBe('0.186.1')
 })
 
@@ -290,5 +290,57 @@ describe('an unknown key answers a warning and loads', () => {
 
   test('a manifest that is refused says nothing of its unknown keys among the problems', () => {
     expect(problemsOf({ ...known, version: '1', author: 'someone' })).toHaveLength(1)
+  })
+})
+
+describe('the container an engine may run in (1.2)', () => {
+  const amd = `sha256:${'a'.repeat(64)}`
+  const arm = `sha256:${'b'.repeat(64)}`
+  const container = { image: 'ghcr.io/someone/example-engine', digests: { 'linux/amd64': amd, 'linux/arm64': arm } }
+
+  test('a whole one parses, network and shm with it', () => {
+    const whole = { ...container, network: true, shm: '1g', megabytes: 1200 }
+    expect(parseManifest({ ...good, container: whole })).toStrictEqual({ ok: true, manifest: { ...good, views: [], panels: [], container: whole } })
+  })
+
+  test('one platform is enough, and a registry with a port and a deep path is an address', () => {
+    for (const image of ['ghcr.io/someone/example-engine', 'registry.example.org:5000/a/b/c', 'localhost:5000/engine', 'ghcr.io/some_one/a.b-c'])
+      expect(parseManifest({ ...good, container: { image, digests: { 'linux/arm64': arm } } }).ok).toBe(true)
+  })
+
+  test.each([
+    ['a tag', { ...container, image: 'ghcr.io/someone/example-engine:latest' }, /container\.image/],
+    ['a digest in the address', { ...container, image: `ghcr.io/someone/example-engine@${amd}` }, /container\.image/],
+    ['no registry', { ...container, image: 'someone/example-engine' }, /container\.image/],
+    ['capitals', { ...container, image: 'ghcr.io/Someone/engine' }, /container\.image/],
+    ['a digest that is no sha256', { ...container, digests: { 'linux/amd64': `sha512:${'a'.repeat(64)}` } }, /container\.digests/],
+    ['a digest of the wrong length', { ...container, digests: { 'linux/amd64': `sha256:${'a'.repeat(63)}` } }, /container\.digests/],
+    ['a digest in capitals', { ...container, digests: { 'linux/amd64': `sha256:${'A'.repeat(64)}` } }, /container\.digests/],
+    ['an unknown platform', { ...container, digests: { 'windows/amd64': amd } }, /container\.digests/],
+    ['no digest', { ...container, digests: {} }, /container\.digests/],
+    ['a network that is no boolean', { ...container, network: 'yes' }, /container\.network/],
+    ['shm over 4g', { ...container, shm: '5g' }, /container\.shm/],
+    ['shm over 4g in megabytes', { ...container, shm: '4097m' }, /container\.shm/],
+    ['shm that is no size', { ...container, shm: 'lots' }, /container\.shm/],
+    ['shm of nothing', { ...container, shm: '0m' }, /container\.shm/],
+    ['no image', { digests: container.digests }, /container\.image/],
+    ['megabytes of nothing', { ...container, megabytes: 0 }, /container\.megabytes/],
+    ['megabytes past 20000', { ...container, megabytes: 20001 }, /container\.megabytes/],
+    ['megabytes that are no whole number', { ...container, megabytes: 1.5 }, /container\.megabytes/],
+    ['no object', 'ghcr.io/someone/example-engine', /container/]
+  ])('refuses %s', (_what, value, why) => {
+    expect(problemsOf({ ...good, container: value }).join(' ')).toMatch(why)
+  })
+
+  test('4g is the most shm, and k and m are sizes', () => {
+    for (const shm of ['4g', '4096m', '64m', '512k']) expect(parseManifest({ ...good, container: { ...container, shm } }).ok).toBe(true)
+  })
+
+  test('an unknown key in it answers a warning and loads', () => {
+    expect(parseManifest({ ...good, container: { ...container, gpu: true } })).toStrictEqual({
+      ok: true,
+      manifest: { ...good, views: [], panels: [], container },
+      warnings: ['container.gpu is not known to this MOLDA and is left out']
+    })
   })
 })

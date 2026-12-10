@@ -271,7 +271,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
 
   const startEngine = (spec: Parameters<Engines['start']>[1]) => {
     check()
-    return parts.engines.start(id, { ...spec, cwd: spec.cwd ?? dir })
+    return parts.engines.start(id, { ...spec, cwd: spec.cwd ?? dir }, dir)
   }
 
   const register = (tool: ToolDef): void => {
@@ -577,7 +577,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
       },
       environment: async () => {
         check()
-        return parts.engines.environment(id, dir)
+        return parts.engines.environmentOf(id, dir)
       },
       sync: async (spec, say, signal) => {
         check()
@@ -586,6 +586,14 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
       uv: async () => {
         check()
         return parts.engines.uv()
+      },
+      where: () => {
+        check()
+        return parts.engines.where(id)
+      },
+      runtime: async () => {
+        check()
+        return parts.engines.runtimeState()
       }
     },
     log: (message) => {

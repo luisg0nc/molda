@@ -5,19 +5,39 @@
 // Nothing an environment keeps names the toolkit's folder, which may be another at the next start (an AppImage is
 // mounted at a new path each time): the engine's own project is never installed there, and is run from its source
 // through `PYTHONPATH`.
+//
+// Where the person chose a container for a toolkit and its manifest offers one for this platform, its engines run in
+// that image instead (`container.ts`): each is one `run` of Docker's or Podman's CLI, whose client is the process held
+// here, and the container is ended by its name, since ending the client does not end it. Its environment is the image,
+// which is pulled only by `sync`, the person's press.
 
 import { type ChildProcessWithoutNullStreams, execFile, spawn, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { PassThrough } from 'node:stream'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { Engine, MainHost } from '@molda/sdk'
+import type { ContainerPlatform, Engine, MainHost } from '@molda/sdk'
 import pinned from '../../../../scripts/uv.json'
 import { APP, APP_TITLE } from '../../shared/app'
 import { environmentsDir } from '../paths'
 import { withoutSession } from '../sessions/agentEnv'
 import { said, within } from '../../shared/within'
+import {
+  type ContainerOffer,
+  containerName,
+  handedProblem,
+  imageVerdict,
+  type MountPlaces,
+  mountsFor,
+  platformOf,
+  RUN_LABEL,
+  type Runtime,
+  runArgs,
+  runtimeOf
+} from './container'
 
-type Spec = { command: string[]; cwd?: string; env?: Record<string, string> }
+type Spec = { command: string[]; cwd?: string; env?: Record<string, string>; reads?: string[]; writes?: string[] }
 type PythonSpec = Parameters<MainHost['engine']['python']>[0]
 
 /** Time to leave once its input is closed, and again once it is asked to. */
@@ -36,6 +56,19 @@ const LOCK = 'uv.lock'
 const UV_MS = 3000
 /** The lines of what uv said that a failed sync keeps, the newest. */
 const KEPT_LINES = 4
+
+/** The file in an environment's folder that says which Python project the toolkit's image was pulled for. */
+const CONTAINER_MARKER = `${APP.name}-container.json`
+/** Where an image keeps its environment, inside it. */
+const IMAGE_ENV = '/opt/venv'
+const IMAGE_PYTHON = `${IMAGE_ENV}/bin/python`
+/** How long the runtime has to say its version, and then to answer a question of it or to kill a container by name. */
+const RUNTIME_VERSION_MS = 3000
+const RUNTIME_ASK_MS = 5000
+/** How long the sweep at a start may take, all told. */
+const SWEEP_MS = 10_000
+/** The folder under a toolkit's cache that is its container's home. */
+const CONTAINER_HOME = '_home'
 
 /** The version of the uv that comes with the app, which `scripts/fetch-uv.mjs` fetches. */
 export const BUNDLED_UV_VERSION: string = pinned.version
@@ -97,6 +130,32 @@ export interface EnginesOptions {
   uvMs?: number
   /** The uv that came with the app (`bundledUv` of `paths.ts`); none when not said. */
   bundled?: () => string | null
+  /** The image `owner`'s engines run in: where the person chose a container and the manifest offers one here; else null. */
+  containerFor?: (owner: string) => ContainerOffer | null
+  /** What `owner`'s container mounts, beside its folder and what a call names. */
+  placesFor?: (owner: string) => Omit<MountPlaces, 'toolkitDir' | 'toolkitId'>
+  /** The runtime's command line, in place of looking for `docker` and then `podman` on `PATH`: the stand-in under test. */
+  runtimeCommand?: string[]
+  /** This run's id, the value of the label of every container it starts. A new one when not said. */
+  runId?: string
+  /** The person's home folder, which no container is handed whole. */
+  home?: string
+  /** This computer's platform for images. */
+  platform?: ContainerPlatform | null
+}
+
+/** What `Engines.runtimeState` says of the runtime: found, and whether it answers now. */
+export type RuntimeState =
+  | { found: false }
+  | { found: true; kind: Runtime['kind']; version?: string; usable: boolean; problem?: string }
+
+/** The toolkit's environment where it is an image: `environment` of the SDK. */
+export interface ImageEnvironment {
+  made: boolean
+  current: boolean
+  dir: string
+  problem?: string
+  image?: { ref: string; megabytes?: number; bytes?: number }
 }
 
 /** What this file needs of what it runs: an engine, or a run of uv. */
@@ -126,13 +185,17 @@ function signalGroup(child: ChildProcessWithoutNullStreams, name: NodeJS.Signals
 /** Why a start failed, of a command that never ran. */
 const notStarted = (command: string, e: NodeJS.ErrnoException): string => (e.code === 'ENOENT' ? `${command} was not found` : e.message)
 
-/** Asks a child to go: its input is closed, then its group is asked to end, then it is killed. */
-async function endGroup(child: ChildProcessWithoutNullStreams, closed: Promise<unknown>): Promise<void> {
+/**
+ * Asks a child to go: its input is closed, then its group is asked to end, then it is killed. `last`, where there is
+ * one, is what kills it in place of a SIGKILL of the group, which comes after it all the same: a container by its name.
+ */
+async function endGroup(child: ChildProcessWithoutNullStreams, closed: Promise<unknown>, last?: () => Promise<void>): Promise<void> {
   const goneWithin = async (ms: number): Promise<boolean> => (await within(closed.then(() => true), ms)) !== null
   child.stdin.end()
   if (await goneWithin(LEAVE_GRACE_MS)) return
   signalGroup(child, 'SIGTERM')
   if (await goneWithin(TERM_GRACE_MS)) return
+  if (last) await last()
   signalGroup(child, 'SIGKILL')
   await goneWithin(TERM_GRACE_MS)
 }
@@ -157,7 +220,11 @@ function tailOf(): { add(text: string): void; read(): string } {
  * An engine, whose pipes are the toolkit's. Nothing here reads its stdout, and its stderr is always read, so neither
  * holds the app up. It has gone when its process has: not when its pipes close, which waits for whoever reads them.
  */
-function startEngine(spec: Spec, env: Record<string, string>): Running & { engine: Engine } {
+function startEngine(
+  spec: Spec,
+  env: Record<string, string>,
+  contained?: { kill(): Promise<void>; killNow(): void; missing: string }
+): Running & { engine: Engine } {
   const [command] = spec.command
   const child = spawnLeader(spec, env)
   const tail = tailOf()
@@ -175,12 +242,14 @@ function startEngine(spec: Spec, env: Record<string, string>): Running & { engin
   child.on('error', (e: NodeJS.ErrnoException) => {
     if (child.pid !== undefined) return
     hasExited = true
-    tail.add(`could not run ${command}: ${notStarted(command, e)}\n`)
+    tail.add(contained && e.code === 'ENOENT' ? `${contained.missing}\n` : `could not run ${command}: ${notStarted(command, e)}\n`)
     leave({ code: null, signal: null })
   })
   child.on('exit', (code, signal) => {
     // What it left in its group goes now, while the group's number is still its.
     signalGroup(child, 'SIGKILL')
+    // A client ended by a signal leaves its container running: it goes by its name.
+    if (contained && signal !== null) contained.killNow()
     hasExited = true
     child.stdin.destroy()
     const how = { code, signal }
@@ -192,12 +261,14 @@ function startEngine(spec: Spec, env: Record<string, string>): Running & { engin
     })
   })
 
-  const dispose = (): Promise<void> => (disposing ??= hasExited ? closed : endGroup(child, closed))
+  const dispose = (): Promise<void> => (disposing ??= hasExited ? closed : endGroup(child, closed, contained?.kill))
   return {
     closed,
     dispose,
     kill: () => {
-      if (!hasExited) signalGroup(child, 'SIGKILL')
+      if (hasExited) return
+      contained?.killNow()
+      signalGroup(child, 'SIGKILL')
     },
     engine: { stdin: child.stdin, stdout: child.stdout, stderrTail: () => tail.read(), exited, dispose }
   }
@@ -212,14 +283,19 @@ const hashOf = (path: string): string | null => {
   }
 }
 
-const cancelled = (): Error => new Error('making the environment was cancelled')
+const cancelled = (what = 'making the environment'): Error => new Error(`${what} was cancelled`)
 
 /**
  * A run of `uv sync`, which says its lines as it goes and leads a group of its own. `done` settles when uv has gone:
  * it rejects with what uv last said when it failed, or with why it could not be run, and as cancelled when it was
  * ended, whatever it answered.
  */
-function runSync(command: string[], env: Record<string, string>, say: (line: string) => void): Running & { done: Promise<void> } {
+function runSync(
+  command: string[],
+  env: Record<string, string>,
+  say: (line: string) => void,
+  { program, doing }: { program: string; doing: string } = { program: 'uv', doing: 'making the environment' }
+): Running & { done: Promise<void> } {
   const child = spawnLeader({ command }, env)
   const tail: string[] = []
   let ended = false
@@ -251,14 +327,14 @@ function runSync(command: string[], env: Record<string, string>, say: (line: str
       if (ended) return
       ended = true
       clearTimeout(late)
-      if (stopped) reject(cancelled())
+      if (stopped) reject(cancelled(doing))
       else if (error) reject(error)
       else resolve()
     }
     const left = (code: number | null, signal: string | null): void =>
-      end(code === 0 ? undefined : new Error(tail.join('\n') || (signal ? `uv was ended by ${signal}` : `uv stopped with status ${code}`)))
+      end(code === 0 ? undefined : new Error(tail.join('\n') || (signal ? `${program} was ended by ${signal}` : `${program} stopped with status ${code}`)))
     child.once('error', (e) => {
-      if (child.pid === undefined) end(new Error(`could not run uv: ${e.message}`))
+      if (child.pid === undefined) end(new Error(`could not run ${program}: ${e.message}`))
     })
     child.once('exit', (code, signal) => {
       // What it left in its group goes now, while the group's number is still its.
@@ -307,6 +383,73 @@ function projectIn(toolkitDir: string, project: string): string {
   return folder
 }
 
+/** An engine that never ran, for why: it has gone already, and says why in its stderr. */
+function failedEngine(words: string): Running & { engine: Engine } {
+  const stdin = new PassThrough()
+  const stdout = new PassThrough()
+  stdout.end()
+  const exited = Promise.resolve({ code: null, signal: null })
+  const closed = exited.then(() => {})
+  return { closed, dispose: () => closed, kill: () => {}, engine: { stdin, stdout, stderrTail: () => words, exited, dispose: () => closed } }
+}
+
+/** What a run of the runtime's CLI answered: whether it ended well, and what it said. */
+interface Said {
+  ok: boolean
+  found: boolean
+  stdout: string
+  stderr: string
+}
+
+/** Runs the runtime's CLI with `args`, for at most `ms`. Never rejects. */
+function askRuntime(command: string[], args: string[], env: Record<string, string>, ms: number): Promise<Said> {
+  const [program, ...before] = command
+  return new Promise((resolve) => {
+    const child = execFile(program!, [...before, ...args], { timeout: ms, killSignal: 'SIGKILL', env, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+      const code = (error as NodeJS.ErrnoException | null)?.code
+      resolve({ ok: !error, found: code !== 'ENOENT' && code !== 'EACCES', stdout: String(stdout ?? ''), stderr: String(stderr ?? '') })
+    })
+    child.stdin?.end()
+  })
+}
+
+/** The same, holding the app until it answers: for what cannot wait. */
+function askRuntimeNow(command: string[], args: string[], env: Record<string, string>, ms: number): Said {
+  const [program, ...before] = command
+  const done = spawnSync(program!, [...before, ...args], { timeout: ms, killSignal: 'SIGKILL', env, encoding: 'utf8' })
+  const code = (done.error as NodeJS.ErrnoException | undefined)?.code
+  return { ok: !done.error && done.status === 0, found: code !== 'ENOENT' && code !== 'EACCES', stdout: done.stdout ?? '', stderr: done.stderr ?? '' }
+}
+
+/** The last line a runtime said of a failure, for the person. */
+const lastLine = (said: Said): string => (said.stderr.trim() || said.stdout.trim()).split('\n').at(-1)?.replace(/^Error:\s*/, '') ?? ''
+
+/** What `info` is asked: a word that says whether the containers run as the person. */
+const INFO_FORMAT: Record<Runtime['kind'], string> = { docker: '{{json .SecurityOptions}}', podman: '{{.Host.Security.Rootless}}' }
+
+const rootlessIn = (kind: Runtime['kind'], said: string): boolean => (kind === 'podman' ? said.trim() === 'true' : said.includes('rootless'))
+
+const RUNTIME_WORDS: Record<Runtime['kind'], string> = { docker: 'Docker', podman: 'Podman' }
+
+const NO_RUNTIME = 'No Docker or Podman was found on this computer.'
+
+/** Makes `inside` under `base`, following no link on the way: a link there is refused, as `own.ts` would. */
+function makeOwn(base: string, ...inside: string[]): string {
+  let at = base
+  for (const name of inside) {
+    at = join(at, name)
+    let stat
+    try {
+      stat = lstatSync(at)
+    } catch {
+      mkdirSync(at)
+      continue
+    }
+    if (!stat.isDirectory()) throw new Error(`${name} in the project's .molda folder is a link or a file, so no engine's container is given it`)
+  }
+  return at
+}
+
 export class Engines {
   /** By owner: those that have not gone. */
   private readonly running = new Map<string, Set<Running>>()
@@ -319,8 +462,30 @@ export class Engines {
   /** The uv chosen at the last look; none before the first. */
   private chosen?: string
   private readonly syncedListeners = new Set<(owner: string) => void>()
+  /** The runtime found, kept for the run once there is one. */
+  private found?: Runtime
+  /** The project of each owner's container that a mount names, for a project's close. */
+  private readonly mounting = new Map<Running, string | null>()
+  /** The Python project of each owner's engine, as a call named it last. */
+  private readonly projects = new Map<string, string>()
+  /** Each image and lock hash found to match at a start: an image by its digest never changes, so it is asked once a run. */
+  private readonly matched = new Set<string>()
+  /** The same by the same key, for an image made from another lock: a digest's labels never change, so neither does this. */
+  private readonly mismatched = new Map<string, string | null>()
+  private readonly runId: string
 
-  constructor(private readonly opts: EnginesOptions = {}) {}
+  constructor(private readonly opts: EnginesOptions = {}) {
+    this.runId = opts.runId ?? randomUUID()
+  }
+
+  /** Where `owner`'s engines run now. */
+  where(owner: string): 'native' | 'container' {
+    return this.offerOf(owner) ? 'container' : 'native'
+  }
+
+  private offerOf(owner: string): ContainerOffer | null {
+    return this.opts.containerFor?.(owner) ?? null
+  }
 
   /** Told, by its owner, of each sync that ended well: the environment is as its lock says now. */
   onSynced(cb: (owner: string) => void): () => void {
@@ -333,7 +498,8 @@ export class Engines {
     return this.all.size > 0
   }
 
-  start(owner: string, spec: Spec): Engine {
+  /** `toolkitDir`: the toolkit's folder, which its container mounts where its engine runs in one. */
+  start(owner: string, spec: Spec, toolkitDir?: string): Engine {
     if (!Array.isArray(spec.command) || !spec.command[0] || !spec.command.every((part) => typeof part === 'string')) {
       throw new Error('an engine is started with a command: a list of strings, the program first')
     }
@@ -342,9 +508,298 @@ export class Engines {
       throw new Error("engine.start takes no framing: an engine's pipes are the toolkit's to speak over. Leave `framing` out.")
     }
     this.notLeaving()
-    const started = startEngine(spec, { ...this.inherited(), ...spec.env })
+    const offer = this.offerOf(owner)
+    if (offer && toolkitDir !== undefined) return this.startContained(owner, offer, spec, toolkitDir)
+    const { reads: _r, writes: _w, ...native } = spec
+    const started = startEngine({ ...native, cwd: spec.cwd ?? toolkitDir }, { ...this.inherited(), ...spec.env })
     this.keep(owner, started)
     return started.engine
+  }
+
+  /** One `run` of the runtime: refused before it runs for what a mount cannot be. */
+  private startContained(owner: string, offer: ContainerOffer, spec: Spec, toolkitDir: string): Engine {
+    const home = this.opts.home ?? homedir()
+    const why = handedProblem(spec.reads, 'reads', home) ?? handedProblem(spec.writes, 'writes', home)
+    if (why) throw new Error(why)
+    const places = this.opts.placesFor?.(owner)
+    if (!places) throw new Error('no engine runs in a container here')
+    const runtime = this.runtimeNow()
+    if (!runtime) {
+      const failed = failedEngine(`${NO_RUNTIME} Install one, or run this toolkit's engine on this computer in the Toolkits room.`)
+      this.keep(owner, failed)
+      return failed.engine
+    }
+    const stale = this.staleImage(owner, offer, toolkitDir, runtime)
+    if (stale) {
+      const failed = failedEngine(stale)
+      this.keep(owner, failed)
+      return failed.engine
+    }
+    // Made by the person here, so that no runtime makes one as root.
+    if (places.project !== null) makeOwn(places.project, '.molda', owner)
+    mkdirSync(places.previews, { recursive: true })
+    // The shelf's own folder, made empty where it is not yet, so that what is put on it later is seen.
+    let shelf = places.shelf
+    if (shelf !== null) {
+      try {
+        mkdirSync(shelf, { recursive: true })
+      } catch {
+        shelf = null
+      }
+    }
+    const containerHome = join(places.cache, CONTAINER_HOME)
+    mkdirSync(containerHome, { recursive: true })
+    const mounts = mountsFor({ ...places, shelf, toolkitDir, toolkitId: owner }, spec.reads, spec.writes)
+    if (mounts.some(({ path }) => path.includes(':'))) throw new Error("a folder the engine's container needs has a colon in its path, which no mount can name")
+    const workdir = spec.cwd ?? toolkitDir
+    if (!mounts.some(({ path }) => isUnder(path, workdir))) throw new Error("the engine's cwd is in no folder its container is given")
+    const name = containerName(owner)
+    const env = {
+      HOME: containerHome,
+      XDG_CONFIG_HOME: join(containerHome, '.config'),
+      XDG_CACHE_HOME: join(containerHome, '.cache'),
+      XDG_DATA_HOME: join(containerHome, '.local', 'share'),
+      XDG_STATE_HOME: join(containerHome, '.local', 'state'),
+      ...spec.env
+    }
+    const uid = process.getuid?.()
+    const gid = process.getgid?.()
+    const command = runArgs({
+      runtime,
+      name,
+      runId: this.runId,
+      user: uid === undefined || gid === undefined ? null : { uid, gid },
+      offer,
+      mounts,
+      env,
+      workdir,
+      command: spec.command
+    })
+    const started = startEngine({ command }, this.inherited(), {
+      missing: `${RUNTIME_WORDS[runtime.kind]} was not found on this computer.`,
+      kill: () => this.killByName(runtime, name),
+      killNow: () => this.killByNameDetached(runtime, name)
+    })
+    this.keep(owner, started)
+    this.mounting.set(started, places.project)
+    void started.closed.then(() => this.mounting.delete(started))
+    return started.engine
+  }
+
+  /**
+   * Why `owner`'s image must not run its engine: it is here and was made from another `uv.lock` than the one of the
+   * project a call last named, in the words of the `image` check. Null where it matches, and where there is nothing to
+   * compare: no project named, no lock, or an image the runtime says nothing of (`--pull never` then says why). It holds
+   * the app for one `image inspect`, as `runtimeNow` does, the first time an image and a lock meet in a run: a match and a
+   * mismatch are both kept for the run by the image's digest and the lock's hash, since neither can change under them.
+   */
+  private staleImage(owner: string, offer: ContainerOffer, toolkitDir: string, runtime: Runtime): string | null {
+    const named = this.projects.get(owner) ?? this.markedProject(owner)
+    let lock: string | null = null
+    try {
+      lock = named === undefined ? null : hashOf(join(projectIn(toolkitDir, named), LOCK))
+    } catch {
+      lock = null
+    }
+    if (lock === null) return null
+    const key = `${offer.ref}\0${lock}`
+    if (this.matched.has(key)) return null
+    if (this.mismatched.has(key)) return this.mismatched.get(key) ?? null
+    const said = askRuntimeNow(runtime.command, ['image', 'inspect', offer.ref], this.inherited(), RUNTIME_ASK_MS)
+    if (!said.ok) return null
+    const verdict = imageVerdict(said.stdout, this.platform(), lock)
+    if (verdict.made && !verdict.current) {
+      this.mismatched.set(key, verdict.problem ?? null)
+      return verdict.problem ?? null
+    }
+    if (verdict.current) this.matched.add(key)
+    return null
+  }
+
+  /** Kills a container by its name, and waits for at most `RUNTIME_ASK_MS`. */
+  private async killByName(runtime: Runtime, name: string): Promise<void> {
+    await askRuntime(runtime.command, ['kill', name], this.inherited(), RUNTIME_ASK_MS)
+  }
+
+  /** The same, for a quit that cannot wait: the kill goes on by itself, after the app too. */
+  private killByNameDetached(runtime: Runtime, name: string): void {
+    const [program, ...before] = runtime.command
+    try {
+      const child = spawn(program!, [...before, 'kill', name], { detached: true, stdio: 'ignore', env: this.inherited() })
+      child.on('error', () => {})
+      child.unref()
+    } catch {
+      // Nothing more can be done for it now: the next start's sweep removes it.
+    }
+  }
+
+  /**
+   * Ends the containers that mount no project or another than the one in `dir`, which has just opened: a container's
+   * mounts are fixed when it starts, so such an engine would not see it. The toolkit starts a new one when it next asks.
+   * It answers whose they were, as `projectClosed` does: one may have been under a readiness check, which is then run
+   * again, since the host cannot tell such an engine from one that is kept.
+   */
+  projectOpened(dir: string): Promise<string[]> {
+    return this.endMounting((project) => project !== dir)
+  }
+
+  /** Ends the containers that mount the project in `dir`: one is started for the project that is open. */
+  projectClosed(dir: string): Promise<string[]> {
+    return this.endMounting((project) => project === dir)
+  }
+
+  private async endMounting(which: (project: string | null) => boolean): Promise<string[]> {
+    const ended = [...this.mounting].filter(([, project]) => which(project)).map(([running]) => running)
+    const owners: string[] = []
+    for (const [owner, owned] of this.running) {
+      for (const running of ended) if (owned.delete(running) && !owners.includes(owner)) owners.push(owner)
+    }
+    await Promise.all(ended.map((running) => running.dispose()))
+    return owners
+  }
+
+  /**
+   * Removes the containers an earlier run left, by their label: a run that crashed or failed to exit ends none. It
+   * runs only where `wanted` says, so that a computer with no toolkit in a container is never asked of a runtime.
+   */
+  async sweep(): Promise<void> {
+    const work = async (): Promise<void> => {
+      const runtime = await this.runtime()
+      if (!runtime) return
+      const env = this.inherited()
+      const names = async (filter: string): Promise<string[] | null> => {
+        const said = await askRuntime(runtime.command, ['ps', '-a', '--filter', `label=${filter}`, '--format', '{{.Names}}'], env, RUNTIME_ASK_MS)
+        return said.ok ? said.stdout.split('\n').map((line) => line.trim()).filter(Boolean) : null
+      }
+      const [all, ours] = [await names(RUN_LABEL), await names(`${RUN_LABEL}=${this.runId}`)]
+      if (all === null || ours === null) return
+      const left = all.filter((name) => !ours.includes(name))
+      if (left.length > 0) await askRuntime(runtime.command, ['rm', '-f', ...left], env, RUNTIME_ASK_MS)
+    }
+    await within(work(), SWEEP_MS)
+  }
+
+  /** The runtime, looked for until one is found and then kept for the run: Docker first, then Podman. */
+  async runtime(): Promise<Runtime | null> {
+    if (this.found) return this.found
+    for (const command of this.candidates()) {
+      const said = await askRuntime(command, ['--version'], this.inherited(), RUNTIME_VERSION_MS)
+      const known = said.ok ? runtimeOf(said.stdout) : null
+      if (!known) continue
+      const info = await askRuntime(command, ['info', '--format', INFO_FORMAT[known.kind]], this.inherited(), RUNTIME_ASK_MS)
+      return this.keepRuntime(command, known, info)
+    }
+    return null
+  }
+
+  /** The same, holding the app: only before the first look, as `uvNow` does. */
+  private runtimeNow(): Runtime | null {
+    if (this.found) return this.found
+    for (const command of this.candidates()) {
+      const said = askRuntimeNow(command, ['--version'], this.inherited(), RUNTIME_VERSION_MS)
+      const known = said.ok ? runtimeOf(said.stdout) : null
+      if (!known) continue
+      const info = askRuntimeNow(command, ['info', '--format', INFO_FORMAT[known.kind]], this.inherited(), RUNTIME_ASK_MS)
+      return this.keepRuntime(command, known, info)
+    }
+    return null
+  }
+
+  private candidates(): string[][] {
+    return this.opts.runtimeCommand ? [this.opts.runtimeCommand] : [['docker'], ['podman']]
+  }
+
+  /** Rootless Podman unless its info says otherwise, rootful Docker unless its info says rootless. */
+  private keepRuntime(command: string[], known: { kind: Runtime['kind']; version?: string }, info: Said): Runtime {
+    const rootless = info.ok ? rootlessIn(known.kind, info.stdout) : known.kind === 'podman'
+    return (this.found = { kind: known.kind, command, rootless, ...(known.version ? { version: known.version } : {}) })
+  }
+
+  /** The runtime, and whether it answers now: its daemon runs, or Podman is set up. */
+  async runtimeState(): Promise<RuntimeState> {
+    const runtime = await this.runtime()
+    if (!runtime) return { found: false }
+    const info = await askRuntime(runtime.command, ['info', '--format', INFO_FORMAT[runtime.kind]], this.inherited(), RUNTIME_ASK_MS)
+    if (info.ok) this.found = { ...runtime, rootless: rootlessIn(runtime.kind, info.stdout) }
+    const base = { found: true as const, kind: runtime.kind, ...(runtime.version ? { version: runtime.version } : {}) }
+    return info.ok ? { ...base, usable: true } : { ...base, usable: false, problem: `${RUNTIME_WORDS[runtime.kind]} did not answer: ${lastLine(info) || 'it gave no reason'}` }
+  }
+
+  /**
+   * `owner`'s environment as the SDK's `environment` answers it: the image where its engine runs in a container, made
+   * when present for this platform and current when made from the lock of the project a pull or a call named.
+   */
+  async environmentOf(owner: string, toolkitDir: string, project?: string): Promise<ImageEnvironment> {
+    const offer = this.offerOf(owner)
+    if (!offer) return this.environment(owner, toolkitDir)
+    const image = { ref: offer.ref, ...(offer.megabytes ? { megabytes: offer.megabytes } : {}) }
+    const named = project ?? this.projects.get(owner) ?? this.markedProject(owner)
+    let lock: string | null = null
+    try {
+      lock = named === undefined ? null : hashOf(join(projectIn(toolkitDir, named), LOCK))
+    } catch {
+      lock = null
+    }
+    const runtime = await this.runtime()
+    if (!runtime) return { made: false, current: false, dir: IMAGE_ENV, problem: NO_RUNTIME, image }
+    const said = await askRuntime(runtime.command, ['image', 'inspect', offer.ref], this.inherited(), RUNTIME_ASK_MS)
+    if (!said.ok && !/no such image|image not known|not found/i.test(said.stderr)) {
+      return { made: false, current: false, dir: IMAGE_ENV, problem: `${RUNTIME_WORDS[runtime.kind]} did not answer: ${lastLine(said) || 'it gave no reason'}`, image }
+    }
+    const verdict = imageVerdict(said.ok ? said.stdout : null, this.platform(), lock)
+    return {
+      made: verdict.made,
+      current: verdict.current,
+      dir: IMAGE_ENV,
+      ...(verdict.problem ? { problem: verdict.problem } : {}),
+      image: { ...image, ...(verdict.size !== undefined ? { bytes: verdict.size } : {}) }
+    }
+  }
+
+  private platform(): ContainerPlatform | null {
+    return this.opts.platform === undefined ? platformOf() : this.opts.platform
+  }
+
+  /** The project the last pull of `owner`'s image was for, as its marker says. */
+  private markedProject(owner: string): string | undefined {
+    try {
+      const { project } = JSON.parse(readFileSync(join(this.environmentDir(owner), CONTAINER_MARKER), 'utf8')) as { project?: unknown }
+      return typeof project === 'string' ? project : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Pulls `owner`'s image, the person's press: its lines are said as a sync's are, and `signal` ends it. */
+  private async pull(owner: string, offer: ContainerOffer, toolkitDir: string, project: string, say: (line: string) => void, signal: AbortSignal, name: string): Promise<void> {
+    const folder = projectIn(toolkitDir, project)
+    this.notLeaving()
+    const doing = 'getting the image'
+    if (signal.aborted) throw cancelled(doing)
+    if (this.syncing.has(owner)) throw new Error(`${name}'s image is being got already.`)
+    if (hashOf(join(folder, LOCK)) === null) throw new Error(`${JSON.stringify(project)} has no ${LOCK} to compare the image with`)
+    const runtime = await this.runtime()
+    if (!runtime) throw new Error(`${NO_RUNTIME} Install one, then check again.`)
+    this.projects.set(owner, project)
+    const run = runSync([...runtime.command, 'pull', offer.ref], this.inherited(), (line) => this.guard(() => say(line)), { program: RUNTIME_WORDS[runtime.kind], doing })
+    this.syncing.add(owner)
+    this.keep(owner, run)
+    const abort = (): void => run.kill()
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      await run.done
+      const dir = this.environmentDir(owner)
+      mkdirSync(dir, { recursive: true })
+      const marker = join(dir, CONTAINER_MARKER)
+      writeFileSync(`${marker}.new`, JSON.stringify({ project, ref: offer.ref }))
+      renameSync(`${marker}.new`, marker)
+    } finally {
+      signal.removeEventListener('abort', abort)
+      this.syncing.delete(owner)
+    }
+    const now = await this.environmentOf(owner, toolkitDir, project)
+    if (!now.made || !now.current) throw new Error(now.problem ?? 'The image is not as the toolkit needs it.')
+    for (const listener of this.syncedListeners) this.guard(() => listener(owner))
   }
 
   /**
@@ -380,6 +835,8 @@ export class Engines {
     signal: AbortSignal,
     name = owner
   ): Promise<void> {
+    const offer = this.offerOf(owner)
+    if (offer) return this.pull(owner, offer, toolkitDir, project, say, signal, name)
     const folder = projectIn(toolkitDir, project)
     this.notLeaving()
     if (signal.aborted) throw cancelled()
@@ -463,17 +920,27 @@ export class Engines {
   }
 
   /** `name`: what the person knows the owner by. */
-  python(owner: string, toolkitDir: string, spec: PythonSpec, name = owner): { command: string[]; env: Record<string, string> } {
-    const { project, module, args = [], sync = true } = spec
+  python(owner: string, toolkitDir: string, spec: PythonSpec, name = owner): ReturnType<MainHost['engine']['python']> {
+    const { project, module, args = [], sync = true, reads, writes } = spec
     const folder = projectIn(toolkitDir, project)
     if (!module || module.startsWith('-')) throw new Error(`${JSON.stringify(module)} is no name of a Python module`)
+    const source = join(folder, 'src')
+    if (this.offerOf(owner)) {
+      // In the image: its own Python, and nothing of uv. There is nothing to sync, so `sync` says nothing here.
+      this.projects.set(owner, project)
+      return {
+        command: [IMAGE_PYTHON, '-m', module, ...args],
+        env: { PYTHONPATH: isFolder(source) ? source : folder },
+        ...(reads ? { reads } : {}),
+        ...(writes ? { writes } : {})
+      }
+    }
     const environment = this.environment(owner, toolkitDir)
     // Refused here: told to change nothing, uv still makes an empty environment where there is none.
     if (sync === false && !environment.made) {
       throw new Error(`${name}'s Python environment is not made: press Make it now in the Toolkits room.`)
     }
     const uv = this.uvNow()
-    const source = join(folder, 'src')
     return {
       command:
         sync === false

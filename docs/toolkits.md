@@ -196,6 +196,11 @@ key that a later 1.y adds and still load on an older one.
   `onChange: 'wait'`, and `BuildState.behind` names what it is behind ([A reader that waits to be
   asked](#a-reader-that-waits-to-be-asked)). MOLDA with SDK 1.1 also asks the person before a quit or a close loses a
   long build, which needs nothing of a toolkit.
+- **1.2**: a toolkit's engines may run in a container image the manifest names, `container`, where the person chooses
+  that in the Toolkits room ([In a container](#in-a-container)). `host.engine` gains `where()` and `runtime()`,
+  `python` and `start` take `reads` and `writes`, and `environment()` may answer `problem` and `image`. A readiness
+  check may carry `how`, the steps the person follows ([`host.readiness`](#hostreadiness)), and the SDK exports
+  `containerChecks`.
 
 ### Using something newer
 
@@ -240,6 +245,7 @@ detected by its presence. MOLDA doesn't tell a toolkit which SDK version it has.
 | `skill` | no | A folder inside the toolkit with one folder for each skill. |
 | `agents` | no | A folder inside the toolkit with one `<name>.md` for each sub-agent. |
 | `icon` | no | The toolkit's [logo](#the-logo), as SVG files inside the toolkit. A mistake here never stops the toolkit. |
+| `container` | no | Since 1.2: the image the toolkit's engines may run in, for the person who chooses that. See [In a container](#in-a-container). |
 
 No path may contain `..` or lead out of the toolkit. MOLDA ignores a key that isn't in this table
 [with a warning](#versions).
@@ -1694,10 +1700,12 @@ so say in your skill what a view takes.
 ### `host.readiness`
 
 A readiness check says whether what the toolkit needs is on this computer. Register it once. It returns a list of
-`{ id, label, ok, found?, fix?, action?, waitsFor?, setup? }`. The person reads `label` whether the check passed or not,
-`found` says what was there, such as a version, `fix` says what to do about a failure, and `action` puts a button
+`{ id, label, ok, found?, fix?, action?, waitsFor?, setup?, how? }`. The person reads `label` whether the check passed or
+not, `found` says what was there, such as a version, `fix` says what to do about a failure, and `action` puts a button
 beside the check (see [Readiness actions](#readiness-actions)). `setup` and `waitsFor` are for
-[first-run steps](#first-run-steps) and [checks that wait](#checks-that-wait).
+[first-run steps](#first-run-steps) and [checks that wait](#checks-that-wait). `how` (since 1.2) is what the person can
+do themselves, `{ label, intro, steps: [{ words, commands }] }`: the room folds it under the failed check, with each
+step's commands to copy. MOLDA runs none of them.
 
 ```ts
 host.readiness.register(async () => {
@@ -2111,6 +2119,112 @@ check is the place to offer to make it again.
 
 MOLDA ends your engines when it releases the toolkit and when it quits, the way `dispose()` does. It closes their
 input, signals them after 2 seconds, and kills them 2 seconds after that. Whatever an engine started goes with it.
+
+#### In a container
+
+Since 1.2 a toolkit may offer its engines in a container image. The person can then use Docker or Podman in place of
+installing the programs your engine needs. The manifest names the image:
+
+```json
+"container": {
+  "image": "ghcr.io/you/kit-engine",
+  "digests": { "linux/amd64": "sha256:…", "linux/arm64": "sha256:…" },
+  "network": false,
+  "shm": "1g",
+  "megabytes": 1200
+}
+```
+
+| Field | Required | What it is |
+|---|---|---|
+| `image` | yes | The image's address in a registry, with no tag or digest: a host with a dot, or `localhost`, an optional port, then path parts in small letters. 255 characters at most. |
+| `digests` | yes | The image's digest for each platform it is built for, `linux/amd64` and `linux/arm64`, each `sha256:` and 64 hex. MOLDA pulls and runs `image@digest` and never a tag. A computer whose platform has no digest has no choice. |
+| `network` | no | `true` if the engine has to reach the network. Without it, the engine has none. |
+| `shm` | no | The shared memory the engine needs, such as `512m` or `1g`, at most `4g`. |
+| `megabytes` | no | About how much the image is to download, a whole number from 1 to 20000. The Toolkits room says it before the person gets the image. MOLDA never asks the registry. |
+
+MOLDA leaves out a key inside `container` that it doesn't know, with a warning.
+
+The person chooses where your engines run, for each toolkit and on each computer, in the Toolkits room: "On this
+computer" or "In a container". MOLDA keeps the choice in its `config.json`, never in a project. The choice is only there
+when the manifest has a digest for this computer's platform, and "In a container" can only be chosen when Docker or
+Podman is found. A change ends your engines, as a release does, and runs your readiness checks again. It starts
+nothing. If a build of your toolkit is running or waiting, the room asks first, and a yes cancels it with no record. MOLDA never switches from one
+to the other by itself.
+
+`host.engine.where()` says which it is now, `'native'` or `'container'`. Ask it each time, in your readiness check too,
+because the person can change it while your toolkit runs. A MOLDA before 1.2 doesn't have it, and that means native.
+`host.engine.runtime()` says whether Docker or Podman was found, which one and its version, and whether it answers.
+
+In a container:
+
+- `python` returns `/opt/venv/bin/python -m <module>` with `PYTHONPATH` set as natively, and nothing of uv. `sync: false`
+  changes nothing there.
+- `start` runs its command in the image, whatever the command is: one container for each engine process. The pipes are
+  the same, so your protocol doesn't change. Where the image here was made from another `uv.lock` than that of the
+  project your last `python` or `sync` named, nothing runs: the engine ends at once, with the words of the failed check in
+  its `stderrTail()`, so a build that answers them says why.
+- `environment()` is about the image. `made` means it is here for this computer's platform, and `current` means its
+  label says it was made from your project's `uv.lock`. `problem` says why not, in words for the person, and `image`
+  gives its address, the manifest's `megabytes` and, once it is here, its size in `bytes`.
+- `sync` pulls the image by its digest, passing the runtime's lines to `say`, and rejects if the image that came was
+  made from another `uv.lock`. Nothing else pulls an image, not a start and not a build.
+- `dispose()` closes the input and sends SIGTERM as natively, and the runtime passes it on to the engine. In place of
+  the SIGKILL, it kills the container by its name. A release and a quit kill your containers by name too, and when
+  MOLDA starts it removes any container that an earlier run left behind.
+
+What MOLDA needs of the image:
+
+- The engine's Python environment at `/opt/venv`, made from the engine's `uv.lock` with `--frozen
+  --no-install-project`, and the outside programs on `PATH`, or wherever the engine already looks for them.
+- None of the engine's own code. MOLDA mounts the toolkit's folder and runs your module from there, as it does natively,
+  so a fix to the engine's code needs no new image. A change to what it depends on does.
+- The label `me.luisg.molda.lock`, the SHA-256 of the `uv.lock` it was made from. MOLDA compares it with your toolkit's,
+  and a difference is a failed check with words. The engine never runs on another environment without the person knowing.
+- No entrypoint, and no fixed user. MOLDA runs it as the person (`--user` with Docker, `--userns=keep-id` with rootless
+  Podman), so what the engine writes is theirs, and gives it a `HOME` of its own in your toolkit's cache folder.
+
+A release of your toolkit builds the image, writes its digests and `megabytes` into `toolkit.json`, and then packs.
+
+MOLDA mounts each of these at the same path it has outside, so no path your protocol passes changes:
+
+| Path | Mode |
+|---|---|
+| The toolkit's folder | read-only |
+| The open project's folder | read-only |
+| `<project>/.molda/<toolkit id>/`: your storage, your builds' `out`, your export sets | read-write |
+| Your [cache folder](#hostcache), where the container's `HOME` is | read-write |
+| The folder of a preview's `out` | read-write |
+| The [shelf's](#shelf-entries) folder | read-only |
+
+Name anything else at the call. `python` and `start` take `reads` and `writes`, each a list of whole paths that exist,
+mounted read-only and read-write. MOLDA refuses a path with a colon or with a link anywhere on the way, the home folder
+and a folder that holds it.
+Natively the two lists do nothing. For the engine, a path outside the mounts isn't there. An engine started while a
+project is open is mounted with that project, and MOLDA ends it when the project closes. One started with no project
+open, or for another project, ends when a project opens, so start it again when you next need it. The engine has no
+display and no GPU, and no network unless the manifest says `network`.
+
+MOLDA registers no readiness check for your toolkit. In a container your check stops asking about uv and asks about
+the image. The SDK's `containerChecks` gives the two checks a toolkit needs there:
+
+```ts
+import { containerChecks } from '@molda/sdk'
+
+host.readiness.register(async () => [...(await containerChecks(host, { imageAction: 'get-image' })), ...(await myChecks())])
+host.readiness.onAction('get-image', (say, signal) => host.engine.sync({ project: 'engine' }, say, signal))
+```
+
+Natively it answers no check. In a container it answers `container`, which passes while Docker or Podman is here and
+answers, and otherwise fails with a `how` that has the commands to install or start one. Given `imageAction`, it
+answers `image` too. That one is a [first-run step](#first-run-steps) while the image isn't here, and its button says
+"Get the image, about 1,200 MB" where the manifest gives `megabytes`. It fails when the image was made from another
+`uv.lock`. Checks that ask your engine what it finds don't change: the engine answers them from inside the image.
+
+A build's line in its record says where its engines ran, `native` or `container:` and 12 hex of the image's digest.
+Its row in the window says "in a container" when it ran in another one than the newest good build did.
+
+A container keeps what the engine sees tidy. It is not a sandbox ([Trust](#trust)).
 
 ### `host.log`
 
@@ -2924,6 +3038,10 @@ A name in capitals is the constant in MOLDA's source. A later 1.y may make a lim
 | `build_wait` | 60 s unless it says, 120 s at most |
 | An engine asked to go: after its input closes, and again after the signal | 2 s each |
 | `uv --version` (`host.engine.uv`), for each uv it asks | 3 s |
+| A container runtime's `--version`, `docker` then `podman` | 3 s each |
+| Asking that runtime anything else: `info`, `image inspect`, a kill by name, each | 5 s |
+| Removing the containers an earlier run left behind, at start | 10 s |
+| A pull of an engine's image (`host.engine.sync` in a container) | none; the person can cancel it |
 | A UI module's `activate` (the import with it) | 10 s |
 | `host.call`, from a toolkit's UI to its main side | 30 s |
 | A kind's `create` (`CREATE_TIMEOUT_MS`) | 30 s |
@@ -3226,4 +3344,5 @@ yourself, "Remove" deletes the link and leaves your folder alone.
 ## Trust
 
 A toolkit is trusted code, like an editor extension. Its main module and engines run with your rights, and MOLDA does
-not sandbox them. Add only toolkits you trust.
+not sandbox them. Add only toolkits you trust. An engine in a container runs as you and sees only what MOLDA mounts, but
+that keeps things tidy and is no sandbox either.

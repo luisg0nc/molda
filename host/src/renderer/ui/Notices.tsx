@@ -1,7 +1,8 @@
 import type { Notice, NoticeHow } from '../../shared/notice'
 import { shownWords } from '../state/home'
 
-function How({ label, intro, steps }: NoticeHow) {
+/** What the person can do themselves, folded under its label: a notice's, and a check's in the Toolkits room. */
+export function How({ label, intro, steps }: NoticeHow) {
   return (
     <details className="notice-how">
       <summary>{label}</summary>

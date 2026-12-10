@@ -233,6 +233,27 @@ describe("the toolkit's version", () => {
   })
 })
 
+describe('where its engines ran', () => {
+  test("is written on each record's line as the build began, and read back by number", async () => {
+    let where = 'native'
+    builds = makeBuilds({ toolkitWhere: (id) => (id === 'kit' ? where : undefined) })
+    await list('todo')
+    await builds.start(project)
+    await flush()
+    // The person moves it while the build runs: that build ran where it began.
+    where = 'container:0123456789ab'
+    await calls.splice(0)[0]!.end()
+    await save('todo')
+    await flush(SETTLE_MS)
+    await calls.splice(0)[0]!.end()
+    await builds.writing()
+    const lines = readFileSync(join(project.dir, '.molda', 'builds', 'todo.jsonl'), 'utf8').trim().split('\n')
+    expect(lines.map((line) => (JSON.parse(line) as { where?: string }).where)).toEqual(['native', 'container:0123456789ab'])
+    expect([builds.whereOf('todo', 1), builds.whereOf('todo', 2), builds.whereOf('../x', 1)]).toEqual(['native', 'container:0123456789ab', undefined])
+    for (const one of records()) expect(one).not.toHaveProperty('where')
+  })
+})
+
 describe('a newest good build of another version of the toolkit', () => {
   let version: string | undefined
 
@@ -1431,6 +1452,36 @@ describe('what the window is told of builds', () => {
     await flush(300)
     await calls[0].end({ ok: true, verdict: 'nothing to draw' })
     expect(builds.scene(project.id, 'todo')).toBeNull()
+  })
+})
+
+describe("a toolkit's builds stopped, as a change of where its engines run does", () => {
+  test('one that runs, of a kind that is not long, leaves no record, and nothing builds until a change', async () => {
+    await opened('todo')
+    await save('todo')
+    await flush(SETTLE_MS)
+    const call = calls.shift()!
+    builds.stopToolkit(project.id, 'kit')
+    expect(call.signal.aborted).toBe(true)
+    expect(builds.underWay(project.id)).toEqual([])
+    await call.end()
+    await flush(60_000)
+    expect(calls).toEqual([])
+    expect(numbers()).toEqual([1])
+    await save('todo')
+    await flush(SETTLE_MS)
+    expect(calls.map((one) => one.number)).toEqual([2])
+  })
+
+  test('one on its way does not start, and another toolkit or project is not touched', async () => {
+    await opened('todo')
+    await save('todo')
+    builds.stopToolkit(project.id, 'other')
+    builds.stopToolkit('another-project', 'kit')
+    builds.stopToolkit(project.id, 'kit')
+    await flush(60_000)
+    expect(calls).toEqual([])
+    expect(numbers()).toEqual([1])
   })
 })
 

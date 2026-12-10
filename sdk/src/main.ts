@@ -48,6 +48,12 @@ export interface ReadinessCheck {
    * toolkit is not set up yet rather than that it failed. It needs an `action`: without one it is ignored.
    */
   setup?: true
+  /**
+   * What the person can do about it themselves, folded under the check until they ask (Since 1.2): a label, a line of
+   * what is wrong, and steps, each with the commands they run as they stand, which the room offers to copy. MOLDA runs
+   * none of them. One that is not whole is left out, and the check stands without it.
+   */
+  how?: { label: string; intro: string; steps: Array<{ words: string; commands: string }> }
 }
 
 /** What a tool answers the agent. */
@@ -123,7 +129,8 @@ export interface Engine {
   readonly exited: Promise<{ code: number | null; signal: string | null }>
   /**
    * Ends it: its input is closed; one still there after 2 s has its group sent SIGTERM, and after 2 s more SIGKILL.
-   * Resolves once it has gone, or at the latest 2 s after the SIGKILL.
+   * Resolves once it has gone, or at the latest 2 s after the SIGKILL. In a container the SIGTERM is passed on to the
+   * engine, and in place of the SIGKILL the container is killed by its name (5 s at most), then its client.
    */
   dispose(): Promise<void>
 }
@@ -913,8 +920,21 @@ export interface MainHost {
      * the toolkit's folder when not said. `env` is added to the environment the app itself has, less what is only the
      * app's own. It throws for a command that is no list of strings, once the toolkit is released and while the app
      * quits; a program that cannot be run does not throw, and `Engine.exited` and `Engine.stderrTail` say it.
+     *
+     * Where the engine runs in a container (`where`, SDK 1.2) the command is run in the toolkit's image, as one `run` of
+     * Docker or Podman: with the person's user, no network unless the manifest's `container` says so, its home under the
+     * toolkit's cache folder, and `env` as its whole environment beside that home. It sees the toolkit's folder, the open
+     * project's folder (read only), the toolkit's folder in its `.molda/` and its cache folder, each at the path it has
+     * here, and what `reads` (read only) and `writes` name, whole paths of files or folders, each mounted at its own path.
+     * Since 1.2. One of those that is not there, is a link or is the home folder or holds
+     * it makes `start` throw before anything runs, in words that name it by its place in the list. Natively both are
+     * passed over. A container's engine is mounted with the project that was open when it started, so MOLDA ends it when
+     * that project closes. One started with no project open, or for another project than the one that opens, is ended
+     * when a project opens; start it again when you next need it. An engine started in an image that was made from
+     * another `uv.lock` than the project's your last `python` or `sync` named runs nothing: it ends at once, and
+     * `stderrTail()` says why.
      */
-    start(spec: { command: string[]; cwd?: string; env?: Record<string, string> }): Engine
+    start(spec: { command: string[]; cwd?: string; env?: Record<string, string>; reads?: string[]; writes?: string[] }): Engine
     /**
      * The command and environment, for `start`, that run a Python module of the toolkit with uv, in the toolkit's own
      * environment on this computer, which is outside its folder. Pass both to `start`. `project` is the Python
@@ -930,14 +950,35 @@ export interface MainHost {
      * person to make it, instead of letting uv make an empty one. One that is made but not current is run as it is. Its
      * environment also sets `UV_OFFLINE=1`, so uv does not reach the network, in this command or in one the engine
      * runs.
+     *
+     * In a container (SDK 1.2) the answer runs the module with the image's own Python, `/opt/venv/bin/python`, with
+     * `PYTHONPATH` as above and nothing of uv: `sync` is passed over, since there is nothing to sync. `reads` and
+     * `writes` are handed back in the answer, for `start`.
      */
-    python(spec: { project: string; module: string; args?: string[]; sync?: boolean }): { command: string[]; env: Record<string, string> }
+    python(spec: { project: string; module: string; args?: string[]; sync?: boolean; reads?: string[]; writes?: string[] }): {
+      command: string[]
+      env: Record<string, string>
+      reads?: string[]
+      writes?: string[]
+    }
     /**
      * The toolkit's own environment on this computer, and its folder. `made`: `sync` has ended well there, and no later
      * one is under way or ended otherwise. `current`: the `uv.lock` it was synced from is still what it was then. It is
      * kept when the toolkit is removed.
+     *
+     * In a container (SDK 1.2) it is the image: `made` while it is here for this computer's platform, `current` while it
+     * was made from the `uv.lock` of the project the last `sync` or `python` named (its label `me.luisg.molda.lock`), and
+     * `dir` is `/opt/venv`, inside it. `problem` says why it is not, and `image` what it is.
      */
-    environment(): Promise<{ made: boolean; current: boolean; dir: string }>
+    environment(): Promise<{
+      made: boolean
+      current: boolean
+      dir: string
+      /** In a container (1.2): why it is not made or not current, for the person. */
+      problem?: string
+      /** In a container (1.2): the image, by digest, about how many megabytes the manifest says a pull is, and its size in bytes once it is here. */
+      image?: { ref: string; megabytes?: number; bytes?: number }
+    }>
     /**
      * Makes the toolkit's environment from the `uv.lock` of its Python project, with what the project depends on and
      * not the project itself: a `uv sync --frozen`, which may download packages, so it is for a person's action
@@ -945,6 +986,9 @@ export interface MainHost {
      * line uv prints. From the start until uv ends well the environment is not made. Rejects with what uv last said
      * when it fails; `signal` ends it, as do the toolkit's release and a quit. One at a time for a toolkit: another
      * meanwhile is rejected.
+     *
+     * In a container (SDK 1.2) it pulls the image instead, by its digest, saying the runtime's lines, and rejects when the
+     * image that came was made from another `uv.lock` than the project's. Nothing but this pulls an image.
      */
     sync(spec: { project: string }, say: (line: string) => void, signal: AbortSignal): Promise<void>
     /**
@@ -952,6 +996,17 @@ export interface MainHost {
      * and true, when the uv the host runs is the one that came with the app.
      */
     uv(): Promise<{ found: boolean; version?: string; bundled?: true }>
+    /**
+     * Where the toolkit's engines run on this computer (SDK 1.2): `container` where the person chose that for it in the
+     * Toolkits room and its manifest's `container` has an image for this platform, else `native`. It may change while
+     * the toolkit runs: the host then ends its engines and runs its readiness checks again, so a check asks it each time.
+     */
+    where?(): 'native' | 'container'
+    /**
+     * The container runtime this computer has (SDK 1.2): Docker, else Podman, kept for the run once found. `usable`: it
+     * answers now (its daemon runs, or Podman is set up), within 5 s; `problem` says what it said where not.
+     */
+    runtime?(): Promise<{ found: false } | { found: true; kind: 'docker' | 'podman'; version?: string; usable: boolean; problem?: string }>
   }
   /** Writes a line to the app's log, under the toolkit's id. The person is not shown it in the window. */
   log(message: string): void

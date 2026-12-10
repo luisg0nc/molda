@@ -4,7 +4,8 @@
 //
 // A line also names, under `folder`, the toolkit whose folder its build had (`outs.ts`), which is not part of the
 // record: `kept`, whether that folder is there, is asked of the disk each time a record is read. And under `version`,
-// the version of the item's toolkit that was loaded when its build began, which is no part of the record either.
+// the version of the item's toolkit that was loaded when its build began, which is no part of the record either, and
+// under `where` where its engines ran (SDK 1.2): `native`, or `container:` and the first 12 hex of the image's digest.
 
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -22,13 +23,16 @@ export const MOST_RECORDS = 500
 const BUILDS = 'builds'
 
 /** A record as it is held and written. */
-type Line = BuildRecord & { folder?: string; version?: string }
+type Line = BuildRecord & { folder?: string; version?: string; where?: string }
 
 /** The name of a toolkit, as a folder's: it comes from a file in the project, and is deleted by. */
 const FOLDER_NAME = /^[a-z][a-z0-9-]{1,30}$/
 
 /** A toolkit's version, as semver writes one. It comes from a file in the project, and the window shows it. */
 const VERSION = /^[0-9A-Za-z.+-]{1,64}$/
+
+/** Where a build's engines ran, as its line says it. */
+const WHERE = /^(native|container:[0-9a-f]{12})$/
 
 interface Held {
   /** Oldest first. */
@@ -58,13 +62,14 @@ export function recordOf(line: string, item: string): Line | null {
     r.sources !== null
   if (!whole) return null
   // A line written before SDK 0.4.0 has neither: its build had no folder of its own.
-  const { folder, version, backTo, reads, cause, changed, changedMore, changedShared, alternates, shared, ...read } = r as Line
+  const { folder, version, where, backTo, reads, cause, changed, changedMore, changedShared, alternates, shared, ...read } = r as Line
   // Held to the rules a build's answer is, whole: what the window is told of them is read from here.
   const others = alternates !== undefined && alternatesProblem(alternates) === null && alternates.length > 0 ? { alternates } : {}
   const named = typeof folder === 'string' && FOLDER_NAME.test(folder) ? { folder } : {}
   const by = typeof version === 'string' && VERSION.test(version) ? { version } : {}
+  const ran = typeof where === 'string' && WHERE.test(where) ? { where } : {}
   const back = isNumber(backTo) ? { backTo } : {}
-  return { ...read, kept: false, counts: read.counts ?? countsOf(read.problems), ...others, ...back,...readOf(reads), ...causeOf(cause), ...changedOf(changed, changedMore, changedShared), ...sharedOf(shared), ...named, ...by }
+  return { ...read, kept: false, counts: read.counts ?? countsOf(read.problems), ...others, ...back,...readOf(reads), ...causeOf(cause), ...changedOf(changed, changedMore, changedShared), ...sharedOf(shared), ...named, ...by, ...ran }
 }
 
 /** The shared files a line says its build was made of, when it says them as paths with their hashes. */
@@ -151,15 +156,26 @@ export class BuildRecords {
     return this.of(item).list.findLast((one) => one.number === number)?.version
   }
 
+  /** Where the engines of a recorded build of the item ran; undefined where its line says nowhere. */
+  whereOf(item: string, number: number): string | undefined {
+    return this.of(item).list.findLast((one) => one.number === number)?.where
+  }
+
   /**
    * Keeps a record. `folder` is the id of the toolkit in whose folder the build's own was made, for one that had one,
-   * and `version` that toolkit's, as the build began. Older folders stay until `prune`, which is asked once the refs of
-   * the build before have been carried.
+   * and `version` that toolkit's, as the build began, and `where` where its engines ran. Older folders stay until
+   * `prune`, which is asked once the refs of the build before have been carried.
    */
-  add(record: BuildRecord, folder?: string, version?: string): void {
+  add(record: BuildRecord, folder?: string, version?: string, where?: string): void {
     const { item, number } = record
     const held = this.of(item)
-    const line: Line = { ...structuredClone(record), kept: folder !== undefined, ...(folder === undefined ? {} : { folder }), ...(version === undefined ? {} : { version }) }
+    const line: Line = {
+      ...structuredClone(record),
+      kept: folder !== undefined,
+      ...(folder === undefined ? {} : { folder }),
+      ...(version === undefined ? {} : { version }),
+      ...(where === undefined ? {} : { where })
+    }
     const all: Line[] = [...held.list, line]
     const kept = all.slice(-MOST_RECORDS)
     const good = all.findLast((one) => one.status === 'ok')
@@ -209,7 +225,7 @@ export class BuildRecords {
   private told(lines: Line[]): BuildRecord[] {
     // One look at the folders, however many records are asked for.
     const standing = new Map<string, Set<number>>()
-    return lines.map(({ folder, version: _version, ...record }) => {
+    return lines.map(({ folder, version: _version, where: _where, ...record }) => {
       if (folder && !standing.has(folder)) standing.set(folder, standingOuts(this.dir, folder, record.item))
       return { ...structuredClone(record), kept: folder !== undefined && standing.get(folder)!.has(record.number) }
     })

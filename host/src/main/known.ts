@@ -39,7 +39,22 @@ export interface Config {
   /** The model and effort the person chose last, for new chats on this computer (never a project's); absent is their own default. */
   agentModel?: string
   agentEffort?: Effort
+  /**
+   * Where each toolkit's engine runs on this computer, by toolkit id: only `container` is written, and a toolkit with
+   * none runs its engine here (`toolkits/container.ts`). Kept for an id with no toolkit loaded.
+   */
+  engineIn?: Record<string, 'container'>
   requireSandbox?: true
+}
+
+/** A toolkit's id, by the SDK's rule, so that no key of `engineIn` is anything else. */
+const TOOLKIT_ID = /^[a-z][a-z0-9-]{1,30}$/
+
+/** The entries of `engineIn` that are whole; null where none is. */
+function engineInOf(value: unknown): Record<string, 'container'> | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  const kept = Object.entries(value).filter(([id, where]) => TOOLKIT_ID.test(id) && where === 'container')
+  return kept.length > 0 ? (Object.fromEntries(kept) as Record<string, 'container'>) : null
 }
 
 /** A relative path would be read from wherever MOLDA itself was started. */
@@ -61,6 +76,7 @@ export function configOf(value: unknown): Config {
   }
   const foldedPanels = [...new Set((Array.isArray(file.foldedPanels) ? file.foldedPanels : []).filter(isPanelKey))].slice(-MOST_FOLDED_PANELS)
   const openStrips = [...new Set((Array.isArray(file.openStrips) ? file.openStrips : []).filter(isStripKey))].slice(-MOST_OPEN_STRIPS)
+  const engineIn = engineInOf(file.engineIn)
   return {
     projects,
     ...(wholePath(file.last) ? { last: file.last } : {}),
@@ -73,6 +89,7 @@ export function configOf(value: unknown): Config {
     ...(wholePath(file.shelf) ? { shelf: file.shelf } : {}),
     ...(typeof file.agentModel === 'string' && MODEL_NAME.test(file.agentModel) ? { agentModel: file.agentModel } : {}),
     ...(isEffort(file.agentEffort) ? { agentEffort: file.agentEffort } : {}),
+    ...(engineIn ? { engineIn } : {}),
     ...(file.requireSandbox === true ? { requireSandbox: true as const } : {})
   }
 }

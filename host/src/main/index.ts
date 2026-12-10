@@ -48,6 +48,7 @@ import { shelfTools } from './mcp/shelfTools'
 import { LibraryDesk } from './library/desk'
 import { librariesOf } from './library/registry'
 import { forgetWhenReadinessChanges } from './previews/again'
+import { PREVIEWS, WORKING } from './previews/cache'
 import { Previews } from './previews/queue'
 import { DRAW_TIMEOUT_MS, type DrawRequest, PREVIEW_SIZE } from '../shared/preview'
 import { ShelfStore } from './shelf/store'
@@ -76,6 +77,8 @@ import { listPrompts } from './sessions/prompts'
 import { KnownModels } from './sessions/models'
 import { makeTestProfile, removeTestProfileAfterExit } from './testProfile'
 import { ToolCalls } from './toolkits/calls'
+import { chosenContainer, type ContainerOffer, containerOf, type MountPlaces, platformOf, runtimeCommandOf } from './toolkits/container'
+import { engineChoice as choosingEngines } from './toolkits/engineChoice'
 import { Engines } from './toolkits/engine'
 import { Loader, type LoaderDeps } from './toolkits/loader'
 import { locate } from './toolkits/locate'
@@ -179,8 +182,20 @@ let sessions: Sessions | undefined
 let opened: Opened | undefined
 /** A line of a toolkit's, or about one, for whoever reads MOLDA's own log. */
 const toolkitLog = (id: string, message: string): void => console.error(`[${APP.name}] ${id}: ${message}`)
-/** The processes of the toolkits: none outlives the app. */
-const engines = new Engines({ bundled: () => bundledUv() })
+/** Where each toolkit's engines run, and what a container of one mounts: set once the config and the toolkits are there. */
+let engineChoice: (owner: string) => ContainerOffer | null = () => null
+let enginePlaces: (owner: string) => Omit<MountPlaces, 'toolkitDir' | 'toolkitId'> = () => {
+  throw new Error('no engine runs in a container before the start')
+}
+/** Under test, the stand-in for Docker or Podman that `MOLDA_CONTAINER_CMD` names, and with none no runtime at all. */
+const containerCommand = runtimeCommandOf(process.env, isTest)
+/** The processes of the toolkits: none outlives the app, nor any container it started. */
+const engines = new Engines({
+  bundled: () => bundledUv(),
+  containerFor: (owner) => engineChoice(owner),
+  placesFor: (owner) => enginePlaces(owner),
+  ...(containerCommand ? { runtimeCommand: containerCommand } : {})
+})
 /** The long jobs of items: their signals abort with the app. */
 const jobs = new Jobs({ log: toolkitLog })
 /** The calls of toolkits' tools under way: their signals abort with a switch and with a project that closes. */
@@ -505,6 +520,10 @@ async function start(): Promise<void> {
     },
     log: toolkitLog
   }
+  // A toolkit whose containers a project's open or close ended: a check of its may have been under one of them.
+  const checkAgain = (owners: string[]): void => {
+    for (const id of owners) void parts.readiness.runAgain(id)
+  }
   const loader = new Loader({
     hostFor: (manifest, dir) => makeMainHost(manifest, dir, parts),
     activated: (id) => activated(id, parts),
@@ -512,6 +531,23 @@ async function start(): Promise<void> {
     log: toolkitLog
   })
   toolkitLoader = loader
+  // A toolkit's engines run in its container where the person chose that on this computer and the manifest offers one
+  // for its platform; anywhere else on this computer, as they always did.
+  engineChoice = (owner) => {
+    const manifest = loader.loaded().find((one) => one.manifest.id === owner)?.manifest
+    return manifest ? chosenContainer(config.read().engineIn, manifest, platformOf()) : null
+  }
+  enginePlaces = (owner) => {
+    const shelf = shelfDir(config.read().shelf)
+    return {
+      project: opened?.project()?.dir ?? null,
+      cache: parts.cacheOf(owner),
+      previews: join(isTest ? testCacheDir(dataDir) : cacheDir(), PREVIEWS, WORKING),
+      shelf
+    }
+  }
+  // What a crash or a failed exit left running, on a computer where any toolkit is set to run in a container.
+  if (Object.keys(config.read().engineIn ?? {}).length > 0) void engines.sweep().catch((e: unknown) => console.error(e))
   const { registry, readiness } = parts
   cancelActions = () => readiness.cancelAll()
   /** What the session being started is given of the toolkits that are loaded then. */
@@ -569,6 +605,11 @@ async function start(): Promise<void> {
     items,
     toolkitName: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id,
     toolkitVersion: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.version,
+    // Where its engines run, by the image's digest where in a container: a build's line says it.
+    toolkitWhere: (id) => {
+      const offer = engines.where(id) === 'container' ? engineChoice(id) : null
+      return offer ? `container:${offer.ref.slice(offer.ref.indexOf('@sha256:') + '@sha256:'.length).slice(0, 12)}` : 'native'
+    },
     log: (line) => console.error(`[${APP.name}] ${line}`),
     // Where an item stands may be another: the window lists them again, and the checks run. `checkSoon` is made below.
     placedWithChanged: () => {
@@ -820,6 +861,8 @@ async function start(): Promise<void> {
         checker.open(project.id)
         throw e
       }
+      // A container mounts the project it was started for: its engine goes with it.
+      checkAgain(await engines.projectClosed(project.dir))
     }
   }))
   // Before `registerIpc`, so that a selection is cleared before the window is told of another project.
@@ -876,6 +919,8 @@ async function start(): Promise<void> {
   // Not waited for: the builds of a project go on behind the window. Left projects were stopped as they closed.
   holder.onChange((project) => {
     if (!project) return
+    // A container's mounts are fixed when it starts: one started with no project, or another, does not see this one.
+    void engines.projectOpened(project.dir).then(checkAgain).catch((e: unknown) => console.error(e))
     // The checks once each item has been looked at: before that no build is known. Not for a project left meanwhile.
     void building.start(project).then(() => {
       if (holder.project()?.id !== project.id) return
@@ -934,7 +979,45 @@ async function start(): Promise<void> {
   // The host's tools that have a file of their own.
   for (const tool of [...exportTools({ exporter, saved: savedExports, sessionMode: (id) => running.mode(id) }), ...shelfTools({ shelf, sessionToolkits: switchedOn, sessionMode: (id) => running.mode(id) }), ...libraryTool({ library: libraries, sessionToolkits: switchedOn })]) registry.add(tool)
   // A download is saved in the cache while it is added: under test in the run's profile.
+  /** The items of a toolkit whose builds run or wait in the open project, the one project that builds. */
+  const buildingWith = (toolkit: string): string[] => {
+    const project = opened?.project()
+    if (!project || !builds) return []
+    const mine = new Set(items.all(project).filter((item) => item.toolkit === toolkit).map((item) => item.id))
+    return builds.underWay(project.id).filter((one) => mine.has(one.item)).map((one) => one.item)
+  }
+  // Where each toolkit's engines run, as the person chooses in the Toolkits room (`toolkits/engineChoice.ts`).
+  const engineChoices = choosingEngines({
+    offer: (id) => {
+      const manifest = loader.loaded().find((one) => one.manifest.id === id)?.manifest
+      return manifest ? containerOf(manifest, platformOf()) : null
+    },
+    where: (id) => engines.where(id),
+    runtime: async () => {
+      const found = await engines.runtime()
+      return found ? { found: true as const, kind: found.kind, usable: true } : { found: false as const }
+    },
+    save: (id, where) => {
+      const { engineIn, ...rest } = config.read()
+      const next: Record<string, 'container'> = { ...engineIn }
+      if (where === 'container') next[id] = 'container'
+      else delete next[id]
+      return config.save({ ...rest, ...(Object.keys(next).length > 0 ? { engineIn: next } : {}) })
+    },
+    endEngines: (id) => engines.disposeOwner(id),
+    check: (id) => readiness.run(id),
+    building: buildingWith,
+    // Of any kind, running or on its way, with no record: the engines they ran on are about to end.
+    stopBuilds: (id) => {
+      const project = opened?.project()
+      if (project) building.stopToolkit(project.id, id)
+    },
+    // The checks that run again tell the window.
+    changed: () => {},
+    name: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id
+  })
   const desk = toolkitsDesk({
+    engines: engineChoices,
     loader, registry, readiness, into: installedToolkitsDir(), downloads: join(isTest ? testCacheDir(dataDir) : cacheDir(), 'downloads'),
     pickFolder: () => pickFolder('toolkit'), pickFile: pickArchive,
     notify: (id, text) => notices.notify(id, text)

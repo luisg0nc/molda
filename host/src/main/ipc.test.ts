@@ -73,7 +73,7 @@ let placeBeside: Mock<IpcDeps['placeBeside']>
 let itemRemoval: { removal: Mock<(project: unknown, id: string) => unknown>; remove: Mock<(project: unknown, id: string, who: unknown) => Promise<void>> }
 let createForItem: Mock<IpcDeps['createFor']>
 let newItem: Mock<IpcDeps['newItem']>
-let builds: { latest: ReturnType<typeof vi.fn>; versionOf: ReturnType<typeof vi.fn>; states: ReturnType<typeof vi.fn>; request: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; onChange: ReturnType<typeof vi.fn>; changed?: (state: unknown) => void }
+let builds: { latest: ReturnType<typeof vi.fn>; versionOf: ReturnType<typeof vi.fn>; whereOf: ReturnType<typeof vi.fn>; states: ReturnType<typeof vi.fn>; request: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; onChange: ReturnType<typeof vi.fn>; changed?: (state: unknown) => void }
 
 let jobs: { running: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; onChange: ReturnType<typeof vi.fn> }
 let jobsChanged: (projectId: string) => void
@@ -159,6 +159,7 @@ beforeEach(async () => {
     states: vi.fn((id: string) => (id ? [{ item: 'box' }] : [])),
     latest: vi.fn(() => []),
     versionOf: vi.fn(),
+    whereOf: vi.fn(),
     request: vi.fn(),
     cancel: vi.fn(),
     onChange: vi.fn((cb: (state: unknown) => void) => void (builds.changed = cb))
@@ -1000,6 +1001,16 @@ describe('builds and readiness actions', () => {
     builds.latest.mockReturnValue([{ item: 'box', number: 4, status: 'ok', verdict: 'made', kept: true }])
     builds.versionOf.mockImplementation((item: string, number: number) => (item === 'box' && number === 4 ? '1.2.0' : undefined))
     expect(await ask('builds:list', project.id, 'box')).toMatchObject([{ number: 4, toolkitVersion: '1.2.0' }])
+  })
+
+  it('a listed build says it ran in a container where the newest good one did not, by its line', async () => {
+    const project = await deps.opened.open(await folder('lamp'))
+    builds.latest.mockReturnValue([
+      { item: 'box', number: 5, status: 'failed', verdict: 'no', kept: true },
+      { item: 'box', number: 4, status: 'ok', verdict: 'made', kept: true }
+    ])
+    builds.whereOf.mockImplementation((item: string, number: number) => (item === 'box' && number === 5 ? 'container:0123456789ab' : 'native'))
+    expect(await ask('builds:list', project.id, 'box')).toMatchObject([{ number: 5, container: '0123456789ab' }, { number: 4 }])
   })
 
   it('a listed build says where it went back to', async () => {

@@ -93,6 +93,13 @@ export function BuildRow({ item, toolkit, build, pick, compare, onGoBack, cells 
   const changed = changedWords(build)
   const when = builtWhen(endedAt, now)
   const back = onGoBack && status === 'ok'
+  // Said only where it differs from the newest good build: most rows of an item ran where it did.
+  const ranIn =
+    build.container === undefined ? null : (
+      <span className="item-note" title={`Its engine ran in a container of the image ${build.container}`}>
+        in a container
+      </span>
+    )
   const outcome = (
     <>
       <span data-status={status}>{outcomeWords(build)}</span>
@@ -155,7 +162,7 @@ export function BuildRow({ item, toolkit, build, pick, compare, onGoBack, cells 
           )}
         </td>
         <td className="item-note num" data-of={build.toolkitVersion === undefined ? undefined : toolkit}>
-          {build.toolkitVersion}
+          {build.toolkitVersion} {ranIn}
         </td>
         <td className="build-cell-actions">
           <div className="build-row-foot">{actions}</div>
@@ -181,6 +188,7 @@ export function BuildRow({ item, toolkit, build, pick, compare, onGoBack, cells 
           </time>
         )}{' '}
         {build.toolkitVersion !== undefined && <span className="item-note num">{`${toolkit} ${build.toolkitVersion}`}</span>}{' '}
+        {ranIn}{' '}
         {actions}
       </div>
     </>

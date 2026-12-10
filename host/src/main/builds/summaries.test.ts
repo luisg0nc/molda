@@ -61,6 +61,16 @@ describe('the builds of an item as the window lists them', () => {
     expect('toolkitVersion' in older).toBe(false)
   })
 
+  test('say a build ran in a container, by its image, where the newest good build did not run in that one', () => {
+    const where: Record<number, string> = { 4: 'native', 3: 'container:0123456789ab', 2: 'container:0123456789ab', 1: 'native' }
+    const listed = buildSummaries([record(4), record(3, { status: 'failed' }), record(2), record(1)], [], () => undefined, (n) => where[n])
+    expect(listed.map((one) => one.container)).toEqual([undefined, '0123456789ab', '0123456789ab', undefined])
+    // Where the newest good one ran in it too, none says so; a line with none says nothing.
+    const same = buildSummaries([record(3, { status: 'failed' }), record(2), record(1)], [], () => undefined, (n) => where[n])
+    expect(same.map((one) => one.container)).toEqual([undefined, undefined, undefined])
+    expect(buildSummaries([record(2), record(1)], []).map((one) => 'container' in one)).toEqual([false, false])
+  })
+
   describe('say which item a build was made because of', () => {
     const reads = { by: 'reads' as const }
     const of = (records: BuildRecord[]) => buildSummaries(records, [])[0].readsChanged

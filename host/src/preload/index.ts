@@ -168,6 +168,7 @@ const bridge: Bridge = {
     check: (id) => invoke('toolkits:check', id),
     action: (id, actionId) => invoke('toolkits:action', id, actionId),
     cancelAction: (id) => invoke('toolkits:cancelAction', id),
+    setEngineIn: (id, where, opts) => invoke('toolkits:setEngineIn', id, where, opts),
     onActionLine: (cb) => subscribe('toolkits:actionLine', cb),
     add: (how) => invoke('toolkits:add', how),
     addFrom: (source) => invoke('toolkits:addFrom', source),

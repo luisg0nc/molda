@@ -49,6 +49,8 @@ export interface QueueDeps {
   toolkitName(id: string): string
   /** The version of the toolkit that is loaded under this id; undefined for none. */
   toolkitVersion(id: string): string | undefined
+  /** Where the toolkit's engines run now (`native`, or `container:` and 12 hex of its image's digest); undefined where not said. */
+  toolkitWhere(id: string): string | undefined
   turns: Turns
   /** A cause of these, seen now: with the turn that runs, if one does. */
   cause(by: BuildCause['by']): BuildCause
@@ -89,6 +91,8 @@ interface Run {
   item: ItemInfo
   /** The version of the item's toolkit as the build began, which its record's line says. */
   version: string | undefined
+  /** Where its engines ran, as the build began, which its record's line says. */
+  where: string | undefined
   controller: AbortController
   /** The sources as they were before the kind was called, once they are read. */
   read?: Sources
@@ -403,6 +407,25 @@ export class ItemQueue {
     return run.number
   }
 
+  /**
+   * Stops the build that runs or is on its way, of any kind, as `cancel` does a long one's: it leaves nothing, and no
+   * build follows it until a change, a new build of what it reads or a request. For a change of where the toolkit's
+   * engines run, which the build that runs would not survive.
+   */
+  stop(): void {
+    clearTimeout(this.settling)
+    this.settling = undefined
+    this.asking = undefined
+    this.due = false
+    this.why = undefined
+    this.stopped = true
+    this.deps.turns.leave(this)
+    this.cancelled = null
+    this.abort()
+    this.release(this.past.splice(0))
+    this.tell()
+  }
+
   /** How the item stands. A change of what it answers is told (`tell`), one of the loaded toolkit's version too. */
   state(): BuildState {
     const older = this.builtWith()
@@ -500,6 +523,7 @@ export class ItemQueue {
       kind: this.kind!,
       item: this.item,
       version: this.deps.toolkitVersion(this.item.toolkit),
+      where: this.deps.toolkitWhere(this.item.toolkit),
       controller: new AbortController(),
       wentBack: this.deps.records.takeWentBack(this.id),
       ...(fault === undefined ? {} : { fault }),
@@ -769,7 +793,7 @@ export class ItemQueue {
       ...changed,
       ...(Object.keys(run.reads).length === 0 ? {} : { reads: readNumbers(run.reads) })
     }
-    this.deps.records.add(record, run.out === undefined ? undefined : run.item.toolkit, run.version)
+    this.deps.records.add(record, run.out === undefined ? undefined : run.item.toolkit, run.version, run.where)
     this.deps.landed(record)
     return true
   }

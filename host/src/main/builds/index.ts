@@ -30,6 +30,8 @@ export interface BuildsDeps {
   toolkitName(id: string): string
   /** The version of the toolkit that is loaded under this id, for each record's line; undefined for none. */
   toolkitVersion?(id: string): string | undefined
+  /** Where the toolkit's engines run now, for each record's line: `native`, or `container:` and 12 hex of the image's digest. */
+  toolkitWhere?(id: string): string | undefined
   log?(line: string): void
   /** What reads an item's sources to see whether it needs a build, storing nothing. */
   sources?: typeof readSources
@@ -184,6 +186,19 @@ export class Builds {
     }
   }
 
+  /**
+   * Stops every build of the toolkit's items in the project that runs or is on its way, of any kind, with no record,
+   * and none builds again until a change, a new build of what it reads or a request: the person's yes to a change of
+   * where the toolkit's engines run. Nothing for a project that is not the one that builds.
+   */
+  stopToolkit(projectId: string, toolkit: string): void {
+    const running = this.running
+    if (running?.project.id !== projectId) return
+    for (const { item } of this.builders(running.project)) {
+      if (item.toolkit === toolkit) running.queues.get(item.id)?.stop()
+    }
+  }
+
   /** Told of each build the person cancels. */
   onCancel(fn: (projectId: string, item: string, number: number) => void): () => void {
     this.cancelListeners.add(fn)
@@ -328,6 +343,11 @@ export class Builds {
   /** The version of the toolkit that made a recorded build of the item; undefined where its line says none. */
   versionOf(itemId: string, number: number): string | undefined {
     return ITEM_ID.test(itemId) ? this.running?.records.versionOf(itemId, number) : undefined
+  }
+
+  /** Where the engines of a recorded build ran, as its line says: `native`, or `container:` and 12 hex. */
+  whereOf(itemId: string, number: number): string | undefined {
+    return ITEM_ID.test(itemId) ? this.running?.records.whereOf(itemId, number) : undefined
   }
 
   /** The number of the item's newest good build, whether or not its folder is there; null for none. */
@@ -623,6 +643,7 @@ export class Builds {
       outOfStep: () => void this.follow(),
       toolkitName: (toolkit) => this.deps.toolkitName(toolkit),
       toolkitVersion: (toolkit) => this.deps.toolkitVersion?.(toolkit),
+      toolkitWhere: (toolkit) => this.deps.toolkitWhere?.(toolkit),
       turns: this.turns,
       progress: this.progress,
       cause: (by) => this.cause(running.project.id, by),
