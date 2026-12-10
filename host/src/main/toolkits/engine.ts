@@ -468,6 +468,8 @@ export class Engines {
   private readonly mounting = new Map<Running, string | null>()
   /** The Python project of each owner's engine, as a call named it last. */
   private readonly projects = new Map<string, string>()
+  /** Each image and lock hash found to match at a start: an image by its digest never changes, so it is asked once a run. */
+  private readonly matched = new Set<string>()
   private readonly runId: string
 
   constructor(private readonly opts: EnginesOptions = {}) {
@@ -525,6 +527,12 @@ export class Engines {
       this.keep(owner, failed)
       return failed.engine
     }
+    const stale = this.staleImage(owner, offer, toolkitDir, runtime)
+    if (stale) {
+      const failed = failedEngine(stale)
+      this.keep(owner, failed)
+      return failed.engine
+    }
     // Made by the person here, so that no runtime makes one as root.
     if (places.project !== null) makeOwn(places.project, '.molda', owner)
     mkdirSync(places.previews, { recursive: true })
@@ -574,6 +582,31 @@ export class Engines {
     this.mounting.set(started, places.project)
     void started.closed.then(() => this.mounting.delete(started))
     return started.engine
+  }
+
+  /**
+   * Why `owner`'s image must not run its engine: it is here and was made from another `uv.lock` than the one of the
+   * project a call last named, in the words of the `image` check. Null where it matches, and where there is nothing to
+   * compare: no project named, no lock, or an image the runtime says nothing of (`--pull never` then says why). It holds
+   * the app for one `image inspect`, as `runtimeNow` does, the first time an image and a lock meet in a run.
+   */
+  private staleImage(owner: string, offer: ContainerOffer, toolkitDir: string, runtime: Runtime): string | null {
+    const named = this.projects.get(owner) ?? this.markedProject(owner)
+    let lock: string | null = null
+    try {
+      lock = named === undefined ? null : hashOf(join(projectIn(toolkitDir, named), LOCK))
+    } catch {
+      lock = null
+    }
+    if (lock === null) return null
+    const key = `${offer.ref}\0${lock}`
+    if (this.matched.has(key)) return null
+    const said = askRuntimeNow(runtime.command, ['image', 'inspect', offer.ref], this.inherited(), RUNTIME_ASK_MS)
+    if (!said.ok) return null
+    const verdict = imageVerdict(said.stdout, this.platform(), lock)
+    if (verdict.made && !verdict.current) return verdict.problem ?? null
+    if (verdict.current) this.matched.add(key)
+    return null
   }
 
   /** Kills a container by its name, and waits for at most `RUNTIME_ASK_MS`. */

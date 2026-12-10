@@ -2161,7 +2161,9 @@ In a container:
 - `python` returns `/opt/venv/bin/python -m <module>` with `PYTHONPATH` set as natively, and nothing of uv. `sync: false`
   changes nothing there.
 - `start` runs its command in the image, whatever the command is: one container for each engine process. The pipes are
-  the same, so your protocol doesn't change.
+  the same, so your protocol doesn't change. Where the image here was made from another `uv.lock` than that of the
+  project your last `python` or `sync` named, nothing runs: the engine ends at once, with the words of the failed check in
+  its `stderrTail()`, so a build that answers them says why.
 - `environment()` is about the image. `made` means it is here for this computer's platform, and `current` means its
   label says it was made from your project's `uv.lock`. `problem` says why not, in words for the person, and `image`
   gives its address, the manifest's `megabytes` and, once it is here, its size in `bytes`.

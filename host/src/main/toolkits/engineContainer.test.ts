@@ -173,7 +173,7 @@ describe('start in a container', () => {
   })
 
   test("python's answer, passed to start, runs in the image with its env and reads", async () => {
-    await seed({ images: { [REF]: {} } })
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: lock } } } })
     const picked = join(root, 'scan.stl')
     await writeFile(picked, 'solid')
     const spec = engines.python('kit', toolkit, { project: 'engine', module: 'kit_engine', reads: [picked] })
@@ -212,6 +212,30 @@ describe('start in a container', () => {
     expect(how.code).not.toBe(0)
     expect(engine.stderrTail()).toMatch(/No such image/)
     expect(read().images).toEqual({})
+  })
+
+  // The guide's word: the engine never runs on another environment than its uv.lock's without the person knowing.
+  test('an image made from another uv.lock than the project python named runs nothing: the engine ends, and says why as the check does', async () => {
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: 'b'.repeat(64) } } } })
+    const engine = engines.start('kit', engines.python('kit', toolkit, { project: 'engine', module: 'kit_engine' }), toolkit)
+    expect((await engine.exited).code).toBeNull()
+    expect(engine.stderrTail()).toBe("The image was made from another uv.lock than the toolkit's: update the toolkit, or get its image again.")
+    expect((read().calls ?? []).filter((call) => call[0] === 'run')).toEqual([])
+  })
+
+  test("the image's label is asked once a run while it matches, and a uv.lock changed since is refused at the next start", async () => {
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: lock } } } })
+    const runs = (): number => (read().calls ?? []).filter((call) => call[0] === 'run').length
+    const asked = (): number => (read().calls ?? []).filter((call) => call[0] === 'image' && call[1] === 'inspect').length
+    const spec = engines.python('kit', toolkit, { project: 'engine', module: 'kit_engine' })
+    await engines.start('kit', spec, toolkit).exited
+    await engines.start('kit', spec, toolkit).exited
+    expect([runs(), asked()]).toEqual([2, 1])
+    await writeFile(join(toolkit, 'engine', 'uv.lock'), 'version = 2\n')
+    const refused = engines.start('kit', spec, toolkit)
+    await refused.exited
+    expect(refused.stderrTail()).toMatch(/^The image was made from another uv\.lock/)
+    expect(runs()).toBe(2)
   })
 
   test('with no runtime, the engine ends at once and says so', async () => {
