@@ -125,11 +125,11 @@ test("the Package job's first look at the lock: an empty one makes no package, i
   }
 })
 
-// A spec that reaches into one of the lock's three, without which it would fail on a missing file or wait for a
+// A spec that reaches into one of the lock's four, without which it would fail on a missing file or wait for a
 // toolkit that never comes, says at its top that it needs it.
-test('each spec that uses torno, pino or limite says so', () => {
+test('each spec that uses torno, pino, limite or tunel says so', () => {
   const folder = join(REPOSITORY, 'host', 'e2e')
-  const uses = /toolkits\/(torno|pino|limite)\b|TOOLKITS, '(torno|pino|limite)'|MOLDA_(TORNO|PINO|LIMITE)_/g
+  const uses = /toolkits\/(torno|pino|limite|tunel)\b|TOOLKITS, '(torno|pino|limite|tunel)'|MOLDA_(TORNO|PINO|LIMITE|TUNEL)_/g
   const silent = []
   let found = 0
   for (const name of readdirSync(folder).filter((name) => name.endsWith('.spec.ts'))) {

@@ -79,6 +79,8 @@ export type AnswerResult = { ok: true; entry: Entry } | { ok: false; refusal: st
 
 /** What renaming a project answers with: done, or why not, in words for the person. */
 export type RenameResult = { ok: true } | { ok: false; problem: string }
+/** What "Move to Trash…" answers: done, or why not in words for the person; nothing is changed then. */
+export type TrashResult = { ok: true } | { ok: false; problem: string }
 
 /** Each area with a file of its own, in `bridge/`, adds its part. */
 export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBackBridge, FoldersBridge {
@@ -137,7 +139,17 @@ export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBac
     rename(dir: string, name: string): Promise<RenameResult>
     /** Takes a folder off the list. Nothing of the folder is touched. */
     forget(dir: string): Promise<void>
-    close(): Promise<void>
+    /** Puts a known project off the wall of the room into "Archived", or back. Nothing of the folder is touched. */
+    archive(dir: string, archived: boolean): Promise<void>
+    /** Shows a known project's folder in the file manager. */
+    reveal(dir: string): Promise<void>
+    /**
+     * Moves a known project's folder to the system's Trash, after the person's yes, and takes it off the list. It is
+     * refused in words for the open project, a link and a folder that is not known or not there.
+     */
+    trash(dir: string): Promise<TrashResult>
+    /** False when the person kept the project open, as when a long build of it would have been lost. */
+    close(): Promise<boolean>
     current(): Promise<ProjectInfo | null>
     onChange(cb: (p: ProjectInfo | null) => void): () => void
   }
@@ -205,6 +217,8 @@ export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBac
     onAsk(cb: (question: { id: number; kind: string; request: unknown }) => void): () => void
     /** The answer to a question; `{ error }` refuses it, in words. */
     answer(id: number, answer: unknown): void
+    /** The window has the question and shows it: said at once, for one main must know is shown (`heardMs`). */
+    heard(id: number): void
     /** The window shows this view of the open project from now on. */
     looking(projectId: string, view: string): void
     /** Selects, as Claude's, a ref Claude asked to be shown selected, now that it is shown. */

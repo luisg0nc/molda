@@ -67,6 +67,15 @@ test('each toolkit gets the workflow for the Mac of its own, from the folder nam
   }
 })
 
+// tunel runs OpenFOAM, which MOLDA's workflows do not install for the Mac: it gets the common files and no macos.yml.
+test('tunel gets the common files and no workflow for the Mac', async () => {
+  const dir = await repo('molda-toolkit-tunel', { engine: true })
+  const run = apply(dir, 'toolkit')
+  assert.equal(run.status, 0, run.stderr)
+  assert.deepEqual(await tree(dir), [...WRITTEN, 'engine/pyproject.toml', 'package.json'].sort())
+  assert.match(await readFile(join(dir, 'CONTRIBUTING.md'), 'utf8'), /https:\/\/molda\.luisg\.me\/tunel\//)
+})
+
 test('uv is named only where there is an engine', async () => {
   const dir = await repo('molda-toolkit-torno')
   assert.equal(apply(dir, 'toolkit').status, 0)

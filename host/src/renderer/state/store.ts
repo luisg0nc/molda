@@ -32,9 +32,11 @@ export interface AppState {
   notice: string | null
   /** Why a folder did not open or a project was not made, said in the Projects room. */
   problem: string | null
+  /** "Archived" of the Projects room is open. The window's, for the run. */
+  archivedOpen: boolean
 }
 
-const FIRST: AppState = { room: 'projects', project: null, known: null, summaries: null, claude: null, agentReplaced: null, starting: false, busy: false, session: null, notice: null, problem: null }
+const FIRST: AppState = { room: 'projects', project: null, known: null, summaries: null, claude: null, agentReplaced: null, starting: false, busy: false, session: null, notice: null, problem: null, archivedOpen: false }
 
 export const store: StoreApi<AppState> = createStore<AppState>(() => FIRST)
 
@@ -59,6 +61,9 @@ export const actions = {
   },
   problem(problem: string | null): void {
     store.setState({ problem: problem === null ? null : shownWords(problem) })
+  },
+  openArchived(archivedOpen: boolean): void {
+    store.setState({ archivedOpen })
   },
   /** As the window began: for tests. */
   reset(): void {

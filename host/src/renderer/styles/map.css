@@ -508,7 +508,7 @@
   color: var(--fail);
 }
 
-/* An older toolkit made the newest good build: on the item's card, and at the head of its page. */
+/* The newest good build is out of date (an older toolkit made it, or what it reads was built since): on the item's card, and at the head of its page. */
 .item-built-with {
   color: var(--warn);
   font-size: 12.5px;

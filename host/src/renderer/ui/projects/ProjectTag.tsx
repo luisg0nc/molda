@@ -1,19 +1,25 @@
 // A known project in the Projects room: its picture, or the logos of its toolkits, its name, what it holds, and at its
 // foot how it stands, in words.
 
+import { type KeyboardEvent, type MouseEvent, useRef, useState } from 'react'
 import type { RenameResult } from '../../../shared/bridge'
 import type { KnownProject } from '../../../shared/project'
 import { folderName } from '../../../shared/projectName'
 import type { ProjectSummary } from '../../../shared/projectSummary'
 import type { ToolkitState } from '../../../shared/toolkits'
 import { shownAt } from '../../state/home'
+import { hint, pressed } from '../../state/keys'
 import { ago } from '../chat/ago'
+import { Confirm } from '../Confirm'
 import { Button } from '../kit/Button'
 import { Chip } from '../kit/Chip'
 import { Tag } from '../kit/Tag'
+import { Dots } from '../map/Dots'
 import { numbered } from '../numbered'
-import { RenameProject } from '../RenameProject'
+import { Popover } from '../Popover'
+import { RenameForm } from '../RenameProject'
 import { ToolkitLogo } from '../ToolkitLogo'
+import { type ProjectAct, ProjectMenu } from './ProjectMenu'
 
 export interface ProjectTagProps {
   project: KnownProject
@@ -25,6 +31,12 @@ export interface ProjectTagProps {
   onOpen: (dir: string) => void
   onForget: (dir: string) => void
   onRename: (dir: string, name: string) => Promise<RenameResult>
+  /** Puts it off the wall into "Archived", or back. */
+  onArchive: (dir: string, archived: boolean) => void
+  /** Shows its folder in the file manager. */
+  onReveal: (dir: string) => void
+  /** Moves its folder to the Trash, which the card has asked the person about. */
+  onTrash: (dir: string) => void
   /** For tests: the time that "ago" is said from. */
   now?: number
 }
@@ -32,7 +44,7 @@ export interface ProjectTagProps {
 type State = 'missing' | 'waiting' | 'failed' | 'ready'
 
 /** How a project stands: what waits for the person comes before what failed. */
-function standing({ missing }: KnownProject, summary: ProjectSummary | undefined): { state: State; words: string } | null {
+function how({ missing }: KnownProject, summary: ProjectSummary | undefined): { state: State; words: string } | null {
   if (missing) return { state: 'missing', words: 'folder not found' }
   if (!summary) return null
   const { waiting, lastBuild } = summary
@@ -53,9 +65,35 @@ function when({ missing, openedAt }: KnownProject, summary: ProjectSummary | und
   return opened && `Opened ${opened}`
 }
 
-export function ProjectTag({ project, summary, toolkits, busy, onOpen, onForget, onRename, now = Date.now() }: ProjectTagProps) {
-  const { dir, name, missing } = project
-  const stands = standing(project, summary)
+/** What stands from the card: its menu, or what one of its choices asks. */
+type Standing = 'menu' | 'rename' | 'trash'
+
+export function ProjectTag({ project, summary, toolkits, busy, onOpen, onForget, onRename, onArchive, onReveal, onTrash, now = Date.now() }: ProjectTagProps) {
+  const { dir, name, missing, archived } = project
+  const [standing, setStanding] = useState<Standing | null>(null)
+  const dots = useRef<HTMLButtonElement>(null)
+  const anchor = dots.current
+  const put = (act: ProjectAct): void => {
+    if (act === 'rename') return setStanding('rename')
+    if (act === 'trash') return setStanding('trash')
+    setStanding(null)
+    if (act === 'reveal') onReveal(dir)
+    else if (act === 'archive') onArchive(dir, !archived)
+    else onForget(dir)
+  }
+  /** Not what is typed or pressed in what stands from the card: that is its own. */
+  const mine = (e: { target: EventTarget }): boolean => (e.target as Element).closest?.('.popover') == null
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>): void => {
+    if (missing || !mine(e) || !pressed(e, 'projects.menu')) return
+    e.preventDefault()
+    setStanding('menu')
+  }
+  const onContextMenu = (e: MouseEvent<HTMLElement>): void => {
+    if (missing || !mine(e)) return
+    e.preventDefault()
+    setStanding('menu')
+  }
+  const stands = how(project, summary)
   const tone = stands?.state === 'waiting' ? 'waiting' : stands?.state === 'failed' ? 'failed' : 'plain'
   const faces = (summary?.toolkits ?? []).map((id) => {
     const there = toolkits.find((one) => one.id === id)
@@ -63,7 +101,7 @@ export function ProjectTag({ project, summary, toolkits, busy, onOpen, onForget,
   })
   const said = when(project, summary, now)
   return (
-    <Tag as="li" tone={tone} className="project-row" data-state={stands?.state}>
+    <Tag as="li" tone={tone} className="project-row" data-state={stands?.state} onKeyDown={onKeyDown} onContextMenu={onContextMenu}>
       <button type="button" className="project-open" disabled={busy || missing} title={shownAt(dir)} onClick={() => onOpen(dir)}>
         <span className="project-pic">
           {summary?.picture ? (
@@ -91,7 +129,43 @@ export function ProjectTag({ project, summary, toolkits, busy, onOpen, onForget,
           <small className="project-when">{numbered(said)}</small>
         </span>
       </button>
-      {!missing && <RenameProject className="project-rename" name={name} rename={(next) => onRename(dir, next)} />}
+      {!missing && (
+        <>
+          <button
+            ref={dots}
+            type="button"
+            className="molda-button molda-button-quiet project-menu-button"
+            aria-haspopup="menu"
+            aria-expanded={standing === 'menu'}
+            aria-label={`Menu of ${name}`}
+            title={`Menu of ${name} (${hint('projects.menu')})`}
+            onClick={() => setStanding(standing === 'menu' ? null : 'menu')}
+          >
+            <Dots />
+          </button>
+          {standing === 'menu' && <ProjectMenu name={name} archived={archived} anchor={anchor} onChoose={put} onClose={() => setStanding((now) => (now === 'menu' ? null : now))} />}
+          {standing === 'rename' && (
+            <Popover anchor={anchor} width={290} aria-label={`Rename ${name}`} onClose={() => setStanding(null)}>
+              <RenameForm name={name} rename={(next) => onRename(dir, next)} onDone={() => setStanding(null)} />
+            </Popover>
+          )}
+          {standing === 'trash' && (
+            <Confirm
+              label={`Move ${name} to the Trash?`}
+              accept="Move to Trash"
+              cancel="Keep it"
+              anchor={anchor}
+              onAccept={() => {
+                setStanding(null)
+                onTrash(dir)
+              }}
+              onCancel={() => setStanding(null)}
+            >
+              Its folder, {shownAt(dir)}, goes to the system Trash, where you can get it back. MOLDA takes it off the list.
+            </Confirm>
+          )}
+        </>
+      )}
       {missing && (
         <Button variant="quiet" className="project-forget" aria-label={`Forget ${name}`} onClick={() => onForget(dir)}>
           Forget

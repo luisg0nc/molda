@@ -3,7 +3,7 @@
 import type { KeyboardEvent } from 'react'
 import { pressed } from '../state/keys'
 import { projects } from '../state/projects'
-import { type Room, useStore } from '../state/store'
+import { actions, type Room, useStore } from '../state/store'
 import { toolkitActions, useToolkits } from '../state/toolkits'
 import { NavLink } from './NavLink'
 import { ProjectsRoom } from './ProjectsRoom'
@@ -45,6 +45,7 @@ function KnownProjects() {
   const claude = useStore((s) => s.claude)
   const summaries = useStore((s) => s.summaries)
   const starting = useStore((s) => s.starting)
+  const archivedOpen = useStore((s) => s.archivedOpen)
   const toolkits = useToolkits((s) => s.list)
   return (
     <ProjectsRoom
@@ -58,6 +59,11 @@ function KnownProjects() {
       onOpen={(dir) => void projects.open(dir)}
       onForget={(dir) => void projects.forget(dir)}
       onRename={projects.rename}
+      onArchive={(dir, archived) => void projects.archive(dir, archived)}
+      onReveal={(dir) => void projects.reveal(dir)}
+      onTrash={(dir) => void projects.trash(dir)}
+      archivedOpen={archivedOpen}
+      onArchivedOpen={actions.openArchived}
       onNew={projects.startNew}
       onLeaveNew={projects.leaveNew}
       onPick={() => void projects.pickAndOpen()}

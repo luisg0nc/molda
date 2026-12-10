@@ -384,6 +384,11 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
         checkPick(def)
         const { atOnce } = def
         if (atOnce !== undefined && !(Number.isSafeInteger(atOnce) && atOnce >= 1)) throw new Error("a kind's atOnce is a whole number of at least 1")
+        const { limitMinutes } = def
+        if (limitMinutes !== undefined) {
+          if (!(Number.isSafeInteger(limitMinutes) && limitMinutes >= 10 && limitMinutes <= 720)) throw new Error("a kind's limitMinutes is a whole number from 10 to 720")
+          if (def.long !== true) throw new Error("a kind's limitMinutes is for a long kind alone")
+        }
         mine.kinds.set(kind, def)
       },
       get: (project, itemId) => {

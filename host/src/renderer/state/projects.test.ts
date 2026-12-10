@@ -5,7 +5,7 @@ import { connectProjects, projects } from './projects'
 import { actions, store } from './store'
 
 const lamp: ProjectInfo = { id: 'p1', dir: '/tmp/lamp', name: 'lamp' }
-const row: KnownProject = { dir: lamp.dir, name: 'lamp', openedAt: '2026-01-01T00:00:00.000Z', missing: false }
+const row: KnownProject = { dir: lamp.dir, name: 'lamp', openedAt: '2026-01-01T00:00:00.000Z', missing: false, archived: false }
 
 const summary = { dir: lamp.dir, toolkits: [], items: 0, waiting: [], lastBuild: null, picture: null }
 
@@ -26,7 +26,10 @@ beforeEach(() => {
     pickFolder: vi.fn(async () => lamp.dir),
     pickParent: vi.fn(async () => '/tmp'),
     forget: vi.fn(async () => {}),
-    close: vi.fn(async () => {}),
+    archive: vi.fn(async () => {}),
+    reveal: vi.fn(async () => {}),
+    trash: vi.fn(async () => ({ ok: true })),
+    close: vi.fn(async () => true),
     current: vi.fn(async () => null),
     onChange: vi.fn((cb: typeof changed) => ((changed = cb), () => {}))
   }
@@ -151,6 +154,42 @@ describe('the list of projects', () => {
     expect(store.getState().known).toEqual([])
   })
 
+  it('archives a project and puts it back, then reads the list again', async () => {
+    bridge.known!.mockClear()
+    await projects.archive(row.dir, true)
+    expect(bridge.archive).toHaveBeenCalledWith(row.dir, true)
+    bridge.known!.mockResolvedValue([{ ...row, archived: true }])
+    await projects.archive(row.dir, false)
+    expect(bridge.archive).toHaveBeenLastCalledWith(row.dir, false)
+    expect(bridge.known).toHaveBeenCalledTimes(2)
+    expect(store.getState().known).toEqual([{ ...row, archived: true }])
+  })
+
+  it('shows a folder in the file manager and says why where that fails', async () => {
+    await projects.reveal(row.dir)
+    expect(bridge.reveal).toHaveBeenCalledWith(row.dir)
+    bridge.reveal!.mockRejectedValue(new Error('No file manager.'))
+    await projects.reveal(row.dir)
+    expect(store.getState().problem).toBe('No file manager.')
+  })
+
+  it('moves a folder to the Trash and reads the list again, with no problem said', async () => {
+    actions.problem('Old words.')
+    bridge.known!.mockResolvedValue([])
+    await projects.trash(row.dir)
+    expect(bridge.trash).toHaveBeenCalledWith(row.dir)
+    expect(store.getState().known).toEqual([])
+    expect(store.getState().problem).toBeNull()
+  })
+
+  it('says in the room the refusal of the Trash, in main\'s words, and keeps the list', async () => {
+    bridge.trash!.mockResolvedValue({ ok: false, problem: 'Close lamp before moving it to the Trash.' })
+    bridge.known!.mockClear()
+    await projects.trash(row.dir)
+    expect(store.getState().problem).toBe('Close lamp before moving it to the Trash.')
+    expect(bridge.known).toHaveBeenCalled()
+  })
+
   it('has its summaries read again once a question is answered from the room', async () => {
     const answered = { ok: true, entry: {} }
     answer.mockResolvedValueOnce(answered)
@@ -192,5 +231,12 @@ describe('what main says', () => {
     expect(store.getState()).toMatchObject({ project: lamp, notice: 'The session would not end.' })
     await projects.close()
     expect(store.getState().project).toBeNull()
+  })
+
+  it('stays on the project when the person kept it open for its long build, with nothing said', async () => {
+    actions.openProject(lamp)
+    bridge.close!.mockResolvedValueOnce(false)
+    await projects.close()
+    expect(store.getState()).toMatchObject({ project: lamp, notice: null })
   })
 })

@@ -2,7 +2,7 @@
 //
 //   node scripts/lock-entries.mjs [--from <dir>] [<id>@<version>...]
 //
-// With no id it is torno, pino and limite at 1.0.0. An entry's addresses are always the release's. Without `--from`
+// With no id it is torno, pino, limite and tunel at 1.0.0. An entry's addresses are always the release's. Without `--from`
 // both files of each are downloaded and hashed, as the fetch downloads them; with it they are read from `<dir>` by
 // their names, which is how a lock is made before its releases are out. Other entries are kept. It is all or nothing.
 
@@ -16,7 +16,7 @@ import { download, readLock } from './fetch-toolkits.mjs'
 
 const USAGE = 'usage: node scripts/lock-entries.mjs [--from <dir>] [<id>@<version>...]'
 
-const FIRST = ['torno', 'pino', 'limite'].map((id) => ({ id, version: '1.0.0' }))
+const FIRST = ['torno', 'pino', 'limite', 'tunel'].map((id) => ({ id, version: '1.0.0' }))
 // Both become parts of an address and of a file's name.
 const NAMED = /^([a-z][a-z0-9-]{1,30})@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/
 

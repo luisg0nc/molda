@@ -41,9 +41,12 @@ const SCENES = {
   limite: { viewBox: '-4 129 648 408', drawing: critter() }
 }
 
-/** The word "Claude" as a toolkit's line holds it: with the drawing beside it, or the word alone when `on` is not. */
+/**
+ * The word "Claude" as a toolkit's line holds it: with the drawing beside it, or the word alone when `on` is not, and for
+ * a toolkit that has no drawing (tunel).
+ */
 export function mascotHTML(toolkit, on) {
-  if (!on) return 'Claude'
+  if (!on || !Object.hasOwn(SCENES, toolkit)) return 'Claude'
   const { viewBox, drawing } = SCENES[toolkit]
   return `<span class="mascot mascot-${toolkit}" data-mascot><span class="mascot-word">Claude</span><svg class="mascot-art" role="img" aria-label="Claude" viewBox="${viewBox}" focusable="false">${drawing}</svg></span>`
 }

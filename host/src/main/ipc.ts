@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import type { Mark } from '@molda/sdk'
 import { ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { type Effort, isEffort, MODEL_NAME } from '../shared/chat'
-import type { Bridge, OpenResult, RenameResult, SelectionSaid } from '../shared/bridge'
+import type { Bridge, OpenResult, RenameResult, SelectionSaid, TrashResult } from '../shared/bridge'
 import type { BriefDesk } from './brief/desk'
 import type { Builds } from './builds'
 import { MOST_RECORDS } from './builds/records'
@@ -17,7 +17,7 @@ import { type Columns, isAppliesChoice, isPanelKey, isPanelsWidth, isStripKey, M
 import { isMapZoom } from '../shared/mapZoom'
 import { isTheme, type Theme } from '../shared/theme'
 import type { AddHow, AddSource } from '../shared/toolkits'
-import { type Config, knownEntry, knownWith, knownWithout, knownZoomed, listed } from './known'
+import { type Config, knownArchived, knownEntry, knownWith, knownWithout, knownZoomed, listed } from './known'
 import { type ExportsIpcDeps, registerExportsIpc } from './ipc/exports'
 import { type FoldersDesk, registerFoldersIpc } from './ipc/folders'
 import { registerGoBackIpc } from './ipc/goBack'
@@ -30,6 +30,7 @@ import type { ItemRemoval } from './itemRemoval'
 import type { Jobs } from './jobs'
 import type { MarkStore } from './marks'
 import type { Notices } from './notices'
+import { trashProject } from './trash'
 import type { Opened } from './opened'
 import { summaries } from './brief/summary'
 import type { Pictures } from './pictures'
@@ -49,7 +50,7 @@ import type { ViewDesk } from './window'
 
 // The channels the window may ask on (src/preload/index.ts, `shared/bridge.ts`):
 //   invoked: projects:known, projects:summaries, projects:open, projects:pickFolder, projects:createWith, projects:rename,
-//            projects:pickParent, projects:forget, projects:close, projects:current, theme:get, theme:set,
+//            projects:pickParent, projects:forget, projects:archive, projects:reveal, projects:trash, projects:close, projects:current, theme:get, theme:set,
 //            layout:chatWidth, layout:setChatWidth, layout:columns,
 //            layout:setPanelsWidth, layout:setPanelFolded, layout:setApplies, layout:setStripOpen,
 //            layout:mapZoom, layout:setMapZoom,
@@ -68,7 +69,7 @@ import type { ViewDesk } from './window'
 //            items:list, items:kinds, items:create, items:createFor, items:place, items:removal, items:remove, builds:state, builds:request, builds:cancel, builds:list, builds:compare, jobs:list, jobs:cancel, toolkit:call,
 //            view:selectShown, view:resolveShow, builds:problems, goBack:plan, goBack:go, and those of `ipc/exports.ts`,
 //            which sends exports:change
-//   sent:    chat:answer, view:answer, view:looking, toolkits:answer, toolkit:uiState, notices:listen, window:minimize, window:toggleMaximize, window:close
+//   sent:    chat:answer, view:answer, view:heard, view:looking, toolkits:answer, toolkit:uiState, notices:listen, window:minimize, window:toggleMaximize, window:close
 //   to the window: projects:change, session:status, chat:item, chat:meta, chat:capabilities,
 //            toolkits:change, toolkits:ask, toolkits:actionLine, toolkits:download, builds:change, jobs:change, toolkit:event, scene:changed, selection:change, marks:change, brief:change, links:change, pictures:change, items:change, notices:notice, window:state (whoever makes the window tells it), view:ask (`window.ts`)
 // What the window names (a project, a session) is not taken at its word: a project must be the one that is open.
@@ -102,7 +103,7 @@ export interface IpcDeps {
   /** What the next prompt will say of a project's selection (`selectionSaid`). */
   selectionSaid(projectId: string): Promise<SelectionSaid>
   /** What the window answers main, the view it says it shows, and what it lets be shown (`window.ts`). */
-  views: Pick<ViewDesk, 'tellLooking' | 'selectShown'> & { takeAnswer(id: unknown, answer: unknown): void }
+  views: Pick<ViewDesk, 'tellLooking' | 'selectShown'> & { takeAnswer(id: unknown, answer: unknown): void; takeHeard(id: unknown): void }
   /** Where a show of the person's goes (`resolveShow`), by the project's file's switches, or why it is refused. */
   resolveShow(project: ProjectInfo, asked: ShowAsked): Promise<ShowResolved>
   /** The marks of the open project. */
@@ -143,6 +144,10 @@ export interface IpcDeps {
   folders: FoldersDesk
   /** Renames a known project (`rename.ts`). It rejects with why not. */
   rename(dir: string, name: unknown): Promise<void>
+  /** Shows a known project's folder in the file manager (`shell.showItemInFolder`; under test it is kept for a spec to read). */
+  reveal(path: string): void
+  /** Moves a folder to the system's Trash (`shell.trashItem`; under test it trashes nothing and keeps the path). It rejects where the Trash cannot take it. */
+  trash(path: string): Promise<void>
   /** Under test no dialog is shown, and the window may name what a toolkit is added from. */
   underTest: boolean
 }
@@ -176,7 +181,7 @@ function readShow(asked: unknown): ShowAsked | null {
   return { ...named, problem, ...(build === undefined ? {} : { build }) }
 }
 
-export function registerIpc({ opened, config, showTheme, sessions, trust, models, window, pickFolder, hostReady, toolkits, projectToolkits, uiCalls, scene, selection, selectionSaid, views, resolveShow, marks, pinOnRef, brief, createWith, pictures, notices, items, newItem, createFor, placeBeside, itemRemoval, builds, compare, goBack, jobs, exports, shelf, library, folders, rename, underTest }: IpcDeps): void {
+export function registerIpc({ opened, config, showTheme, sessions, trust, models, window, pickFolder, hostReady, toolkits, projectToolkits, uiCalls, scene, selection, selectionSaid, views, resolveShow, marks, pinOnRef, brief, createWith, pictures, notices, items, newItem, createFor, placeBeside, itemRemoval, builds, compare, goBack, jobs, exports, shelf, library, folders, rename, reveal, trash, underTest }: IpcDeps): void {
   const live = (): BrowserWindow | null => {
     const win = window()
     return win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win : null
@@ -334,6 +339,32 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
     // The one to open at the next start only while it is still on the list.
     return save({ ...rest, projects: kept, ...(last !== undefined && kept.some((p) => p.dir === last) ? { last } : {}) })
   })
+  handle('projects:archive', (dir: unknown, archived: unknown) => {
+    if (typeof archived !== 'boolean') throw new Error('Say whether to archive it or put it back.')
+    return save({ ...config.read(), projects: knownArchived(config.read().projects, String(dir), archived) })
+  })
+  // Only a folder on the list is shown.
+  handle('projects:reveal', (dir: unknown) => {
+    const entry = knownEntry(config.read().projects, String(dir))
+    if (entry) reveal(entry.dir)
+  })
+  // In the open project's turn: no project opens or closes from the first look to the list's change.
+  handle('projects:trash', (asked: unknown): Promise<TrashResult> =>
+    opened.exclusive(async () => {
+      const dir = String(asked)
+      const done = await trashProject(dir, {
+        known: () => config.read().projects.map((one) => one.dir),
+        open: () => opened.project(),
+        trash
+      })
+      if (!done.ok) return done
+      // Off the list as a forget takes it, by the very entry: its folder is gone, so no other name of it would match.
+      const { projects, last, ...rest } = config.read()
+      const kept = projects.filter((one) => one.dir !== dir)
+      await save({ ...rest, projects: kept, ...(last !== undefined && kept.some((p) => p.dir === last) ? { last } : {}) })
+      return done
+    })
+  )
   handle('projects:close', () => opened.close())
   handle('projects:current', () => opened.project())
 
@@ -403,6 +434,7 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
   selection.onChange((projectId, now) => broadcast('selection:change', { projectId, selection: now }))
 
   hear('view:answer',(id: unknown, answer: unknown) => views.takeAnswer(id, answer))
+  hear('view:heard', (id: unknown) => views.takeHeard(id))
   hear('view:looking', (id: unknown, view: unknown) => {
     const project = openProject(id)
     if (project) views.tellLooking(project.id, view)

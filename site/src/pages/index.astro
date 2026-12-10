@@ -27,7 +27,7 @@ import mono500 from '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-nor
 
 const fonts = [barlow400, barlowExt400, barlow500, barlow600, barlowExt600, barlow700, condensed700, condensedExt700, mono400, mono500]
 
-const icons = import.meta.glob('../../../toolkits/{torno,pino,limite}/icons/{torno,pino,limite}.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+const icons = import.meta.glob('../../../toolkits/{torno,pino,limite,tunel}/icons/{torno,pino,limite,tunel}.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const icon = (id: string) => icons[`../../../toolkits/${id}/icons/${id}.svg`]
 
 const { study, link } = made
@@ -114,12 +114,12 @@ const ramp = `linear-gradient(90deg, ${study.ramp.map((stop) => `${stop.colour} 
         <div class="cols">
           <div>
             <h3>Install</h3>
-            <p>An AppImage for x86-64 Linux, or a disk image for an Apple silicon Mac as a preview, with the three toolkits and uv inside. You bring Claude Code, signed in. pino needs KiCad 10, and limite needs CalculiX.</p>
+            <p>An AppImage for x86-64 Linux, or a disk image for an Apple silicon Mac as a preview, with the four toolkits and uv inside. You bring Claude Code, signed in. pino needs KiCad 10, and limite needs CalculiX.</p>
             <a class="btn primary" href="/install/">Install, step by step</a>
           </div>
           <div>
             <h3>Write a toolkit</h3>
-            <p>torno, pino and limite are toolkits, and you can write another. A toolkit is a folder with a manifest, written against <code>@molda/sdk</code>.</p>
+            <p>torno, pino, limite and tunel are toolkits, and you can write another. A toolkit is a folder with a manifest, written against <code>@molda/sdk</code>.</p>
             <a class="btn" href="/write-a-toolkit/">Read the guide</a>
           </div>
         </div>
