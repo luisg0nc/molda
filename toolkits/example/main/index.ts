@@ -41,15 +41,46 @@ async function describeNote(ref: Ref, item: ItemInfo): Promise<Description | nul
 /** An item's id, by the app's rule: nothing it takes leads out of the project's folder. */
 const ITEM_ID = /^[a-z][a-z0-9-]{0,39}$/
 
-/** What the UI's `read` is answered: the text of an item's note. */
-async function readNote(body: unknown, project: ProjectRef | null): Promise<{ text: string }> {
+/**
+ * What the UI's `read` is answered: the text of an item's note, and, from an app that reads sources (SDK 1.3), the
+ * SHA-256 of its bytes, which a change of it is made over.
+ */
+async function readNote(host: MainHost, body: unknown, project: ProjectRef | null): Promise<{ text: string; sha256?: string }> {
   const item = (body as { item?: unknown } | null)?.item
   if (typeof item !== 'string' || !ITEM_ID.test(item)) throw new Error('read takes the id of an item')
   if (!project) throw new Error('no project is open')
+  if (host.items.readSource) {
+    return host.items.readSource(project, item, 'note.md').catch((e: unknown) => {
+      throw new Error(`${item} has no note.md to read: ${e instanceof Error ? e.message : String(e)}`)
+    })
+  }
   const text = await readFile(join(project.dir, item, 'note.md'), 'utf8').catch(() => {
     throw new Error(`${item} has no note.md to read`)
   })
   return { text }
+}
+
+/** A note's text with its title, the first `# ` line, as `title`; a note with none gets one at its top. */
+export function withTitle(text: string, title: string): string {
+  return /^# .*$/m.test(text) ? text.replace(/^# .*$/m, () => `# ${title}`) : `# ${title}\n${text}`
+}
+
+/**
+ * What the UI's `retitle` does, in the press of the panel's "Set title": the note's title set to what the person
+ * typed, written by the app for them over the bytes the panel read (`was`). Nothing else of the note changes.
+ */
+async function retitle(host: MainHost, body: unknown, project: ProjectRef | null): Promise<{ sha256: string }> {
+  const { item, title, was } = (body ?? {}) as { item?: unknown; title?: unknown; was?: unknown }
+  if (typeof item !== 'string' || !ITEM_ID.test(item)) throw new Error('retitle takes the id of an item')
+  if (typeof title !== 'string' || !/^[^\r\n]{1,120}$/.test(title.trim())) throw new Error('A title is one line of 1 to 120 characters')
+  if (typeof was !== 'string') throw new Error('retitle takes the SHA-256 the panel read')
+  if (!project) throw new Error('no project is open')
+  const { readSource, writeSource } = host.items
+  if (!readSource || !writeSource) throw new Error('Setting a title here needs a MOLDA whose SDK is 1.3 or later')
+  const now = await readSource(project, item, 'note.md')
+  // The app refuses too; said here first, in the panel's words.
+  if (now.sha256 !== was) throw new Error(`${item}'s note.md changed since the panel read it: it shows it again`)
+  return writeSource(project, item, { path: 'note.md', text: withTitle(now.text, title.trim()), was })
 }
 
 /** The one shared file a note reads, by its path from the project's folder (`shared` of the kind). */
@@ -231,7 +262,9 @@ export function activate(host: MainHost): void {
   host.provide(api)
 
   // What the UI asks with `host.call('read', { item })`: the window reads no file of the project's items itself.
-  host.ui.handle('read', (body, { project }) => readNote(body, project))
+  host.ui.handle('read', (body, { project }) => readNote(host, body, project))
+  // And what it asks in the press of "Set title": the app writes the note for the person, and builds it after.
+  host.ui.handle('retitle', (body, { project }) => retitle(host, body, project))
 
   // What `look` may ask of the text view's picture. A view that registers none takes no options.
   host.views.captureOptions('note', 'text', { lines: z.number().int().min(1).max(40).optional() })

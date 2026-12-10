@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Mark, SceneControls, Selection } from '@molda/sdk'
 import { THEME_TOKENS, type Layer, type LayerContext, type LayerPointer, type SceneToolDef, type SceneToolOffer, type SceneToolState, type UiHost, type ViewContext, type ViewDef } from '@molda/sdk/ui'
-import { expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import manifest from '../toolkit.json'
 import { activate } from './index'
 
@@ -20,7 +20,18 @@ class Element {
   }
   className = ''
   type = ''
+  hidden = false
+  value = ''
+  maxLength = -1
   onclick: (() => void) | null = null
+  onsubmit: ((e: { preventDefault(): void }) => void) | null = null
+  append(...children: Element[]): void {
+    this.children.push(...children)
+  }
+  /** It and every element under it. */
+  all(): Element[] {
+    return [this, ...this.children.flatMap((child) => child.all())]
+  }
   readonly attributes: Record<string, string> = {}
   setAttribute(name: string, value: string): void {
     this.attributes[name] = value
@@ -717,12 +728,78 @@ test("no rule of its own is for a class that starts with molda-: its classes sta
 
 test.each([
   ['view', (made: ReturnType<typeof activated>) => made.mount(), ['.example-select', '.example-note']],
-  ['panel', (made: ReturnType<typeof activated>) => made.panels[0].panel.mount(made.el as unknown as HTMLElement, ctx), ['.example-lines']]
+  ['panel', (made: ReturnType<typeof activated>) => made.panels[0].panel.mount(made.el as unknown as HTMLElement, ctx), ['.example-lines', '.example-title', '.example-title-label']]
 ])('the %s brings its own rules, each for a class of its own', (_what, mount, classes) => {
   const made = activated((() => new Promise(() => {})) as UiHost['call'])
   mount(made)
   const rules = made.el.find('style').textContent
   expect([...rules.matchAll(/([^{}]+)\{/g)].map((m) => m[1]!.trim())).toEqual(classes)
   // Every class it names is on what it drew.
-  expect(made.el.children.map((child) => `.${child.className}`)).toEqual(expect.arrayContaining(classes))
+  expect(made.el.all().map((child) => `.${child.className}`)).toEqual(expect.arrayContaining(classes))
+})
+
+describe("the panel's title, which the person sets without asking Claude", () => {
+  const sha = (n: number) => String(n).repeat(64)
+  /** A panel mounted over a host whose `read` and `retitle` answer as the test says. */
+  function titled(answers: { read: Array<() => Promise<unknown>>; retitle?: () => Promise<unknown> }) {
+    const asked: Array<[string, unknown]> = []
+    const call = ((op: string, body: unknown) => {
+      asked.push([op, body])
+      if (op === 'read') return answers.read.shift()!()
+      return answers.retitle!()
+    }) as UiHost['call']
+    const made = activated(call)
+    made.panels[0].panel.mount(made.el as unknown as HTMLElement, ctx)
+    const form = made.el.find('form')
+    const field = form.all().find((one) => one.tag === 'input')!
+    const status = form.all().find((one) => one.attributes.role === 'status')!
+    const submit = () => {
+      const prevented = vi.fn()
+      form.onsubmit!({ preventDefault: prevented })
+      return prevented
+    }
+    return { asked, form, field, status, submit }
+  }
+
+  test('is shown with the title as it stands, from an app that reads sources; an older one answers no hash, and it is not', async () => {
+    const shown = titled({ read: [async () => ({ text: 'intro\n# Things to do\n', sha256: sha(1) })] })
+    expect(shown.form.hidden).toBe(true)
+    await settled()
+    expect([shown.form.hidden, shown.field.value, shown.field.maxLength]).toEqual([false, 'Things to do', 120])
+    expect(shown.form.all().find((one) => one.tag === 'button')).toMatchObject({ type: 'submit', textContent: 'Set title', className: 'molda-button' })
+
+    const old = titled({ read: [async () => ({ text: '# Things to do\n' })] })
+    await settled()
+    expect(old.form.hidden).toBe(true)
+    old.submit()
+    expect(old.asked.map(([op]) => op)).toEqual(['read'])
+  })
+
+  test("asks in the press itself, before any await, over the hash it read, and then over the one the write answered", async () => {
+    const made = titled({ read: [async () => ({ text: '# todo\n', sha256: sha(1) })], retitle: async () => ({ sha256: sha(2) }) })
+    await settled()
+    made.field.value = 'Groceries'
+    const prevented = made.submit()
+    expect(prevented).toHaveBeenCalledOnce()
+    // Asked before the handler returned.
+    expect(made.asked.at(-1)).toEqual(['retitle', { item: 'todo', title: 'Groceries', was: sha(1) }])
+    await settled()
+    expect(made.status.textContent).toBe('Set. The note builds again.')
+    made.submit()
+    expect(made.asked.at(-1)).toEqual(['retitle', { item: 'todo', title: 'Groceries', was: sha(2) }])
+  })
+
+  test("says a refusal in the app's words, and reads the note again", async () => {
+    const made = titled({
+      read: [async () => ({ text: '# todo\n', sha256: sha(1) }), async () => ({ text: '# changed\n', sha256: sha(3) })],
+      retitle: async () => {
+        throw new Error('note.md changed since it was read: nothing is written')
+      }
+    })
+    await settled()
+    made.submit()
+    await settled()
+    expect(made.status.textContent).toBe('note.md changed since it was read: nothing is written')
+    expect([made.field.value, made.asked.filter(([op]) => op === 'read')]).toEqual(['changed', [['read', { item: 'todo' }], ['read', { item: 'todo' }]]])
+  })
 })
