@@ -192,6 +192,8 @@ there or names none of those missing, those specs and the site's build fail with
   - a new item's first files, in `<project>/<item id>/`;
   - an item's source files, written back and removed when the person goes back to a build (`writeItemFiles` of
     `own.ts`, "Go back"; no tool does it);
+  - one existing source file of a toolkit's own item, replaced whole when the person changes it in that toolkit's panel
+    (`items.writeSource`, `main/sourceEdit.ts`, "A source changed in a panel"; the press is the yes, and no tool does it);
   - a shelf entry's files, copied into `<project>/<item id>/<place>/` ("The shelf"), and the `.shelf.json` of the folder
     an update of an entry was put from;
   - the shelf's own folder (`shelfDir()`, in user data unless the person chose another).
@@ -491,10 +493,12 @@ toolkit has to raise its version for this to show.
 **A build's cause** (`BuildRecord.cause`, `changed`; `cause.ts`). The host writes both and takes neither from a tool,
 the window or a build's answer; a toolkit's `note` is its only say, cut to one line of 200. A queue holds the cause of
 the newest change since its last build began; a fault the host records is `reads`, and a build that read what a Go back
-wrote is `person` whatever the watcher heard after. A source is the agent's only when a `Write` or `Edit` of its own
+or a change in a panel wrote is `person` whatever the watcher heard after (`BuildRecords.wentBack`, `personWrote`). A
+source is the agent's only when a `Write` or `Edit` of its own
 named it (`ClaudeWrites.named`, narrower than `by`: no command and no other server's tool) and no other turn runs.
 Who calls `builds.request` is `toolkits/asker.ts`'s (`AsyncLocalStorage`): `asking` marks a tool's run (`mainHost.ts`)
-and a UI handler (`uiCalls.ts`), and the mark ends with the call, so what a call leaves behind is `toolkit`. A new way
+and a UI handler (`uiCalls.ts`), with the toolkit whose UI called and whether the window made the call in the person's
+press (`pressed`, `pressedIn`), and the mark ends with the call, so what a call leaves behind is `toolkit`. A new way
 into a toolkit on somebody's behalf has to be marked there. The turn is kept as the prompt's id alone.
 
 **A build's row** (`ui/BuildRow.tsx`) is the one way a build is drawn in a list: in the Map's build list, where two are
@@ -826,6 +830,24 @@ number, whose record says `backTo`.
   `backTo` waiting for its build, and the line not yet told, are held in memory.
 - Only the first build to start after it can say `backTo`, and only if it read the sources the build gone back to had.
   When that one is cancelled, or read anything else, no build says it.
+
+## A source changed in a panel
+
+The person's change to one source of a toolkit's own item, from that toolkit's panel (SDK 1.3, `items.readSource` and
+`items.writeSource`; `main/sourceEdit.ts`). The toolkit asks; the host writes. No tool does it.
+
+- Honoured only in that toolkit's `ui.handle` handler reached by a `host.call` the window made in the person's press
+  (`inPress()` and transient activation, `renderer/toolkits/uiHost.ts`), while it runs (`pressedIn` of
+  `toolkits/asker.ts`). Anything else is refused in words; the press is the yes, with no second question.
+- One file that is there, a source by the kind's `sources` as `readSources` reads it (never a shared file, a link or one
+  left out), replaced whole with at most 2 MiB of UTF-8. Nothing is made or removed.
+- Only over the bytes the toolkit read (`was`, its SHA-256), looked at again just before the write. The bytes there go
+  into the history first (`keepBytes` of `builds/history.ts`), or nothing is written. `writeItemFiles` writes it, all or
+  nothing, in the item's held-back turn (`Builds.personWrites`, which Go back shares), so the two wait for each other.
+- Refused while the project's turn runs or waits, a job of the item runs, a long build of it runs, its toolkit is off,
+  the item has gone, and the project is not open or is being left (`Opened.leaving`). A short build is cancelled by it.
+- The build after it is `person` (`personWrote`, held as Go back's is), and the next prompt says it once (the newest 5
+  files, `MOST_TOLD`), beside Go back's line.
 
 ## Folders a toolkit knows
 

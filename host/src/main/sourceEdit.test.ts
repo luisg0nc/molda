@@ -271,18 +271,35 @@ describe('writeSource', () => {
     expect(numbers()).toEqual([1])
   })
 
-  test('refuses what came to be in the way while it waited for the item\'s own turn', async () => {
+  test('waits for a Go back of the item to end, and refuses what came in the way meanwhile', async () => {
+    const { sha256 } = await read('setup.json')
+    let let1: () => void = () => {}
+    const goingBack = builds.personWrites('box', () => new Promise<void>((resolve) => (let1 = resolve)), () => false)
+    const writing = write({ path: 'setup.json', text: 'x', was: sha256 })
+    let settledYet = false
+    void writing.catch(() => {}).finally(() => (settledYet = true))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(settledYet).toBe(false)
+    turn = true
+    let1()
+    await goingBack
+    await expect(writing).rejects.toThrow('Claude is working')
+    expect(text('setup.json')).toBe('{ "speed": 10 }\n')
+  })
+
+  test('a short build that runs is cancelled by the change, and the next is the person\'s', async () => {
     const { sha256 } = await read('setup.json')
     let let1: () => void = () => {}
     held = new Promise<void>((resolve) => (let1 = resolve))
     builds.request('box', 'request')
-    await vi.waitFor(() => expect(built).toContain(2), { timeout: 5000, interval: 10 })
-    const writing = write({ path: 'setup.json', text: 'x', was: sha256 })
-    turn = true
+    await vi.waitFor(() => expect(builds.standing('box').status).toBe('building'), { timeout: 5000, interval: 10 })
+    await write({ path: 'setup.json', text: '{ "speed": 40 }\n', was: sha256 })
     held = null
     let1()
-    await expect(writing).rejects.toThrow('Claude is working')
-    expect(text('setup.json')).toBe('{ "speed": 10 }\n')
+    await vi.waitFor(() => expect(records().at(-1)?.cause).toEqual({ by: 'person' }), { timeout: 5000, interval: 10 })
+    // The one that ran read the file before the change: it was cancelled, and took no number.
+    expect(numbers()).toEqual([1, 2])
+    expect(built).toEqual([1, 2, 2])
   })
 
   test("refuses while a long build of the item runs, which the change would lose; a short one is the change's to cancel", async () => {
