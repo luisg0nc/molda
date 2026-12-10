@@ -217,43 +217,80 @@ await MeshoptSimplifier.ready
 const meshes = []
 const add = (group, colour, mesh) => mesh.indices.length && meshes.push({ group, colour, ...mesh })
 
-// torno's parts: their triangles as built, and the exact edges torno draws. The body's two solids are two groups.
-for (const [item, groupOf] of [['body', (names) => (names.includes('floor') ? 'floor' : 'shell')], ['wing', () => 'wing']]) {
+// torno's parts: their triangles as built, and the exact edges torno draws, a mesh for each group of each item.
+/** The wheels' axles, across the car, and the tyre's inside: what is farther from its axle is tyre, the rest rim. */
+const WHEELS = { axles: [78, -72], height: 27, tyreInside: 17.6 }
+const tyreOrRim = ([x, , z]) => {
+  const axle = WHEELS.axles.reduce((best, at) => (Math.abs(x - at) < Math.abs(x - best) ? at : best))
+  return Math.hypot(x - axle, z - WHEELS.height) > WHEELS.tyreInside ? 'tyres' : 'rims'
+}
+/** The bought bodies of the chassis, which torno draws and nobody prints: the antenna's mast apart from the rest. */
+const chassisGroup = (names) => (names.includes('mast') ? 'mast' : names.some((name) => /^(battery|motor|servo|shock_)/.test(name)) ? 'bought' : 'chassis')
+/** How far thinning may move a corner of each group, in millimetres: the wheels most, since there are four alike. */
+const ERROR_MM = { shell: 0.2, wing: 0.06, chassis: 0.2, bought: 0.2, mast: 0.06, tyres: 0.6, rims: 0.5 }
+/**
+ * The groups whose own edges are too many to carry, round every lug, hole and post: their creases are drawn instead,
+ * those over `degrees` and at least `shortest` millimetres long.
+ */
+const CREASES = { tyres: [55, 2.6], rims: [45, 1.2], chassis: [40, 1.5], bought: [40, 1.5] }
+const TORNO = [
+  ['body', () => 'shell'],
+  ['wing', () => 'wing'],
+  ['chassis', chassisGroup],
+  ['wheels', () => null]
+]
+for (const [item, groupOf] of TORNO) {
   const parts = primitivesOf(join(folderOf(item), 'part.glb'), { space: 'mm-z-up', shift: placeOf(item) })
   const byGroup = new Map()
-  for (const one of parts) {
-    const group = groupOf(one.names)
-    if (!byGroup.has(group)) byGroup.set(group, { faces: [], lines: [] })
-    byGroup.get(group)[one.mode === 1 ? 'lines' : 'faces'].push(one)
+  const into = (group) => {
+    if (!byGroup.has(group)) byGroup.set(group, { points: [], indices: [], edges: [] })
+    return byGroup.get(group)
   }
-  for (const [group, { faces, lines }] of byGroup) {
-    for (const face of faces) {
-      const mesh = thin(weld(face.points, face.indices), 0.06)
-      const edges = lines.flatMap((line) => line.indices.flatMap((i) => line.points.slice(i * 3, i * 3 + 3)))
-      add(group, null, { ...mesh, edges })
+  for (const one of parts) {
+    const fixed = groupOf(one.names)
+    if (one.mode === 1) {
+      for (let s = 0; s < one.indices.length; s += 2) {
+        const [p, q] = [one.indices[s], one.indices[s + 1]].map((i) => one.points.slice(i * 3, i * 3 + 3))
+        into(fixed ?? tyreOrRim(p.map((n, k) => (n + q[k]) / 2))).edges.push(...p, ...q)
+      }
+      continue
     }
+    for (let t = 0; t < one.indices.length; t += 3) {
+      const corners = [0, 1, 2].map((k) => one.points.slice(one.indices[t + k] * 3, one.indices[t + k] * 3 + 3))
+      const bucket = into(fixed ?? tyreOrRim([0, 1, 2].map((k) => (corners[0][k] + corners[1][k] + corners[2][k]) / 3)))
+      const base = bucket.points.length / 3
+      for (const corner of corners) bucket.points.push(...corner)
+      bucket.indices.push(base, base + 1, base + 2)
+    }
+  }
+  for (const [group, { points, indices, edges }] of byGroup) {
+    const mesh = thin(weld(points, indices), ERROR_MM[group])
+    add(group, null, { ...mesh, edges: CREASES[group] ? featureEdges(mesh, ...CREASES[group]) : edges })
   }
 }
 
-// pino's board, from KiCad: the board itself apart from the parts on it, a mesh for each colour of each.
+// pino's boards, from KiCad, a mesh for each colour: the controller's board apart from the parts on it, and each of
+// the two small boards whole.
+const BOARDS = ['controller', 'radio', 'lights']
 {
-  const { nodes } = json(join(folderOf('controller'), 'board.refs.json'))
-  const found = primitivesOf(join(folderOf('controller'), 'board.glb'), { space: 'gltf', shift: placeOf('controller') })
   const buckets = new Map()
-  for (const one of found) {
-    if (one.mode !== 4) continue
-    const named = one.names.map((name) => (Object.hasOwn(nodes, name) ? nodes[name] : null)).find((ref) => ref !== null)
-    const group = named === 'board' ? 'board' : 'parts'
-    const key = `${group} ${hex(one.colour)}`
-    if (!buckets.has(key)) buckets.set(key, { group, colour: hex(one.colour), points: [], indices: [] })
-    const bucket = buckets.get(key)
-    const base = bucket.points.length / 3
-    for (const value of one.points) bucket.points.push(value)
-    for (const index of one.indices) bucket.indices.push(base + index)
+  for (const item of BOARDS) {
+    const { nodes } = json(join(folderOf(item), 'board.refs.json'))
+    for (const one of primitivesOf(join(folderOf(item), 'board.glb'), { space: 'gltf', shift: placeOf(item) })) {
+      if (one.mode !== 4) continue
+      const named = one.names.map((name) => (Object.hasOwn(nodes, name) ? nodes[name] : null)).find((ref) => ref !== null)
+      const group = item !== 'controller' ? item : named === 'board' ? 'board' : 'parts'
+      const key = `${group} ${hex(one.colour)}`
+      if (!buckets.has(key)) buckets.set(key, { group, colour: hex(one.colour), points: [], indices: [] })
+      const bucket = buckets.get(key)
+      const base = bucket.points.length / 3
+      for (const value of one.points) bucket.points.push(value)
+      for (const index of one.indices) bucket.indices.push(base + index)
+    }
   }
   for (const { group, colour, points, indices } of buckets.values()) {
-    const mesh = thin(weld(points, indices), 0.14)
-    add(group, colour, { ...mesh, edges: featureEdges(mesh, 38, group === 'board' ? 0.9 : 1.3) })
+    const mesh = thin(weld(points, indices), 0.3)
+    add(group, colour, { ...mesh, edges: featureEdges(mesh, 38, group === 'parts' ? 1.3 : 0.9) })
   }
 }
 
@@ -261,7 +298,7 @@ for (const [item, groupOf] of [['body', (names) => (names.includes('floor') ? 'f
 const study = json(join(folderOf('wing-load'), 'result.json'))
 {
   const [stress, bent] = ['stress', 'bent'].map((name) => primitivesOf(join(folderOf('wing-load'), 'study.glb'), { space: 'mm-z-up', shift: placeOf('wing-load') }).find((one) => one.names.includes(name)))
-  const { welded, rest, colours } = thinPainted(stress, 0.3)
+  const { welded, rest, colours } = thinPainted(stress, 0.8)
   const bentAt = rest.corners.flatMap((old) => bent.points.slice(welded.from[old] * 3, welded.from[old] * 3 + 3))
   // The part's own edges, as torno drew them, so that the study reads as a part.
   add('stress', null, { positions: rest.positions, indices: rest.indices, colours, edges: meshes.find((mesh) => mesh.group === 'wing').edges })
@@ -272,9 +309,11 @@ const study = json(join(folderOf('wing-load'), 'result.json'))
 const flow = json(join(folderOf('airflow'), 'result.json'))
 for (const skin of primitivesOf(join(folderOf('airflow'), 'flow.glb'), { space: 'mm-z-up', shift: placeOf('airflow') })) {
   if (skin.mode !== 4) continue
-  const { rest, colours } = thinPainted(skin, 0.5)
+  // The wheels' skins most, whose lugs the quick mesh rounds off anyway.
+  const { rest, colours } = thinPainted(skin, skin.names.includes('wheels') ? 1.8 : 0.9)
   // The torno part's own edges over it, so that the study reads as the parts.
-  const edges = meshes.filter((mesh) => skin.names.includes(mesh.group === 'wing' ? 'wing' : 'body') && ['shell', 'wing'].includes(mesh.group)).flatMap((mesh) => [...mesh.edges])
+  const itemOf = { shell: 'body', wing: 'wing' }
+  const edges = meshes.filter((mesh) => skin.names.includes(itemOf[mesh.group])).flatMap((mesh) => [...mesh.edges])
   add('pressure', null, { positions: rest.positions, indices: rest.indices, colours, edges })
 }
 
@@ -298,7 +337,7 @@ const MOST_LINES = 36
 const NEAR_MM = 14
 /** How far ahead of the car's nose and behind its tail a line is kept, in millimetres. */
 const AHEAD_MM = 30
-const BEHIND_MM = 110
+const BEHIND_MM = 30
 /** Points closer to a line through their neighbours than this are left out. */
 const LINE_ERROR_MM = 0.35
 const lines = []
@@ -482,23 +521,37 @@ function dropOn(group, [x, y], way = 1) {
   if (best === null) throw new Error(`nothing of ${group} at ${x}, ${y}`)
   return tenth([x, y, best])
 }
-const { poses } = json(join(folderOf('controller'), 'placement.json'))
-const [boardX, boardY, boardZ] = placeOf('controller')
-const near = (ref, radius) => (p) => Math.hypot(p[0] - boardX - poses[ref].x, p[1] - boardY - poses[ref].y) < radius && p[2] > boardZ + 1.7
+/** Where a part of a board stands, in the project's frame: the board's place and the part's on it. */
+const poseOf = (item, ref) => {
+  const { x, y } = json(join(folderOf(item), 'placement.json')).poses[ref]
+  const [bx, by] = placeOf(item)
+  return [bx + x, by + y]
+}
+const near = (item, ref, radius) => (p) => Math.hypot(p[0] - poseOf(item, ref)[0], p[1] - poseOf(item, ref)[1]) < radius && p[2] > placeOf(item)[2] + 1.7
 const [wingX, wingY] = placeOf('wing')
 const anchors = {
-  roof: dropOn('shell', [-26, 20]),
+  // On the cab's roof, ahead of the scoop.
+  roof: dropOn('shell', [10, 8]),
   wing: dropOn('wing', [wingX, wingY + 40]),
-  floor: dropOn('floor', [70, 24]),
-  module: faceOf('parts', near('U1', 9)),
-  regulator: dropOn('parts', [boardX + poses.U3.x, boardY + poses.U3.y]),
-  // The top of the connector's housing, beside its opening.
-  motor: dropOn('parts', [boardX + poses.J2.x - 1, boardY + poses.J2.y + 0.5]),
-  rim: dropOn('floor', [48, 30]),
+  // The top of the antenna's cap.
+  antenna: faceOf('mast', () => true),
+  tyre: dropOn('tyres', [78, -60]),
+  battery: dropOn('bought', [2, 30]),
+  motor: dropOn('bought', [-42, 0]),
+  // The top of the servo's horn, which the front wheel does not hide.
+  servo: dropOn('bought', [52, -13]),
+  module: faceOf('parts', near('controller', 'U1', 9)),
+  receiver: faceOf('radio', near('radio', 'U1', 9)),
+  // The board between its two LEDs, whose own tops are round.
+  led: dropOn('lights', [placeOf('lights')[0] + 5, placeOf('lights')[1]]),
   wingSkin: dropOn('pressure', [wingX, wingY + 40]),
-  roofSkin: dropOn('pressure', [-26, 18]),
+  // The shell's flank between the wheels, on the side the camera sees. tunel's skins turn inward, so the face that
+  // looks out to the right is the one whose triangles look left.
+  roofSkin: faceOf('pressure', ([x, y, z]) => x > -36 && x < -14 && y < -30 && z > 16 && z < 30, [0, 1, 0]),
+  // The top of the rear right tyre, near the side the labels stand on, outboard of the wing over it.
+  tyreSkin: dropOn('pressure', [-72, -68.5]),
   // Beside the bolt's hole in the foot.
-  foot: dropOn('stress', [wingX + 4, wingY + 30], -1),
+  foot: dropOn('stress', [wingX + 5, wingY - 18], -1),
   lifted: dropOn('stress', [LIFT_AT[0], LIFT_AT[1]], -1)
 }
 // The arrow is drawn where `views.mjs` says, which has to be on the wing's underside.
@@ -633,7 +686,7 @@ function picture(name, theme) {
       first += count
     }
   }
-  return png(pixels, w, h)
+  return png(pixels, w, h, COLOURS[name] ?? 256)
 }
 
 /** Over each point of a line, how solid it is drawn: from 0 at either end to 1 `FADE_MM` along it. */
@@ -650,7 +703,9 @@ function endsOf(positions, first, count) {
  * thousand or two colours, mostly along a ramp or between a part's grey and the ink of its edges, so 256 chosen well
  * cannot be told from them, and the file is a fifth of the size. Colours are not multiplied by the alpha.
  */
-function png(pixels, w, h) {
+/** Fewer colours for a still that would pass its budget with 256: the flow study's, with its ramp and its lines. */
+const COLOURS = { tunel: 160 }
+function png(pixels, w, h, most) {
   const W = w / FINE
   const H = h / FINE
   const rgba = new Uint8Array(W * H * 4)
@@ -670,7 +725,7 @@ function png(pixels, w, h) {
       rgba[o + 3] = Math.min(255, Math.round((alpha * 255) / 15) * 15)
     }
   }
-  const { colours, index } = paletteOf(rgba)
+  const { colours, index } = paletteOf(rgba, most)
   const wide = W + 1
   const rows = Buffer.alloc(wide * H)
   for (let p = 0; p < W * H; p++) rows[Math.floor(p / W) * wide + 1 + (p % W)] = index[p]
@@ -703,7 +758,7 @@ function png(pixels, w, h) {
  * pixels it holds, is cut in two at its middle pixel along its widest channel, until there are 256. Each pixel then
  * takes the nearest of their means. The see-through ones are one colour.
  */
-function paletteOf(rgba) {
+function paletteOf(rgba, most) {
   const counts = new Map()
   const keyOf = (o) => (rgba[o + 3] === 0 ? 0 : ((rgba[o] << 24) | (rgba[o + 1] << 16) | (rgba[o + 2] << 8) | rgba[o + 3]) >>> 0)
   for (let o = 0; o < rgba.length; o += 4) {
@@ -726,7 +781,7 @@ function paletteOf(rgba) {
     return best
   }
   const boxes = [all]
-  while (boxes.length < 256) {
+  while (boxes.length < most) {
     let pick = -1
     let most = 0
     for (let b = 0; b < boxes.length; b++) {
@@ -789,8 +844,11 @@ made.model = {
   hash: hashOf(join(out, 'assembly.bin')),
   triangles: meshes.reduce((sum, mesh) => sum + mesh.indices.length / 3, 0),
   lines: lines.length,
-  // The requirement the link chapter quotes: the brief's one on a link.
-  linkCheck: json(join(demo, '.molda', 'brief.json')).entries.find((entry) => entry.check && entry.scope.on === 'link').id,
+  // The requirements the link chapter quotes: the brief's on links, the mast's first.
+  linkChecks: json(join(demo, '.molda', 'brief.json'))
+    .entries.filter((entry) => entry.check && entry.scope.on === 'link')
+    .sort((a, b) => (b.scope.link === 'mast') - (a.scope.link === 'mast'))
+    .map((entry) => entry.id),
   anchors,
   stress: {
     misesMpa: Math.round(study.mises_max_mpa * 100) / 100,
