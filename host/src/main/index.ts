@@ -16,12 +16,14 @@ import { Builds } from './builds'
 import { type LeaveQuestion, leaveQuestion, lostBuilds } from './builds/lost'
 import { followGoodBuilds } from './builds/followed'
 import { SessionBuilds } from './builds/hold'
+import { sharedRead } from './builds/sources'
 import { Carry, type StampDeps } from './carry'
 import { compareBuilds } from './compare'
 import { openConfig } from './configStore'
 import { failedExit } from './failedExit'
 import { firstPaint, followTheme, frameOptions, MIN_WINDOW, windowSize } from './frame'
 import { GoBackDesk } from './goBack'
+import { readItemSource, SourceEdits } from './sourceEdit'
 import { HostDomain, lookingLine } from './hostDomain'
 import { startHttp } from './http'
 import { testSwitches } from './testGraphics'
@@ -480,8 +482,9 @@ async function start(): Promise<void> {
         hold: (id) => heard.hold(id),
         turnBuilds: (id, since) => heard.turnBuilds(id, since)
       },
-      // `goBackDesk` is made below.
+      // `goBackDesk` and `sourceEdits` are made below.
       wentBack: (id) => goBackDesk.takeLines(id),
+      edited: (id) => sourceEdits.takeLines(id),
       jobs: (id) => jobs.takeLines(id),
       // The brief's news and how it stands (`brief/promptLine.ts`). `brief` is made below.
       brief: (project) => briefLineOf(project),
@@ -665,6 +668,21 @@ async function start(): Promise<void> {
     job: (id, itemId) => jobs.state(id, itemId)?.label ?? null,
     log: (line) => console.error(`[${APP.name}] ${line}`)
   })
+  // A source of a toolkit's item that the person changed in its panel: written for them, as Go back writes, in the
+  // item's own turn, and told to the next prompt.
+  const sourceEdits = new SourceEdits({
+    builds: building,
+    item: (project, itemId) => (openProject(project.id) ? (items.all(project).find((one) => one.id === itemId) ?? null) : null),
+    switchedOn: (project, toolkit) => items.switchedOn(project).includes(toolkit),
+    turn: (id) => running.atWork(id),
+    job: (id, itemId) => jobs.state(id, itemId)?.label ?? null,
+    closing: (id) => !openProject(id) || opened?.leaving()?.id === id,
+    shared: (project, kind) => sharedRead(project.dir, kind, items.all(project))
+  })
+  parts.sources = {
+    read: (item, kind, path) => readItemSource(item, kind, path),
+    write: (project, item, kind, toolkitName, edit) => sourceEdits.write(project, item, kind, toolkitName, edit)
+  }
   // The exports of the open project: the record read as it is opened, the sets made and pruned, and the saved ones.
   const exportStore = new ExportStore({ project: openProject, notices })
   const exporter = new Exporter({

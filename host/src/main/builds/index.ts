@@ -300,11 +300,13 @@ export class Builds {
   }
 
   /**
-   * Runs `fn`, which may put the item's folder back as an earlier build had it. Nothing builds in the folder until it has
-   * ended. When `wrote` says so of what it answers, a build of the item follows, as after a change. `fn` is handed the
-   * project's records. Rejects, and `fn` never runs, for an item nothing builds.
+   * Runs `fn`, which may write the item's sources for the person: put its folder back as an earlier build had it (Go
+   * back), or change a source as they asked in a toolkit's panel (`sourceEdit.ts`). Nothing builds in the folder until it
+   * has ended, and one such `fn` of an item runs after another. When `wrote` says so of what it answers, a build of the
+   * item follows, as after a change, the person's. `fn` is handed the project's records. Rejects, and `fn` never runs,
+   * for an item nothing builds.
    */
-  goingBack<T>(itemId: string, fn: (records: BuildRecords) => Promise<T>, wrote: (answer: T) => boolean): Promise<T> {
+  personWrites<T>(itemId: string, fn: (records: BuildRecords) => Promise<T>, wrote: (answer: T) => boolean): Promise<T> {
     const running = this.running
     const queue = this.queueFor(itemId)
     if (!running || !queue?.following) return Promise.reject(new Error(`${itemId} is not built.`))

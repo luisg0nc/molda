@@ -712,6 +712,44 @@ export interface MainHost {
     place(project: ProjectRef, itemId: string, frame: Frame): Promise<void>
     /** Where an item stands; of one placed with another, that one's. null for one not placed, or not there. */
     frame(project: ProjectRef, itemId: string): Frame | null
+    /**
+     * A source of one of this toolkit's own items as it is now, for a panel that shows the person what it says and lets
+     * them change it (`writeSource`): its text, read as UTF-8 (a byte order mark kept in it), and the SHA-256 of its
+     * bytes, which `writeSource` takes as `was`. `path` is its path inside the item, with `/`, and has to be a source by
+     * the kind's `sources` as the host reads them: not a shared file, and not one it leaves out or does not keep in the
+     * history (over 2 MiB, past the first 2000, unreadable, a link). It rejects, in words, for any other path, a file
+     * that is not UTF-8, another toolkit's item, a kind with no `sources`, and a project that is not open. Since 1.3.
+     */
+    readSource?(project: ProjectRef, itemId: string, path: string): Promise<{ text: string; sha256: string }>
+    /**
+     * The person's change to a source of one of this toolkit's own items, made in the toolkit's own panel: the host
+     * replaces the file whole with `text`, as UTF-8, and the item is built as after any save. Since 1.3.
+     *
+     * The press is the person's yes: the host asks no second question. So call it only for what the person asked for, in
+     * the handler of `ui.handle` that a control they pressed reached, after showing them what will change. Never on
+     * load, on a timer, or to keep a file as the toolkit would have it. The host honours it only in a handler reached by
+     * a `UiHost.call` made in the handler of the person's own act in the window (`UiHost.call` says when that is), while
+     * that handler runs. From a tool's run, `activate`, another toolkit's handler, a timer that outlives the handler or
+     * an engine's event, it rejects. The agent changes a file with its own means, and is given no new one.
+     *
+     * - `path` is as `readSource` takes it, and the file has to be there: nothing is made or removed, and no other file is
+     *   touched. `text` is at most 2 MiB as UTF-8, with no lone surrogate.
+     * - `was` is the SHA-256 that `readSource` answered. Where the file's bytes are no longer those, as after a save of
+     *   the agent's or of an editor since it was read, it rejects and writes nothing: read it again and show the person
+     *   what it says now. So a save in between is never lost.
+     * - Before the write the host keeps the bytes the file has in the project's history, so that they can be given back,
+     *   and where they cannot be kept it rejects. The file is written whole or not at all, never through a link.
+     * - It rejects while the agent's turn runs or waits for the person, while a job of the item runs, while a long build
+     *   of it runs (`KindDef.long`: the person cancels it first, since a change would lose it), for a toolkit switched off
+     *   in the project, an item that has gone, and a project that is not open or is closing. A build of the item that is
+     *   not long is cancelled by the change, as by any save.
+     * - The build that follows is the person's (`BuildRecord.cause`), and the agent's next prompt says once that the
+     *   person changed the file in the toolkit's panel.
+     *
+     * It answers the SHA-256 of what the file has now, the `was` of a next change. A `text` whose bytes are the file's
+     * already writes nothing and starts no build.
+     */
+    writeSource?(project: ProjectRef, itemId: string, edit: { path: string; text: string; was: string }): Promise<{ sha256: string }>
   }
   scene: {
     /**

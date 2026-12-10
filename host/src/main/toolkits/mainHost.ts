@@ -27,7 +27,7 @@ import { refused, type Reply, text } from '../mcp/reply'
 import { ownFolder } from '../own'
 import type { SceneViews } from '../sceneViews'
 import type { UiCalls } from '../uiCalls'
-import { asker, asking } from './asker'
+import { asker, asking, pressedIn } from './asker'
 import { said } from '../../shared/within'
 import type { ToolCalls } from './calls'
 import type { Engines } from './engine'
@@ -82,6 +82,14 @@ export interface HostParts {
   previews?: { release(id: string): void }
   /** The libraries' desk: a toolkit that is released has its searches and descriptions that run stopped. */
   libraries?: { release(id: string): void }
+  /**
+   * A source of a toolkit's own item, read, and changed for the person (`sourceEdit.ts`). The host has asked first who
+   * calls, and that the item and its kind are the toolkit's. Without it, neither is there yet.
+   */
+  sources?: {
+    read(item: ItemInfo, kind: KindDef, path: unknown): Promise<{ text: string; sha256: string }>
+    write(project: ProjectInfo, item: ItemInfo, kind: KindDef, toolkitName: string, edit: unknown): Promise<{ sha256: string }>
+  }
   log(id: string, message: string): void
 }
 
@@ -371,6 +379,22 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
     hasItem(open, itemId)
     return open
   }
+  /**
+   * The open project, the item and the kind, for what is asked of a source of one of the toolkit's own items; it throws,
+   * in words, for a project not open, an item not there or another toolkit's, and a kind of none of its sources.
+   */
+  const ownSource = (project: { id: string }, itemId: string): { open: ProjectInfo; item: ItemInfo; kind: KindDef; sources: NonNullable<HostParts['sources']> } => {
+    isItemId(itemId)
+    const open = parts.project(project?.id as string)
+    if (!open) throw new Error(`${APP_TITLE} has no source to give: no project ${JSON.stringify(project?.id)} is open.`)
+    const item = parts.items(open).find((one) => one.id === itemId)
+    if (!item) throw new Error(`The project ${open.name} has no item ${JSON.stringify(itemId)}.`)
+    if (item.toolkit !== id) throw new Error(`${itemId} is not ${name}'s: a toolkit reads and changes the sources of its own items alone.`)
+    const kind = mine.kinds.get(item.kind)
+    if (!kind?.sources) throw new Error(`${itemId} is not built from sources: ${name} registered no sources for its kind ${JSON.stringify(item.kind)}.`)
+    if (!parts.sources) throw new Error(`${APP_TITLE} reads and writes no source yet.`)
+    return { open, item, kind, sources: parts.sources }
+  }
 
   return {
     toolkit: { id, dir, version },
@@ -399,7 +423,23 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
         check()
         return parts.items(openFor('items', project))
       },
-      ...itemsPart(part)
+      ...itemsPart(part),
+      readSource: async (project, itemId, path) => {
+        check()
+        const { item, kind, sources } = ownSource(project, itemId)
+        return sources.read(item, kind, path)
+      },
+      writeSource: async (project, itemId, edit) => {
+        check()
+        // Asked first, of the call this is: only the person's press in this toolkit's own UI, while its handler runs.
+        if (!pressedIn(id)) {
+          throw new Error(
+            `items.writeSource is for a change the person asked for with a press in ${name}'s own panel: call it from the handler of ui.handle that a host.call made in that press reaches, while it runs, never from a tool's run, activate, a timer or an engine's event`
+          )
+        }
+        const { open, item, kind, sources } = ownSource(project, itemId)
+        return sources.write(open, item, kind, name, edit)
+      }
     },
     scene: {
       changed: (project, itemId) => {

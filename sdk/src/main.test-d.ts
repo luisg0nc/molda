@@ -253,6 +253,13 @@ test('1.2: a toolkit asks where its engines run, and of the container runtime', 
   >()
 })
 
+test("1.3: a toolkit reads a source of its own item, and changes it for the person", () => {
+  expectTypeOf<MainHost['items']['readSource']>().toEqualTypeOf<((project: ProjectRef, itemId: string, path: string) => Promise<{ text: string; sha256: string }>) | undefined>()
+  expectTypeOf<MainHost['items']['writeSource']>().toEqualTypeOf<
+    ((project: ProjectRef, itemId: string, edit: { path: string; text: string; was: string }) => Promise<{ sha256: string }>) | undefined
+  >()
+})
+
 test("a toolkit has the host make its Python environment, and asks whether uv is there", () => {
   expectTypeOf<MainHost['engine']['sync']>().toEqualTypeOf<(spec: { project: string }, say: (line: string) => void, signal: AbortSignal) => Promise<void>>()
   expectTypeOf<MainHost['engine']['uv']>().toEqualTypeOf<() => Promise<{ found: boolean; version?: string; bundled?: true }>>()

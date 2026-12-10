@@ -423,7 +423,7 @@ describe('why a record says its build was made', () => {
     await opened('todo')
     await save('todo', 'newer')
     await ended()
-    await builds.goingBack(
+    await builds.personWrites(
       'todo',
       async (kept) => {
         disk.set('todo', { 'note.md': 'todo 1' })
@@ -435,6 +435,84 @@ describe('why a record says its build was made', () => {
     await flush()
     expect(await ended()).toEqual({ by: 'person' })
     expect(records().at(-1)).toMatchObject({ backTo: 1 })
+  })
+
+  test("the build after the person's change in a toolkit's panel is the person's, with no backTo, though the watcher hears it after", async () => {
+    await opened('todo')
+    turn = 'u7'
+    await builds.personWrites(
+      'todo',
+      async (kept) => {
+        disk.set('todo', { 'note.md': 'set in the panel' })
+        kept.personWrote('todo', { 'note.md': 'set in the panel' })
+      },
+      () => true
+    )
+    hear!('todo', source())
+    await flush()
+    expect(await ended()).toEqual({ by: 'person', turn: { prompt: 'u7' } })
+    expect(records().at(-1)).not.toHaveProperty('backTo')
+    expect(records().at(-1)!.changed).toEqual(['note.md'])
+    // Said once: the next save is the outside's.
+    turn = undefined
+    await save('todo')
+    expect(await ended()).toEqual({ by: 'outside' })
+  })
+
+  test("a build that read other sources than the person's change left is not theirs, nor is one after a cancel", async () => {
+    await opened('todo')
+    await builds.personWrites(
+      'todo',
+      async (kept) => {
+        disk.set('todo', { 'note.md': 'set in the panel' })
+        kept.personWrote('todo', { 'note.md': 'set in the panel' })
+      },
+      () => true
+    )
+    // An editor's save before the build reads them.
+    disk.set('todo', { 'note.md': 'saved by an editor' })
+    hear!('todo', source())
+    expect(await ended()).toEqual({ by: 'outside' })
+
+    await builds.personWrites(
+      'todo',
+      async (kept) => {
+        disk.set('todo', { 'note.md': 'again in the panel' })
+        kept.personWrote('todo', { 'note.md': 'again in the panel' })
+      },
+      () => true
+    )
+    await flush(SETTLE_MS)
+    // That build is cancelled by a change, which writes the same bytes back: it took the person's change with it.
+    const first = calls.splice(0)[0]
+    hear!('todo', source())
+    await first.end()
+    expect(await ended()).toEqual({ by: 'outside' })
+  })
+
+  test('nothing builds in the folder while the person writes, and one write waits for the one before', async () => {
+    await opened('todo')
+    const order: string[] = []
+    let let1: () => void = () => {}
+    const one = builds.personWrites(
+      'todo',
+      async () => {
+        order.push('one begins')
+        await new Promise<void>((resolve) => (let1 = resolve))
+        order.push('one ends')
+      },
+      () => false
+    )
+    const two = builds.personWrites('todo', async () => void order.push('two'), () => false)
+    builds.request('todo', 'request')
+    await flush(SETTLE_MS * 2)
+    expect(calls).toHaveLength(0)
+    expect(order).toEqual(['one begins'])
+    let1()
+    await Promise.all([one, two])
+    expect(order).toEqual(['one begins', 'one ends', 'two'])
+    await flush()
+    expect(calls).toHaveLength(1)
   })
 
   test('what a build answers as its cause is dropped', async () => {

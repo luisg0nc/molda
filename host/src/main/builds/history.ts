@@ -29,6 +29,17 @@ export function keepSources(project: ProjectRef, item: ItemInfo, globs: string[]
   return readSources(item.dir, globs, keep, shared)
 }
 
+/**
+ * Keeps these bytes in the project's history, as a build's source is kept, and answers their hash once the history
+ * holds them. It rejects where they cannot be kept, or where what the history then holds under the hash is not them.
+ */
+export async function keepBytes(project: ProjectRef, bytes: Uint8Array): Promise<string> {
+  const hash = hashOf(bytes)
+  await store(project.dir, hash, bytes)
+  if (!(await readSource(project, hash))) throw new Error('the history does not hold them after they were written')
+  return hash
+}
+
 /** The bytes the history holds under a hash, or null when it holds none that are the hash's. No link is followed. */
 export async function readSource(project: ProjectRef, hash: string): Promise<Uint8Array | null> {
   // The hash is a file's name, and the start of it a folder's.

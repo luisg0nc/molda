@@ -18,6 +18,11 @@ export interface Opened {
   close(): Promise<boolean>
   /** Runs what must see no project open or close while it runs, in the turn openings and closings take. */
   exclusive<T>(run: () => Promise<T>): Promise<T>
+  /**
+   * The project that is being left, from the moment a close or the open of another begins to leave it until it has been
+   * left or kept open; null otherwise. What the person may no longer change of it asks.
+   */
+  leaving(): ProjectInfo | null
   /** Told of every project opened, and of null when one is closed and none takes its place. */
   onChange(cb: (p: ProjectInfo | null) => void): void
   /** Told of the open project when it is called otherwise: its file's name has changed (`projectFile.ts`). */
@@ -79,24 +84,32 @@ export function openedHolder(deps: OpenedDeps): Opened {
     return done
   }
 
+  /** The project being left, while it is. */
+  let departing: ProjectInfo | null = null
+
   /** False when the person kept the project open. */
   const leave = async (): Promise<boolean> => {
     const leaving = current
     if (leaving === null) return true
-    if (deps.mayLeave && !(await deps.mayLeave(leaving))) return false
-    await deps.beforeLeave?.(leaving)?.catch((e: unknown) => console.error(e))
-    // No longer the open one from here on, so that nothing new is started for it while it is closed.
-    const its = book
-    current = null
-    book = null
+    departing = leaving
     try {
-      await deps.beforeClose(leaving)
-    } catch (e) {
-      current = leaving
-      book = its
-      throw e
+      if (deps.mayLeave && !(await deps.mayLeave(leaving))) return false
+      await deps.beforeLeave?.(leaving)?.catch((e: unknown) => console.error(e))
+      // No longer the open one from here on, so that nothing new is started for it while it is closed.
+      const its = book
+      current = null
+      book = null
+      try {
+        await deps.beforeClose(leaving)
+      } catch (e) {
+        current = leaving
+        book = its
+        throw e
+      }
+      return true
+    } finally {
+      departing = null
     }
-    return true
   }
 
   const tell = (): void => {
@@ -138,6 +151,7 @@ export function openedHolder(deps: OpenedDeps): Opened {
         return true
       }),
     exclusive: (run) => inTurn(run),
+    leaving: () => departing,
     onChange: (cb) => void listeners.push(cb),
     onRename: (cb) => void renameListeners.push(cb)
   }
