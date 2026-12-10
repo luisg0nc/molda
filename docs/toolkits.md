@@ -723,7 +723,8 @@ is not tied to a press.
 **What follows.** The build that follows has `cause.by` `person` ([Why a build was made](#why-a-build-was-made)), even
 if the watcher hears the file after the write. If another save lands before that build reads the sources, it is that
 save's build instead. The agent's next prompt says once that the person changed `<item>/<file>` in your toolkit's panel,
-with the number of the build that follows, so that it reads the file again before it changes it.
+so that it reads the file again before it changes it: `The person changed box/study.json in Example's panel. Read it
+again before you change it.` It names no build, since one that began before the write may end after it.
 
 Both members are optional. On a MOLDA before 1.3 they aren't there: test for them
 ([Using something newer](#using-something-newer)) and don't offer the control.

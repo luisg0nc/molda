@@ -280,7 +280,7 @@ describe('that the person went back', () => {
 })
 
 describe("what the person changed in a toolkit's panel", () => {
-  const line = 'The person changed wing/study.json in Kit\'s panel; #4 builds it. Read it again before you change it.'
+  const line = 'The person changed wing/study.json in Kit\'s panel. Read it again before you change it.'
 
   test("is said after the going back and before the builds', once the parts have answered", async () => {
     const asked: string[] = []

@@ -146,9 +146,9 @@ export class SourceEdits {
         const sha256 = hashOf(bytes)
         // The build that reads them is the person's, whatever the watcher hears of the file after.
         records.personWrote(item.id, { ...found.read.sources, [path]: sha256 }, found.read.shared)
-        // No build has started since the write, so the next record's number is known.
+        // No build's number: a short build that began before the write may end after it, and take the next one.
         const named = path.length > MOST_PATH_SAID ? `${path.slice(0, MOST_PATH_SAID - 1)}…` : path
-        this.tell(project.id, `${item.id}/${path}`, `The person changed ${item.id}/${named} in ${name}'s panel; #${records.next(item.id)} builds it. Read it again before you change it.`)
+        this.tell(project.id, `${item.id}/${path}`, `The person changed ${item.id}/${named} in ${name}'s panel. Read it again before you change it.`)
         return { sha256, wrote: true }
       },
       (answer) => answer.wrote

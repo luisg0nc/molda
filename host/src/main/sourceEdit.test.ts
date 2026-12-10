@@ -153,7 +153,8 @@ describe('writeSource', () => {
     await landed(2)
     expect(records().at(-1)).toMatchObject({ number: 2, cause: { by: 'person' }, changed: ['setup.json'] })
     expect(records().at(-1)).not.toHaveProperty('backTo')
-    expect(edits.takeLines(project.id)).toBe("The person changed box/setup.json in Kit's panel; #2 builds it. Read it again before you change it.")
+    // No build's number: one that began before the write may end after it.
+    expect(edits.takeLines(project.id)).toBe("The person changed box/setup.json in Kit's panel. Read it again before you change it.")
     expect(edits.takeLines(project.id)).toBe('')
     expect(edits.takeLines('another')).toBe('')
   })

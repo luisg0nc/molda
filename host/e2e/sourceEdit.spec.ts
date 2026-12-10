@@ -73,7 +73,7 @@ test("the person sets a note's title in the example's panel: the app writes it, 
     await turn(page, 'say hello')
     await screen(page).getByRole('button', { name: 'Show text' }).last().click()
     await expect(screen(page).locator('.chat-added-text').last()).toContainText(
-      `The person changed todo/note.md in Example's panel; #${before + 1} builds it. Read it again before you change it.`
+      "The person changed todo/note.md in Example's panel. Read it again before you change it."
     )
     await turn(page, 'say again')
     await screen(page).getByRole('button', { name: 'Show text' }).last().click()
