@@ -504,7 +504,9 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
   toolkits.onAsk((question) => broadcast('toolkits:ask', question))
 
   // A toolkit's UI runs in the window: what it asks and says is held to its rules by whoever takes it.
-  handle('toolkit:call', (asked: { id?: unknown; op?: unknown; body?: unknown } | undefined) => uiCalls.call(String(asked?.id), asked?.op as string, asked?.body))
+  handle('toolkit:call', (asked: { id?: unknown; op?: unknown; body?: unknown; pressed?: unknown } | undefined) =>
+    uiCalls.call(String(asked?.id), asked?.op as string, asked?.body, asked?.pressed === true)
+  )
   hear('toolkit:uiState', (report: unknown) => toolkits.uiState(report))
   uiCalls.onSend((message) => broadcast('toolkit:event', message))
 

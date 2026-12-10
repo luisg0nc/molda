@@ -838,9 +838,16 @@ describe('the marks', () => {
 describe("a toolkit's two sides", () => {
   it('carries what its UI asks to its main side, and the answer back', async () => {
     expect(await ask('toolkit:call', { id: 'kit', op: 'read', body: { n: 1 } })).toEqual({ ok: true, value: 'read' })
-    expect(uiCalls.call).toHaveBeenCalledWith('kit', 'read', { n: 1 })
+    expect(uiCalls.call).toHaveBeenCalledWith('kit', 'read', { n: 1 }, false)
     await ask('toolkit:call', undefined)
-    expect(uiCalls.call).toHaveBeenLastCalledWith('undefined', undefined, undefined)
+    expect(uiCalls.call).toHaveBeenLastCalledWith('undefined', undefined, undefined, false)
+  })
+
+  it("passes on that the window made a call in the person's press, and only a true", async () => {
+    await ask('toolkit:call', { id: 'kit', op: 'apply', body: null, pressed: true })
+    expect(uiCalls.call).toHaveBeenLastCalledWith('kit', 'apply', null, true)
+    await ask('toolkit:call', { id: 'kit', op: 'apply', body: null, pressed: 'yes' })
+    expect(uiCalls.call).toHaveBeenLastCalledWith('kit', 'apply', null, false)
   })
 
   it('tells the window what the main side sends', () => {

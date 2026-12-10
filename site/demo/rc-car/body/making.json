@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "process": "print",
+  "material": "PETG",
+  "print": { "down": "-z", "walls_mm": 1.6, "top_bottom_mm": 1.0, "infill": { "percent": 20, "pattern": "gyroid" }, "layer_mm": 0.2 },
+  "note": "Assumed: PETG. The shell prints on its rim, with supports under the cab's roof, the scoop and the raised rim at each end."
+}

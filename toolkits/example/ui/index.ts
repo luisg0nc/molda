@@ -65,6 +65,16 @@ const PANEL_CSS = `
   color: var(--ink-2);
   font-family: var(--font-ui);
 }
+.example-title {
+  margin: 0;
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+}
+.example-title-label {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 6px;
+}
 `
 const CARD_CSS = `
 .example-card {
@@ -307,12 +317,58 @@ export function activate(host: UiHost): void {
           console.warn(`example: ${e instanceof Error ? e.message : String(e)}`)
         }
       }
-      el.replaceChildren(styleOf(el, PANEL_CSS), words, turn, lay, ask)
+      // And the note's title, which the person sets here without asking Claude: the app writes note.md for them (SDK 1.3).
+      // The field shows the title as it stands, and only the press of "Set title" writes, over the text that was read.
+      const titled = el.ownerDocument.createElement('form')
+      titled.className = 'example-title'
+      titled.hidden = true
+      const label = el.ownerDocument.createElement('label')
+      label.className = 'example-title-label'
+      label.textContent = 'Title'
+      const field = el.ownerDocument.createElement('input')
+      field.className = 'molda-field'
+      field.maxLength = 120
+      label.append(field)
+      const set = el.ownerDocument.createElement('button')
+      set.type = 'submit'
+      set.textContent = 'Set title'
+      set.className = 'molda-button'
+      const told = el.ownerDocument.createElement('p')
+      told.setAttribute('role', 'status')
+      titled.append(label, set, told)
+      /** The SHA-256 of note.md as the panel last read it, which a change is made over. */
+      let was: string | null = null
+      titled.onsubmit = (e) => {
+        e.preventDefault()
+        if (was === null) return
+        // Called in the press itself, before any await: the app honours the change only from there.
+        host.call<{ sha256: string }>('retitle', { item: ctx.item.id, title: field.value, was }).then(
+          (written) => {
+            was = written.sha256
+            if (mounted) told.textContent = 'Set. The note builds again.'
+          },
+          (e: unknown) => {
+            if (mounted) told.textContent = e instanceof Error ? e.message : String(e)
+            read()
+          }
+        )
+      }
+      el.replaceChildren(styleOf(el, PANEL_CSS), words, turn, lay, ask, titled)
       let mounted = true
-      host.call<{ text: string }>('read', { item: ctx.item.id }).then(
+      type Note = { text: string; sha256?: string }
+      const showTitle = (note: Note): void => {
+        if (!mounted) return
+        // An app before SDK 1.3 answers no hash: there the title is Claude's to set, and the field is not shown.
+        titled.hidden = note.sha256 === undefined
+        was = note.sha256 ?? null
+        field.value = /^# +(.*\S)/m.exec(note.text)?.[1] ?? ''
+      }
+      const read = (): void => void host.call<Note>('read', { item: ctx.item.id }).then(showTitle, () => {})
+      host.call<Note>('read', { item: ctx.item.id }).then(
         (note) => {
           const count = linesOf(note.text).length
           if (mounted) words.textContent = `${count} ${count === 1 ? 'line' : 'lines'}`
+          showTitle(note)
           // What the note says of itself decides how its Frame size stands: a toolkit says how a tool stands for one item.
           try {
             tools.state(ctx.item.id, 'size').offer(offerOfNote(note.text))

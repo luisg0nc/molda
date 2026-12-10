@@ -91,18 +91,25 @@ function readOf(reads: unknown): { reads?: Record<string, number> } {
 /** What is at a path, a link not followed; null for nothing. */
 const standing = (path: string) => lstatSync(path, { throwIfNoEntry: false }) ?? null
 
-/** A build gone back to, and the sources that were written back. */
+/**
+ * What the person last wrote of an item's sources, for the build after it: a build gone back to, and the sources that
+ * were written back; or, with no `to`, the sources as a change made in a toolkit's panel left them (`sourceEdit.ts`).
+ * A build that read exactly these is the person's.
+ */
 export interface WentBack {
-  to: number
+  to?: number
   sources: Record<string, string>
-  /** The shared files that build had. Go back writes none of them, so the next build says `backTo` only if they still are these. */
+  /** The shared files there were. Neither writes one, so the next build is the person's only if they still are these. */
   shared: Record<string, string>
 }
 
 export class BuildRecords {
   private readonly items = new Map<string, Held>()
   private readonly writes = new Map<string, Promise<void>>()
-  /** By item: the going back that the item's next build is the first after (`BuildRecord.backTo`). Held for this run only. */
+  /**
+   * By item: what the person last wrote that the item's next build is the first after: a going back
+   * (`BuildRecord.backTo`), or a change in a toolkit's panel. Held for this run only.
+   */
   private readonly back = new Map<string, WentBack>()
 
   constructor(
@@ -136,8 +143,16 @@ export class BuildRecords {
   }
 
   /**
-   * For the build that is starting: the going back it is the first after; undefined for none. It is said once, so a
-   * build that is cancelled takes it with it.
+   * The person changed a source of the item in its toolkit's panel, which left its sources as `sources` and its shared
+   * files as `shared`, by path and SHA-256. It takes the place of a going back not yet built, as it would of the files.
+   */
+  personWrote(item: string, sources: Record<string, string>, shared: Record<string, string> = {}): void {
+    this.back.set(item, { sources: { ...sources }, shared: { ...shared } })
+  }
+
+  /**
+   * For the build that is starting: what the person wrote that it is the first after; undefined for none. It is said
+   * once, so a build that is cancelled takes it with it.
    */
   takeWentBack(item: string): WentBack | undefined {
     const back = this.back.get(item)

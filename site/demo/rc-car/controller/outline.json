@@ -1,0 +1,11 @@
+{
+  "name": "rc car controller",
+  "notes": ["64 x 40 mm, four M2.5 mounts at the body's floor posts, 4 mm in from each edge"],
+  "board": { "width": 64, "height": 40, "corner_radius": 2 },
+  "mounts": [
+    { "x": -28, "y": 16, "hole": 2.7, "head": 5, "name": "H1" },
+    { "x": 28, "y": 16, "hole": 2.7, "head": 5, "name": "H2" },
+    { "x": -28, "y": -16, "hole": 2.7, "head": 5, "name": "H3" },
+    { "x": 28, "y": -16, "hole": 2.7, "head": 5, "name": "H4" }
+  ]
+}

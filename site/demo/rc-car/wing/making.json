@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "process": "print",
+  "material": "PETG",
+  "print": { "down": "-z", "walls_mm": 1.2, "top_bottom_mm": 1.0, "infill": { "percent": 30, "pattern": "gyroid" }, "layer_mm": 0.2 },
+  "note": "Assumed: PETG, printed on its feet with supports under the wing, so the layers run across the uprights."
+}

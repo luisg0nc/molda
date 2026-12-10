@@ -107,7 +107,7 @@ afterEach(async () => {
 const plan = (number: number) => planGoBack(project, item, kind, record(number), sharedRead(project.dir, kind, [item]))
 /** `goBack` with nothing in its way, inside the item's held-back folder as the desk runs it. */
 const go = async (made: Awaited<ReturnType<typeof plan>>, busy: () => string | null = () => null) =>
-  builds.goingBack('box', (held) => goBack(project, item, kind, made, { busy, records: held }), (done) => 'done' in done)
+  builds.personWrites('box', (held) => goBack(project, item, kind, made, { busy, records: held }), (done) => 'done' in done)
 
 describe('the plan', () => {
   test('writes what differs, removes what is new, and leaves what is no source', async () => {

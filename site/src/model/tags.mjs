@@ -1,18 +1,28 @@
 // Each chapter's labels on the model: two words each, the point of the model it names, in millimetres, and the part
 // that point is on, which is a group of the model and moves with it.
 
-/** The labels of every view, from what `demo/made.json` says. */
-export function tagsOf({ anchors, link, study }) {
+const newtons = (n) => `${Math.abs(n).toFixed(3)} N`
+
+/** The labels of every view, from what `demo/made-car.json` says. */
+export function tagsOf({ model, checks, flow, strength }) {
+  const { anchors } = model
   const tag = (name, note, anchor, group, dot) => ({ name, note, anchor, group, ...(dot && { dot }) })
-  // The tub's back rim near the words' side: from its far corner the link's long label has no room beside the box, and
-  // its leader would run the box's whole width.
-  const rim = [-22, anchors.tub[1] + 1.3, anchors.tub[2]]
+  const said = (id) => checks.find((check) => check.id === id)
+  const mast = said('E5')
+  const body = flow.items.body.downforceN
   return {
-    whole: [tag('box', 'torno', anchors.box, 'lid'), tag('buttons', 'pino', anchors.button, 'parts'), tag('arm', 'torno', anchors.arm, 'arm')],
-    torno: [tag('lid', 'box', anchors.box, 'lid'), tag('tub', 'box', anchors.tub, 'case'), tag('arm', 'torno', anchors.arm, 'arm')],
-    pino: [tag('SW2', 'button', anchors.button, 'parts'), tag('U1', 'module', anchors.module, 'parts'), tag('J1', 'USB-C', anchors.usb, 'parts')],
-    link: [tag('buttons', 'sits in box', anchors.module, 'parts'), tag(link.verdict.replace('Passing, ', ''), 'passing', rim, 'case', 'ok')],
-    limite: [tag('held here', 'at the desk', anchors.held, 'stress'), tag('pushed here', `${study.forceN} N, down`, anchors.pushed, 'stress')],
+    whole: [tag('body', 'torno', anchors.roof, 'shell'), tag('wing', 'torno', anchors.wing, 'wing'), tag('antenna', 'to the radio', anchors.antenna, 'mast')],
+    torno: [tag('shell', 'lifted off', anchors.roof, 'shell'), tag('battery', '2S LiPo', anchors.battery, 'bought'), tag('motor', '370 can', anchors.motor, 'bought'), tag('servo', 'steering', anchors.servo, 'bought')],
+    pino: [tag('controller', 'ESP32-C3', anchors.module, 'parts'), tag('radio', 'U.FL socket', anchors.receiver, 'radio'), tag('lights', 'two white LEDs', anchors.led, 'lights')],
+    link: [
+      tag('mast', `lines up, ${mast.verdict.replace('Passing, ', '')}`, anchors.antenna, 'mast', mast.state === 'passing' ? 'ok' : 'fail')
+    ],
+    tunel: [
+      tag('wing', `${newtons(flow.items.wing.downforceN)} down`, anchors.wingSkin, 'pressure'),
+      tag('body', `${newtons(body)} ${body < 0 ? 'up' : 'down'}`, anchors.roofSkin, 'pressure'),
+      tag('wheels', `${newtons(flow.items.wheels.dragN)} drag`, anchors.tyreSkin, 'pressure')
+    ],
+    limite: [tag('held here', 'bolted to the shell', anchors.foot, 'stress'), tag('lifted here', `${strength.forceN[2]} N, up`, anchors.lifted, 'stress')],
     done: []
   }
 }

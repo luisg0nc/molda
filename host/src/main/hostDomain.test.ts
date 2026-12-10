@@ -279,6 +279,45 @@ describe('that the person went back', () => {
   })
 })
 
+describe("what the person changed in a toolkit's panel", () => {
+  const line = 'The person changed wing/study.json in Kit\'s panel. Read it again before you change it.'
+
+  test("is said after the going back and before the builds', once the parts have answered", async () => {
+    const asked: string[] = []
+    let answer!: (lines: string) => void
+    const domain = new HostDomain({
+      own: () => 'Looking at: map',
+      wentBack: () => 'The person went back: box to #12 (1 file written, 0 removed); this is #15.',
+      edited: (id) => (asked.push(id), line),
+      builds: { turnBegins: () => {}, lines: () => 'Build wing #4 ok: made', hold: async () => null, turnBuilds: () => undefined }
+    })
+    domain.set('a', 'Alpha', { promptContext: () => new Promise<string>((resolve) => (answer = resolve)) })
+    const told = domain.promptContext(project, 'p')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(asked).toEqual([])
+    answer('here')
+    expect((await told).text).toBe(
+      `Looking at: map\nThe person went back: box to #12 (1 file written, 0 removed); this is #15.\n${line}\nBuild wing #4 ok: made\nAlpha:\nhere`
+    )
+    expect(asked).toEqual([project.id])
+  })
+
+  test("is cut to the host's limit, and costs the prompt nothing else when it fails, which is logged", async () => {
+    const domain = new HostDomain({ edited: () => 'x'.repeat(HOST_LIMIT + 50) })
+    expect((await domain.promptContext(project, 'p')).text.length).toBeLessThanOrEqual(HOST_LIMIT)
+    const logged: string[] = []
+    const failing = new HostDomain({
+      log: (id, message) => logged.push(`${id}: ${message}`),
+      own: () => 'Looking at: map',
+      edited: () => {
+        throw new Error('boom')
+      }
+    })
+    expect((await failing.promptContext(project, 'p')).text).toBe('Looking at: map')
+    expect(logged).toEqual(['molda: the changes made in panels failed: boom'])
+  })
+})
+
 describe('the marks that go with a prompt', () => {
   test("their line comes after the host's own and before the toolkits', and the prompt carries their ids", async () => {
     const domain = new HostDomain({ own: () => 'Selected (scene): box', marks: () => ({ text: 'Marks with this prompt: #3 on box: "a"', ids: ['3'] }) })

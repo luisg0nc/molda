@@ -120,27 +120,34 @@ Four toolkits come with MOLDA, each from a repository of its own.
 
 <table>
   <tr>
-    <th width="33%">torno</th>
-    <th width="33%">pino</th>
-    <th width="33%">limite</th>
+    <th width="25%">torno</th>
+    <th width="25%">pino</th>
+    <th width="25%">tunel</th>
+    <th width="25%">limite</th>
   </tr>
   <tr>
     <td>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-torno-dark.png">
-        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-torno-light.png" alt="The demo project drawn apart: a lid with six holes, a see-through board, the box and the clamp arm">
+        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-torno-light.png" alt="The demo car taken apart: the shell and the wing lifted off the chassis, with the boards, the battery, the motor and the steering servo in place">
       </picture>
     </td>
     <td>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-pino-dark.png">
-        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-pino-light.png" alt="The demo's button board seen from above, with six push buttons, a module and a USB socket">
+        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-pino-light.png" alt="The car's three boards seen from above: the controller with its ESP32-C3 module, the radio with a socket for the antenna, and the light bar with two white LEDs">
+      </picture>
+    </td>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-tunel-dark.png">
+        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-tunel-light.png" alt="The car's flow study: the shell, the wing and the wheels coloured by the pressure of the air, with lines that show where the air goes">
       </picture>
     </td>
     <td>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-limite-dark.png">
-        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-limite-light.png" alt="The study of the demo's clamp arm: the arm coloured by stress, a yellow arrow for the load and a see-through copy that shows how it bends">
+        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-limite-light.png" alt="The study of the car's wing: the wing coloured by stress, a yellow arrow where a hand lifts it and a see-through copy that shows how it bends">
       </picture>
     </td>
   </tr>

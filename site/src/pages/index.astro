@@ -1,12 +1,13 @@
 ---
-// The home page: one model of a real project, which flies together and then follows the scroll, then "How it works",
-// which the scroll plays, and the last screen.
+// The home page: one model of a real project, the car (`demo/rc-car/`), which flies together and then follows the
+// scroll, then "How it works", which the scroll plays, and the last screen. Every number the chapters quote is MOLDA's
+// own, from `made-car.json`.
 import Base from '../layouts/Base.astro'
 import Icon from '../components/Icon.astro'
 import Line from '../components/Line.astro'
 import Still from '../components/Still.astro'
 import Story from '../components/Story.astro'
-import made from '../../demo/made.json'
+import made from '../../demo/made-car.json'
 import { REPOSITORY } from '../site.mjs'
 import { tagsOf } from '../model/tags.mjs'
 import '../styles/home.css'
@@ -30,9 +31,17 @@ const fonts = [barlow400, barlowExt400, barlow500, barlow600, barlowExt600, barl
 const icons = import.meta.glob('../../../toolkits/{torno,pino,limite,tunel}/icons/{torno,pino,limite,tunel}.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const icon = (id: string) => icons[`../../../toolkits/${id}/icons/${id}.svg`]
 
-const { study, link } = made
+const { model, flow, strength } = made
+const [link, ...others] = model.linkChecks.map((id: string) => made.checks.find((check) => check.id === id))
+const othersPass = others.every((check) => check.state === 'passing')
 const tags = tagsOf(made)
-const ramp = `linear-gradient(90deg, ${study.ramp.map((stop) => `${stop.colour} ${stop.at * 100}%`).join(', ')})`
+/** A legend's bar: limite's ramp says where each stop is, and tunel's stops are evenly apart. */
+const gradient = (stops: { at: number; colour: string }[]) => `linear-gradient(90deg, ${stops.map((stop) => `${stop.colour} ${stop.at * 100}%`).join(', ')})`
+const stressRamp = gradient(model.stress.ramp)
+const pressureRamp = gradient(model.pressure.ramp.map((colour: string, i: number, all: string[]) => ({ colour, at: i / (all.length - 1) })))
+const wing = flow.items.wing
+/** The study's load, a hand's force up. The car's weight and the margin are `wing-load/study.json`'s note's. */
+const lift = strength.forceN[2]
 ---
 <Base title="MOLDA, a workbench for making things with Claude Code" description="A desktop app for Linux and Apple silicon Macs where Claude Code builds CAD parts and circuit boards in your project folder, and checks that they fit." bodyClass="home">
   <div class="viewport" aria-hidden="true">
@@ -47,29 +56,29 @@ const ramp = `linear-gradient(90deg, ${study.ramp.map((stop) => `${stop.colour} 
 
   <main id="main">
     <section class="chapter first" data-view="whole">
-      <Still view="whole" first alt="The demo project, drawn as a technical drawing: a printed box with six buttons, held on a clamp arm." />
+      <Still view="whole" first alt="The demo car drawn as a technical drawing: a buggy with a printed shell, four wheels, a rear wing with end plates and an antenna on a mast." />
       <div class="copy">
         <h1>Things made of parts that have to fit</h1>
-        <p>MOLDA is a workbench where Claude Code builds the case, the board inside it and the arm that holds it, in one project, and checks them against each other.</p>
+        <p>MOLDA is a workbench where Claude Code builds a car's shell, chassis, wheels and wing, and the three boards inside it, in one project. Then it checks that they fit, how the air flows round them and what load they take.</p>
         <p class="act"><a class="btn primary" href="/install/">Install MOLDA</a> <a class="btn" href="/#how-it-works">How it works</a></p>
-        <p class="fine">The model is a <a href={`${REPOSITORY}/tree/main/site/demo`}>demo project</a>, built by MOLDA's own toolkits. Its board isn't routed, and nobody has made it.</p>
+        <p class="fine">The model is a <a href={`${REPOSITORY}/tree/main/site/demo/rc-car`}>demo project</a>, built by MOLDA's own toolkits. Its boards aren't routed, nobody has made the car, and its flow study ran on a quick mesh.</p>
       </div>
       <p class="cue">Scroll to take it apart</p>
     </section>
 
     <section class="chapter" data-view="torno">
-      <Still view="torno" alt="The project taken apart: the box's lid, the board, the box's tub and the arm, one above the other." />
+      <Still view="torno" alt="The car taken apart: the shell and the wing lifted off the chassis, with the boards, the battery, the motor and the steering servo in place." />
       <div class="copy">
         <Icon src={icon('torno')} />
         <h2><Line toolkit="torno" /></h2>
         <p>A part is a Python model written with build123d. MOLDA builds it each time it's saved, draws the last good build and keeps that build's sources in your project.</p>
-        <p>Claude measures the result before it hands it back. You point at a face, and your next message says which one.</p>
+        <p>Bought parts such as the battery, the motor and the servo are drawn in place and never printed. Claude measures the result before it hands it back.</p>
         <p><a href="/torno/">The torno chapter</a></p>
       </div>
     </section>
 
     <section class="chapter right" data-view="pino">
-      <Still view="pino" alt="The button board from above: six buttons, a module and a USB-C socket." />
+      <Still view="pino" alt="The car's three boards from above: the controller with its ESP32-C3 module, the radio with a socket for the antenna, and the light bar with two white LEDs." />
       <div class="copy">
         <Icon src={icon('pino')} />
         <h2><Line toolkit="pino" /></h2>
@@ -80,28 +89,45 @@ const ramp = `linear-gradient(90deg, ${study.ramp.map((stop) => `${stop.colour} 
     </section>
 
     <section class="chapter" data-view="link">
-      <Still view="link" alt="The board inside the box, from above, with the lid lifted off." />
+      <Still view="link" alt="The car seen through its shell: the antenna's mast rises from the chassis, beside the radio, through a hole in the shell." />
       <div class="copy">
         <h2>A link checks that they fit</h2>
-        <p>Say what one item does to another: the buttons sit in the box. A requirement on that link is checked again after each good build of either side.</p>
-        <p>This is the demo's:</p>
+        <p>Say what one item does to another: the chassis carries the antenna's mast through the shell. A requirement on that link is checked again after each good build of either side.</p>
+        <p>This is one of the demo's:</p>
         <blockquote>{link.requirement}</blockquote>
         <p class="verdict"><i class:list={['dot', link.state === 'passing' ? 'ok' : 'fail']} aria-hidden="true"></i> {link.verdict}</p>
+        <p>{othersPass ? `Its other ${others.length} link checks, one for each board's fit, pass too.` : `Not all of its other ${others.length} link checks pass.`}</p>
       </div>
     </section>
 
-    <section class="chapter right" data-view="limite">
-      <Still view="limite" alt="The arm coloured by its stress, with a see-through copy that shows how it bends under the load." />
+    <section class="chapter right" data-view="tunel">
+      <Still view="tunel" alt="The car's shell, wing and wheels coloured by the pressure of the air on them, with lines that show where the air goes." />
+      <div class="copy">
+        <Icon src={icon('tunel')} />
+        <h2><Line toolkit="tunel" /></h2>
+        <p>A flow study puts torno parts in a wind tunnel. gmsh meshes the air round them, OpenFOAM solves it, and the skin is coloured by pressure.</p>
+        <div class="legend">
+          <span>Pressure coefficient</span>
+          <div style={`background: ${pressureRamp}`}></div>
+          <span>{model.pressure.low.toFixed(2)}</span><span>{model.pressure.high}</span>
+        </div>
+        <p>At {Math.round(flow.speedMs * 3.6)} km/h the car has {flow.total.dragN} N of drag, a drag coefficient of {flow.total.cd.toFixed(2)}, and its wing pushes the tail down with {wing.downforceN} N. It {flow.settled} on {flow.cells.toLocaleString('en')} cells.</p>
+        <p class="fine">The wheels stand still on a moving road, and the chassis under the shell is left out. A quick mesh is for comparing designs, and its drag runs high. The <a href="/tunel/">tunel chapter</a> says how far to trust it.</p>
+      </div>
+    </section>
+
+    <section class="chapter" data-view="limite">
+      <Still view="limite" alt="The wing coloured by its stress, with a see-through copy that shows how it bends and an arrow where a hand lifts it." />
       <div class="copy">
         <Icon src={icon('limite')} />
         <h2><Line toolkit="limite" /></h2>
         <p>A study says what holds a torno part and what pushes on it. gmsh meshes it, CalculiX solves it, and the part is coloured by stress and drawn as it bends.</p>
         <div class="legend">
           <span>Stress, von Mises</span>
-          <div style={`background: ${ramp}`}></div>
-          <span>0</span><span>{study.maxMpa} MPa</span>
+          <div style={`background: ${stressRamp}`}></div>
+          <span>0</span><span>{model.stress.misesMpa} MPa</span>
         </div>
-        <p>With {study.forceN} N pushing down on the plate, the arm holds with a factor of {study.factor} where it needs {study.needs}. The most stress is {study.maxMpa} MPa. It bends {study.bendsMm} mm, drawn {study.drawnTimes} times larger.</p>
+        <p>A hand lifts the car by its wing: {lift} N, three times a 500 g car. It holds with a factor of {strength.factor} where it needs {strength.needs}, and bends {strength.bendsMm.toFixed(3)} mm, drawn {model.stress.drawnTimes} times larger.</p>
         <p class="fine">A printed part's result is an estimate, from typical strengths for the material and not from your printer. The <a href="/limite/">limite chapter</a> says how far to trust it.</p>
       </div>
     </section>
@@ -114,7 +140,7 @@ const ramp = `linear-gradient(90deg, ${study.ramp.map((stop) => `${stop.colour} 
         <div class="cols">
           <div>
             <h3>Install</h3>
-            <p>An AppImage for x86-64 Linux, or a disk image for an Apple silicon Mac as a preview, with the four toolkits and uv inside. You bring Claude Code, signed in. pino needs KiCad 10, and limite needs CalculiX.</p>
+            <p>An AppImage for x86-64 Linux, or a disk image for an Apple silicon Mac as a preview, with the four toolkits and uv inside. You bring Claude Code, signed in. pino needs KiCad 10, limite needs CalculiX, and tunel needs OpenFOAM.</p>
             <a class="btn primary" href="/install/">Install, step by step</a>
           </div>
           <div>

@@ -310,10 +310,10 @@ test('what a main module cannot import is said by paths inside the toolkit', asy
   expect(state('torn').problem).not.toContain('?load=')
 })
 
-test('an SDK range the host does not satisfy is failed: "needs SDK ^9.0.0; this MOLDA has 1.2.0"', async () => {
+test('an SDK range the host does not satisfy is failed: "needs SDK ^9.0.0; this MOLDA has 1.3.0"', async () => {
   await write('future', { manifest: { sdk: '^9.0.0' } })
   await loadAll()
-  expect(state('future')).toMatchObject({ status: 'failed', problem: 'needs SDK ^9.0.0; this MOLDA has 1.2.0' })
+  expect(state('future')).toMatchObject({ status: 'failed', problem: 'needs SDK ^9.0.0; this MOLDA has 1.3.0' })
   expect(fixture().said).toEqual([])
 })
 
@@ -504,7 +504,7 @@ test('when none of an id can be loaded, one is listed with its problem and the r
   await write('kit', { manifest: { version: '2.0.0', sdk: '^2.0.0' } })
   await loadAll()
   expect(listed()).toEqual([['kit', '1.0.0', true, [['2.0.0', false]]]])
-  expect(state('kit')).toMatchObject({ status: 'failed', problem: 'needs SDK ^9.0.0; this MOLDA has 1.2.0' })
+  expect(state('kit')).toMatchObject({ status: 'failed', problem: 'needs SDK ^9.0.0; this MOLDA has 1.3.0' })
 })
 
 test('unloading the added one loads the built-in one in its place', async () => {
