@@ -24,25 +24,25 @@
       }
     },
     "limite": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "archive": {
-        "url": "https://github.com/luisg0nc/limite/releases/download/v1.2.0/limite-1.2.0.tgz",
-        "sha256": "ccfe9140ecad744ac56833f3066c6e979739123f0bddcf1d873104a463cd491f"
+        "url": "https://github.com/luisg0nc/limite/releases/download/v1.3.0/limite-1.3.0.tgz",
+        "sha256": "85420ee6a0e9d985ab26f06a28d857785e2fec3398489c5fce92af121387145d"
       },
       "test": {
-        "url": "https://github.com/luisg0nc/limite/releases/download/v1.2.0/limite-1.2.0.test.tgz",
+        "url": "https://github.com/luisg0nc/limite/releases/download/v1.3.0/limite-1.3.0.test.tgz",
         "sha256": "b34f66404aeffca0847de82b88597c136057032bd59ffcb023e62c7600336e89"
       }
     },
     "tunel": {
-      "version": "0.2.0",
+      "version": "0.4.0",
       "archive": {
-        "url": "https://github.com/luisg0nc/tunel/releases/download/v0.2.0/tunel-0.2.0.tgz",
-        "sha256": "8576626c1deb3438767c025593b418423104597e9b5531b9dc379ffcd4cf4c06"
+        "url": "https://github.com/luisg0nc/tunel/releases/download/v0.4.0/tunel-0.4.0.tgz",
+        "sha256": "c4c8c288a31acb46567ace5f5e275a6112b5975e868d5f2c8af672a96f9ed51b"
       },
       "test": {
-        "url": "https://github.com/luisg0nc/tunel/releases/download/v0.2.0/tunel-0.2.0.test.tgz",
-        "sha256": "9ba055221f1e1834c241f9032949fc085c8fa161632c16cd7c4abe20f9bf3441"
+        "url": "https://github.com/luisg0nc/tunel/releases/download/v0.4.0/tunel-0.4.0.test.tgz",
+        "sha256": "52b9df4b52aabf107cae45b145ce69b401a767195613fc8130514aa1cf19f7f1"
       }
     }
   }
