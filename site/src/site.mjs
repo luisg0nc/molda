@@ -4,7 +4,7 @@
 export const MASCOT = true
 
 /** The release the install page names. Its files are what CI's Package job and the Mac's workflow make. */
-export const VERSION = '1.1.1'
+export const VERSION = '1.2.0'
 
 export const REPOSITORY = 'https://github.com/luisg0nc/molda'
 export const RELEASES = `${REPOSITORY}/releases/latest`
