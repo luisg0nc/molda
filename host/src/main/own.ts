@@ -339,7 +339,12 @@ export async function writeItemFiles(
       try {
         if (old === null) await rm(target)
         // Over nothing: a save that landed in its place since stays, and this one is said.
-        else if (placed === false) await placeNew(old, target)
+        else if (placed === false) await placeNew(old, target).catch(async (e: NodeJS.ErrnoException) => {
+          // No second name and no room for a copy, as on a full disk with no hard links: with nothing in its place, the
+          // file goes back by its own name, rather than be left under one the next write clears.
+          if (e.code === 'EEXIST' || (await lookedAt(target)) !== null) throw e
+          await rename(old, target)
+        })
         else await rename(old, target)
       } catch {
         // The old file stays under its second name, which is said.

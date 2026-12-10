@@ -10,7 +10,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectInfo } from '../shared/project'
 
 /** Which rename fails, by the end of where it goes to; and whether hard links are refused, as some file systems do. */
-const fails = vi.hoisted(() => ({ renameTo: null as string | null, links: false, beforeLink: null as ((to: string) => void) | null }))
+const fails = vi.hoisted(() => ({
+  renameTo: null as string | null,
+  links: false,
+  beforeLink: null as ((to: string) => void) | null,
+  /** Every copy to a path that ends so fails, as on a full disk. */
+  copyTo: null as string | null
+}))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
   return {
@@ -28,7 +34,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       fails.beforeLink?.(String(to))
       if (fails.links) throw Object.assign(new Error('not permitted'), { code: 'EPERM' })
       return actual.link(from, to)
-    }) as typeof actual.link
+    }) as typeof actual.link,
+    copyFile: (async (from: string, to: string, mode?: number) => {
+      // A failed copy leaves nothing where it was going, as libuv removes what it began.
+      if (fails.copyTo !== null && String(to).endsWith(fails.copyTo)) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
+      return actual.copyFile(from, to, mode)
+    }) as typeof actual.copyFile
   }
 })
 
@@ -55,6 +66,7 @@ beforeEach(() => {
   fails.renameTo = null
   fails.links = false
   fails.beforeLink = null
+  fails.copyTo = null
   temp = mkdtempSync(join(realpathSync(tmpdir()), 'molda-items-write-'))
   project = { id: 'p0123456789ab', dir: join(temp, 'lid'), name: 'lid' }
   item = { id: 'box', toolkit: 'example', kind: 'note', dir: join(project.dir, 'box') }
@@ -206,6 +218,14 @@ describe('writeItemFiles held to the bytes a file has as it is replaced', () => 
     writeFileSync(join(item.dir, 'a.md'), 'a saved')
     await expect(writeItemFiles(project, item, { 'a.md': bytes('a then') }, [], { 'a.md': looked })).rejects.toThrow(ChangedMeanwhile)
     expect(readFileSync(join(item.dir, 'a.md'), 'utf8')).toBe('a saved')
+    expect(ours()).toEqual([])
+  })
+
+  it('on a full file system with no hard links, where the new file cannot be copied into place, renames the file back', async () => {
+    fails.links = true
+    fails.copyTo = '/a.md'
+    await expect(writeItemFiles(project, item, { 'a.md': bytes('a then') }, [], { 'a.md': sha('a now') })).rejects.toThrow('no space left on device')
+    expect(tree()).toEqual({ 'a.md': 'a now', 'b.md': 'b now', 'gone.md': 'gone now', 'notes.txt': 'mine' })
     expect(ours()).toEqual([])
   })
 
