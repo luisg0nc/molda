@@ -16,23 +16,31 @@
     "tunelImage": "ghcr.io/luisg0nc/tunel-engine@sha256:751ceba8a17e393c976cc7a7d2b9154efa4a16174517cb1ebf5c4967b0bbaba9"
   },
   "sources": {
-    ".molda/brief.json": "b340e4ed9f9420d096e4f9e4b3fbb6cf2c8fa1a0ec06a8273f04fdf915c7cdd3",
-    "airflow/flow.json": "b58d983fa0ba68cc1e7e01047cf6e97fd9921b80ef64a91c10289d058815641b",
-    "body/body.py": "3ce1d8df3d7c2c3b5dc10db9d97b7f24c34a84bd4e941bd7ecce03b663aa7ec7",
-    "body/making.json": "b33fe7bca028dc05067f664856e66a652861b47aef044de9121a548cac566286",
-    "controller/board.py": "822bcefb258c76f52c802d20c454d2d1e787d232b969c975ff436ceb6751f5ea",
+    ".molda/brief.json": "537b2e04cc5175a0beb0c15275cc1adf274c1f29e688421891493e9a73550cd1",
+    "airflow/flow.json": "8d4d084b9d9c6be71007be5f07f0ff3c88b608ce2e982814a3b9bc72fa172520",
+    "body/body.py": "645ac2a90dfba06896d17b6c3b25a1bde8e0d1d62e2d563f6fba8f64e943a1fe",
+    "body/making.json": "437e724c4a56021e58e4cf3a84648e89850c4e3de8ca880e99cc17cfb0854d6d",
+    "chassis/chassis.py": "ab6d35e1af1bae2b022aea5d747351fb36f5a1dd7cb6067364f6ddac509d1e3b",
+    "chassis/making.json": "e0eb2d2512b19c5e6fa493d7250612e2b4ab5cf707852e930a249a2297af47cd",
+    "controller/board.py": "e5565ff868e4181cf4d2ffca375de51f6fa8b830579495013f543845b979ebf7",
     "controller/outline.json": "b2dd5da293038db3bc542690632e2dec0124e15b27211c64c940e067d79495c3",
-    "molda.json": "26fb1e67b6cd4a7bd61843477b762af444a1554556cc776d1c957d950685a3e2",
-    "wing-load/study.json": "a7a15b25597b8eb3a95d38196738900f4c6618ec2017e3564eed88cdeb4226c7",
+    "lights/board.py": "18103d5372e3eca23d930c3738427499fc33e5feb82fb05039ccc7be01c99d23",
+    "lights/outline.json": "69fb4075f4b7091759730a4ce41d3ff8a5085be87cd2c37355762e07bdf3d53c",
+    "molda.json": "0e2ad3ab3eac18f60ba834e556707fa812209dcae8d299b670d7937ffebe25d4",
+    "radio/board.py": "78dc82cf9077a2f397a32d611fd9798303e9fe6ac60285702ba26563a8e72ca9",
+    "radio/outline.json": "441d2ee87714db4a66ed1bbdfb4646dcf65e80e61f485ef86f664287c1b22a22",
+    "wheels/making.json": "54b958af9a59ed386a2c7de0ec295a94d1630ea3ed0a0361a1c7471ac2a02908",
+    "wheels/wheels.py": "d4b287d0e69b39a8912ed788705f9f27b6287d47164a8d7ba95ac8c780ce5c28",
+    "wing-load/study.json": "316b5b638301ff29ec2205844b4718256a7ce00e5a3c982f2edd2d99bb57b930",
     "wing/making.json": "1b3d2a746a593bc0b13428259ca150f940e5b17c39a8904a430a4cb612d79cba",
-    "wing/wing.py": "b449775b2183f7befd5f5f6f2c820c179f55efbaecbd9f9ca088215ef3dd7346"
+    "wing/wing.py": "3546778beb7b04d956eaff9a571aa58ca12a105a7ccb30005ded999699201151"
   },
   "builds": {
     "body": {
       "number": 1,
       "status": "ok",
-      "verdict": "Made 2 parts in 0.9 s.",
-      "seconds": 6.3,
+      "verdict": "Made 1 part in 4.4 s.",
+      "seconds": 10.3,
       "counts": {
         "error": 0,
         "warning": 0,
@@ -42,8 +50,30 @@
     "wing": {
       "number": 1,
       "status": "ok",
-      "verdict": "Made 1 part in 0.4 s.",
-      "seconds": 5.1,
+      "verdict": "Made 1 part in 0.8 s.",
+      "seconds": 5.7,
+      "counts": {
+        "error": 0,
+        "warning": 0,
+        "info": 0
+      }
+    },
+    "chassis": {
+      "number": 1,
+      "status": "ok",
+      "verdict": "Made 13 parts in 2.5 s.",
+      "seconds": 7.8,
+      "counts": {
+        "error": 0,
+        "warning": 0,
+        "info": 0
+      }
+    },
+    "wheels": {
+      "number": 1,
+      "status": "ok",
+      "verdict": "Made 4 parts in 7.3 s.",
+      "seconds": 13.7,
       "counts": {
         "error": 0,
         "warning": 0,
@@ -53,19 +83,41 @@
     "controller": {
       "number": 1,
       "status": "ok",
-      "verdict": "On #1: 0 errors, 3 warnings, 35 unrouted",
-      "seconds": 7.4,
+      "verdict": "On #1: 0 errors, 3 warnings, 38 unrouted",
+      "seconds": 7.7,
       "counts": {
         "error": 0,
         "warning": 3,
         "info": 9
       }
     },
+    "radio": {
+      "number": 1,
+      "status": "ok",
+      "verdict": "On #1: 0 errors, 0 warnings, 15 unrouted",
+      "seconds": 5.7,
+      "counts": {
+        "error": 0,
+        "warning": 0,
+        "info": 8
+      }
+    },
+    "lights": {
+      "number": 1,
+      "status": "ok",
+      "verdict": "On #1: 0 errors, 0 warnings, 8 unrouted",
+      "seconds": 3.9,
+      "counts": {
+        "error": 0,
+        "warning": 0,
+        "info": 0
+      }
+    },
     "wing-load": {
       "number": 1,
       "status": "ok",
-      "verdict": "Holds with a factor of 178.7 (needs 2): 0.0431 MPa of shear between layers at most, at (-8, 31.7, 3.8) mm, of 7.7 MPa (shear between layers of PETG); bends 0.00652 mm at most. Estimate: printed in layers, -z on the bed; layer strengths are typical values for PETG, not of this printer; infill 30% gyroid taken as an even, weaker core.",
-      "seconds": 34.3,
+      "verdict": "Holds with a factor of 13.1 (needs 2): 1.02 MPa of pull between layers at most, at (8, -17.5, 34.6) mm, of 13.4 MPa (pull between layers of PETG); bends 0.221 mm at most. Estimate: printed in layers, -z on the bed; layer strengths are typical values for PETG, not of this printer; infill 30% gyroid taken as an even, weaker core.",
+      "seconds": 47.2,
       "counts": {
         "error": 0,
         "warning": 0,
@@ -75,8 +127,8 @@
     "airflow": {
       "number": 1,
       "status": "ok",
-      "verdict": "Nearly settled: drag 0.394 N, downforce 0.383 N at 54 km/h (quick). Good for comparing, not for a final number.",
-      "seconds": 244.6,
+      "verdict": "Nearly settled: drag 0.732 N, downforce 0.408 N at 54 km/h (quick). Good for comparing, not for a final number.",
+      "seconds": 353,
       "counts": {
         "error": 0,
         "warning": 1,
@@ -87,70 +139,253 @@
   "checks": [
     {
       "id": "E2",
-      "requirement": "The board fits inside the body with at least 3 mm to spare.",
+      "requirement": "The controller fits on the chassis's deck with at least 3 mm to spare.",
       "state": "passing",
-      "verdict": "Passing, 27.70 mm to spare"
+      "verdict": "Passing, 5.00 mm to spare"
     },
     {
       "id": "E3",
-      "requirement": "The wing's uprights hold the air's load on the wing with a safety factor of 2.",
+      "requirement": "The radio fits on the chassis's deck with at least 3 mm to spare.",
       "state": "passing",
-      "verdict": "Passing: a factor of 178.7, needs 2 (estimate)"
+      "verdict": "Passing, 3.00 mm to spare"
     },
     {
       "id": "E4",
+      "requirement": "The light bar fits on the front bumper with at least 1 mm to spare.",
+      "state": "passing",
+      "verdict": "Passing, 2.00 mm to spare"
+    },
+    {
+      "id": "E5",
+      "requirement": "The antenna's mast lines up with the hole in the shell, within 0.5 mm.",
+      "state": "passing",
+      "verdict": "Passing, 0.00 mm"
+    },
+    {
+      "id": "E6",
+      "requirement": "The wing holds the car when a hand lifts it by the wing, with a safety factor of 2.",
+      "state": "passing",
+      "verdict": "Passing: a factor of 13.1, needs 2 (estimate)"
+    },
+    {
+      "id": "E7",
       "requirement": "At 15 m/s the wing pushes the tail down with at least 0.4 N.",
       "state": "passing",
-      "verdict": "Downforce of wing 0.454 N, at least 0.4 N (nearly settled)."
+      "verdict": "Downforce of wing 0.508 N, at least 0.4 N (nearly settled)."
     }
   ],
   "flow": {
     "speedMs": 15,
     "mesh": "quick",
-    "cells": 456947,
-    "layersShare": 0.953,
+    "cells": 513527,
+    "layersShare": 0.756,
     "yPlus": {
-      "min": 1.64,
-      "mean": 30.8,
-      "max": 110
+      "min": 0.25,
+      "mean": 26.2,
+      "max": 122
     },
     "settled": "nearly settled",
-    "dragMoved": 0.000939,
+    "dragMoved": 0.001,
     "iterations": 500,
-    "referenceAreaMm2": 7024,
+    "referenceAreaMm2": 7515,
     "total": {
-      "dragN": 0.394,
-      "downforceN": 0.383,
-      "cd": 0.407,
-      "cl": -0.395
+      "dragN": 0.732,
+      "downforceN": 0.408,
+      "cd": 0.706,
+      "cl": -0.394
     },
     "items": {
       "body": {
-        "dragN": 0.314,
-        "downforceN": -0.072,
-        "cd": 0.324,
-        "cl": 0.075
+        "dragN": 0.213,
+        "downforceN": -0.113,
+        "cd": 0.206,
+        "cl": 0.109
       },
       "wing": {
-        "dragN": 0.08,
-        "downforceN": 0.455,
-        "cd": 0.082,
-        "cl": -0.47
+        "dragN": 0.134,
+        "downforceN": 0.508,
+        "cd": 0.129,
+        "cl": -0.491
+      },
+      "wheels": {
+        "dragN": 0.384,
+        "downforceN": 0.013,
+        "cd": 0.371,
+        "cl": -0.013
       }
     },
-    "verdict": "Nearly settled: drag 0.394 N, downforce 0.383 N at 54 km/h (quick). Good for comparing, not for a final number."
+    "verdict": "Nearly settled: drag 0.732 N, downforce 0.408 N at 54 km/h (quick). Good for comparing, not for a final number."
   },
   "strength": {
-    "factor": 178.7,
+    "factor": 13.1,
     "needs": 2,
-    "governs": "shear between layers",
-    "maxMpa": 0.0431,
-    "bendsMm": 0.0065,
+    "governs": "pull between layers",
+    "maxMpa": 1.0218,
+    "bendsMm": 0.2209,
     "forceN": [
-      -0.5,
       0,
-      -2
+      0,
+      15
     ],
-    "verdict": "Holds with a factor of 178.7 (needs 2): 0.0431 MPa of shear between layers at most, at (-8, 31.7, 3.8) mm, of 7.7 MPa (shear between layers of PETG); bends 0.00652 mm at most. Estimate: printed in layers, -z on the bed; layer strengths are typical values for PETG, not of this printer; infill 30% gyroid taken as an even, weaker core."
+    "verdict": "Holds with a factor of 13.1 (needs 2): 1.02 MPa of pull between layers at most, at (8, -17.5, 34.6) mm, of 13.4 MPa (pull between layers of PETG); bends 0.221 mm at most. Estimate: printed in layers, -z on the bed; layer strengths are typical values for PETG, not of this printer; infill 30% gyroid taken as an even, weaker core."
+  },
+  "model": {
+    "made": "2026-12-10",
+    "three": "0.186.1",
+    "of": {
+      "body": 1,
+      "wing": 1,
+      "chassis": 1,
+      "wheels": 1,
+      "controller": 1,
+      "radio": 1,
+      "lights": 1,
+      "wing-load": 1,
+      "airflow": 1
+    },
+    "bytes": 454240,
+    "hash": "38a86fe3ab62e71b79b8a01d8e5ae8f0acdd4ddf9c706ac9475a43c5d5c66105",
+    "triangles": 30732,
+    "lines": 36,
+    "linkChecks": [
+      "E5",
+      "E2",
+      "E3",
+      "E4"
+    ],
+    "anchors": {
+      "roof": [
+        10,
+        8,
+        64.8
+      ],
+      "wing": [
+        -74,
+        40,
+        88.6
+      ],
+      "antenna": [
+        69.1,
+        14.1,
+        122.5
+      ],
+      "tyre": [
+        78,
+        -60,
+        53.8
+      ],
+      "battery": [
+        2,
+        30,
+        25.9
+      ],
+      "motor": [
+        -42,
+        0,
+        36.3
+      ],
+      "servo": [
+        52,
+        -13,
+        28.4
+      ],
+      "module": [
+        21.1,
+        -25.4,
+        20.7
+      ],
+      "receiver": [
+        41.3,
+        17.7,
+        20.8
+      ],
+      "led": [
+        108,
+        0,
+        24.6
+      ],
+      "wingSkin": [
+        -74,
+        40,
+        88.5
+      ],
+      "roofSkin": [
+        -15.2,
+        -46.1,
+        26.6
+      ],
+      "tyreSkin": [
+        -72,
+        -68.5,
+        53.5
+      ],
+      "foot": [
+        -69,
+        -18,
+        46.5
+      ],
+      "lifted": [
+        -58,
+        0,
+        81.8
+      ]
+    },
+    "stress": {
+      "misesMpa": 1.77,
+      "drawnTimes": 34,
+      "ramp": [
+        {
+          "at": 0,
+          "colour": "#00224e"
+        },
+        {
+          "at": 0.125,
+          "colour": "#19366f"
+        },
+        {
+          "at": 0.25,
+          "colour": "#434e6c"
+        },
+        {
+          "at": 0.375,
+          "colour": "#5c606e"
+        },
+        {
+          "at": 0.5,
+          "colour": "#747475"
+        },
+        {
+          "at": 0.625,
+          "colour": "#8f8978"
+        },
+        {
+          "at": 0.75,
+          "colour": "#ada075"
+        },
+        {
+          "at": 0.875,
+          "colour": "#d0bb66"
+        },
+        {
+          "at": 1,
+          "colour": "#fee838"
+        }
+      ]
+    },
+    "pressure": {
+      "low": -2.83,
+      "high": 1,
+      "ramp": [
+        "#00224e",
+        "#19366f",
+        "#434e6c",
+        "#5c606e",
+        "#747475",
+        "#8f8978",
+        "#ada075",
+        "#d0bb66",
+        "#fee838"
+      ]
+    }
   }
 }

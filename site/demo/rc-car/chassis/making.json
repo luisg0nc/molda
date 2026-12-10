@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "process": "print",
+  "material": "PETG",
+  "print": { "down": "-z", "walls_mm": 1.2, "top_bottom_mm": 1.0, "infill": { "percent": 30, "pattern": "gyroid" }, "layer_mm": 0.2 },
+  "parts": {
+    "battery": { "process": "other" },
+    "motor": { "process": "other" },
+    "servo": { "process": "other" },
+    "mast": { "process": "other" },
+    "shock_front_left": { "process": "other" },
+    "shock_front_right": { "process": "other" },
+    "shock_rear_left": { "process": "other" },
+    "shock_rear_right": { "process": "other" }
+  },
+  "note": "Assumed: PETG. The plate prints flat, with supports under the shock towers' tops; the arms print flat. The battery, the motor, the servo, the shocks and the antenna's tube are bought."
+}

@@ -91,7 +91,7 @@ describe('"How it works" on the home page', { skip }, () => {
   test('stands before the last screen, which the page ends on', async () => {
     const page = await open(browser, '/', { ...WINDOW, reducedMotion: 'reduce' })
     const { views, how } = await stops(page)
-    assert.deepEqual(views, ['whole', 'torno', 'pino', 'link', 'limite', 'done', 'done'])
+    assert.deepEqual(views, ['whole', 'torno', 'pino', 'link', 'tunel', 'limite', 'done', 'done'])
     assert.equal(how, views.length - 2)
     assert.equal(await page.evaluate(() => document.querySelector('main > :last-child').id), 'start')
     await page.close()

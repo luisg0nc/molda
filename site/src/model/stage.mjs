@@ -1,5 +1,6 @@
-// The live model: the demo's triangles drawn with three.js, as flat fills and edges, flown together and then moved by
-// the scroll. It is loaded only where motion is wanted (`motion.mjs`), and takes itself away whole when stopped.
+// The live model: the car's triangles drawn with three.js, as flat fills and edges, flown together and then moved by
+// the scroll. tunel's flow lines draw in along the air as their chapter arrives, and dashes drift along them at the
+// air's own pace. It is loaded only where motion is wanted (`motion.mjs`), and takes itself away whole when stopped.
 import {
   BufferAttribute,
   BufferGeometry,
@@ -9,6 +10,8 @@ import {
   Float32BufferAttribute,
   Group,
   HemisphereLight,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
   LineBasicMaterial,
   LineSegments,
   Mesh,
@@ -16,17 +19,28 @@ import {
   MeshLambertMaterial,
   OrthographicCamera,
   Scene,
+  ShaderMaterial,
   SRGBColorSpace,
+  Vector2,
   WebGLRenderer
 } from 'three'
-import { meshesOf, UNITS_PER_MM } from './format.mjs'
+import { meshesOf, UNITS_PER_MM, UNITS_PER_MS } from './format.mjs'
 import { layoutLabels, roomBeside } from './labels.mjs'
 import { modelAt } from './scroll.mjs'
 import { arrow, extentOf, fadeOf, GROUPS, moveOf, NARROW, PALETTE, screenOf, VIEWS } from './views.mjs'
 
 /** How far each group starts from home as the model flies together, in millimetres up, and how late it sets off. */
-const FLIGHT = { arm: [-150, 0], case: [150, 150], board: [240, 380], parts: [340, 560], lid: [440, 760] }
+const FLIGHT = { chassis: [-150, 0], tyres: [-150, 0], rims: [-150, 0], bought: [140, 120], mast: [140, 120], board: [200, 180], parts: [280, 360], radio: [240, 260], lights: [240, 260], shell: [380, 560], wing: [480, 780] }
 const FLIGHT_MS = 1200
+
+/**
+ * The flow lines: how wide they are drawn, in CSS pixels; how many milliseconds of the air's own a second of the page
+ * plays as they draw in, and as their dashes drift; how long a dash and the gap after it are, in the air's milliseconds
+ * (at 15 m/s, a millisecond is 15 mm); and how solid a line is between its dashes.
+ */
+const LINES = { width: 1.6, reveal: 26, drift: 2.4, period: 3.2, dash: 0.34, between: 0.3 }
+/** How far from either end a line has faded in, in millimetres: they end where the site cut them, not in the air. */
+const FADE_MM = 24
 
 const mix = (a, b, t) => a + (b - a) * t
 const outExpo = (t) => (t >= 1 ? 1 : 1 - 2 ** (-10 * t))
@@ -43,6 +57,106 @@ async function fetched() {
 }
 
 const millimetres = (values) => Float32Array.from(values, (value) => value / UNITS_PER_MM)
+
+/**
+ * A mesh of flow lines as one instanced strip of quads, a segment each, drawn the same width in pixels whatever the
+ * zoom. Each end of a segment knows when the air gets there and how far it has faded in.
+ */
+function flowLines({ positions, strips, along }) {
+  const at = millimetres(positions)
+  const starts = []
+  const ends = []
+  const when = []
+  const fades = []
+  let first = 0
+  for (const count of strips) {
+    const travelled = [0]
+    for (let k = 1; k < count; k++) {
+      const [i, j] = [(first + k - 1) * 3, (first + k) * 3]
+      travelled.push(travelled[k - 1] + Math.hypot(at[j] - at[i], at[j + 1] - at[i + 1], at[j + 2] - at[i + 2]))
+    }
+    const total = travelled.at(-1)
+    const fade = (k) => Math.min(1, travelled[k] / FADE_MM, (total - travelled[k]) / FADE_MM)
+    for (let k = 0; k + 1 < count; k++) {
+      const [i, j] = [(first + k) * 3, (first + k + 1) * 3]
+      starts.push(at[i], at[i + 1], at[i + 2])
+      ends.push(at[j], at[j + 1], at[j + 2])
+      when.push(along[first + k] / UNITS_PER_MS, along[first + k + 1] / UNITS_PER_MS)
+      fades.push(fade(k), fade(k + 1))
+    }
+    first += count
+  }
+  const geometry = new InstancedBufferGeometry()
+  // x: which side of the line, y: which end of the segment.
+  geometry.setAttribute('position', new Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], 3))
+  geometry.setIndex([0, 1, 2, 2, 1, 3])
+  geometry.setAttribute('start', new InstancedBufferAttribute(new Float32Array(starts), 3))
+  geometry.setAttribute('end', new InstancedBufferAttribute(new Float32Array(ends), 3))
+  geometry.setAttribute('when', new InstancedBufferAttribute(new Float32Array(when), 2))
+  geometry.setAttribute('fade', new InstancedBufferAttribute(new Float32Array(fades), 2))
+  geometry.instanceCount = starts.length / 3
+  const material = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    // The quads' corners turn clockwise on the screen whichever way a line runs.
+    side: DoubleSide,
+    uniforms: {
+      colour: { value: new Color() },
+      opacity: { value: 1 },
+      width: { value: LINES.width },
+      resolution: { value: new Vector2(1, 1) },
+      reveal: { value: 0 },
+      drift: { value: 0 }
+    },
+    vertexShader: `
+      attribute vec3 start;
+      attribute vec3 end;
+      attribute vec2 when;
+      attribute vec2 fade;
+      uniform vec2 resolution;
+      uniform float width;
+      varying float vWhen;
+      varying float vFade;
+      varying float vSide;
+      void main() {
+        vec4 a = projectionMatrix * modelViewMatrix * vec4(start, 1.0);
+        vec4 b = projectionMatrix * modelViewMatrix * vec4(end, 1.0);
+        vec2 way = (b.xy / b.w - a.xy / a.w) * resolution;
+        way = length(way) > 0.0001 ? normalize(way) : vec2(1.0, 0.0);
+        vec4 here = position.y < 0.5 ? a : b;
+        here.xy += vec2(-way.y, way.x) * position.x * (width + 1.0) / resolution * here.w; // (width + 1) / 2 px each side, a pixel being 2 / resolution of clip space
+        gl_Position = here;
+        vWhen = position.y < 0.5 ? when.x : when.y;
+        vFade = position.y < 0.5 ? fade.x : fade.y;
+        vSide = position.x * (width + 1.0) * 0.5;
+      }`,
+    fragmentShader: `
+      uniform vec3 colour;
+      uniform float opacity;
+      uniform float width;
+      uniform float reveal;
+      uniform float drift;
+      varying float vWhen;
+      varying float vFade;
+      varying float vSide;
+      void main() {
+        if (vWhen > reveal) discard;
+        float phase = fract((vWhen - drift) / ${LINES.period.toFixed(3)});
+        float dash = smoothstep(0.0, 0.06, phase) * (1.0 - smoothstep(${LINES.dash.toFixed(3)}, ${(LINES.dash + 0.06).toFixed(3)}, phase));
+        // The newest piece of a line is drawn full, as smoke is at the nozzle.
+        float head = 1.0 - smoothstep(0.0, 1.6, reveal - vWhen);
+        float solid = max(mix(${LINES.between.toFixed(3)}, 1.0, dash), head);
+        float edge = 1.0 - smoothstep(width * 0.5 - 0.5, width * 0.5 + 0.5, abs(vSide));
+        gl_FragColor = vec4(colour, solid * vFade * edge * opacity);
+        #include <colorspace_fragment>
+      }`
+  })
+  const most = Math.max(...when)
+  const mesh = new Mesh(geometry, material)
+  // Its bounds would be the quad's, a millimetre round the origin: three.js would leave it out wherever that is not seen.
+  mesh.frustumCulled = false
+  return { mesh, material, most }
+}
 
 /** Draws the model over the page's viewport and follows the scroll. Answers the way to stop. */
 export async function startStage(doc) {
@@ -69,7 +183,15 @@ export async function startStage(doc) {
   /** What each group draws, in millimetres, for how far a view's model reaches. */
   const meshes = [...parts.map((part) => ({ group: part.group, positions: millimetres(part.positions) })), { group: 'load', positions: load.positions }]
   const shapes = [...parts, { group: 'load', colour: null, flat: load }]
+  let air = null
   for (const part of shapes) {
+    if (part.strips) {
+      air = flowLines(part)
+      groups[part.group].add(air.mesh)
+      materials[part.group].push(air.material)
+      themed.push([air.material, 'lines'])
+      continue
+    }
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new BufferAttribute(part.flat ? Float32Array.from(part.flat.positions) : millimetres(part.positions), 3))
     geometry.setIndex(part.flat ? part.flat.indices : new BufferAttribute(part.indices, 1))
@@ -111,13 +233,15 @@ export async function startStage(doc) {
   const dark = matchMedia('(prefers-color-scheme: dark)')
   const paint = () => {
     const palette = PALETTE[dark.matches ? 'dark' : 'light']
-    for (const [material, key] of themed) material.color.set(palette[key])
+    for (const [material, key] of themed) (material.uniforms?.colour.value ?? material.color).set(palette[key])
   }
   paint()
   dark.addEventListener('change', paint)
 
   /** Where the scroll is, as a stop and how far to the next one (`scroll.mjs`). */
   const target = () => modelAt(scrollY, sections.map((section) => section.offsetTop))
+  /** The stop whose words tell of the air, where the flow lines draw in. */
+  const airStop = sections.findIndex((section) => section.dataset.view === 'tunel')
 
   let width = 0
   let height = 0
@@ -125,6 +249,7 @@ export async function startStage(doc) {
     width = canvas.clientWidth
     height = canvas.clientHeight
     renderer.setSize(width, height, false)
+    air?.material.uniforms.resolution.value.set(width, height)
     leads.setAttribute('viewBox', `0 0 ${width} ${height}`)
     room = null
   }
@@ -215,8 +340,14 @@ export async function startStage(doc) {
   const flies = scrollY < 40
   let position = target()
   let frame = 0
+  let last = started
+  /** How much of the air's time the lines have drawn, and how far their dashes have drifted, in its milliseconds. */
+  let revealed = 0
+  let drifted = 0
   function draw(now) {
     if (!width || canvas.clientWidth !== width || canvas.clientHeight !== height) size()
+    const seconds = Math.min(0.1, (now - last) / 1000)
+    last = now
     const goal = target()
     position += (goal - position) * 0.14
     if (Math.abs(goal - position) < 0.001) position = goal
@@ -237,9 +368,19 @@ export async function startStage(doc) {
       const solid = mix(fadeOf(a, name), fadeOf(b, name), t)
       groups[name].visible = solid > 0.01
       for (const material of materials[name]) {
-        material.opacity = material.isLineBasicMaterial ? solid * 0.72 : solid
-        material.depthWrite = solid > 0.6
+        if (material.uniforms) material.uniforms.opacity.value = solid
+        else material.opacity = material.isLineBasicMaterial ? solid * 0.72 : solid
+        material.depthWrite = !material.uniforms && solid > 0.6
       }
+    }
+    if (air) {
+      // The lines draw in once the air's words are the nearest, and start again from nothing after the page has left.
+      const near = Math.abs(position - airStop)
+      if (near < 0.5) revealed = Math.min(air.most + 2, revealed + seconds * LINES.reveal)
+      else if (near > 0.98) revealed = 0
+      drifted += seconds * LINES.drift
+      air.material.uniforms.reveal.value = revealed
+      air.material.uniforms.drift.value = drifted
     }
     const sway = Math.sin(now / 4200) * 0.03
     // Between two views the camera goes the short way round.

@@ -112,11 +112,11 @@ test('the sides it had are kept while they have no fault, so that a swaying mode
 // drawn page, a gap in from it, and the margins of the canvas, which stops at the page's frame in a wide window (so a
 // width here is the canvas's, and the words are measured from its left edge).
 const SIZES = [
-  { width: 1280, height: 720, words: { whole: 529, torno: 502, pino: 768, link: 512, limite: 768 } },
-  { width: 1280, height: 800, words: { whole: 529, torno: 502, pino: 768, link: 512, limite: 768 } },
-  { width: 1440, height: 900, words: { whole: 553, torno: 561, pino: 864, link: 576, limite: 864 } },
-  { width: 1654, height: 940, words: { whole: 603, torno: 660, pino: 987, link: 667, limite: 987 } },
-  { width: 1664, height: 1080, words: { whole: 643, torno: 672, pino: 992, link: 672, limite: 992 } }
+  { width: 1280, height: 720, words: { whole: 531, torno: 502, pino: 768, link: 512, tunel: 768, limite: 512 } },
+  { width: 1280, height: 800, words: { whole: 531, torno: 502, pino: 768, link: 512, tunel: 768, limite: 512 } },
+  { width: 1440, height: 900, words: { whole: 557, torno: 561, pino: 864, link: 576, tunel: 864, limite: 576 } },
+  { width: 1653, height: 940, words: { whole: 599, torno: 659, pino: 990, link: 663, tunel: 990, limite: 663 } },
+  { width: 1664, height: 1080, words: { whole: 636, torno: 668, pino: 992, link: 672, tunel: 992, limite: 672 } }
 ]
 /** About what a label measures as drawn: its name, or its note under it. */
 const sizeOf = (tag) => ({ width: Math.ceil(Math.max(tag.name.length * 10.5 + (tag.dot ? 17 : 0), tag.note.length * 7.6)), height: 43 })
@@ -144,7 +144,7 @@ for (const { width, height, words } of SIZES) {
           const run = Math.abs(one.path.at(-2)[0] - labels[i].x)
           assert(run <= (model.right - model.left) * 0.6, `${name} at ${width}: "${tags[i].name}" runs ${Math.round(run)} px across a model ${Math.round(model.right - model.left)} px wide`)
         })
-        if (name === 'whole') assert.deepEqual(found.sides, ['right', 'right', 'left'], 'box and buttons by the right, the arm by the left')
+        if (name === 'whole') assert.deepEqual(found.sides, ['right', 'left', 'right'], 'the body and the antenna by the right, the wing by the left, toward the words')
         // The sway moves no label to the other side.
         if (sides) assert.deepEqual(found.sides, sides)
         sides = found.sides

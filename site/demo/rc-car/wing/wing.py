@@ -1,8 +1,9 @@
-"""The rear wing on two uprights, with a foot under each that is bolted to the body's rear deck.
+"""The rear wing on two uprights, with an end plate at each tip and a foot under each upright that is bolted to a flat
+on the shell's tail.
 
 Drawn in its own frame: the feet stand on z 0, centred on x 0 and y 0, and the car goes toward +x. The section is an
 upside-down NACA 4-digit section, turned with its nose down, so that it pushes the tail down. Wing, uprights and feet
-are one piece.
+are one piece, as are the end plates.
 """
 
 import math
@@ -13,21 +14,24 @@ from build123d import Axis, Box, Cylinder, GeomType, Line, Plane, Pos, Spline, e
 
 @dataclass(frozen=True)
 class Params:
-    chord: float = 45.0  # assumed: about a fifth of the car's length
-    span: float = 110.0  # assumed: a little narrower than the body
+    chord: float = 46.0  # assumed: about a fifth of the car's length
+    span: float = 128.0  # assumed: wider than the shell, inside the wheels' outer faces
     camber: float = 0.04  # assumed: NACA 4412's camber, as a share of the chord
     camber_at: float = 0.4  # assumed: NACA 4412's place of most camber
     thickness: float = 0.12  # assumed: NACA 4412's thickness, as a share of the chord
     cut: float = 0.9  # assumed: the section ends at this share of NACA's chord, so its trailing edge is blunt and prints
     angle: float = 8.0  # assumed: degrees, nose down
-    height: float = 30.0  # assumed: the leading edge over the deck, so that the wing sits above the roof's wake
-    upright_gap: float = 60.0  # assumed: between the uprights' middles
+    height: float = 38.0  # assumed: the leading edge over the flats, so that the wing sits above the cab's wake
+    upright_gap: float = 32.0  # file body/body.py: the flats for the feet, between their middles
     upright: float = 3.0  # assumed: the uprights' thickness across the car
     upright_length: float = 16.0  # assumed: the uprights' length along the car
     foot: float = 3.0  # assumed: the feet's thickness
     foot_width: float = 10.0  # assumed: the feet's size across the car
     bolt: float = 3.2  # ISO 273: a clearance hole for an M3 screw
     rounding: float = 1.5  # assumed: where an upright meets its foot
+    end_plate: float = 2.0  # assumed: five lines of a 0.4 mm nozzle
+    end_over: float = 7.0  # assumed: how far an end plate reaches over the wing's top
+    end_under: float = 9.0  # assumed: and under its bottom
     points: int = 24  # assumed: points along each side of the section
 
 
@@ -71,6 +75,13 @@ def make_wing(p):
     wing = extrude(Plane.XZ.offset(-p.span / 2) * make_section(p), amount=p.span)
     # The uprights reach the chord's line over their middle, inside the section along all of their length.
     top = p.height + p.chord / 2 * math.sin(math.radians(p.angle))
+    # An end plate at each tip, over the whole section and a little round it.
+    xs = [placed(p, q)[0] for q in section(p)[0] + section(p)[1]]
+    zs = [placed(p, q)[1] for q in section(p)[0] + section(p)[1]]
+    plate = Box(max(xs) - min(xs) + 6, p.end_plate, max(zs) - min(zs) + p.end_over + p.end_under)
+    plate = fillet(plate.edges().filter_by(Axis.Y), 3)
+    for sy in (-1, 1):
+        wing += Pos((max(xs) + min(xs)) / 2 - 1, sy * (p.span / 2 + p.end_plate / 2), (max(zs) + min(zs) + p.end_over - p.end_under) / 2) * plate
     for sy in (-1, 1):
         y = sy * p.upright_gap / 2
         post = Pos(0, y, (p.foot + top) / 2) * Box(p.upright_length, p.upright, top - p.foot)

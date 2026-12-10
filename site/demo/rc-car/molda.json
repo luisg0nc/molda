@@ -4,10 +4,19 @@
   "toolkits": ["torno", "pino", "limite", "tunel"],
   "items": [
     { "id": "body", "toolkit": "torno", "kind": "part", "folder": "body", "frame": { "position": [0, 0, 0], "rotation": [0, 0, 0] } },
-    { "id": "wing", "toolkit": "torno", "kind": "part", "folder": "wing", "frame": { "position": [-105, 0, 50], "rotation": [0, 0, 0] } },
-    { "id": "controller", "toolkit": "pino", "kind": "board", "folder": "controller", "frame": { "position": [-20, 0, 19.5], "rotation": [0, 0, 0] } },
+    { "id": "wing", "toolkit": "torno", "kind": "part", "folder": "wing", "frame": { "position": [-74, 0, 46.5], "rotation": [0, 0, 0] } },
+    { "id": "chassis", "toolkit": "torno", "kind": "part", "folder": "chassis", "frame": { "position": [0, 0, 0], "rotation": [0, 0, 0] } },
+    { "id": "wheels", "toolkit": "torno", "kind": "part", "folder": "wheels", "frame": { "position": [0, 0, 0], "rotation": [0, 0, 0] } },
+    { "id": "controller", "toolkit": "pino", "kind": "board", "folder": "controller", "frame": { "position": [8, -22, 16], "rotation": [0, 0, 0] } },
+    { "id": "radio", "toolkit": "pino", "kind": "board", "folder": "radio", "frame": { "position": [48, 13, 16], "rotation": [0, 0, 0] } },
+    { "id": "lights", "toolkit": "pino", "kind": "board", "folder": "lights", "frame": { "position": [103, 0, 23], "rotation": [0, 0, 0] } },
     { "id": "wing-load", "toolkit": "limite", "kind": "study", "folder": "wing-load" },
     { "id": "airflow", "toolkit": "tunel", "kind": "flow", "folder": "airflow" }
   ],
-  "links": [{ "id": "fit", "a": "controller", "b": "body", "says": "sits in" }]
+  "links": [
+    { "id": "seat", "a": "controller", "b": "chassis", "says": "sits on" },
+    { "id": "rx", "a": "radio", "b": "chassis", "says": "sits on" },
+    { "id": "bar", "a": "lights", "b": "chassis", "says": "sits on the bumper of" },
+    { "id": "mast", "a": "chassis", "b": "body", "says": "carries" }
+  ]
 }

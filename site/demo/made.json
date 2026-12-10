@@ -1,10 +1,9 @@
 {
-  "made": "2026-11-30",
+  "made": "2026-12-10",
   "with": {
-    "uv": "uv 0.12.20",
-    "kicad": "10.0.6",
-    "calculix": "2.24",
-    "three": "0.186.1"
+    "uv": "uv 0.13.13",
+    "kicad": "10.0.8",
+    "calculix": "2.24"
   },
   "sources": {
     ".molda/brief.json": "c79caea301cf01d612a2ea5e850a68fc3333f54f1171b1bff286f13a0c025a41",
@@ -21,98 +20,5 @@
     "requirement": "The board fits inside the box with at least 1 mm to spare.",
     "verdict": "Passing, 1.06 mm to spare",
     "state": "passing"
-  },
-  "study": {
-    "factor": 2.6,
-    "needs": 2,
-    "maxMpa": 18.7,
-    "bendsMm": 5.2,
-    "drawnTimes": 1.7,
-    "forceN": 40,
-    "verdict": "Holds with a factor of 2.6 (needs 2): 18.7 MPa at most, at (-99.6, -2.5, -19.4) mm, of 50 MPa (yield of PETG); bends 5.22 mm at most. Estimate: printed in layers, -y on the bed; layer strengths are typical values for PETG, not of this printer; infill 30% gyroid taken as an even, weaker core.",
-    "ramp": [
-      {
-        "at": 0,
-        "colour": "#00224e"
-      },
-      {
-        "at": 0.125,
-        "colour": "#19366f"
-      },
-      {
-        "at": 0.25,
-        "colour": "#434e6c"
-      },
-      {
-        "at": 0.375,
-        "colour": "#5c606e"
-      },
-      {
-        "at": 0.5,
-        "colour": "#747475"
-      },
-      {
-        "at": 0.625,
-        "colour": "#8f8978"
-      },
-      {
-        "at": 0.75,
-        "colour": "#ada075"
-      },
-      {
-        "at": 0.875,
-        "colour": "#d0bb66"
-      },
-      {
-        "at": 1,
-        "colour": "#fee838"
-      }
-    ]
-  },
-  "anchors": {
-    "box": [
-      52,
-      35.2,
-      17.3
-    ],
-    "tub": [
-      51.6,
-      34.4,
-      14.8
-    ],
-    "arm": [
-      -112.9,
-      5,
-      -5.1
-    ],
-    "button": [
-      -12.1,
-      14.7,
-      18.1
-    ],
-    "usb": [
-      25.9,
-      -27.2,
-      12.9
-    ],
-    "module": [
-      29.5,
-      -12.1,
-      12.7
-    ],
-    "held": [
-      -72.2,
-      0.1,
-      -47
-    ],
-    "pushed": [
-      14,
-      0,
-      0
-    ]
-  },
-  "bytes": {
-    "model": 404002
-  },
-  "triangles": 32266
+  }
 }
