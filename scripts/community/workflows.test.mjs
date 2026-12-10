@@ -176,6 +176,26 @@ function loose(text) {
     .map((line) => line.trim())
 }
 
+/** The one workflow of a toolkit's repository that may push its engine's image. */
+const IMAGE = 'image.yml'
+
+/**
+ * Where a workflow may write to GitHub's registry, as the faults of each that breaks the rule: only image.yml, and it
+ * starts by hand alone, so no pull request or push ever runs with a token that can push an image. `write-all` writes
+ * packages too. A comment line asks for nothing.
+ */
+function packageFaults(found) {
+  const faults = []
+  for (const { name, text } of found) {
+    const asked = text.split('\n').filter((line) => !/^\s*#/.test(line) && (/^\s*packages:\s*write\b/.test(line) || /^\s*permissions:\s*write-all\b/.test(line)))
+    if (asked.length === 0) continue
+    if (name !== IMAGE) faults.push(`${name}: only ${IMAGE} may write packages`)
+    else if (asked.some((line) => line.includes('write-all'))) faults.push(`${name}: it names the permissions it needs, not write-all`)
+    else if (JSON.stringify(block(text, 'on')) !== JSON.stringify(['  workflow_dispatch:'])) faults.push(`${name}: it may only start by hand`)
+  }
+  return faults
+}
+
 /** What settings.sh asks of a repository's protected branches, read from what its dry run would send. */
 function protection(repo) {
   const run = spawnSync('bash', [SETTINGS, `owner/${repo}`, 'after'], { encoding: 'utf8', env: { ...process.env, GH: 'echo' } })
@@ -541,6 +561,24 @@ test('what a fork could turn against the repository is found, however it is writ
   }
 })
 
+test('a workflow that may write packages is found unless it is image.yml, run by hand alone', () => {
+  const image = (on, perms = '      packages: write') =>
+    `on:\n${on}\npermissions:\n  contents: read\njobs:\n  image:\n    permissions:\n      contents: read\n${perms}\n`
+  assert.deepEqual(packageFaults([{ name: 'image.yml', text: image('  workflow_dispatch:') }]), [])
+  assert.deepEqual(packageFaults([{ name: 'ci.yml', text: 'on:\n  pull_request:\npermissions:\n  contents: read\n' }]), [])
+  // A comment that names the permission asks for nothing.
+  assert.deepEqual(packageFaults([{ name: 'ci.yml', text: '# image.yml alone has packages: write\non:\n  pull_request:\n' }]), [])
+  for (const [name, text] of [
+    ['ci.yml', image('  workflow_dispatch:')],
+    ['image.yml', image('  workflow_dispatch:\n  push:\n    branches: [main]')],
+    ['image.yml', image('  pull_request:')],
+    ['image.yml', image('  workflow_dispatch:', '    permissions: write-all')],
+    ['ci.yml', 'on:\n  pull_request:\npermissions: write-all\n']
+  ]) {
+    assert.equal(packageFaults([{ name, text }]).length, 1, `${name}\n${text}`)
+  }
+})
+
 for (const root of here) {
   const label = relative(process.cwd(), root) || '.'
   const packageName = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).name
@@ -560,6 +598,10 @@ for (const root of here) {
       const found = await workflows(root)
       assert.ok(found.length > 0, 'there is no workflow')
       assert.deepEqual(found.flatMap(({ name, text }) => unsafe(text).map((line) => `${name}: ${line}`)), [])
+    })
+
+    test('only image.yml may push an image, and it starts by hand alone', async () => {
+      assert.deepEqual(packageFaults(await workflows(root)), [])
     })
 
     test('every uses is pinned to a 40-hex SHA', async () => {
