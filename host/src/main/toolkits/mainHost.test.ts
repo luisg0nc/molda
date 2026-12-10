@@ -1685,7 +1685,12 @@ describe('1.2: where its engines run', () => {
     await writeFile(picked, 'x')
     const engine = there.engine.start({ command: [process.execPath, '-e', "process.stdout.write('up\\n'); process.stdin.resume()"], reads: [picked] })
     await new Promise((done) => engine.stdout.once('data', done))
-    const [box] = Object.values((await readBook()).containers)
+    // The stand-in may write its book after the engine's first words are heard.
+    let box: Awaited<ReturnType<typeof readBook>>['containers'][string] | undefined
+    for (let tries = 0; !box && tries < 200; tries++) {
+      ;[box] = Object.values((await readBook()).containers ?? {})
+      if (!box) await new Promise((r) => setTimeout(r, 25))
+    }
     expect(box!.mounts.map((one) => one.source)).toEqual([dir, join(root, 'cache', 'toolkits', 'example'), join(root, 'cache', 'previews', '.working'), picked])
     expect(() => there.engine.start({ command: ['x'], reads: [join(root, 'gone')] })).toThrow(/reads\[0\] is not there/)
     await engine.dispose()
