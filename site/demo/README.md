@@ -40,9 +40,10 @@ schematic. Nobody has printed the body or the wing, and nothing holds the floor 
 
 What was not checked: the flow study ran on the quick mesh alone, and on one OpenFOAM version, v2512, in tunel's own
 image. tunel's manual says a quick mesh is for comparing one design with another, and that its drag runs about 15
-percent high on a body with sharp edges. The study ended nearly settled: over the last fifth of its 500 iterations the
-drag moved by less than 0.1 percent, but two residuals stayed above tunel's limit for settled. The car has no wheels,
-so their drag is not in it. A normal or fine mesh was not run.
+percent high on a body with sharp edges. The study ended nearly settled: it went through all its 500 iterations, and
+over the last fifth of them the drag moved by about half a percent. The manual says that is how a study of air round a
+body usually ends, since the wake behind it never quite stops moving. The car has no wheels, so their drag is not in
+it. A normal or fine mesh was not run.
 
 ### Making the car and the home page's model again
 
