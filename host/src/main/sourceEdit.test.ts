@@ -13,6 +13,7 @@ import { keepBytes, readSource } from './builds/history'
 import { MAX_SOURCE_BYTES, sharedRead } from './builds/sources'
 import { MOST_TOLD } from './goBack'
 import { MOST_PATH_SAID, readItemSource, SourceEdits, type SourceEditsDeps } from './sourceEdit'
+import { type Asker, asker, asking, pressedIn } from './toolkits/asker'
 
 let temp: string
 let project: ProjectInfo
@@ -220,6 +221,23 @@ describe('writeSource', () => {
     expect(late.takeLines(project.id)).toBe('')
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(numbers()).toEqual([1])
+  })
+
+  test("the build the write lets go of runs outside the press: no mark of the person's, and no press to write with", async () => {
+    const seen: Array<{ who: Asker | null; pressed: boolean }> = []
+    const build = kind.build!
+    kind.build = async (one, ctx) => {
+      seen.push({ who: asker(), pressed: pressedIn('kit') })
+      return build(one, ctx)
+    }
+    const { sha256 } = await read('setup.json')
+    // The handler is still under way while the build runs, as one that awaits more after the write is.
+    await asking({ by: 'person', toolkit: 'kit', pressed: true }, async () => {
+      await write({ path: 'setup.json', text: '{ "speed": 30 }\n', was: sha256 })
+      await landed(2)
+    })
+    expect(seen).toEqual([{ who: null, pressed: false }])
+    expect(records().at(-1)?.cause).toEqual({ by: 'person' })
   })
 
   test('two writes over one read: the second is refused, since the first changed the file', async () => {

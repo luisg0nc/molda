@@ -10,6 +10,7 @@ import { APP_TITLE } from '../../shared/app'
 import type { BuildState } from '../../shared/builds'
 import type { ProjectInfo } from '../../shared/project'
 import { said } from '../../shared/within'
+import { unmarked } from '../toolkits/asker'
 import { alternatesRefusal, countsOf, legendRefusal,oneLine, readAnswer, readData, readPlaces } from './answer'
 import { causeWith, changedBetween, changedFrom } from './cause'
 import type { keepSources } from './history'
@@ -190,13 +191,19 @@ export class Turns {
     this.pass()
   }
 
-  /** Runs `fn`, after whatever held the folder before: no build starts in it until then. `fn` does not reject. */
+  /**
+   * Runs `fn`, after whatever held the folder before: no build starts in it until then. `fn` does not reject. `fn` runs
+   * as the one who asked; what starts when the folder is let go is nobody's (`unmarked`), the asker's call being no
+   * longer what it does.
+   */
   holdBack(dir: string, fn: () => Promise<void>): void {
-    const done: Promise<void> = (this.holds.get(dir) ?? Promise.resolve()).then(fn).then(() => {
-      if (this.holds.get(dir) !== done) return
-      this.holds.delete(dir)
-      this.pass()
-    })
+    const done: Promise<void> = (this.holds.get(dir) ?? Promise.resolve()).then(fn).then(() =>
+      unmarked(() => {
+        if (this.holds.get(dir) !== done) return
+        this.holds.delete(dir)
+        this.pass()
+      })
+    )
     this.holds.set(dir, done)
   }
 

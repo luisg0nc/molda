@@ -34,6 +34,12 @@ export async function asking<T>(who: Asker, fn: () => T | Promise<T>, { pressedF
   }
 }
 
+/**
+ * Runs `fn` as nobody's: what it starts, past an `await` or a timer too, carries no mark. For what a call lets go of on
+ * the app's own behalf, such as a build that starts when a write of the person's frees the item's folder.
+ */
+export const unmarked = <T>(fn: () => T): T => calls.exit(fn)
+
 /** Who the call under way here is for; null outside one, and in what outlived one. */
 export function asker(): Asker | null {
   const call = calls.getStore()

@@ -10,6 +10,7 @@ import { ITEM_ID } from '../../shared/ref'
 import { said, within } from '../../shared/within'
 import type { Items } from '../items'
 import { sceneProblem } from '../sceneContent'
+import { unmarked } from '../toolkits/asker'
 import { oneLine } from './answer'
 import { causeWith, filesCause, noteOf } from './cause'
 import { keepSources } from './history'
@@ -314,8 +315,9 @@ export class Builds {
       this.turns.holdBack(queue.dir, async () => {
         try {
           const answer = await fn(running.records)
-          // Asked for while the folder is still held back, so that what the watcher heard meanwhile does not start first.
-          if (wrote(answer)) this.request(itemId, 'request', { by: 'person' })
+          // Asked for while the folder is still held back, so that what the watcher heard meanwhile does not start first;
+          // as nobody's, since what it may start, another item's build among them, is not the call's that wrote.
+          if (wrote(answer)) unmarked(() => this.request(itemId, 'request', { by: 'person' }))
           resolve(answer)
         } catch (e) {
           reject(e)

@@ -498,7 +498,9 @@ source is the agent's only when a `Write` or `Edit` of its own
 named it (`ClaudeWrites.named`, narrower than `by`: no command and no other server's tool) and no other turn runs.
 Who calls `builds.request` is `toolkits/asker.ts`'s (`AsyncLocalStorage`): `asking` marks a tool's run (`mainHost.ts`)
 and a UI handler (`uiCalls.ts`), with the toolkit whose UI called and whether the window made the call in the person's
-press (`pressed`, `pressedIn`), and the mark ends with the call, so what a call leaves behind is `toolkit`. A new way
+press (`pressed`, `pressedIn`), and the mark ends with the call, so what a call leaves behind is `toolkit`. What
+starts when a held-back folder is let go (`Turns.holdBack`, and the request after `personWrites`) runs `unmarked`, so a
+build a press's write freed carries no press. A new way
 into a toolkit on somebody's behalf has to be marked there. The turn is kept as the prompt's id alone.
 
 **A build's row** (`ui/BuildRow.tsx`) is the one way a build is drawn in a list: in the Map's build list, where two are
