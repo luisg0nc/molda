@@ -435,8 +435,6 @@ writeFileSync(join(out, 'assembly.json'), JSON.stringify(header))
 // --- Where the labels point ---
 
 const drawn = meshesOf(header, binary.buffer.slice(binary.byteOffset, binary.byteOffset + binary.byteLength))
-const pointsOf = (group, among = () => true) =>
-  drawn.filter((mesh) => mesh.group === group).flatMap((mesh) => Array.from({ length: mesh.positions.length / 3 }, (_, i) => [0, 1, 2].map((k) => mesh.positions[i * 3 + k] / UNITS_PER_MM))).filter(among)
 const tenth = (p) => p.map((n) => Math.round(n * 10) / 10)
 
 /**
@@ -487,7 +485,7 @@ function dropOn(group, [x, y], way = 1) {
 const { poses } = json(join(folderOf('controller'), 'placement.json'))
 const [boardX, boardY, boardZ] = placeOf('controller')
 const near = (ref, radius) => (p) => Math.hypot(p[0] - boardX - poses[ref].x, p[1] - boardY - poses[ref].y) < radius && p[2] > boardZ + 1.7
-const [wingX, wingY, wingZ] = placeOf('wing')
+const [wingX, wingY] = placeOf('wing')
 const anchors = {
   roof: dropOn('shell', [-26, 20]),
   wing: dropOn('wing', [wingX, wingY + 40]),
@@ -503,7 +501,6 @@ const anchors = {
   foot: dropOn('stress', [wingX + 4, wingY + 30], -1),
   lifted: dropOn('stress', [LIFT_AT[0], LIFT_AT[1]], -1)
 }
-void wingZ
 // The arrow is drawn where `views.mjs` says, which has to be on the wing's underside.
 if (Math.hypot(...sub(anchors.lifted, LIFT_AT)) > 1) console.log(`LIFT_AT in views.mjs should be ${JSON.stringify(anchors.lifted)}`)
 
