@@ -110,8 +110,9 @@ there or names none of those missing, those specs and the site's build fail with
   `apply.mjs` writes them from its templates, and `workflows.test.mjs` holds what each repository's workflows and files
   must be: read-only by default, no `pull_request_target`, `workflow_run` or secret but `GITHUB_TOKEN`, every action
   pinned by its commit, `ci.yml` runnable by hand, an engine's image pushed only by `image.yml`, which starts by hand
-  alone, and a toolkit's `site/` published to GitHub Pages as it is, by `templates/pages/` (written only where
-  `site/index.html` is), at the address `repos.json` names as its `pages`.
+  alone, no job's token writing but `image.yml`'s (packages) and `pages.yml`'s (pages), `permissions` written only in the
+  plain block form that the test reads, and a toolkit's `site/` published to GitHub Pages as it is, by `templates/pages/`
+  (written only where `site/index.html` is), at the address `repos.json` names as its `pages`.
   For a toolkit it is run on that repository's folder: `node scripts/community/workflows.test.mjs <folder>`.
   Change a template and apply it again, a Dependabot bump of a workflow too. A toolkit's own templates are in
   `templates/<id>/`: its `macos.yml`, which installs the programs the manual has a Mac's person install and runs its real
