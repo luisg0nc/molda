@@ -187,7 +187,7 @@ repository. Report a security problem in private, as [SECURITY.md](SECURITY.md) 
 
 ### Run it from source
 
-You need Linux or an Apple silicon Mac, Node 22.12 or later, pnpm 10, uv for the toolkits' engines, and Claude Code
+You need Linux or an Apple silicon Mac, Node 22.23.4 or later, pnpm 10, uv for the toolkits' engines, and Claude Code
 installed and signed in.
 
 ```sh

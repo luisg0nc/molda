@@ -99,7 +99,7 @@ test('the Package job runs the package\'s tests, the packaged specs among them, 
   assert.match(job, /run: sudo apt-get update && sudo apt-get install -y xvfb$/m)
   assert.match(job, /run: xvfb-run -a -s '-screen 0 1920x1080x24' pnpm -C host test:package$/m)
   // `test:package` is both: what the package's files are, then the specs that run the unpacked app.
-  assert.match(JSON.parse(read('host/package.json')).scripts['test:package'], /^vitest run --config vitest\.package\.config\.ts && playwright test -c e2e-packaged\/playwright\.config\.ts$/)
+  assert.match(JSON.parse(read('host/package.json')).scripts['test:package'], /^vitest run --config vitest\.package\.config\.mts && playwright test -c e2e-packaged\/playwright\.config\.ts$/)
 })
 
 test("MOLDA's required checks name each job of the workflow", () => {

@@ -99,19 +99,16 @@ test('the molda profile ignores electron majors and names no uv', async () => {
   assert.doesNotMatch(dependabot, /package-ecosystem: uv/)
 })
 
-// The build chain moves together, and chokidar waits for an audit of the watcher.
-test('the molda profile leaves the majors of the build chain and of chokidar alone, and a toolkit does not', async () => {
+// The build chain and chokidar are taken as Dependabot proposes them.
+test('the molda profile leaves only the major of electron alone, and a toolkit leaves none', async () => {
   const molda = await repo('molda')
   assert.equal(apply(molda, 'molda').status, 0)
   const ours = await readFile(join(molda, '.github/dependabot.yml'), 'utf8')
   const toolkit = await repo('molda-toolkit-torno')
   assert.equal(apply(toolkit, 'toolkit').status, 0)
   const theirs = await readFile(join(toolkit, '.github/dependabot.yml'), 'utf8')
-  for (const name of ['vite', '"@vitejs/plugin-react"', 'electron-vite', 'astro', 'chokidar']) {
-    const held = new RegExp(`^ {6}- dependency-name: ${name}\\n {8}update-types: \\["version-update:semver-major"\\]$`, 'm')
-    assert.match(ours, held)
-    assert.doesNotMatch(theirs, held)
-  }
+  assert.doesNotMatch(theirs, /semver-major/)
+  assert.deepEqual([...ours.matchAll(/dependency-name: (\S+)\n {8}update-types: \["version-update:semver-major"\]/g)].map((m) => m[1]), ['electron'])
 })
 
 test('a second run changes nothing and succeeds', async () => {

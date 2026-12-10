@@ -15,5 +15,5 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "e2e", "e2e-packaged", "*.config.ts", "package.test.ts", "package.mac.test.ts"]
+  "include": ["src", "e2e", "e2e-packaged", "*.config.ts", "*.config.mts", "package.test.ts", "package.mac.test.ts"]
 }

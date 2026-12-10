@@ -107,28 +107,71 @@ export function watchSources(root: string, onChange: (item: string, path: string
   }
 
   function following() {
-    const watcher = watch(root, { ignoreInitial: true, followSymlinks: false, ignored: (path) => rules.passedOver(namesOf(path)) })
-    const ready = new Promise<void>((resolve) => watcher.once('ready', () => resolve()))
-    watcher.on('all', (event, path) => {
-      // A folder that comes or goes is told of by the files in it.
-      if (event === 'add' || event === 'change' || event === 'unlink') changed(path)
-    })
     let failed = false
-    watcher.on('error', (e) => {
-      if (failed) return
-      failed = true
-      log(`changes in ${root} may not be seen: ${String(e)}`)
-    })
+    let stopped = false
+    const open = () => {
+      const watcher = watch(root, { ignoreInitial: true, followSymlinks: false, ignored: (path) => rules.passedOver(namesOf(path)) })
+      const ready = new Promise<void>((resolve) => watcher.once('ready', () => resolve()))
+      watcher.on('all', (event, path) => {
+        // A folder that comes or goes is told of by the files in it.
+        if (event === 'add' || event === 'change' || event === 'unlink') changed(path)
+      })
+      watcher.on('error', (e) => {
+        if (failed) return
+        failed = true
+        log(`changes in ${root} may not be seen: ${String(e)}`)
+      })
+      return { watcher, ready }
+    }
+    type Watch = ReturnType<typeof open> & { number: number }
+    let opened = 0
+    const numbered = (): Watch => ({ ...open(), number: opened++ })
+    const first = numbered()
+    let current = first
+    /** The watches that have not looked at the folder yet. */
+    const coming = new Set<Watch>()
+    /** The closes of watches that were taken over, which `close` waits for too. */
+    const closing = new Set<Promise<void>>()
+    const shut = (one: Watch): void => {
+      const done: Promise<void> = one.watcher.close().then(
+        () => void closing.delete(done),
+        (e: unknown) => {
+          closing.delete(done)
+          log(`a watch of ${root} did not close: ${String(e)}`)
+        }
+      )
+      closing.add(done)
+    }
     return {
-      // One passed over until now is found by looking at the project's folder again, as are the folders that hold shared
-      // files once a kind says it shares some; one not there yet is seen when it is made. The first are given before
-      // the watch has looked at anything. An item's folder is never asked for by itself: it would be watched as a root
-      // of its own.
+      // One passed over until now is found by looking at the project's folder anew, as are the folders that hold shared
+      // files once a kind says it shares some; one not there yet is seen when it is made. chokidar looks again at a
+      // folder it already watches only when it is closed and watched anew, so a second watch looks, and takes over once
+      // it has: the first goes on telling of what it sees until then. The first are given before the watch has looked at
+      // anything. An item's folder is never asked for by itself: it would be watched as a root of its own.
       folders: (more: boolean) => {
-        if (more) watcher.add(root)
+        if (!more || stopped) return
+        const next = numbered()
+        coming.add(next)
+        void next.ready.then(() => {
+          // A watch opened earlier read the folder under older rules: it never takes over from a newer one, and the
+          // newest that has looked ends every older one, whichever was ready first.
+          if (stopped || !coming.delete(next) || next.number < current.number) return
+          shut(current)
+          current = next
+          for (const older of [...coming]) {
+            if (older.number > next.number) continue
+            coming.delete(older)
+            shut(older)
+          }
+        })
       },
-      ready: () => ready,
-      close: () => watcher.close()
+      ready: () => first.ready,
+      close: async () => {
+        stopped = true
+        const open = [current, ...coming]
+        coming.clear()
+        await Promise.all([...open.map(({ watcher }) => watcher.close()), ...closing])
+      }
     }
   }
 
