@@ -2202,8 +2202,8 @@ mounted read-only and read-write. MOLDA refuses a path with a colon or with a li
 and a folder that holds it.
 Natively the two lists do nothing. For the engine, a path outside the mounts isn't there. An engine started while a
 project is open is mounted with that project, and MOLDA ends it when the project closes. One started with no project
-open ends when a project opens, so start it again when you next need it. The engine has no display and
-no GPU, and no network unless the manifest says `network`.
+open, or for another project, ends when a project opens, so start it again when you next need it. The engine has no
+display and no GPU, and no network unless the manifest says `network`.
 
 MOLDA registers no readiness check for your toolkit. In a container your check stops asking about uv and asks about
 the image. The SDK's `containerChecks` gives the two checks a toolkit needs there:

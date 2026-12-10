@@ -928,7 +928,11 @@ export interface MainHost {
      * here, and what `reads` (read only) and `writes` name, whole paths of files or folders, each mounted at its own path.
      * Since 1.2. One of those that is not there, is a link or is the home folder or holds
      * it makes `start` throw before anything runs, in words that name it by its place in the list. Natively both are
-     * passed over. A container's engine is ended when the project it was started with closes.
+     * passed over. A container's engine is mounted with the project that was open when it started, so MOLDA ends it when
+     * that project closes. One started with no project open, or for another project than the one that opens, is ended
+     * when a project opens; start it again when you next need it. An engine started in an image that was made from
+     * another `uv.lock` than the project's your last `python` or `sync` named runs nothing: it ends at once, and
+     * `stderrTail()` says why.
      */
     start(spec: { command: string[]; cwd?: string; env?: Record<string, string>; reads?: string[]; writes?: string[] }): Engine
     /**
