@@ -26,9 +26,8 @@ const IGNORED = {
   molda: [
     ['three'],
     ['"@types/three"'],
-    // The build chain moves together (the workspace and the site stay on Vite 7), and chokidar waits for an audit of
-    // the watcher. Take a name out when its major has been taken.
-    ...heldMajors('electron', 'vite', '"@vitejs/plugin-react"', 'electron-vite', 'astro', 'chokidar')
+    // Electron's major is taken by hand, with the Node and Chromium it brings.
+    ...heldMajors('electron')
   ]
 }
 

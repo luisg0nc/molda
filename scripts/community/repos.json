@@ -26,5 +26,12 @@
     "website": "https://molda.luisg.me/limite/",
     "languages": ["javascript-typescript", "python", "actions"],
     "checks": ["Unit, typecheck, pack", "Engine", "Dependency review"]
+  },
+  "tunel": {
+    "description": "tunel for MOLDA: flow studies of torno parts in a wind tunnel on your computer, solved with OpenFOAM",
+    "topics": ["molda-toolkit", "cfd", "openfoam", "gmsh", "python"],
+    "website": "https://molda.luisg.me/tunel/",
+    "languages": ["javascript-typescript", "python", "actions"],
+    "checks": ["Unit, typecheck, pack", "Engine", "Dependency review"]
   }
 }

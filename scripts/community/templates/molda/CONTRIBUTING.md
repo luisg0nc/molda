@@ -13,7 +13,7 @@ For anything bigger than a small fix, open an issue first, so that we can agree 
 
 1. Make your branch from `dev` and open the pull request into `dev`. `main` holds the last release. Dependabot's
    version updates go into `dev` too. Its security updates go to the default branch.
-2. You need Node 22.12 or later and pnpm. Use pnpm, never npm.
+2. You need Node 22.23.4 or later and pnpm. Use pnpm, never npm.
 3. Run these from the repository's root before you open the pull request:
 
    ```sh

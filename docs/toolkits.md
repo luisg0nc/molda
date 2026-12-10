@@ -33,7 +33,8 @@ Its `package.json` names the SDK by the release's address, and your copy keeps i
 override in `pnpm-workspace.yaml` links the example itself to the repository's `sdk/`.
 For a toolkit that [builds](#builds) its items, read [torno](https://github.com/luisg0nc/torno), where a part is a Python
 model, or [pino](https://github.com/luisg0nc/pino), where an item is a circuit board that KiCad builds. For one that builds
-on another toolkit's items, read [limite](https://github.com/luisg0nc/limite), which checks how strong a torno part is. See
+on another toolkit's items, read [limite](https://github.com/luisg0nc/limite), which checks how strong a torno part is, or
+[tunel](https://github.com/luisg0nc/tunel), which studies the flow of air round one. See
 [The toolkits that come with MOLDA](#the-toolkits-that-come-with-molda).
 
 ```
@@ -63,7 +64,7 @@ handed. The example imports only types from `@molda/sdk`.
 
 ## The toolkits that come with MOLDA
 
-torno, pino and limite each have a repository of their own. MOLDA's `toolkits.lock.json` pins a release of each, and
+torno, pino, limite and tunel each have a repository of their own. MOLDA's `toolkits.lock.json` pins a release of each, and
 `pnpm install` in MOLDA's repository fetches them into `toolkits/`.
 
 torno and pino both build items from Python files and draw them in the shared scene, but they use the SDK differently.
@@ -119,26 +120,37 @@ polls. The layer draws [the build its scene gives it](#layers-and-hostscenethree
 event for it. It does call a study's [`reads`](#items-that-read-other-items) after a move, so limite looks there at how
 the part stands, and [`ui.send`](#hostui) tells an open panel to ask again.
 
+tunel also builds on torno's parts. A flow study names one or more of them, and the wind and the ground, or for air through a
+part the openings of one body. Its build runs gmsh and OpenFOAM as programs of their own, and is [long](#long-builds): it
+has `limitMinutes` of 240. Like limite's, its study [reads](#items-that-read-other-items) its parts and is
+[placed with](#placed-with-another-item) the first, and its scene [covers](#content-that-covers-another) theirs and
+colours it by pressure, with a [legend](#legends). It has no views of its own either: a
+[Result panel](https://github.com/luisg0nc/tunel/blob/main/ui/panel.ts), a
+[3D layer](https://github.com/luisg0nc/tunel/blob/main/ui/layer.ts) with the arrows, a probe under the pointer and a Cut
+switch in the view's bar. What it reads of a part's move depends on the study's mesh: a move builds a `quick` study again,
+and a slower one [waits](#items-that-read-other-items) and says it is out of date. tunel uses `TornoApi` and declares the
+types again in [`torno.ts`](https://github.com/luisg0nc/tunel/blob/main/main/torno.ts).
+
 Read whichever toolkit is closer to what you're making.
 
-| | torno (parts) | pino (circuit boards) | limite (strength checks) |
-|---|---|---|---|
-| Kinds of item | `part`, which builds, and `scan`, which doesn't. | `board`. | `study`, which builds from `study.json`. |
-| UI | No views of its own. Panels, scene tools and 3D layers. | Schematic and Board views, and the Layers, Checks, Net and Routing panels. | No views of its own. The Result panel and a 3D layer. |
-| Published interface | `TornoApi`, of parts, as above. | A board's nets and parts. | None. It uses torno's (`dependsOn`). |
-| [Brief](#hostbrief) check | `dimension`, a size with a target. | `fits-within`: a board's outline is no wider and no taller than a given size. | `holds`, `stress-under` and `deflects-less`, of a study. They read `Not checked` while the study is older than its part. |
-| [Refs across builds](#carrying-refs) | A part's `carry` finds a face or an edge again by what the build wrote down of it. | No `carry`. | No `carry`; its two refs, `stress` and `bent`, are lasting. The faces a study names are torno's, which it carries to the part's new build with `TornoApi.carry`. |
-| [Shelf](#shelf-entries) and [folders](#folders-a-toolkit-knows) | A shelf kind, `part`. It knows an old workspace of the standalone torno. | Neither. | Neither. |
-| [Sub-agents](#sub-agents) | None. | `drc`, which works through a board's design-rule errors. | None. |
-| [Engine](#hostengine) | Sends length-prefixed frames with the meshes in them. One engine for each item. | Reads and writes JSON lines. One request can answer with many events, and a cancel is answered out of order. One engine builds, and others take the other requests, so that a cancelled build ends no route. | One process for each request, writing JSON lines. It runs gmsh and CalculiX as programs. |
-| [Builds at once](#how-many-run-at-once) | No limit. | `atOnce: 1`. | `atOnce: 1`, and its builds are [long](#long-builds). |
-| What a build leaves | A `.glb` in millimetres with Z up, a ref map and `facts.json`. | Everything KiCad and the engine write, in `ctx.out`. The `.glb` is KiCad's own, in [`space: 'gltf'`](#scene-content), and the toolkit writes the ref map beside it from the node names. | A `.glb` with vertex colours, a ref map, `job.json`, `result.json`, `faces.json` for the layer and `probe.bin` for the probe. |
-| Long work | A scan's import is a [job](#hostjobs), which runs the engine as a process of its own. | Routing is a [job](#hostjobs). `route_start` answers once its job has started. When a route ends well, the toolkit asks for a build with `builds.request`, so the new record says where the copper stands. | The build itself, which says its [progress](#long-builds). |
-| [Exports](#exports) | STEP, STL and 3MF, with the build's parts as pieces. | Fab files for a board maker. The engine's release writes them straight into the set's folder. | None. |
-| [Compare](#compare) | Compares the facts of two builds. | Asks its engine to compare the two build folders. | Compares the factor, what governs, the largest stress and deflection, the material, the face on the bed and the part's build. |
-| Outside the build folder | Imported scans, and what torno keeps of a part, in [`host.storage`](#hoststorage). | Routes, trials and what each release of fab files said in [`host.storage`](#hoststorage); the parts it looked up and the router it fetched in [`host.cache`](#hostcache). | Where each study's faces were last found, in [`host.storage`](#hoststorage). |
-| [Optional checks](#optional-checks) | An environment made from an older lock. No tool needs it. | The same, and the router, which `route_start` and `route_net` name in `needs`. `route`, which says where a route stands and cancels it, needs nothing. | An environment made from an older lock. No tool needs it. |
-| Other | A [`hold`](#holding-an-items-turn), to measure a part no engine holds. | Nothing. | A study with gravity says `the part was turned since #4: build again` once its part is turned, which starts no build. The panel's Build again and the tool `limite_rebuild` call `builds.request`. |
+| | torno (parts) | pino (circuit boards) | limite (strength checks) | tunel (flow studies) |
+|---|---|---|---|---|
+| Kinds of item | `part`, which builds, and `scan`, which doesn't. | `board`. | `study`, which builds from `study.json`. | `flow`, which builds from `flow.json`. |
+| UI | No views of its own. Panels, scene tools and 3D layers. | Schematic and Board views, and the Layers, Checks, Net and Routing panels. | No views of its own. The Result panel and a 3D layer. | No views of its own. The Result panel, a 3D layer, a probe under the pointer and a Cut switch. |
+| Published interface | `TornoApi`, of parts, as above. | A board's nets and parts. | None. It uses torno's (`dependsOn`). | None. It uses torno's (`dependsOn`). |
+| [Brief](#hostbrief) check | `dimension`, a size with a target. | `fits-within`: a board's outline is no wider and no taller than a given size. | `holds`, `stress-under` and `deflects-less`, of a study. They read `Not checked` while the study is older than its part. | `drag-under`, `downforce-at-least`, `lift-at-least` and `cd-under` of the air round parts, `pressure-drop-under` and `flow-at-least` of air through a part. They read `Not checked` while the study did not settle, or a part was built or moved since. |
+| [Refs across builds](#carrying-refs) | A part's `carry` finds a face or an edge again by what the build wrote down of it. | No `carry`. | No `carry`; its two refs, `stress` and `bent`, are lasting. The faces a study names are torno's, which it carries to the part's new build with `TornoApi.carry`. | No `carry`; what a study draws is named by its items, and is lasting. The faces a study of air through a part names are torno's, which it carries to the part's new build with `TornoApi.carry`. |
+| [Shelf](#shelf-entries) and [folders](#folders-a-toolkit-knows) | A shelf kind, `part`. It knows an old workspace of the standalone torno. | Neither. | Neither. | Neither. |
+| [Sub-agents](#sub-agents) | None. | `drc`, which works through a board's design-rule errors. | None. | None. |
+| [Engine](#hostengine) | Sends length-prefixed frames with the meshes in them. One engine for each item. | Reads and writes JSON lines. One request can answer with many events, and a cancel is answered out of order. One engine builds, and others take the other requests, so that a cancelled build ends no route. | One process for each request, writing JSON lines. It runs gmsh and CalculiX as programs. | One process for each request, writing JSON lines. It runs gmsh and OpenFOAM as programs. |
+| [Builds at once](#how-many-run-at-once) | No limit. | `atOnce: 1`. | `atOnce: 1`, and its builds are [long](#long-builds). | `atOnce: 1`, and its builds are [long](#long-builds), with a limit of 4 hours. |
+| What a build leaves | A `.glb` in millimetres with Z up, a ref map and `facts.json`. | Everything KiCad and the engine write, in `ctx.out`. The `.glb` is KiCad's own, in [`space: 'gltf'`](#scene-content), and the toolkit writes the ref map beside it from the node names. | A `.glb` with vertex colours, a ref map, `job.json`, `result.json`, `faces.json` for the layer and `probe.bin` for the probe. | A `.glb` coloured by pressure, a ref map, and [alternates](#scene-content) for the friction and the flow lines, with the files the panel, the probe and the Cut read. |
+| Long work | A scan's import is a [job](#hostjobs), which runs the engine as a process of its own. | Routing is a [job](#hostjobs). `route_start` answers once its job has started. When a route ends well, the toolkit asks for a build with `builds.request`, so the new record says where the copper stands. | The build itself, which says its [progress](#long-builds). | The build itself, which says its [progress](#long-builds) by stage. |
+| [Exports](#exports) | STEP, STL and 3MF, with the build's parts as pieces. | Fab files for a board maker. The engine's release writes them straight into the set's folder. | None. | None. |
+| [Compare](#compare) | Compares the facts of two builds. | Asks its engine to compare the two build folders. | Compares the factor, what governs, the largest stress and deflection, the material, the face on the bed and the part's build. | Compares the speed, the forces in all and on each part, the way ahead, the ground, the reference, the mesh and how well each solve settled. A study of air through a part is compared by its pressure drop, its flow and each opening. |
+| Outside the build folder | Imported scans, and what torno keeps of a part, in [`host.storage`](#hoststorage). | Routes, trials and what each release of fab files said in [`host.storage`](#hoststorage); the parts it looked up and the router it fetched in [`host.cache`](#hostcache). | Where each study's faces were last found, in [`host.storage`](#hoststorage). | Where each study's faces were last found, in [`host.storage`](#hoststorage), and the solver's case while it runs, in [`host.cache`](#hostcache). |
+| [Optional checks](#optional-checks) | An environment made from an older lock. No tool needs it. | The same, and the router, which `route_start` and `route_net` name in `needs`. `route`, which says where a route stands and cancels it, needs nothing. | An environment made from an older lock. No tool needs it. | An environment made from an older lock. No tool needs it. |
+| Other | A [`hold`](#holding-an-items-turn), to measure a part no engine holds. | Nothing. | A study with gravity says `the part was turned since #4: build again` once its part is turned, which starts no build. The panel's Build again and the tool `limite_rebuild` call `builds.request`. | A study whose mesh is `normal` or `fine` is a [reader that waits](#items-that-read-other-items): it says it is out of date and the panel's Build again, or the tool `tunel_rebuild`, starts the build. |
 
 limite's [engine](https://github.com/luisg0nc/limite/blob/main/engine/README.md) writes only into the build folder it's given.
 
