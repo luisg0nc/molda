@@ -14,6 +14,10 @@
 // the container in the book and its command running, and only `kill` or `rm -f` of its name ends it. A SIGTERM or a
 // SIGINT is passed on to the command.
 //
+// A mount is at its own path, but for one whose source is under the folder `MOLDA_FAKE_CONTAINER_COPIES` names, which is
+// a copy of what is mounted. A source under `MOLDA_FAKE_CONTAINER_UNREACHABLE` is a folder a daemon running as root
+// cannot enter (an AppImage's mount), and the run fails as Docker's does.
+//
 // `MOLDA_FAKE_CONTAINER_AS=podman` answers as Podman; `MOLDA_FAKE_CONTAINER_DOWN=1` has `info` say the daemon does not
 // answer; `MOLDA_FAKE_CONTAINER_PULL_MS` is the time between a pull's lines (100 ms when not said).
 
@@ -25,7 +29,10 @@ import { isAbsolute } from 'node:path'
 const BOOK = process.env.MOLDA_FAKE_CONTAINER_BOOK
 const AS = process.env.MOLDA_FAKE_CONTAINER_AS === 'podman' ? 'podman' : 'docker'
 const PULL_MS = Number(process.env.MOLDA_FAKE_CONTAINER_PULL_MS ?? 100)
+const COPIES = process.env.MOLDA_FAKE_CONTAINER_COPIES
+const UNREACHABLE = process.env.MOLDA_FAKE_CONTAINER_UNREACHABLE
 const RUN_LABEL = 'me.luisg.molda.run'
+const within = (folder, path) => path === folder || path.startsWith(`${folder}/`)
 const NAME = /^molda-[a-z][a-z0-9-]*-[0-9a-f]{8}$/
 
 const fail = (words, code = 1) => {
@@ -186,7 +193,11 @@ function run(given) {
   if (AS === 'docker' && !/^\d+:\d+$/.test(flags.user ?? '')) wrong.push('no --user <uid>:<gid>')
   if (AS === 'docker' && flags.userns !== undefined) wrong.push('--userns, which is for Podman')
   for (const { source, target } of flags.mounts) {
-    if (!isAbsolute(source) || source !== target) wrong.push(`a mount at another path: ${source} at ${target}`)
+    if (UNREACHABLE && isAbsolute(source) && within(UNREACHABLE, source)) {
+      fail(`docker: Error response from daemon: error while creating mount source path '${source}': mkdir ${UNREACHABLE}: file exists`, 125)
+    }
+    if (!isAbsolute(source) || !isAbsolute(target)) wrong.push(`a mount that is no whole path: ${source} at ${target}`)
+    else if (source !== target && !(COPIES && within(COPIES, source))) wrong.push(`a mount at another path: ${source} at ${target}`)
     else if (!existsSync(source)) wrong.push(`a mount of what is not there: ${source}`)
   }
   if (flags.workdir !== undefined && !flags.mounts.some(({ target }) => flags.workdir === target || flags.workdir.startsWith(`${target}/`))) {

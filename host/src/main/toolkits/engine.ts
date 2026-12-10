@@ -28,6 +28,7 @@ import {
   containerName,
   handedProblem,
   imageVerdict,
+  inAppImage,
   type MountPlaces,
   mountsFor,
   platformOf,
@@ -36,6 +37,7 @@ import {
   runArgs,
   runtimeOf
 } from './container'
+import { copyOutOfAppImage } from './containerCopy'
 
 type Spec = { command: string[]; cwd?: string; env?: Record<string, string>; reads?: string[]; writes?: string[] }
 type PythonSpec = Parameters<MainHost['engine']['python']>[0]
@@ -133,7 +135,11 @@ export interface EnginesOptions {
   /** The image `owner`'s engines run in: where the person chose a container and the manifest offers one here; else null. */
   containerFor?: (owner: string) => ContainerOffer | null
   /** What `owner`'s container mounts, beside its folder and what a call names. */
-  placesFor?: (owner: string) => Omit<MountPlaces, 'toolkitDir' | 'toolkitId'>
+  placesFor?: (owner: string) => Omit<MountPlaces, 'toolkitDir' | 'toolkitFrom' | 'toolkitId'>
+  /** The AppImage's mount (`APPDIR`), where the app runs from one: a toolkit's folder in it is mounted from a copy. */
+  appDir?: string
+  /** The folder of `owner`'s copies of its folder, in MOLDA's cache: `<cache>/containers/<id>`. */
+  copiesFor?: (owner: string) => string
   /** The runtime's command line, in place of looking for `docker` and then `podman` on `PATH`: the stand-in under test. */
   runtimeCommand?: string[]
   /** This run's id, the value of the label of every container it starts. A new one when not said. */
@@ -535,6 +541,20 @@ export class Engines {
       this.keep(owner, failed)
       return failed.engine
     }
+    // In an AppImage the toolkit's folder is mounted from a copy, since a daemon that runs as root cannot enter the
+    // AppImage's mount. Where the copy cannot be made, the folder is not mounted from there.
+    let toolkitFrom: string | undefined
+    if (inAppImage(this.opts.appDir, toolkitDir)) {
+      try {
+        const copies = this.opts.copiesFor?.(owner)
+        if (copies === undefined) throw new Error('no folder is kept for the copy')
+        toolkitFrom = copyOutOfAppImage(toolkitDir, copies)
+      } catch (e) {
+        const failed = failedEngine(said(e))
+        this.keep(owner, failed)
+        return failed.engine
+      }
+    }
     // Made by the person here, so that no runtime makes one as root.
     if (places.project !== null) makeOwn(places.project, '.molda', owner)
     mkdirSync(places.previews, { recursive: true })
@@ -549,8 +569,8 @@ export class Engines {
     }
     const containerHome = join(places.cache, CONTAINER_HOME)
     mkdirSync(containerHome, { recursive: true })
-    const mounts = mountsFor({ ...places, shelf, toolkitDir, toolkitId: owner }, spec.reads, spec.writes)
-    if (mounts.some(({ path }) => path.includes(':'))) throw new Error("a folder the engine's container needs has a colon in its path, which no mount can name")
+    const mounts = mountsFor({ ...places, shelf, toolkitDir, ...(toolkitFrom === undefined ? {} : { toolkitFrom }), toolkitId: owner }, spec.reads, spec.writes)
+    if (mounts.some(({ path, from }) => path.includes(':') || from?.includes(':'))) throw new Error("a folder the engine's container needs has a colon in its path, which no mount can name")
     const workdir = spec.cwd ?? toolkitDir
     if (!mounts.some(({ path }) => isUnder(path, workdir))) throw new Error("the engine's cwd is in no folder its container is given")
     const name = containerName(owner)
