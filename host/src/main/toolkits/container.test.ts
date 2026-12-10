@@ -44,6 +44,11 @@ const spec = {
 }
 
 describe('runArgs', () => {
+  test("a mount with a source of its own is mounted from it at its path, and the others at themselves", () => {
+    const args = runArgs({ ...spec, mounts: [{ path: '/opt/kit', from: '/c/copy', mode: 'ro' }, ...mounts.slice(1)], runtime: { kind: 'docker', command: ['docker'], rootless: false } })
+    expect(args.filter((_, i) => args[i - 1] === '-v')).toEqual(['/c/copy:/opt/kit:ro', '/work/p/.molda/kit:/work/p/.molda/kit:rw'])
+  })
+
   test('the whole command line for Docker', () => {
     expect(runArgs({ ...spec, runtime: { kind: 'docker', command: ['docker'], rootless: false } })).toEqual([
       'docker', 'run', '--rm', '-i', '--init', '--pull', 'never', '--name', 'molda-kit-0123abcd', '--label', `${RUN_LABEL}=r1`,
@@ -104,6 +109,24 @@ describe('mountsFor', () => {
       { path: '/r/scan.stl', mode: 'ro' },
       { path: '/w/out', mode: 'rw' }
     ])
+  })
+
+  test("with the toolkit's folder read from a copy, only that mount has a source of its own; a read under it is covered, a write under it is the copy's", () => {
+    const from = '/c/containers/kit/1.0.0-abc'
+    const got = mountsFor({ ...places, toolkitFrom: from, project: null, shelf: null }, ['/opt/kit/data', '/r/a'], ['/opt/kit/scratch', '/w/out'])
+    expect(got).toEqual([
+      { path: '/opt/kit', from, mode: 'ro' },
+      { path: '/c/kit', mode: 'rw' },
+      { path: '/c/previews/.working', mode: 'rw' },
+      { path: '/r/a', mode: 'ro' },
+      { path: '/opt/kit/scratch', from: `${from}/scratch`, mode: 'rw' },
+      { path: '/w/out', mode: 'rw' }
+    ])
+  })
+
+  test("a folder that only starts with the toolkit's name is not under it", () => {
+    const got = mountsFor({ ...places, toolkitFrom: '/c/copy', project: null, shelf: null }, ['/opt/kit-other'])
+    expect(got.at(-1)).toEqual({ path: '/opt/kit-other', mode: 'ro' })
   })
 
   test('a path named twice the same way is mounted once', () => {

@@ -58,7 +58,7 @@ import { Notices, secondLaunch, tellNotOwn } from './notices'
 import { Pictures } from './pictures'
 import { type Opened, openedHolder } from './opened'
 import { renameProject } from './rename'
-import { agentConfigDir, builtInToolkitsDir, bundledUv, cacheDir,configDir, installedToolkitsDir, placeElectron, shelfDir, testCacheDir, toolkitCacheDir, userDataDir, windowIconFile } from './paths'
+import { agentConfigDir, builtInToolkitsDir, bundledUv, cacheDir,configDir, containersDir, installedToolkitsDir, placeElectron, shelfDir, testCacheDir, toolkitCacheDir, userDataDir, windowIconFile } from './paths'
 import { placerBeside } from './placeBeside'
 import { createWith } from './project'
 import { ProjectBook } from './projectFile'
@@ -184,9 +184,10 @@ let opened: Opened | undefined
 const toolkitLog = (id: string, message: string): void => console.error(`[${APP.name}] ${id}: ${message}`)
 /** Where each toolkit's engines run, and what a container of one mounts: set once the config and the toolkits are there. */
 let engineChoice: (owner: string) => ContainerOffer | null = () => null
-let enginePlaces: (owner: string) => Omit<MountPlaces, 'toolkitDir' | 'toolkitId'> = () => {
+let enginePlaces: (owner: string) => Omit<MountPlaces, 'toolkitDir' | 'toolkitFrom' | 'toolkitId'> = () => {
   throw new Error('no engine runs in a container before the start')
 }
+let engineCopies: (owner: string) => string = (owner) => containersDir(owner)
 /** Under test, the stand-in for Docker or Podman that `MOLDA_CONTAINER_CMD` names, and with none no runtime at all. */
 const containerCommand = runtimeCommandOf(process.env, isTest)
 /** The processes of the toolkits: none outlives the app, nor any container it started. */
@@ -194,6 +195,9 @@ const engines = new Engines({
   bundled: () => bundledUv(),
   containerFor: (owner) => engineChoice(owner),
   placesFor: (owner) => enginePlaces(owner),
+  copiesFor: (owner) => engineCopies(owner),
+  // Set by the AppImage's `AppRun`, which is where a toolkit's folder is in a mount a daemon cannot enter.
+  ...(process.env.APPDIR ? { appDir: process.env.APPDIR } : {}),
   ...(containerCommand ? { runtimeCommand: containerCommand } : {})
 })
 /** The long jobs of items: their signals abort with the app. */
@@ -537,6 +541,7 @@ async function start(): Promise<void> {
     const manifest = loader.loaded().find((one) => one.manifest.id === owner)?.manifest
     return manifest ? chosenContainer(config.read().engineIn, manifest, platformOf()) : null
   }
+  engineCopies = (owner) => containersDir(owner, isTest ? testCacheDir(dataDir) : cacheDir())
   enginePlaces = (owner) => {
     const shelf = shelfDir(config.read().shelf)
     return {

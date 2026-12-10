@@ -1,10 +1,10 @@
 // `Engines` where the person chose a container for a toolkit: run through the stand-in runtime
 // (`test/fake-container.mjs`), whose book says what a real one would have running. No test starts a real container.
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import type { Engine } from '@molda/sdk'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { alive } from '../../test/processes'
@@ -384,5 +384,176 @@ describe('the image', () => {
     const pulling = own.sync('kit', toolkit, { project: 'engine' }, () => stop.abort(), stop.signal)
     await expect(pulling).rejects.toThrow(/cancelled/)
     expect(read().images).toEqual({})
+  })
+})
+
+// Where the toolkit's folder is inside an AppImage's mount, which a daemon running as root cannot enter: a copy of it
+// that MOLDA keeps in its cache is mounted at the toolkit's own path. The stand-in refuses a mount from that folder.
+describe('a toolkit inside an AppImage', () => {
+  let app: string
+  let appKit: string
+  let copies: string
+  const manifest = (version = '1.0.0', more: Record<string, unknown> = {}): string => JSON.stringify({ id: 'kit', version, ...more })
+  const folderOf = (text: string, version = '1.0.0'): string => join(copies, `${version}-${createHash('sha256').update(text).digest('hex').slice(0, 12)}`)
+
+  const inApp = (more: Partial<EnginesOptions> = {}): Engines =>
+    enginesWith({
+      appDir: app,
+      copiesFor: () => copies,
+      env: { ...process.env, MOLDA_FAKE_CONTAINER_BOOK: book, MOLDA_FAKE_CONTAINER_PULL_MS: '30', MOLDA_FAKE_CONTAINER_UNREACHABLE: app, MOLDA_FAKE_CONTAINER_COPIES: copies },
+      ...more
+    })
+  const startIn = (own: Engines, more: { reads?: string[]; writes?: string[] } = {}): Engine =>
+    own.start('kit', { command: [process.execPath, join(appKit, 'serve.mjs'), 'echo'], ...more }, appKit)
+
+  beforeEach(async () => {
+    app = join(root, 'app')
+    appKit = join(app, 'resources', 'toolkits', 'kit')
+    copies = join(root, 'cache', 'containers', 'kit')
+    await mkdir(join(appKit, 'engine', 'src'), { recursive: true })
+    await mkdir(join(appKit, 'data'))
+    await mkdir(join(appKit, 'scratch'))
+    await writeFile(join(appKit, 'toolkit.json'), manifest())
+    await writeFile(join(appKit, 'serve.mjs'), RAW)
+    await writeFile(join(appKit, 'engine', 'src', 'mod.py'), 'x = 1\n')
+    await seed({ images: { [REF]: {} } })
+  })
+
+  test("mounts a copy of the toolkit's folder at the toolkit's own path, with all its files, and nothing from the AppImage", async () => {
+    const engine = startIn(inApp())
+    await hello(engine)
+    const copy = folderOf(manifest())
+    const [box] = containers()
+    expect(box!.mounts[0]).toEqual({ source: copy, target: appKit, mode: 'ro' })
+    expect(box!.mounts.filter(({ source }) => source.startsWith(app))).toEqual([])
+    expect(readFileSync(join(copy, 'serve.mjs'), 'utf8')).toBe(RAW)
+    expect(readFileSync(join(copy, 'toolkit.json'), 'utf8')).toBe(manifest())
+    expect(readFileSync(join(copy, 'engine', 'src', 'mod.py'), 'utf8')).toBe('x = 1\n')
+    expect(statSync(join(copy, 'data')).isDirectory()).toBe(true)
+    expect(readdirSync(copies)).toEqual([basename(copy)])
+    await engine.dispose()
+  })
+
+  test('a second start, by this run or the next, copies nothing', async () => {
+    const first = startIn(inApp())
+    await hello(first)
+    const copy = folderOf(manifest())
+    writeFileSync(join(copy, 'marker'), 'mine')
+    const was = statSync(copy).ino
+    const second = startIn(inApp())
+    await hello(second)
+    expect(containers().map((box) => box.mounts[0]!.source)).toEqual([copy, copy])
+    expect(readFileSync(join(copy, 'marker'), 'utf8')).toBe('mine')
+    expect(statSync(copy).ino).toBe(was)
+    expect(readdirSync(copies)).toEqual([basename(copy)])
+  })
+
+  test('a changed toolkit.json, or a new version, is another folder, and the others are deleted', async () => {
+    const first = startIn(inApp())
+    await hello(first)
+    await first.dispose()
+    const changed = manifest('1.0.0', { note: 'changed' })
+    await writeFile(join(appKit, 'toolkit.json'), changed)
+    const second = startIn(inApp())
+    await hello(second)
+    expect(readdirSync(copies)).toEqual([basename(folderOf(changed))])
+    expect(containers()[0]!.mounts[0]!.source).toBe(folderOf(changed))
+    await second.dispose()
+    const newer = manifest('1.1.0')
+    await writeFile(join(appKit, 'toolkit.json'), newer)
+    const third = startIn(inApp())
+    await hello(third)
+    expect(readdirSync(copies)).toEqual([basename(folderOf(newer, '1.1.0'))])
+  })
+
+  test('what a copy left half made is deleted with the old ones, and no link is followed or copied', async () => {
+    const outside = join(root, 'outside')
+    await mkdir(outside)
+    await writeFile(join(outside, 'secret'), 'no')
+    symlinkSync(join(outside, 'secret'), join(appKit, 'to-file'))
+    symlinkSync(outside, join(appKit, 'to-folder'))
+    symlinkSync('serve.mjs', join(appKit, 'inner'))
+    await mkdir(copies, { recursive: true })
+    await mkdir(join(copies, '.making-left'))
+    const engine = startIn(inApp())
+    await hello(engine)
+    const copy = folderOf(manifest())
+    expect(readdirSync(copies)).toEqual([basename(copy)])
+    expect(readdirSync(copy).sort()).toEqual(['data', 'engine', 'scratch', 'serve.mjs', 'toolkit.json'])
+    for (const name of ['to-file', 'to-folder', 'inner']) expect(() => lstatSync(join(copy, name))).toThrow()
+    await engine.dispose()
+  })
+
+  test('two starts at once make one copy', async () => {
+    const own = inApp()
+    const a = startIn(own)
+    const b = startIn(own)
+    await Promise.all([hello(a), hello(b)])
+    const copy = folderOf(manifest())
+    expect(containers().map((box) => box.mounts[0]!.source)).toEqual([copy, copy])
+    expect(readdirSync(copies)).toEqual([basename(copy)])
+  })
+
+  test("reads under the toolkit are covered by its mount, a write under it is the copy's, and others are as before", async () => {
+    const out = join(root, 'out')
+    await mkdir(out)
+    const engine = startIn(inApp(), { reads: [join(appKit, 'data'), out], writes: [join(appKit, 'scratch')] })
+    await hello(engine)
+    const copy = folderOf(manifest())
+    const mounts = containers()[0]!.mounts
+    expect(mounts.filter(({ target }) => target.startsWith(appKit))).toEqual([
+      { source: copy, target: appKit, mode: 'ro' },
+      { source: join(copy, 'scratch'), target: join(appKit, 'scratch'), mode: 'rw' }
+    ])
+    expect(mounts).toContainEqual({ source: out, target: out, mode: 'ro' })
+    expect(mounts.filter(({ source }) => source.startsWith(app))).toEqual([])
+    await engine.dispose()
+  })
+
+  test('a copy that cannot be made ends the engine, in words, and mounts nothing from the AppImage', async () => {
+    await writeFile(join(root, 'a-file'), 'x')
+    const engine = startIn(inApp({ copiesFor: () => join(root, 'a-file', 'containers') }))
+    await engine.exited
+    expect(engine.stderrTail()).toMatch(/could not be copied out of the AppImage for its container: /)
+    expect(containers()).toEqual([])
+    expect((read().calls ?? []).some((call) => call[0] === 'run')).toBe(false)
+  })
+
+  test('a toolkit with no toolkit.json cannot be copied either, and says why', async () => {
+    await rm(join(appKit, 'toolkit.json'))
+    const engine = startIn(inApp())
+    await engine.exited
+    expect(engine.stderrTail()).toMatch(/could not be copied out of the AppImage for its container: .*toolkit\.json/)
+    expect(containers()).toEqual([])
+    expect(existsSync(copies)).toBe(false)
+  })
+
+  test.each([
+    ['no AppImage', undefined],
+    ['an empty APPDIR', ''],
+    ['an APPDIR that is no whole path', 'app']
+  ])('with %s the toolkit\'s folder is mounted as it is, and nothing is copied', async (_what, appDir) => {
+    const own = enginesWith({ copiesFor: () => copies, ...(appDir === undefined ? {} : { appDir }) })
+    const engine = startIn(own)
+    await hello(engine)
+    expect(containers()[0]!.mounts[0]).toEqual({ source: appKit, target: appKit, mode: 'ro' })
+    expect(existsSync(copies)).toBe(false)
+    await engine.dispose()
+  })
+
+  test('a toolkit outside the AppImage, one the person added, is mounted as it is', async () => {
+    const engine = serve('echo', {}, inApp())
+    await hello(engine)
+    expect(containers()[0]!.mounts[0]).toEqual({ source: toolkit, target: toolkit, mode: 'ro' })
+    expect(existsSync(copies)).toBe(false)
+    await engine.dispose()
+  })
+
+  test('a folder that only starts with the AppImage\'s name is not inside it', async () => {
+    const engine = serve('echo', {}, inApp({ appDir: join(root, 'k') }))
+    await hello(engine)
+    expect(containers()[0]!.mounts[0]).toEqual({ source: toolkit, target: toolkit, mode: 'ro' })
+    expect(existsSync(copies)).toBe(false)
+    await engine.dispose()
   })
 })

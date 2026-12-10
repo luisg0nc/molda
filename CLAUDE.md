@@ -240,7 +240,7 @@ there or names none of those missing, those specs and the site's build fail with
 |---|---|---|---|---|
 | `configDir()` | `config.json` | `$XDG_CONFIG_HOME/molda` (`~/.config/molda`) | `~/Library/Application Support/MOLDA` | `%APPDATA%\MOLDA` |
 | `userDataDir()` | `toolkits/`, `envs/`, `agent/`, `shelf/`, Electron's `userData` | `$XDG_DATA_HOME/molda` (`~/.local/share/molda`) | `~/Library/Application Support/MOLDA` | `%LOCALAPPDATA%\MOLDA` |
-| `cacheDir()` | what may be deleted with no loss: Chromium's `sessionData`, `crashes/`, `toolkits/<id>/` (`host.cache`), `previews/` (the pictures of shelf and library entries), `downloads/` (an archive while it is added) | `$XDG_CACHE_HOME/molda` (`~/.cache/molda`) | `~/Library/Caches/MOLDA` | `%LOCALAPPDATA%\MOLDA\Cache` |
+| `cacheDir()` | what may be deleted with no loss: Chromium's `sessionData`, `crashes/`, `toolkits/<id>/` (`host.cache`), `previews/` (the pictures of shelf and library entries), `downloads/` (an archive while it is added), `containers/<id>/<version>-<12 hex of toolkit.json's SHA-256>/` (a toolkit's folder, copied for its container in an AppImage) | `$XDG_CACHE_HOME/molda` (`~/.cache/molda`) | `~/Library/Caches/MOLDA` | `%LOCALAPPDATA%\MOLDA\Cache` |
 
 The shelf is `shelfDir()`: `<userData>/shelf`, or the folder `config.json`'s `shelf` names by its whole path.
 
@@ -629,7 +629,8 @@ newest good ones as they change, a side of Compare its side's, a picture's the n
   `run --rm -i --init --pull never` of `image@digest`, named `molda-<id>-<8 hex>` with the label
   `me.luisg.molda.run=<this run's id>`, as the person (`--user`, or `--userns=keep-id` for rootless Podman, neither for
   rootless Docker), `--network none` unless the manifest says `network`, `--security-opt label=disable`, each mount at
-  its own path (the toolkit ro, the open project ro, its `.molda/<id>/` rw, its cache rw with the container's `HOME` in
+  its own path (the toolkit ro, from a copy in `<cache>/containers/` where its folder is in the AppImage's mount, which a
+  root daemon cannot enter (`containerCopy.ts`, `APPDIR`), the open project ro, its `.molda/<id>/` rw, its cache rw with the container's `HOME` in
   `_home`, the previews' working folder rw, the shelf ro, then `reads` ro and `writes` rw). `python` gives
   `/opt/venv/bin/python -m`, `environment()` is the image (`image inspect`: here for this platform, and its label
   `me.luisg.molda.lock` the SHA-256 of the project's `uv.lock`), and `sync` is the one pull, after which

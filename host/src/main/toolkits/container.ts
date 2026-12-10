@@ -48,7 +48,13 @@ export interface Runtime {
 
 /** A folder or a file of this computer, mounted at the same path inside. */
 export interface Mount {
+  /** Where it is inside the container, and on this computer too unless `from` says another. */
   path: string
+  /**
+   * What is mounted at `path` when that is a copy of it, which only the toolkit's own folder in an AppImage is: the
+   * runtime's daemon may not enter the AppImage's mount, so a copy kept in the cache is mounted in its place.
+   */
+  from?: string
   mode: 'ro' | 'rw'
 }
 
@@ -71,6 +77,8 @@ export function runtimeOf(said: string): { kind: RuntimeKind; version?: string }
 /** Where an engine's container finds what it may see (the table of the guide's "Engines in a container"). */
 export interface MountPlaces {
   toolkitDir: string
+  /** A copy of the toolkit's folder that is mounted at `toolkitDir` in place of it, where the folder is in an AppImage. */
+  toolkitFrom?: string
   /** The open project's folder; none with no project open. */
   project: string | null
   toolkitId: string
@@ -84,9 +92,9 @@ export interface MountPlaces {
 
 /** What an engine's container mounts, in order: a folder under another comes after it. A path is mounted once. */
 export function mountsFor(places: MountPlaces, reads: readonly string[] = [], writes: readonly string[] = []): Mount[] {
-  const { toolkitDir, project, toolkitId, cache, previews, shelf } = places
+  const { toolkitDir, toolkitFrom, project, toolkitId, cache, previews, shelf } = places
   const all: Mount[] = [
-    { path: toolkitDir, mode: 'ro' },
+    { path: toolkitDir, ...(toolkitFrom === undefined ? {} : { from: toolkitFrom }), mode: 'ro' },
     ...(project === null
       ? []
       : [
@@ -100,12 +108,32 @@ export function mountsFor(places: MountPlaces, reads: readonly string[] = [], wr
     ...writes.map((path) => ({ path, mode: 'rw' as const }))
   ]
   const seen = new Set<string>()
-  return all.filter((mount) => {
-    const key = `${mount.path}\0${mount.mode}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+  return all
+    .filter((mount) => {
+      const key = `${mount.path}\0${mount.mode}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .flatMap((mount, at): Mount[] => {
+      // Under the toolkit's copy, nothing is mounted from the folder it is a copy of: a read is covered by the copy's own
+      // mount, and a write is the copy's.
+      if (toolkitFrom === undefined || at === 0 || !isUnder(toolkitDir, mount.path)) return [mount]
+      return mount.mode === 'ro' ? [] : [{ ...mount, from: join(toolkitFrom, relative(toolkitDir, mount.path)) }]
+    })
+}
+
+/**
+ * Whether `toolkitDir` is inside the AppImage's mount: `appDir` (`APPDIR`) is a whole path and the folder, as the disk
+ * has it, is it or under it. No AppImage, and any other doubt, is no.
+ */
+export function inAppImage(appDir: string | undefined, toolkitDir: string): boolean {
+  if (appDir === undefined || appDir === '' || !isAbsolute(appDir)) return false
+  try {
+    return isUnder(realpathSync(appDir), realpathSync(toolkitDir))
+  } catch {
+    return false
+  }
 }
 
 /** Whether `path` is `folder` or under it. */
@@ -194,7 +222,7 @@ export function runArgs(spec: RunSpec): string[] {
     ...(offer.network ? [] : ['--network', 'none']),
     ...(offer.shm ? ['--shm-size', offer.shm] : []),
     '--security-opt', 'label=disable',
-    ...mounts.flatMap(({ path, mode }) => ['-v', `${path}:${path}:${mode}`]),
+    ...mounts.flatMap(({ path, from, mode }) => ['-v', `${from ?? path}:${path}:${mode}`]),
     ...Object.keys(env).sort().flatMap((key) => ['-e', `${key}=${env[key]}`]),
     '--workdir', workdir,
     offer.ref,

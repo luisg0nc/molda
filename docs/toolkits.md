@@ -2197,6 +2197,10 @@ MOLDA mounts each of these at the same path it has outside, so no path your prot
 | The folder of a preview's `out` | read-write |
 | The [shelf's](#shelf-entries) folder | read-only |
 
+In an AppImage your toolkit's folder is in the AppImage's mount, which a daemon that runs as root cannot enter, so MOLDA
+mounts a copy of it from its cache at the same path, and nothing you pass the engine changes. The copy is made once for
+each version and `toolkit.json`, leaves out links, and a new one replaces the old.
+
 Name anything else at the call. `python` and `start` take `reads` and `writes`, each a list of whole paths that exist,
 mounted read-only and read-write. MOLDA refuses a path with a colon or with a link anywhere on the way, the home folder
 and a folder that holds it.

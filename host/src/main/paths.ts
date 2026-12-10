@@ -69,6 +69,11 @@ export function toolkitCacheDir(id: string, root: string = cacheDir()): string {
   return join(root, 'toolkits', id)
 }
 
+/** Where the copies of a toolkit's folder are kept for its engine's container, in `root`, MOLDA's cache folder (`toolkits/container.ts`). */
+export function containersDir(id: string, root: string = cacheDir()): string {
+  return join(root, 'containers', id)
+}
+
 /**
  * MOLDA's cache folder under test, in the run's profile. A folder of its own there: the profile is the data folder too,
  * whose `toolkits/` are the added ones.
