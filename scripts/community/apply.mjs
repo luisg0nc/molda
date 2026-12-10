@@ -1,5 +1,7 @@
 // Writes the security and community files into a repository's folder, from templates/common/, templates/<profile>/ and,
 // where one toolkit has files of its own, templates/<name>/.
+// A repository with a page in site/ also gets templates/pages/, the workflow that publishes it at the address repos.json
+// names as its `pages`.
 // What the repository gets are plain files: nothing there asks MOLDA for anything.
 //
 //   node scripts/community/apply.mjs <folder> <molda|toolkit> [--force]
@@ -110,8 +112,10 @@ async function apply(target, profile, force) {
   const differing = []
   let same = 0
   const own = existsSync(join(TEMPLATES, name)) ? [name] : []
+  const site = existsSync(join(target, 'site', 'index.html'))
+  if (site && !repos[name].pages) throw new Error(`${name} has a site/ and repos.json names no "pages" address for it`)
   // MOLDA's name is its profile's: one folder, taken once.
-  for (const folder of new Set(['common', profile, ...own])) {
+  for (const folder of new Set(['common', profile, ...own, ...(site ? ['pages'] : [])])) {
     for (const template of await templates(join(TEMPLATES, folder))) {
       const path = relative(join(TEMPLATES, folder), template)
       const text = render(await readFile(template, 'utf8'), values, path)
