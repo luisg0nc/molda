@@ -238,6 +238,19 @@ describe('start in a container', () => {
     expect(runs()).toBe(2)
   })
 
+  test('an image made from another uv.lock is asked once a run too, since the same digest and lock can never come to match', async () => {
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: 'b'.repeat(64) } } } })
+    const asked = (): number => (read().calls ?? []).filter((call) => call[0] === 'image' && call[1] === 'inspect').length
+    const spec = engines.python('kit', toolkit, { project: 'engine', module: 'kit_engine' })
+    const first = engines.start('kit', spec, toolkit)
+    await first.exited
+    const second = engines.start('kit', spec, toolkit)
+    await second.exited
+    expect(second.stderrTail()).toBe(first.stderrTail())
+    expect(second.stderrTail()).toMatch(/^The image was made from another uv\.lock/)
+    expect(asked()).toBe(1)
+  })
+
   test('with no runtime, the engine ends at once and says so', async () => {
     const own = enginesWith({ runtimeCommand: undefined, env: { PATH: join(root, "empty") } })
     const engine = serve('echo', {}, own)

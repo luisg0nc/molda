@@ -470,6 +470,8 @@ export class Engines {
   private readonly projects = new Map<string, string>()
   /** Each image and lock hash found to match at a start: an image by its digest never changes, so it is asked once a run. */
   private readonly matched = new Set<string>()
+  /** The same by the same key, for an image made from another lock: a digest's labels never change, so neither does this. */
+  private readonly mismatched = new Map<string, string | null>()
   private readonly runId: string
 
   constructor(private readonly opts: EnginesOptions = {}) {
@@ -588,7 +590,8 @@ export class Engines {
    * Why `owner`'s image must not run its engine: it is here and was made from another `uv.lock` than the one of the
    * project a call last named, in the words of the `image` check. Null where it matches, and where there is nothing to
    * compare: no project named, no lock, or an image the runtime says nothing of (`--pull never` then says why). It holds
-   * the app for one `image inspect`, as `runtimeNow` does, the first time an image and a lock meet in a run.
+   * the app for one `image inspect`, as `runtimeNow` does, the first time an image and a lock meet in a run: a match and a
+   * mismatch are both kept for the run by the image's digest and the lock's hash, since neither can change under them.
    */
   private staleImage(owner: string, offer: ContainerOffer, toolkitDir: string, runtime: Runtime): string | null {
     const named = this.projects.get(owner) ?? this.markedProject(owner)
@@ -601,10 +604,14 @@ export class Engines {
     if (lock === null) return null
     const key = `${offer.ref}\0${lock}`
     if (this.matched.has(key)) return null
+    if (this.mismatched.has(key)) return this.mismatched.get(key) ?? null
     const said = askRuntimeNow(runtime.command, ['image', 'inspect', offer.ref], this.inherited(), RUNTIME_ASK_MS)
     if (!said.ok) return null
     const verdict = imageVerdict(said.stdout, this.platform(), lock)
-    if (verdict.made && !verdict.current) return verdict.problem ?? null
+    if (verdict.made && !verdict.current) {
+      this.mismatched.set(key, verdict.problem ?? null)
+      return verdict.problem ?? null
+    }
     if (verdict.current) this.matched.add(key)
     return null
   }
