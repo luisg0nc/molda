@@ -70,6 +70,19 @@ From then on, when the sandbox is off, MOLDA shows the words above in a dialog a
 terminal too. The window has no setting for this. If the file stops being valid JSON, MOLDA renames it and starts
 without it, so after an edit check that no file named `config.json.bad-…` has appeared beside it.
 
+## Docker or Podman in place of a toolkit's programs
+
+A toolkit may offer its engine in a container image. Then you can use Docker or Podman instead of installing the
+programs that toolkit needs, such as KiCad or CalculiX. Each toolkit's manual says whether it offers one.
+
+You choose for each toolkit, on this computer. In the Toolkits room, under the toolkit, choose "In a container", then
+press "Get the image". The button says about how much there is to download. MOLDA downloads nothing before that press.
+If neither Docker nor Podman is found, the room says how to install one. Choose "On this computer" to go back.
+
+The engine runs as you, so the files it writes in your project are yours. It sees the toolkit, the open project and
+the toolkit's own folders, and has no network unless the toolkit needs it. This keeps things tidy, but it is not a
+sandbox. It has not been tried on a Mac yet.
+
 ## On macOS
 
 MOLDA on a Mac is a preview: "built and smoke-tested by CI; a chat with Claude was not tried on a Mac".
