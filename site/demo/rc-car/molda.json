@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "name": "rc-car",
+  "toolkits": ["torno", "pino", "limite", "tunel"],
+  "items": [
+    { "id": "body", "toolkit": "torno", "kind": "part", "folder": "body", "frame": { "position": [0, 0, 0], "rotation": [0, 0, 0] } },
+    { "id": "wing", "toolkit": "torno", "kind": "part", "folder": "wing", "frame": { "position": [-105, 0, 50], "rotation": [0, 0, 0] } },
+    { "id": "controller", "toolkit": "pino", "kind": "board", "folder": "controller", "frame": { "position": [-20, 0, 19.5], "rotation": [0, 0, 0] } },
+    { "id": "wing-load", "toolkit": "limite", "kind": "study", "folder": "wing-load" },
+    { "id": "airflow", "toolkit": "tunel", "kind": "flow", "folder": "airflow" }
+  ],
+  "links": [{ "id": "fit", "a": "controller", "b": "body", "says": "sits in" }]
+}

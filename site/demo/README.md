@@ -42,8 +42,68 @@ the model isn't made again, when a check no longer passes, and when the model gr
 A face's number belongs to one build. If `arm.py` or `box.py` changes what faces there are, look at the numbers in
 `arm-load/study.json` and in the brief's check again.
 
+## The car
+
+`rc-car/` is a second MOLDA project, one that uses all four toolkits: a radio-controlled car at about 1:18, 250 mm
+long. Its items are:
+
+- `body` (torno): the printed shell, open at the bottom, and the floor that closes it, with four posts for the board.
+  It stands 12 mm over the road. It has no wheels.
+- `wing` (torno): a rear wing on two uprights, with a foot under each that is bolted to the body's rear deck. The
+  section is an upside-down NACA 4412, nose down by 8 degrees, cut short so its trailing edge prints.
+- `controller` (pino): the board inside the body. An ESP32-C3 module, a DRV8837 H-bridge for the motor, a 3.3 V
+  regulator, and connectors for a 2S LiPo battery, the motor, the steering servo and a serial cable.
+- `airflow` (tunel): the air round the body and the wing as they stand in the Assembly, at 15 m/s over a road that
+  moves with the air, on the quick mesh.
+- `wing-load` (limite): the wing's uprights, held at the feet and loaded on the wing's skin.
+
+`molda.json` places them and links the board to the body, and `.molda/brief.json` holds the first words and three
+requirements, each with a check that MOLDA runs: the board fits inside the body (the host's `fits-inside`), the
+uprights hold their load with a factor of at least 2 (limite), and the wing pushes the tail down with at least 0.4 N
+at 15 m/s (tunel). `made-car.json` says how each came out. In short: the board has 27.7 mm to spare, the uprights
+hold with a factor of about 179, and the wing makes about 0.46 N of downforce for 0.08 N of drag. The whole car has
+about 0.39 N of drag (a drag coefficient of 0.41) and 0.38 N of downforce, since the body alone lifts a little. The
+flow study nearly settled on about 457,000 cells, and its last figures move by a few thousandths from one solve to the
+next.
+
+It is a demonstration, like the panel. The board isn't routed and nobody has made it. pino reports three warnings on
+it: KiCad's library has no 3D model of the XT30 socket or of the DRV8837's package, and two power symbols' words overlap
+on the schematic. Nobody has printed the body or the wing, and nothing holds the floor in the shell in the model.
+
+The strength study's load is the flow study's force on the wing, taken 4 times, which is that force at 30 m/s, and
+rounded up. A crash or a fall is not in it. Its result is an estimate, as every result for a printed part is.
+
+What was not checked: the flow study ran on the quick mesh alone, and on one OpenFOAM version, v2512, in tunel's own
+image. tunel's manual says a quick mesh is for comparing one design with another, and that its drag runs about 15
+percent high on a body with sharp edges. The study ended nearly settled: over the last fifth of its 500 iterations the
+drag moved by less than 0.1 percent, but two residuals stayed above tunel's limit for settled. The car has no wheels,
+so their drag is not in it. A normal or fine mesh was not run.
+
+### Making it again
+
+You need Linux, uv, KiCad 10 with its libraries, CalculiX, and for the flow study either OpenFOAM (ESI's, v2406 or
+newer) or Docker. The script runs tunel's engine in its container with Docker: the image is about 634 MB to download
+and 2 GB on disk. From the repository's root:
+
+```sh
+pnpm install
+pnpm build
+node site/demo/build-car.mjs     # MOLDA builds the car, in a hidden window, and writes made-car.json
+pnpm test:site
+```
+
+`build-car.mjs` starts the app as `build.mjs` does, from the same run folder, with a config of its own that puts
+tunel's engine in its container. It presses "Make it now" for each environment and "Get the image" for tunel's image
+when it is not there yet, opens a copy of the project, waits for every build and every check, and prints them. It
+lets the app use 18 CPUs, so that the flow study solves with 16 processes and the computer stays usable. The flow
+study takes about 4 minutes on 16 cores. `site/test/car.test.mjs` fails when a file of the project changes and the
+project isn't built again, and when a build or a check no longer passes.
+
+The link's check and the strength study name faces by tags (`body/floor/@top`, `wing/wing/@upper`, `@lower`,
+`@foot_left`, `@foot_right`), which the models give, so a change to a model keeps them on their faces.
+
 ## Whose the pieces are
 
-The box, the arm and the board are the project's own, under the repository's licence. The 3D models of the board's
-parts are from KiCad's 3D model library, under CC-BY-SA 4.0 with the library's exception, which waives the
-share-alike terms for designs and the files made from them: https://www.kicad.org/libraries/license/
+The box, the arm, the car's body and wing, and the two boards are the projects' own, under the repository's licence.
+The 3D models of the boards' parts are from KiCad's 3D model library, under CC-BY-SA 4.0 with the library's exception,
+which waives the share-alike terms for designs and the files made from them: https://www.kicad.org/libraries/license/
