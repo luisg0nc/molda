@@ -838,7 +838,8 @@ The person's change to one source of a toolkit's own item, from that toolkit's p
 
 - Honoured only in that toolkit's `ui.handle` handler reached by a `host.call` the window made in the person's press
   (`inPress()` and transient activation, `renderer/toolkits/uiHost.ts`), while it runs (`pressedIn` of
-  `toolkits/asker.ts`), and for no longer than the window waits for the answer (`CALL_TIMEOUT_MS`). Anything else is
+  `toolkits/asker.ts`), and for no longer than the window waits for the answer (`CALL_TIMEOUT_MS`), asked as the call
+  comes in and again just before the write. Anything else is
   refused in words; the press is the yes, with no second question. Main takes the window's word for the press, and every
   toolkit's UI shares the window: this guards against a toolkit's mistake, not its malice (toolkits are trusted code).
 - One file that is there, a source by the kind's `sources` as `readSources` reads it (never a shared file, a link or one

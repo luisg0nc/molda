@@ -26,6 +26,8 @@ let job: string | null
 let closing: boolean
 let gone: boolean
 let on: boolean
+/** Whether the person's press is still under way, as the window still waits for its answer. */
+let pressing: boolean
 /** While set, a build waits for it. */
 let held: Promise<void> | null
 
@@ -39,7 +41,8 @@ const text = (path: string): string => readFileSync(file(path), 'utf8')
 const records = (): BuildRecord[] => builds.latest('box', 100).reverse()
 const numbers = (): number[] => records().map((record) => record.number)
 const landed = (number: number): Promise<void> => vi.waitFor(() => expect(numbers()).toContain(number), { timeout: 5000, interval: 10 })
-const write = (edit: unknown) => edits.write(project, item, kind, 'Kit', edit)
+const stillPressed = (): boolean => pressing
+const write = (edit: unknown) => edits.write(project, item, kind, 'Kit', edit, stillPressed)
 const read = (path: unknown) => readItemSource(item, kind, path)
 const deps = (): SourceEditsDeps => ({
   builds,
@@ -62,6 +65,7 @@ beforeEach(async () => {
   closing = false
   gone = false
   on = true
+  pressing = true
   held = null
   kind = {
     kind: 'note',
@@ -180,7 +184,7 @@ describe('writeSource', () => {
         return hash
       }
     })
-    await expect(racing.write(project, item, kind, 'Kit', { path: 'setup.json', text: '{ "speed": 30 }\n', was: sha256 })).rejects.toThrow(
+    await expect(racing.write(project, item, kind, 'Kit', { path: 'setup.json', text: '{ "speed": 30 }\n', was: sha256 }, stillPressed)).rejects.toThrow(
       'setup.json changed since it was read'
     )
     expect(text('setup.json')).toBe('{ "speed": 12 }\n')
@@ -196,8 +200,26 @@ describe('writeSource', () => {
         return keepBytes(open, bytes)
       }
     })
-    await expect(racing.write(project, item, kind, 'Kit', { path: 'setup.json', text: 'x', was: sha256 })).rejects.toThrow('Claude is working')
+    await expect(racing.write(project, item, kind, 'Kit', { path: 'setup.json', text: 'x', was: sha256 }, stillPressed)).rejects.toThrow('Claude is working')
     expect(text('setup.json')).toBe('{ "speed": 10 }\n')
+  })
+
+  test('a press that ends while the write waits, as when the window stops waiting for its answer, writes nothing', async () => {
+    const { sha256 } = await read('setup.json')
+    const late = new SourceEdits({
+      ...deps(),
+      keep: async (open, bytes) => {
+        pressing = false
+        return keepBytes(open, bytes)
+      }
+    })
+    await expect(late.write(project, item, kind, 'Kit', { path: 'setup.json', text: 'x', was: sha256 }, stillPressed)).rejects.toThrow(
+      "The press in Kit's panel has ended, and the window no longer waits for its answer: nothing is written"
+    )
+    expect(text('setup.json')).toBe('{ "speed": 10 }\n')
+    expect(late.takeLines(project.id)).toBe('')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(numbers()).toEqual([1])
   })
 
   test('two writes over one read: the second is refused, since the first changed the file', async () => {
@@ -308,7 +330,7 @@ describe('writeSource', () => {
     held = new Promise<void>((resolve) => (let1 = resolve))
     builds.request('box', 'request')
     await vi.waitFor(() => expect(builds.standing('box').status).toBe('building'), { timeout: 5000, interval: 10 })
-    await expect(edits.write(project, item, { ...kind, long: true }, 'Kit', { path: 'setup.json', text: 'x', was: sha256 })).rejects.toThrow(
+    await expect(edits.write(project, item, { ...kind, long: true }, 'Kit', { path: 'setup.json', text: 'x', was: sha256 }, stillPressed)).rejects.toThrow(
       'box is being built, and a change would lose that build: cancel it first, or wait for it to end'
     )
     expect(text('setup.json')).toBe('{ "speed": 10 }\n')

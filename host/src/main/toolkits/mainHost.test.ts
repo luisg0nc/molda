@@ -173,6 +173,19 @@ describe('the host a toolkit is handed', () => {
       expect(done).toEqual([`write ${project.id} todo note Example ${JSON.stringify(edit)}`])
     })
 
+    test('writeSource hands the app a way to ask again, just before it writes, whether the press is still under way', async () => {
+      let still: (() => boolean) | undefined
+      parts.sources!.write = async (_open, _item, _kind, _name, _edit, pressed) => {
+        still = pressed
+        expect(pressed()).toBe(true)
+        return { sha256: 'b'.repeat(64) }
+      }
+      host.ui.handle('write', async () => host.items.writeSource!(project, 'todo', edit))
+      expect(await pressedCall(true)).toMatchObject({ ok: true })
+      // The handler has answered: the press is over.
+      expect(still?.()).toBe(false)
+    })
+
     test('writeSource is refused in words from a call the window made outside a press, a tool, activate, a timer and what a call left behind', async () => {
       const words = "items.writeSource is for a change the person asked for with a press in Example's own panel"
       host.ui.handle('write', async () => host.items.writeSource!(project, 'todo', edit))

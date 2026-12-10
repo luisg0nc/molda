@@ -88,7 +88,8 @@ export interface HostParts {
    */
   sources?: {
     read(item: ItemInfo, kind: KindDef, path: unknown): Promise<{ text: string; sha256: string }>
-    write(project: ProjectInfo, item: ItemInfo, kind: KindDef, toolkitName: string, edit: unknown): Promise<{ sha256: string }>
+    /** `pressed` asks whether the person's press is still under way, which the write asks again just before it writes. */
+    write(project: ProjectInfo, item: ItemInfo, kind: KindDef, toolkitName: string, edit: unknown, pressed: () => boolean): Promise<{ sha256: string }>
   }
   log(id: string, message: string): void
 }
@@ -438,7 +439,8 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
           )
         }
         const { open, item, kind, sources } = ownSource(project, itemId)
-        return sources.write(open, item, kind, name, edit)
+        // And again just before the write, which may wait past the window's patience.
+        return sources.write(open, item, kind, name, edit, () => pressedIn(id))
       }
     },
     scene: {

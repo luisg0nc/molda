@@ -681,7 +681,7 @@ async function start(): Promise<void> {
   })
   parts.sources = {
     read: (item, kind, path) => readItemSource(item, kind, path),
-    write: (project, item, kind, toolkitName, edit) => sourceEdits.write(project, item, kind, toolkitName, edit)
+    write: (project, item, kind, toolkitName, edit, pressed) => sourceEdits.write(project, item, kind, toolkitName, edit, pressed)
   }
   // The exports of the open project: the record read as it is opened, the sets made and pruned, and the saved ones.
   const exportStore = new ExportStore({ project: openProject, notices })

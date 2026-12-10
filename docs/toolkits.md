@@ -684,7 +684,8 @@ The example does the same with a note's title, in its Lines panel.
 - Make the `host.call` in the press's own handler, before anything is awaited, as with
   [the chat's box](#the-chats-box). MOLDA marks such a call as the person's press in your toolkit's UI, and honours
   `writeSource` only inside the handler of `ui.handle` it reaches, while that handler runs. Awaiting inside the handler
-  is fine, for as long as the window waits for the answer (30 seconds). A tool's `run`, `activate`, another toolkit's
+  is fine, for as long as the window waits for the answer (30 seconds). MOLDA asks again just before it writes, so a
+  write that had to wait longer, behind a Go back of the item for one, is refused and writes nothing. A tool's `run`, `activate`, another toolkit's
   handler, a timer that outlives the handler and an engine's event are all refused. The agent changes files with its
   own tools and gets no new way to write.
 

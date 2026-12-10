@@ -108,8 +108,12 @@ export class SourceEdits {
 
   constructor(private readonly deps: SourceEditsDeps) {}
 
-  /** `writeSource` of a toolkit called `name`, for its own item, whose kind is `kind`: the person's yes is the press. */
-  async write(project: ProjectInfo, item: ItemInfo, kind: KindDef, name: string, edit: unknown): Promise<{ sha256: string }> {
+  /**
+   * `writeSource` of a toolkit called `name`, for its own item, whose kind is `kind`: the person's yes is the press.
+   * `pressed` says whether that press is still under way, the window still waiting for the answer: asked again just
+   * before the write, since the item's turn, the read and the history may take longer than the window waits.
+   */
+  async write(project: ProjectInfo, item: ItemInfo, kind: KindDef, name: string, edit: unknown, pressed: () => boolean): Promise<{ sha256: string }> {
     const { path, bytes, was } = editOf(edit, item)
     const busy = this.busy(project, item, kind, name)
     if (busy !== null) throw new Error(busy)
@@ -130,6 +134,8 @@ export class SourceEdits {
         }
         const late = this.busy(project, item, kind, name)
         if (late !== null) throw new Error(late)
+        // The person was told the answer did not come: no write may follow it.
+        if (!pressed()) throw new Error(`The press in ${name}'s panel has ended, and the window no longer waits for its answer: nothing is written`)
         // Held to `was` in the write itself, so that a save that lands at any moment before it is never written over.
         try {
           await writeItemFiles(project, item, { [path]: bytes }, [], { [path]: was })
