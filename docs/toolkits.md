@@ -684,8 +684,12 @@ The example does the same with a note's title, in its Lines panel.
 - Make the `host.call` in the press's own handler, before anything is awaited, as with
   [the chat's box](#the-chats-box). MOLDA marks such a call as the person's press in your toolkit's UI, and honours
   `writeSource` only inside the handler of `ui.handle` it reaches, while that handler runs. Awaiting inside the handler
-  is fine. A tool's `run`, `activate`, another toolkit's handler, a timer that outlives the handler and an engine's
-  event are all refused. The agent changes files with its own tools and gets no new way to write.
+  is fine, for as long as the window waits for the answer (30 seconds). A tool's `run`, `activate`, another toolkit's
+  handler, a timer that outlives the handler and an engine's event are all refused. The agent changes files with its
+  own tools and gets no new way to write.
+
+This guards against a mistake, not against a toolkit that means harm. Every toolkit's UI runs in the same window, and
+MOLDA takes the window's word that a press made the call. A toolkit is [trusted code](#trust) all the same.
 
 **What MOLDA holds it to.**
 

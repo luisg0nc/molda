@@ -729,8 +729,9 @@ export interface MainHost {
      * the handler of `ui.handle` that a control they pressed reached, after showing them what will change. Never on
      * load, on a timer, or to keep a file as the toolkit would have it. The host honours it only in a handler reached by
      * a `UiHost.call` made in the handler of the person's own act in the window (`UiHost.call` says when that is), while
-     * that handler runs. From a tool's run, `activate`, another toolkit's handler, a timer that outlives the handler or
-     * an engine's event, it rejects. The agent changes a file with its own means, and is given no new one.
+     * that handler runs and the window still waits for its answer (30 s). From a tool's run, `activate`, another
+     * toolkit's handler, a timer that outlives the handler or an engine's event, it rejects. The agent changes a file with
+     * its own means, and is given no new one.
      *
      * - `path` is as `readSource` takes it, and the file has to be there: nothing is made or removed, and no other file is
      *   touched. `text` is at most 2 MiB as UTF-8, with no lone surrogate.

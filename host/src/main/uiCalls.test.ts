@@ -68,6 +68,24 @@ describe('what a toolkit UI asks of its main side', () => {
     expect(later()).toEqual([null, false])
   })
 
+  test('the press ends when the window has been told the answer did not come; the call stays the person\'s', async () => {
+    vi.useFakeTimers()
+    let go: () => void = () => {}
+    const seen: unknown[] = []
+    calls.handle('kit', 'slow', async () => {
+      seen.push(pressedIn('kit'))
+      await new Promise<void>((resolve) => (go = resolve))
+      seen.push(pressedIn('kit'), asker())
+    })
+    const answer = calls.call('kit', 'slow', null, true)
+    await vi.advanceTimersByTimeAsync(CALL_TIMEOUT_MS)
+    expect(await answer).toEqual({ ok: false, problem: 'Kit did not answer "slow" in 30 s' })
+    go()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(seen).toEqual([true, false, { by: 'person', toolkit: 'kit' }])
+    vi.useRealTimers()
+  })
+
   test("answers a handler's throw with its message", async () => {
     calls.handle('kit', 'read', () => {
       throw new Error('the note is gone')

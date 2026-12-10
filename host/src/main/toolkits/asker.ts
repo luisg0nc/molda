@@ -19,11 +19,14 @@ export interface Asker {
   pressed?: true
 }
 
-const calls = new AsyncLocalStorage<Asker & { over: boolean }>()
+const calls = new AsyncLocalStorage<Asker & { over: boolean; pressedUntil: number }>()
 
-/** Runs one such call. It is marked until what `fn` answers has settled. */
-export async function asking<T>(who: Asker, fn: () => T | Promise<T>): Promise<T> {
-  const call = { ...who, over: false }
+/**
+ * Runs one such call. It is marked until what `fn` answers has settled; its `pressed` only for `pressedFor` ms, the
+ * time the window waits for the answer, after which the person was told it did not come.
+ */
+export async function asking<T>(who: Asker, fn: () => T | Promise<T>, { pressedFor = Infinity }: { pressedFor?: number } = {}): Promise<T> {
+  const call = { ...who, over: false, pressedUntil: Date.now() + pressedFor }
   try {
     return await calls.run(call, async () => await fn())
   } finally {
@@ -35,8 +38,8 @@ export async function asking<T>(who: Asker, fn: () => T | Promise<T>): Promise<T
 export function asker(): Asker | null {
   const call = calls.getStore()
   if (!call || call.over) return null
-  const { over: _, ...who } = call
-  return who
+  const { over: _, pressedUntil, pressed, ...who } = call
+  return pressed && Date.now() < pressedUntil ? { ...who, pressed } : who
 }
 
 /** Whether the call under way here is the person's press in the UI of the toolkit of this id, and its handler still runs. */

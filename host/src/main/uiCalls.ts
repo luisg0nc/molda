@@ -56,8 +56,12 @@ export class UiCalls {
     const project = this.deps.project()
     try {
       const done = await within(
-        // What it goes on to ask of the app is the person's, in this toolkit's UI.
-        asking({ by: 'person', toolkit: id, ...(pressed === true ? { pressed: true as const } : {}) }, () => handler(read.body, { project: project && { ...project } })),
+        // What it goes on to ask of the app is the person's, in this toolkit's UI; a press, only while the window waits.
+        asking(
+          { by: 'person', toolkit: id, ...(pressed === true ? { pressed: true as const } : {}) },
+          () => handler(read.body, { project: project && { ...project } }),
+          { pressedFor: CALL_TIMEOUT_MS }
+        ),
         CALL_TIMEOUT_MS
       )
       if (!done) return refused(`${name} did not answer "${op}" in ${CALL_TIMEOUT_MS / 1000} s`)
