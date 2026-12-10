@@ -1,7 +1,8 @@
 // The builds in the window: what the status line says of them, an item's last build in the Map, and what is said there
-// and at the head of its page when an older toolkit made its newest good build.
+// and at the head of its page when an older toolkit made its newest good build, or when the item waits to be asked and
+// what it reads has been built since.
 
-import { type BuildState, builtWithWords, progressWords } from '../../shared/builds'
+import { type BuildState, behindWords, builtWithWords, progressWords } from '../../shared/builds'
 import { lastBuildWords, runsLong, statusBuild } from '../state/builds'
 
 /** Each long build that runs, as a long job is shown: what is built, which a click opens, its progress, and Cancel. */
@@ -51,7 +52,13 @@ const rebuildButton = (item: string, onRebuild: () => void) => (
   </button>
 )
 
-/** An item's last build on its card, and where an older toolkit made the newest good one, the words that say so. */
+/** What is said of an item whose newest good build is out of date, though its sources are not: none for most. */
+const outOfDate = (toolkit: string, { builtWith, behind }: BuildState): string[] => [
+  ...(builtWith === undefined ? [] : [builtWithWords(toolkit, builtWith)]),
+  ...(behind === undefined ? [] : [behindWords(behind)])
+]
+
+/** An item's last build on its card, and where its newest good one is out of date, the words that say so. */
 export function ItemBuild({ toolkit, state, onRebuild }: { toolkit: string; state: BuildState; onRebuild: () => void }) {
   return (
     <>
@@ -59,17 +66,25 @@ export function ItemBuild({ toolkit, state, onRebuild }: { toolkit: string; stat
         <span className="item-build-label">Last build</span> <span data-status={state.status}>{lastBuildWords(state)}</span>{' '}
         {rebuildButton(state.item, onRebuild)}
       </p>
-      {state.builtWith !== undefined && <p className="item-built-with">{builtWithWords(toolkit, state.builtWith)}</p>}
+      {outOfDate(toolkit, state).map((words) => (
+        <p key={words} className="item-built-with">
+          {words}
+        </p>
+      ))}
     </>
   )
 }
 
-/** The same words at the head of the item's page, with a Rebuild beside them; nothing of any other item. */
+/** The same words at the head of the item's page, with one Rebuild beside them; nothing of any other item. */
 export function BuiltWithHead({ toolkit, state, onRebuild }: { toolkit: string; state: BuildState | undefined; onRebuild: () => void }) {
-  if (state?.builtWith === undefined) return null
+  const said = state ? outOfDate(toolkit, state) : []
+  if (!state || said.length === 0) return null
   return (
     <p className="item-built-with item-page-built-with">
-      <span>{builtWithWords(toolkit, state.builtWith)}</span> {rebuildButton(state.item, onRebuild)}
+      {said.map((words) => (
+        <span key={words}>{words}</span>
+      ))}{' '}
+      {rebuildButton(state.item, onRebuild)}
     </p>
   )
 }

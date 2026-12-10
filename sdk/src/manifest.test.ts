@@ -27,7 +27,7 @@ test('the tokens of the look that 1.0 promises', () => {
 test('SDK_VERSION is the version of the package', () => expect(SDK_VERSION).toBe(packageJson.version))
 
 test('the versions of the contract and of its three.js', () => {
-  expect(SDK_VERSION).toBe('1.0.0')
+  expect(SDK_VERSION).toBe('1.1.0')
   expect(THREE_VERSION).toBe('0.186.1')
 })
 

@@ -32,7 +32,7 @@ export interface ReadsDeps {
   readsChanged?(): void
 }
 
-type Answer = { items: string[]; placedWith: string | null } | { failed: string }
+type Answer = { items: string[]; placedWith: string | null; waits: boolean } | { failed: string }
 
 interface Held {
   /** What was last answered; undefined while the first ask is under way. */
@@ -41,7 +41,7 @@ interface Held {
   asking?: { done: Promise<void>; stop: AbortController }
 }
 
-const NOTHING = (): Answer => ({ items: [], placedWith: null })
+const NOTHING = (): Answer => ({ items: [], placedWith: null, waits: false })
 const fault = (words: string): string => `Not built: ${words}`
 const placedBy = (answer: Answer | undefined): string | null => (answer && 'items' in answer ? answer.placedWith : null)
 const readBy = (answer: Answer | undefined): string[] => (answer && 'items' in answer ? answer.items : [])
@@ -92,6 +92,12 @@ export class ReadsGraph {
   /** What the item reads, as last answered. */
   of(projectId: string, itemId: string): Answer {
     return this.held.get(projectId)?.get(itemId)?.answer ?? NOTHING()
+  }
+
+  /** Whether the item's kind last answered `onChange: 'wait'`: a new good build of what it reads builds it not. */
+  waits(projectId: string, itemId: string): boolean {
+    const answer = this.of(projectId, itemId)
+    return 'items' in answer && answer.waits
   }
 
   /** The items this one reads, as last answered; none for an answer that failed. */
@@ -193,8 +199,9 @@ function read(value: Reads, name: string): Answer {
   const listed: unknown = (value as Reads | null)?.items
   if (!Array.isArray(listed) || !listed.every((id) => typeof id === 'string')) return unread
   const items = [...new Set(listed as string[])]
-  const { placedWith } = value
+  const { placedWith, onChange } = value
   if (placedWith !== undefined && !items.includes(placedWith)) return unread
+  if (onChange !== undefined && onChange !== 'build' && onChange !== 'wait') return { failed: fault(`${name} answered an onChange that is neither 'build' nor 'wait'`) }
   if (items.length > MOST_READS) return { failed: fault(`it reads ${items.length} items, and an item reads at most ${MOST_READS}`) }
-  return { items, placedWith: placedWith ?? null }
+  return { items, placedWith: placedWith ?? null, waits: onChange === 'wait' }
 }

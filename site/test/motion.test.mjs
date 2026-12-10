@@ -83,6 +83,11 @@ test('the mascot stands in a sentence that reads whole without it', () => {
   }
 })
 
+test('a toolkit with no drawing of its own has the word, with or without the mascot on', () => {
+  assert.equal(mascotHTML('tunel', true), 'Claude')
+  assert.equal(mascotHTML('tunel', false), 'Claude')
+})
+
 test('the mascot is one creature, and each toolkit brings only what its own site drew', () => {
   const [torno, pino, limite] = ['torno', 'pino', 'limite'].map((id) => mascotHTML(id, true))
   for (const html of [torno, pino, limite]) assert(html.includes('cc-critter'))

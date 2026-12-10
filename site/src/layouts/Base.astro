@@ -31,7 +31,7 @@ const here = Astro.url.pathname
 const address = new URL(canonical ?? (here === '/404/' ? '/404.html' : here), Astro.site)
 // The picture a link to any page shows (`public/og.png`, 1200 x 630), by its whole address, as those who read it need.
 const picture = new URL('/og.png', Astro.site)
-const manual = ['/install/', '/first-run/', '/part-and-board/', '/torno/', '/pino/', '/limite/']
+const manual = ['/install/', '/first-run/', '/part-and-board/', '/torno/', '/pino/', '/limite/', '/tunel/']
 const links = [
   { url: '/toolkits/', name: 'Toolkits', on: here === '/toolkits/' },
   { url: '/install/', name: 'Manual', on: manual.includes(here) },

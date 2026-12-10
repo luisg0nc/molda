@@ -12,7 +12,8 @@ const REPOSITORY = 'https://github.com/luisg0nc'
 const EXPECTED = [
   { id: 'torno', says: 'torno gives Claude the tools to model parts.', needs: /Nothing to install/, manual: '/torno/', repository: `${REPOSITORY}/torno` },
   { id: 'pino', says: 'pino gives Claude the tools to design circuit boards.', needs: /KiCad 10/, manual: '/pino/', repository: `${REPOSITORY}/pino` },
-  { id: 'limite', says: 'limite lets Claude check whether a part is strong enough.', needs: /CalculiX 2\.20 or later/, manual: '/limite/', repository: `${REPOSITORY}/limite` }
+  { id: 'limite', says: 'limite lets Claude check whether a part is strong enough.', needs: /CalculiX 2\.20 or later/, manual: '/limite/', repository: `${REPOSITORY}/limite` },
+  { id: 'tunel', says: 'tunel lets Claude see how air flows round a part.', needs: /OpenFOAM from ESI/, manual: '/tunel/', repository: `${REPOSITORY}/tunel` }
 ]
 
 /** The piece of the page that is one toolkit's: its `<article>`. */
@@ -22,10 +23,10 @@ const entry = (id) => {
   return found[0]
 }
 
-test('the page lists the three toolkits in order, and the example toolkit, which is for development, is no product of them', () => {
+test('the page lists the four toolkits in order, and the example toolkit, which is for development, is no product of them', () => {
   const html = read('toolkits/index.html')
   const ids = tags(html).filter((tag) => tag.name === 'article').map((tag) => tag.attrs.id)
-  assert.deepEqual(ids, ['torno', 'pino', 'limite'])
+  assert.deepEqual(ids, ['torno', 'pino', 'limite', 'tunel'])
   assert.deepEqual(ids, EXPECTED.map((one) => one.id))
   assert(!/example/i.test(words(html.replace(/<head[\s\S]*?<\/head>/, ''))), 'the page names the example')
   assert(!/example/i.test(html.match(/<meta name="description"[^>]*>/)?.[0] ?? ''), 'its description names the example')

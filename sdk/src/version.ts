@@ -3,7 +3,7 @@
  * range of the toolkit's manifest, and a toolkit's own test can hold its range to this one. A toolkit is not told the
  * host's version: what a later 1.y adds, it finds by testing that it is there.
  */
-export const SDK_VERSION = '1.0.0'
+export const SDK_VERSION = '1.1.0'
 
 /**
  * The three.js a toolkit's UI is handed (`UiHost.scene.three`, and `import 'three'` in the window). It is part of the

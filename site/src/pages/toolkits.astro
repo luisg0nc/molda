@@ -17,10 +17,10 @@ const entries = TOOLKITS_PAGE.map((one) => {
   return { ...one, manifest, name: manifest?.name ?? one.id, icon: manifest?.icon && icons[`../../../toolkits/${one.id}/${manifest.icon.light}`] }
 })
 ---
-<Base title="The toolkits of MOLDA" description="torno, pino and limite: what each lets Claude do, what it needs on your computer, and the items it makes.">
+<Base title="The toolkits of MOLDA" description="torno, pino, limite and tunel: what each lets Claude do, what it needs on your computer, and the items it makes.">
   <main class="toolkits" id="main">
     <h1>Toolkits</h1>
-    <p class="lede">What MOLDA can build comes from the toolkits it loads. torno, pino and limite come with it. You switch each one on or off for each project.</p>
+    <p class="lede">What MOLDA can build comes from the toolkits it loads. torno, pino, limite and tunel come with it. You switch each one on or off for each project.</p>
     {
       entries.map(({ id, manifest, name, icon, needs, manual, repository }) => (
         <article class="card" id={id}>

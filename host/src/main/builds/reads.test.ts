@@ -34,11 +34,11 @@ afterEach(() => vi.useRealTimers())
 describe('what an item reads', () => {
   test('is what its kind last answered, and nothing for a kind with no `reads`', async () => {
     await ask('s1', { items: ['a', 'b'], placedWith: 'a' })
-    expect(graph.of(project.id, 's1')).toEqual({ items: ['a', 'b'], placedWith: 'a' })
+    expect(graph.of(project.id, 's1')).toEqual({ items: ['a', 'b'], placedWith: 'a', waits: false })
     await graph.ask(project, { item: infoOf('a'), kind: kindOf(undefined) })
-    expect(graph.of(project.id, 'a')).toEqual({ items: [], placedWith: null })
+    expect(graph.of(project.id, 'a')).toEqual({ items: [], placedWith: null, waits: false })
     await ask('s1', { items: ['b'] })
-    expect(graph.of(project.id, 's1')).toEqual({ items: ['b'], placedWith: null })
+    expect(graph.of(project.id, 's1')).toEqual({ items: ['b'], placedWith: null, waits: false })
   })
 
   test('the kind is handed the item, the project and a signal, as copies', async () => {
@@ -84,9 +84,19 @@ describe('what an item reads', () => {
     expect(graph.answered(project.id, 's1')).toBe(false)
   })
 
+  test("onChange: 'wait' is held, and 'build' or none is not waiting", async () => {
+    await ask('s1', { items: ['a'], onChange: 'wait' })
+    await ask('s2', { items: ['a'], onChange: 'build' })
+    await ask('s3', { items: ['a'] })
+    expect([graph.waits(project.id, 's1'), graph.waits(project.id, 's2'), graph.waits(project.id, 's3'), graph.waits(project.id, 'none')]).toEqual([true, false, false, false])
+    await ask('s1', { items: ['a'], onChange: 'now' as never })
+    expect(graph.waits(project.id, 's1')).toBe(false)
+    expect(graph.failed(project.id, 's1')).toBe("Not built: Kit answered an onChange that is neither 'build' nor 'wait'")
+  })
+
   test('an id named twice is read once', async () => {
     await ask('s1', { items: ['a', 'a'] })
-    expect(graph.of(project.id, 's1')).toEqual({ items: ['a'], placedWith: null })
+    expect(graph.of(project.id, 's1')).toEqual({ items: ['a'], placedWith: null, waits: false })
   })
 
   test('a later ask holds, whichever answers first, and whoever asked first waits for it', async () => {
@@ -101,7 +111,7 @@ describe('what an item reads', () => {
     ends[1]({ items: ['b'] })
     await vi.advanceTimersByTimeAsync(0)
     expect(done).toBe(true)
-    expect(graph.of(project.id, 's1')).toEqual({ items: ['b'], placedWith: null })
+    expect(graph.of(project.id, 's1')).toEqual({ items: ['b'], placedWith: null, waits: false })
   })
 })
 

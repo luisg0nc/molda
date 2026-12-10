@@ -3,10 +3,10 @@
 MOLDA's tests run a stand-in for the Claude Code CLI, never the real one. A few things MOLDA relies on can only be
 checked against the real CLI, by a person, with their own login. This page is that recipe. The first three checks take
 about ten minutes. Checks 4 and 5 also need the real engines of pino and torno, and take longer. Check 6 changes your
-own Claude Code settings for as long as it runs. Nothing here runs from a test. [A study solved for real](limite.md) is a recipe of its own, for limite on the real engines.
+own Claude Code settings for as long as it runs. Nothing here runs from a test. [A study solved for real](limite.md) is a recipe of its own, for limite on the real engines, and tunel's [hand checks](https://github.com/luisg0nc/tunel/blob/main/docs/hand-checks.md) are one for tunel with a real OpenFOAM install, in its repository.
 
 Before a first release, run checks 1 and 2, check 3 (with its "Accept edits", "Plan first" and "Deny" steps), check 4,
-check 5, check 6, "A resumed chat after a toolkit went away" at the end, and [the limite study](limite.md).
+check 5, check 6, "A resumed chat after a toolkit went away" at the end, [the limite study](limite.md) and tunel's own hand checks, which are in its repository.
 
 You need Claude Code installed and logged in, and MOLDA built (`pnpm install`, then `pnpm start` from the repository
 root). Write down the version of Claude Code (`claude --version`), which the release notes name, and pass or fail for

@@ -55,20 +55,20 @@ function server(toolkits, without) {
   return { asked, fetcher }
 }
 
-const THREE = [['torno', '1.0.0'], ['pino', '1.0.0'], ['limite', '1.0.0']]
+const FOUR = [['torno', '1.0.0'], ['pino', '1.0.0'], ['limite', '1.0.0'], ['tunel', '1.0.0']]
 
-test('with no id it is torno, pino and limite at 1.0.0, downloaded from their releases', async () => {
+test('with no id it is torno, pino, limite and tunel at 1.0.0, downloaded from their releases', async () => {
   const root = repository()
   const said = []
-  const { asked, fetcher } = server(THREE)
+  const { asked, fetcher } = server(FOUR)
   await lockEntries({ root, wanted: wantedOf([]), fetcher, log: (line) => said.push(line) })
 
   const written = JSON.parse(lockText(root))
-  assert.deepEqual(written, { format: 1, toolkits: { torno: entryOf('torno'), pino: entryOf('pino'), limite: entryOf('limite') } })
+  assert.deepEqual(written, { format: 1, toolkits: { torno: entryOf('torno'), pino: entryOf('pino'), limite: entryOf('limite'), tunel: entryOf('tunel') } })
   assert.deepEqual(await readLock(root), written.toolkits)
-  assert.equal(asked.length, 6)
+  assert.equal(asked.length, 8)
   const lines = said.join('\n').split('\n')
-  assert.equal(lines.filter((line) => / sha256 [0-9a-f]{64} {2}downloaded from https:\/\/github\.com\//.test(line)).length, 6)
+  assert.equal(lines.filter((line) => / sha256 [0-9a-f]{64} {2}downloaded from https:\/\/github\.com\//.test(line)).length, 8)
   const { archive } = entryOf('pino')
   assert.ok(lines.includes(`  pino-1.0.0.tgz  sha256 ${archive.sha256}  downloaded from ${archive.url}`), said.join('\n'))
   assert.ok(lines.includes('pino 1.0.0'))
@@ -99,7 +99,7 @@ test('one file that cannot be had writes nothing, and says which and why', async
   const root = repository()
   const missing = `${base('limite', '1.0.0')}/limite-1.0.0.test.tgz`
   const said = []
-  const failure = await lockEntries({ root, wanted: wantedOf([]), fetcher: server(THREE, missing).fetcher, log: (line) => said.push(line) }).catch((e) => e)
+  const failure = await lockEntries({ root, wanted: wantedOf([]), fetcher: server(FOUR, missing).fetcher, log: (line) => said.push(line) }).catch((e) => e)
   assert.equal(failure.message, `${missing}: the address answered 404, not the file`)
   assert.equal(lockText(root), EMPTY)
   assert.deepEqual(readdirSync(root), ['toolkits.lock.json'])
@@ -127,7 +127,7 @@ test('a lock that cannot be read whole is not written over', async () => {
 })
 
 test('an id and a version are held to their shapes, and an id is named once', () => {
-  assert.deepEqual(wantedOf([]), [{ id: 'torno', version: '1.0.0' }, { id: 'pino', version: '1.0.0' }, { id: 'limite', version: '1.0.0' }])
+  assert.deepEqual(wantedOf([]), [{ id: 'torno', version: '1.0.0' }, { id: 'pino', version: '1.0.0' }, { id: 'limite', version: '1.0.0' }, { id: 'tunel', version: '1.0.0' }])
   for (const bad of [['torno'], ['torno@'], ['torno@1.0'], ['Torno@1.0.0'], ['../x@1.0.0'], ['torno@1.0.0/..'], ['torno@1.0.0', 'torno@1.0.1']]) {
     assert.equal(wantedOf(bad), null, bad.join(' '))
   }
@@ -141,12 +141,12 @@ test('the command writes the lock of its own checkout from a folder, and refuses
     writeFileSync(join(root, path), readFileSync(new URL(`../${path}`, import.meta.url)))
   }
   const from = folder('archives')
-  for (const [id, version] of THREE) for (const name of names(id, version)) writeFileSync(join(from, name), bytesOf(name))
+  for (const [id, version] of FOUR) for (const name of names(id, version)) writeFileSync(join(from, name), bytesOf(name))
   const script = join(root, 'scripts', 'lock-entries.mjs')
   // From another folder, with the archives' folder given from there.
   const out = spawnSync(process.execPath, [script, '--from', '.'], { cwd: from, encoding: 'utf8' })
   assert.equal(out.status, 0, out.stderr)
-  assert.deepEqual(Object.keys(JSON.parse(lockText(root)).toolkits), ['torno', 'pino', 'limite'])
+  assert.deepEqual(Object.keys(JSON.parse(lockText(root)).toolkits), ['torno', 'pino', 'limite', 'tunel'])
 
   for (const args of [['--from'], ['--force'], ['torno'], ['--from', 'a', '--from', 'b']]) {
     const refused = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' })

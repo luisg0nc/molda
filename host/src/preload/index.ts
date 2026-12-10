@@ -92,6 +92,7 @@ const bridge: Bridge = {
   view: {
     onAsk: (cb) => subscribe('view:ask', cb),
     answer: (id, answer) => ipcRenderer.send('view:answer', id, answer),
+    heard: (id) => ipcRenderer.send('view:heard', id),
     looking: (projectId, view) => ipcRenderer.send('view:looking', projectId, view),
     selectShown: (projectId, ref) => invoke('view:selectShown', projectId, ref),
     resolveShow: (projectId, asked) => invoke('view:resolveShow', projectId, asked)

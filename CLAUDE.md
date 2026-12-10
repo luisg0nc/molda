@@ -28,8 +28,9 @@ toolkit.
 - `toolkits/example/`: the one toolkit of this tree, which shows the contract. It builds into its own `dist/`, which
   `pnpm build` and `pnpm test:e2e` do before the app.
 
-**The toolkits that come with MOLDA** are torno (parts in Python), pino (circuit boards in Python, built with KiCad) and
-limite (strength checks of torno parts, meshed with gmsh and solved with CalculiX). Each has a repository of its own,
+**The toolkits that come with MOLDA** are torno (parts in Python), pino (circuit boards in Python, built with KiCad),
+limite (strength checks of torno parts, meshed with gmsh and solved with CalculiX) and tunel (flow studies of torno
+parts, meshed with gmsh and solved by OpenFOAM, which the person installs). Each has a repository of its own,
 `github.com/luisg0nc/<id>`, with its code, its engine and that engine's tests; a change to one is made there and reaches
 MOLDA as a release. `toolkits.lock.json` pins a version of each, and `pnpm install` fetches what it names into
 `toolkits/<id>/` (`scripts/fetch-toolkits.mjs`): the release's archive, with its test archive in `test/`, which has the
@@ -65,9 +66,13 @@ pnpm test:site                          # builds site/ and runs its tests on wha
 bash .claude/hooks/guard-bash.test.sh   # the Bash guard's cases
 ```
 
-The unit tests and the engines' tests of torno, pino and limite are in their repositories, as their READMEs say. Here
-the e2e specs run them as fetched, each against its toolkit's stand-in engine from `test/` (`MOLDA_PINO_KERNEL`, and
-`MOLDA_LIMITE_ENGINE`, heard only when `MOLDA_TEST=1`), so no test here needs uv's environments, KiCad or CalculiX.
+The unit tests and the engines' tests of torno, pino, limite and tunel are in their repositories, as their READMEs say.
+Here the e2e specs run them as fetched, each against its toolkit's stand-in engine from `test/` (`MOLDA_PINO_KERNEL`,
+and `MOLDA_LIMITE_ENGINE` and `MOLDA_TUNEL_ENGINE`, heard only when `MOLDA_TEST=1`), so no test here needs uv's
+environments, KiCad, CalculiX or OpenFOAM. tunel's engine is tested in its own repository, in `engine/`: `uv sync
+--frozen`, then `uv run --no-sync pytest -m "not gmsh and not openfoam"`. Its stand-in is `test/fake-engine.mjs`, and
+`node test/real-solve.mjs` there is run by hand, with OpenFOAM installed, after a change to the engine or to how it is
+spoken to.
 
 One file: `pnpm -C host exec vitest run <file>`, for example `src/domain.test.ts` (`-C sdk` for the SDK's). While iterating run the focused
 test; run all of the above before a commit, and `pnpm test:e2e` too: it builds the app and runs `host/e2e/*.spec.ts`
@@ -83,7 +88,7 @@ unheld, a camera's move drew thousands of frames a second, and what next waited 
 A 2D canvas is drawn by the CPU under test on every platform, never through SwiftShader, where the first read of one
 could take seconds.
 
-A spec file that runs torno, pino or limite names them at its top with `needsToolkits` (`scripts/lock-words.test.mjs`
+A spec file that runs torno, pino, limite or tunel names them at its top with `needsToolkits` (`scripts/lock-words.test.mjs`
 holds it), and reads nothing of theirs while it loads, so that the other specs still run where they are not in
 `toolkits/`.
 
@@ -101,14 +106,14 @@ there or names none of those missing, those specs and the site's build fail with
 
 ## Going public
 
-- `scripts/community/` holds the security and community files of MOLDA and of the three toolkits' repositories.
+- `scripts/community/` holds the security and community files of MOLDA and of the four toolkits' repositories.
   `apply.mjs` writes them from its templates, and `workflows.test.mjs` holds what each repository's workflows and files
   must be: read-only by default, no `pull_request_target`, `workflow_run` or secret but `GITHUB_TOKEN`, every action
   pinned by its commit, `ci.yml` runnable by hand, and torno's and pino's `site/` published to GitHub Pages as it is.
   For a toolkit it is run on that repository's folder: `node scripts/community/workflows.test.mjs <folder>`.
   Change a template and apply it again, a Dependabot bump of a workflow too. A toolkit's own templates are in
   `templates/<id>/`: its `macos.yml`, which installs the programs the manual has a Mac's person install and runs its real
-  script. No `macos.yml`, MOLDA's or a toolkit's, is a required check. `settings.sh` sets a repository's GitHub
+  script (tunel has none: it is not run on a Mac). No `macos.yml`, MOLDA's or a toolkit's, is a required check. `settings.sh` sets a repository's GitHub
   settings, approval for every outside contributor's workflow runs among them, and is the maintainer's to run.
 - `scripts/audit/` has the audit, `public-candidate.sh` (a one-commit repository of a ref without the plans, which
   writes no file and refuses a ref whose toolkits lock is not the empty one, then the audit of it) and `plans-repo.sh`.
@@ -515,6 +520,17 @@ handed to a running build is not pruned until that build returns (`holdOut` in `
 its way or runs, nor are the folders its newest record, its newest good one and its last run were handed (`holdPast`
 in `queue.ts`): limite's refs carry from there.
 
+**A reader that waits** (`Reads.onChange: 'wait'`, SDK 1.1; `ReadsGraph.waits`). A good build of what it reads builds
+it not and cancels nothing of it (`readAgain` passes it over): its running build ends on what it was handed. It is built
+for its own sources, a request (the person's Rebuild too) and its first build; `lookReader` at an open builds it only
+when its own sources need it, but for a record that is a fault of the host's. `BuildState.behind` (the window's and the
+SDK's, from `Builds.behind`) names what it reads whose newest good build is newer than its newest good build read, then
+what it reads now that that build did not read and that has a good build, and the Map's card and the item's head say
+"Out of date: … built since." with a Rebuild (`ui/BuildLine.tsx`, beside `builtWith`). `holdPast` holds nothing of it
+between its builds, so the folders it read may be pruned by its next one: such a kind keeps what it needs of them in its
+own build's folder (the SDK's doc and the guide say so). A move is no build: a kind that cares compares frames itself.
+Another `onChange` is a fault of its own.
+
 **Placed with** (`Reads.placedWith`, which `Items` is handed as `placedWith`, from the reads graph; `Builds` says when
 it would answer another, and main then calls `Items.changed` and the checks). Such an item has no place of its own.
 Every reader of a place asks `standingFrame` (`main/frame.ts`), which follows to the end of the chain (`standsOn`),
@@ -548,6 +564,21 @@ that looks, whichever turn started it (`SessionBuilds`). The next prompt and `bu
 progress, and say that `build_wait` may be called again to keep waiting (120 s at most each time). The person's Cancel (`Builds.cancel`, long builds only; no tool
 does it) aborts as a change does, and `open` then does nothing for that item until `change` (a source, a request, a new
 build of what it reads) or its kind is followed anew; the next prompt says it was cancelled. It is not kept across runs.
+A build has `BUILD_TIMEOUT_MS` (10 min), or a long kind's `limitMinutes` (SDK 1.1, a whole number from 10 to 720;
+`registerKind` refuses it without `long`), as `limitOf` of `queue.ts` says, and its failure's words say those minutes.
+
+**Before a long build is lost** (`builds/lost.ts`, pure). While one runs, a quit (the window's `close`, and on a Mac
+`before-quit` too, through `askBeforeQuit` of `quit.ts`) and a close of its project, or an open of another folder (`OpenedDeps.mayLeave`
+of `opened.ts`), ask first, in the window's own dialog (`view:ask` kind `leave`, `ui/LeaveAsk.tsx`, heard whatever the
+window shows): "solve is still building (solving, 50%). Quit and lose it?", "Quit" or "Close" and "Keep building". A no
+keeps everything as it was (`projects:close` answers false, an open throws `KeptOpen`); a yes goes on as before, and
+after a yes to a quit no other attempt asks. No answer in 5 min is a no. A window that cannot ask is none, and what it
+held goes on (`leaveAnswer`, `NotHeard` of `window.ts`): no window, or one whose page is gone or does not respond
+(`watchRenderer`), or whose page has not said it has the question (`view:heard`) within 3 s. On Linux what comes to
+`before-quit` asks nothing and is never held: there a person quits by the window's close, and the rest are SIGTERM,
+SIGHUP and SIGINT, which Chromium turns into a quit before Node hears them (a logout's SIGTERM among them), and MOLDA's
+own quits. A failed exit (`app.exit`) and a crash ask nothing. Under test main's hook answers (`leaving` of `__moldaMain`: yes,
+no, or `window` to ask the window), yes unless a spec says otherwise, and keeps each question asked.
 
 **In a toolkit's UI.** Each state the window is told carries `standing`, what `host.builds.state` answers on the main
 side (`Builds.forWindow`), so the queue tells of a change of what is on its way too. `UiHost.builds.on` reads that alone
