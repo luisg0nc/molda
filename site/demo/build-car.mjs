@@ -21,7 +21,7 @@ import { appEnv, launch, makeReady, newest, openProject, records, root, run, sle
 const demo = fileURLToPath(new URL('./rc-car', import.meta.url))
 const project = join(run, 'rc-car')
 const config = join(run, 'config-car.json')
-const ITEMS = ['body', 'wing', 'controller', 'wing-load', 'airflow']
+const ITEMS = ['body', 'wing', 'chassis', 'wheels', 'controller', 'radio', 'lights', 'wing-load', 'airflow']
 const TOOLKITS = ['torno', 'pino', 'limite', 'tunel']
 /**
  * The CPUs the app may run on. tunel solves with all but two of them, so 18 gives a solve of 16 processes and leaves

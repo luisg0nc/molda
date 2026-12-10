@@ -1,13 +1,13 @@
 {
   "format": 1,
-  "next": 5,
-  "seq": 4,
+  "next": 8,
+  "seq": 7,
   "entries": [
     {
       "id": "E1",
       "kind": "words",
       "scope": { "on": "project" },
-      "text": "A small radio-controlled car, about 1:18 and 250 mm long: a printed body with a rear wing, and the board that drives it inside.",
+      "text": "A small radio-controlled buggy, about 1:18 and 225 mm long: a printed shell, chassis, wheels and rear wing, an antenna on a mast, and three boards inside.",
       "by": "person",
       "madeAt": "2026-12-10T12:00:00.000Z",
       "seq": 1
@@ -15,31 +15,61 @@
     {
       "id": "E2",
       "kind": "requirement",
-      "scope": { "on": "link", "link": "fit" },
-      "text": "The board fits inside the body with at least 3 mm to spare.",
+      "scope": { "on": "link", "link": "seat" },
+      "text": "The controller fits on the chassis's deck with at least 3 mm to spare.",
       "by": "person",
       "madeAt": "2026-12-10T12:01:00.000Z",
       "seq": 2,
-      "check": { "test": "fits-inside", "a": "controller/board", "b": "body/floor/@top", "mm": 3 }
+      "check": { "test": "fits-inside", "a": "controller/board", "b": "chassis/plate/@deck", "mm": 3 }
     },
     {
       "id": "E3",
       "kind": "requirement",
-      "scope": { "on": "item", "item": "wing-load" },
-      "text": "The wing holds the car when a hand lifts it by the wing, with a safety factor of 2.",
+      "scope": { "on": "link", "link": "rx" },
+      "text": "The radio fits on the chassis's deck with at least 3 mm to spare.",
       "by": "person",
       "madeAt": "2026-12-10T12:02:00.000Z",
       "seq": 3,
-      "check": { "test": "toolkit", "toolkit": "limite", "check": "holds", "params": {} }
+      "check": { "test": "fits-inside", "a": "radio/board", "b": "chassis/plate/@deck", "mm": 3 }
     },
     {
       "id": "E4",
       "kind": "requirement",
-      "scope": { "on": "item", "item": "airflow" },
-      "text": "At 15 m/s the wing pushes the tail down with at least 0.4 N.",
+      "scope": { "on": "link", "link": "bar" },
+      "text": "The light bar fits on the front bumper with at least 1 mm to spare.",
       "by": "person",
       "madeAt": "2026-12-10T12:03:00.000Z",
       "seq": 4,
+      "check": { "test": "fits-inside", "a": "lights/board", "b": "chassis/plate/@bumper", "mm": 1 }
+    },
+    {
+      "id": "E5",
+      "kind": "requirement",
+      "scope": { "on": "link", "link": "mast" },
+      "text": "The antenna's mast lines up with the hole in the shell, within 0.5 mm.",
+      "by": "person",
+      "madeAt": "2026-12-10T12:04:00.000Z",
+      "seq": 5,
+      "check": { "test": "lines-up", "a": "chassis/plate/@mast", "b": "body/shell/@mast", "mm": 0.5 }
+    },
+    {
+      "id": "E6",
+      "kind": "requirement",
+      "scope": { "on": "item", "item": "wing-load" },
+      "text": "The wing holds the car when a hand lifts it by the wing, with a safety factor of 2.",
+      "by": "person",
+      "madeAt": "2026-12-10T12:05:00.000Z",
+      "seq": 6,
+      "check": { "test": "toolkit", "toolkit": "limite", "check": "holds", "params": {} }
+    },
+    {
+      "id": "E7",
+      "kind": "requirement",
+      "scope": { "on": "item", "item": "airflow" },
+      "text": "At 15 m/s the wing pushes the tail down with at least 0.4 N.",
+      "by": "person",
+      "madeAt": "2026-12-10T12:06:00.000Z",
+      "seq": 7,
       "check": { "test": "toolkit", "toolkit": "tunel", "check": "downforce-at-least", "params": { "n": 0.4, "item": "wing" } }
     }
   ]

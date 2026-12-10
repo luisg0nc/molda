@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "process": "print",
+  "material": "PETG",
+  "print": { "down": "-y", "walls_mm": 1.2, "top_bottom_mm": 1.0, "infill": { "percent": 20, "pattern": "gyroid" }, "layer_mm": 0.2 },
+  "parts": {
+    "front_right": { "print": { "down": "+y" } },
+    "rear_right": { "print": { "down": "+y" } }
+  },
+  "note": "Assumed: a wheel prints on its inner side. It is drawn as one piece; a real tyre would be a second print in TPU, slipped over the rim."
+}

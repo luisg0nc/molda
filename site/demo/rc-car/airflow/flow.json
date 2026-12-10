@@ -1,9 +1,9 @@
 {
   "format": 1,
   "type": "outside",
-  "items": ["body", "wing"],
+  "items": ["body", "wing", "wheels"],
   "wind": { "speed_ms": 15, "ahead": "+x", "yaw_deg": 0, "pitch_deg": 0 },
-  "ground": { "at": 0, "moving": true },
+  "ground": { "at": "lowest", "moving": true },
   "mesh": "quick",
-  "note": "15 m/s, 54 km/h, about what a fast 1:18 car reaches, on a road that moves with the air"
+  "note": "15 m/s, 54 km/h, about what a fast 1:18 car reaches, on a road that moves with the air. The wheels stand still on it."
 }

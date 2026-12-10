@@ -1,123 +1,124 @@
-"""The car's body: a printed shell with an open bottom, and the floor that closes it.
+"""The car's body: a printed shell, open underneath, that sits over the chassis between the wheels.
 
-A 1:18 car, about 250 mm long, drawn with its front toward +x and the road at z 0. The shell and the floor are two
-solids with a gap between them all round, so that each is closed and the flow study can mesh them.
+A 1:18 buggy's shell, drawn with its front toward +x and the road at z 0. It is two lofts fused: the tub, low and wide
+over the side pods, and the cab over it, narrower and taller. A scoop on the roof feeds the motor, vents let the air out
+behind the side pods, and a hole on the left of the nose lets the antenna's mast through.
 """
 
 from dataclasses import dataclass
 
 from build123d import (
     Axis,
+    Box,
     Cylinder,
     GeomType,
     Plane,
-    Polyline,
     Pos,
-    extrude,
-    fillet,
-    make_face,
-    offset,
+    RectangleRounded,
+    Rot,
+    loft,
 )
 
 
 @dataclass(frozen=True)
 class Params:
-    length: float = 250.0  # assumed: a 1:18 car, as the brief says
-    width: float = 100.0  # assumed: a 1:18 car
-    clearance: float = 12.0  # assumed: the road to the underside, as a 1:18 car rides
-    nose: float = 24.0  # assumed: the nose's height over the underside
-    hood: float = 34.0  # assumed: the hood's height over the underside, at its back
-    hood_end: float = 40.0  # assumed: where the windscreen starts, from the middle
-    roof: float = 60.0  # assumed: the roof's height over the underside
-    roof_front: float = 0.0  # assumed: where the roof starts
-    roof_back: float = -55.0  # assumed: where the roof ends
-    deck: float = 38.0  # assumed: the rear deck's height over the underside, flat for the wing's feet
-    deck_start: float = -85.0  # assumed: where the rear deck starts
-    nose_width: float = 70.0  # assumed: the nose is narrower than the body
-    taper: float = 35.0  # assumed: how far back the nose widens to the full width
-    rounding: float = 8.0  # assumed: a soft edge all round
-    wall: float = 2.0  # assumed: five lines of a 0.4 mm nozzle
-    floor: float = 2.5  # assumed: the floor plate, stiff enough to carry the board
-    gap: float = 0.3  # assumed: room round the floor in the shell's opening
-    post: float = 5.0  # assumed: the board stands this high over the floor
-    post_x: float = 28.0  # file controller/outline.json: the board's mounts, from its middle
-    post_y: float = 16.0  # file controller/outline.json: the board's mounts, from its middle
-    board_x: float = -20.0  # molda.json: where the board's middle stands
+    rim: float = 11.0  # file chassis/chassis.py: the plate's top, which the shell's rim rests on
+    wall: float = 1.6  # assumed: four lines of a 0.4 mm nozzle
+    # The tub, each station as (x, half-width, top over the road, corner radius). Assumed: a 1:18 buggy's shell.
+    tub: tuple = (
+        (88.0, 10.0, 30.0, 5.0),
+        (78.0, 20.0, 34.0, 8.0),
+        (62.0, 32.0, 37.0, 10.0),
+        (44.0, 41.0, 39.0, 12.0),
+        (10.0, 46.0, 41.0, 13.0),
+        (-30.0, 46.0, 41.0, 13.0),
+        (-58.0, 38.0, 44.0, 12.0),
+        (-82.0, 28.0, 44.0, 9.0),
+    )
+    # The cab over it, the same way. Assumed.
+    cab: tuple = (
+        (52.0, 16.0, 38.0, 8.0),
+        (30.0, 27.0, 56.0, 12.0),
+        (4.0, 30.0, 66.0, 14.0),
+        (-26.0, 29.0, 64.0, 14.0),
+        (-50.0, 24.0, 54.0, 11.0),
+        (-62.0, 20.0, 46.0, 9.0),
+    )
+    arches: float = 21.5  # file chassis/chassis.py: over the arms, which swing under the shell at each end
+    front_arch: float = 56.0  # file chassis/chassis.py: ahead of this, the shell clears the front arms
+    rear_arch: float = -52.0  # file chassis/chassis.py: behind this, the rear ones
+    deck_at: float = -74.0  # file molda.json: the wing's feet, along the car
+    deck: float = 46.5  # derived: the top of the two flats for the wing's feet, 0.9 mm over the highest of the tail under them
+    feet: float = 16.0  # file wing/wing.py: the feet, from the middle
+    scoop_at: float = -8.0  # assumed: the scoop's mouth, on the roof
+    scoop_length: float = 30.0  # assumed
+    scoop_width: float = 24.0  # assumed
+    scoop_height: float = 7.0  # assumed: the mouth, over the roof
+    vents: int = 3  # assumed: slots on each side behind the cab
+    vent_at: float = -30.0  # assumed: the first slot
+    vent_pitch: float = 7.0  # assumed
+    vent_width: float = 3.0  # assumed
+    vent_height: float = 12.0  # assumed
+    mast_x: float = 70.0  # file chassis/chassis.py: where the antenna's mast stands
+    mast_y: float = 14.0  # file chassis/chassis.py
+    mast_hole: float = 3.0  # derived: a 4 mm mast tube with 1 mm all round
 
 
-def side(p):
-    """The body's outline seen from the side, in x and z."""
-    back, front, low = -p.length / 2, p.length / 2, p.clearance
-    points = [
-        (back, low),
-        (front, low),
-        (front, low + p.nose),
-        (p.hood_end, low + p.hood),
-        (p.roof_front, low + p.roof),
-        (p.roof_back, low + p.roof),
-        (p.deck_start, low + p.deck),
-        (back, low + p.deck),
-        (back, low),
-    ]
-    face = make_face(Polyline(*points))
-    return extrude(Plane.XZ * face, amount=p.width / 2 + 1, both=True)
+def station(x, half, top, radius, low):
+    """A rounded section across the car at x, from below the rim to its top."""
+    height = top - low
+    return Plane.YZ.offset(x) * Pos(0, low + height / 2) * RectangleRounded(2 * half, height, min(radius, half - 0.1, height / 2 - 0.1))
 
 
-def plan(p):
-    """The body's outline seen from above, in x and y, as tall as the whole car."""
-    back, front, half = -p.length / 2, p.length / 2, p.width / 2
-    points = [
-        (back, -half),
-        (front - p.taper, -half),
-        (front, -p.nose_width / 2),
-        (front, p.nose_width / 2),
-        (front - p.taper, half),
-        (back, half),
-        (back, -half),
-    ]
-    return extrude(make_face(Polyline(*points)), amount=p.clearance + p.roof + 10)
+def lofted(stations, low, inset=0.0):
+    return loft([station(x, half - inset, top - inset, max(radius - inset, 1.0), low) for x, half, top, radius in stations])
 
 
-def outer(p):
-    block = side(p) & plan(p)
-    # The edges round the underside stay square, so that the shell's wall meets the road's side straight.
-    upper = [e for e in block.edges() if e.center().Z > p.clearance + 1e-3]
-    return fillet(upper, p.rounding)
+def roof_at(p, x):
+    """The cab's top at x, between its stations."""
+    for (x1, _, z1, _), (x2, _, z2, _) in zip(p.cab, p.cab[1:]):
+        if x2 <= x <= x1:
+            return z1 + (z2 - z1) * (x - x1) / (x2 - x1)
+    raise ValueError(f"no cab at {x}")
 
 
 def make_shell(p):
-    whole = outer(p)
-    bottom = whole.faces().sort_by(Axis.Z)[0]
-    return offset(whole, amount=-p.wall, openings=bottom)
-
-
-def opening(p):
-    """The inside of the shell where it meets the road's side: the floor fills it."""
-    whole = outer(p)
-    bottom = whole.faces().sort_by(Axis.Z)[0]
-    return offset(bottom, amount=-(p.wall + p.gap))
-
-
-def make_floor(p):
-    plate = extrude(opening(p), amount=p.floor, dir=(0, 0, 1))
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            at = Pos(p.board_x + sx * p.post_x, sy * p.post_y, p.clearance + p.floor + p.post / 2)
-            plate += at * Cylinder(3.0, p.post)
-            plate -= at * Cylinder(1.25, p.post)
-    return plate
+    low = p.rim - 12
+    outer = lofted(p.tub, low) + lofted(p.cab, low)
+    # The inside, one wall in from the outside, a little longer at each end so that the ends keep a wall too.
+    tub = [(x - p.wall if i == 0 else x + p.wall if i == len(p.tub) - 1 else x, *rest) for i, (x, *rest) in enumerate(p.tub)]
+    cab = [(x - p.wall if i == 0 else x + p.wall if i == len(p.cab) - 1 else x, *rest) for i, (x, *rest) in enumerate(p.cab)]
+    inner = lofted(tub, low - 1, p.wall) + lofted(cab, low - 1, p.wall)
+    shell = outer - inner
+    shell -= Pos(0, 0, p.rim - 50) * Box(400, 200, 100)
+    # Over the arms at each end the rim is higher, so that they swing under it.
+    shell -= Pos(p.front_arch + 100, 0, p.arches - 50) * Box(200, 200, 100)
+    shell -= Pos(p.rear_arch - 100, 0, p.arches - 50) * Box(200, 200, 100)
+    # Two flats on the tail for the wing's feet.
+    for side in (-1, 1):
+        shell += Pos(p.deck_at, side * p.feet, p.deck - 1.5) * Box(20, 12, 3)
+    # The scoop: a ramp on the roof, its mouth at the front, sinking into the roof behind.
+    roof = roof_at(p, p.scoop_at)
+    back = p.scoop_at - p.scoop_length
+    scoop = loft([
+        station(p.scoop_at, p.scoop_width / 2, roof + p.scoop_height, 4, roof - 6),
+        station(back, p.scoop_width / 2 - 3, roof_at(p, back) + 0.5, 3, roof_at(p, back) - 8),
+    ])
+    mouth = Pos(p.scoop_at, 0, roof + p.scoop_height / 2 - 0.5) * Box(2 * 9, p.scoop_width - 2 * p.wall, p.scoop_height - p.wall)
+    shell = shell + scoop - mouth
+    for side in (-1, 1):
+        for i in range(p.vents):
+            x = p.vent_at - i * p.vent_pitch
+            shell -= Pos(x, side * 46, p.rim + 6 + p.vent_height / 2) * Box(p.vent_width, 40, p.vent_height)
+    shell -= Pos(p.mast_x, p.mast_y, 40) * Cylinder(p.mast_hole, 80)
+    return shell
 
 
 def assembly(p):
-    return {"shell": make_shell(p), "floor": make_floor(p)}
+    return {"shell": make_shell(p)}
 
 
 def tags(p, parts):
-    # The floor's top, which the board stands over: the link's check measures from its outline.
-    plates = [f for f in parts["floor"].faces().filter_by(GeomType.PLANE) if f.normal_at().Z > 0.99]
-    return {"floor": {"top": max(plates, key=lambda f: f.area)}}
-
-
-def printables(p):
-    """As printed: the shell on its roof, the floor flat."""
-    return {"shell": make_shell(p).rotate(Axis.X, 180), "floor": make_floor(p)}
+    shell = parts["shell"]
+    hole = [f for f in shell.faces().filter_by(GeomType.CYLINDER) if abs(f.center().X - p.mast_x) < p.mast_hole + 1 and abs(f.center().Y - p.mast_y) < p.mast_hole + 1]
+    return {"shell": {"mast": hole}}

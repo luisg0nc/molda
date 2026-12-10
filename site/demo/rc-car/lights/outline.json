@@ -1,0 +1,9 @@
+{
+  "name": "rc car lights",
+  "notes": ["16 x 36 mm, two M2 mounts on the front bumper's posts, the LEDs at the front edge"],
+  "board": { "width": 16, "height": 36, "corner_radius": 1.5 },
+  "mounts": [
+    { "x": -5, "y": -14, "hole": 2.2, "head": 4, "name": "H1" },
+    { "x": -5, "y": 14, "hole": 2.2, "head": 4, "name": "H2" }
+  ]
+}
