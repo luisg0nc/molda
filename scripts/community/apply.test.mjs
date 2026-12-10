@@ -76,6 +76,22 @@ test('tunel gets the common files and no workflow for the Mac', async () => {
   assert.match(await readFile(join(dir, 'CONTRIBUTING.md'), 'utf8'), /https:\/\/molda\.luisg\.me\/tunel\//)
 })
 
+// A page in site/ is published by the workflow every toolkit's site has, and only where there is one.
+test('a toolkit with a page in site/ gets the workflow that publishes it, and one without none', async () => {
+  for (const id of ['torno', 'pino', 'limite', 'tunel']) {
+    const dir = await repo(`molda-toolkit-${id}`, { engine: true })
+    await mkdir(join(dir, 'site'))
+    await writeFile(join(dir, 'site', 'index.html'), '<!DOCTYPE html>')
+    const run = apply(dir, 'toolkit')
+    assert.equal(run.status, 0, run.stderr)
+    const workflow = await readFile(join(dir, '.github/workflows/pages.yml'), 'utf8')
+    assert.equal(workflow, await readFile(new URL('templates/pages/.github/workflows/pages.yml', import.meta.url), 'utf8'))
+  }
+  const none = await repo('molda-toolkit-limite', { engine: true })
+  assert.equal(apply(none, 'toolkit').status, 0)
+  assert.ok(!(await tree(none)).includes('.github/workflows/pages.yml'))
+})
+
 test('uv is named only where there is an engine', async () => {
   const dir = await repo('molda-toolkit-torno')
   assert.equal(apply(dir, 'toolkit').status, 0)
