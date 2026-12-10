@@ -152,5 +152,135 @@
       18
     ],
     "verdict": "Holds with a factor of 15.9 (needs 2): 0.843 MPa of pull between layers at most, at (-8, 28.5, 29.7) mm, of 13.4 MPa (pull between layers of PETG); bends 0.0257 mm at most. Estimate: printed in layers, -z on the bed; layer strengths are typical values for PETG, not of this printer; infill 30% gyroid taken as an even, weaker core."
+  },
+  "model": {
+    "made": "2026-12-10",
+    "three": "0.186.1",
+    "of": {
+      "body": 1,
+      "wing": 1,
+      "controller": 1,
+      "wing-load": 1,
+      "airflow": 1
+    },
+    "bytes": 376627,
+    "hash": "884b61d382a319f4f87bc37a3da841608e62dcbd00a2df9a377ba557e0a06530",
+    "triangles": 27668,
+    "lines": 36,
+    "linkCheck": "E2",
+    "anchors": {
+      "roof": [
+        -26,
+        20,
+        72
+      ],
+      "wing": [
+        -105,
+        40,
+        84
+      ],
+      "floor": [
+        70,
+        24,
+        14.5
+      ],
+      "module": [
+        -6.8,
+        -3.5,
+        24.2
+      ],
+      "regulator": [
+        -34,
+        -9,
+        22.8
+      ],
+      "motor": [
+        -33,
+        17.2,
+        22.9
+      ],
+      "rim": [
+        48,
+        30,
+        14.5
+      ],
+      "wingSkin": [
+        -105,
+        40,
+        84
+      ],
+      "roofSkin": [
+        -26,
+        18,
+        72
+      ],
+      "foot": [
+        -101,
+        30,
+        50
+      ],
+      "lifted": [
+        -104,
+        0,
+        78.1
+      ]
+    },
+    "stress": {
+      "misesMpa": 0.83,
+      "drawnTimes": 242,
+      "ramp": [
+        {
+          "at": 0,
+          "colour": "#00224e"
+        },
+        {
+          "at": 0.125,
+          "colour": "#19366f"
+        },
+        {
+          "at": 0.25,
+          "colour": "#434e6c"
+        },
+        {
+          "at": 0.375,
+          "colour": "#5c606e"
+        },
+        {
+          "at": 0.5,
+          "colour": "#747475"
+        },
+        {
+          "at": 0.625,
+          "colour": "#8f8978"
+        },
+        {
+          "at": 0.75,
+          "colour": "#ada075"
+        },
+        {
+          "at": 0.875,
+          "colour": "#d0bb66"
+        },
+        {
+          "at": 1,
+          "colour": "#fee838"
+        }
+      ]
+    },
+    "pressure": {
+      "low": -1.83,
+      "high": 1,
+      "ramp": [
+        "#00224e",
+        "#19366f",
+        "#434e6c",
+        "#5c606e",
+        "#747475",
+        "#8f8978",
+        "#ada075",
+        "#d0bb66",
+        "#fee838"
+      ]
+    }
   }
 }

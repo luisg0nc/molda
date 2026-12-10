@@ -1,30 +1,36 @@
-// Makes the site's model, its still pictures and `made.json` from the builds `build.mjs` had MOLDA make. Run by hand,
-// after it: `node site/demo/model.mjs`. It reads each build's `.glb` and record, places each as
-// `molda.json` does, thins the triangles (KiCad's part models are far finer than a page needs) and draws the stills
-// from the same triangles. Nothing here runs when the site is built: what it writes is kept in the repository.
+// Makes the home page's model, its still pictures and the `model` part of `made-car.json` from the builds
+// `build-car.mjs` had MOLDA make of the car. Run by hand, after it: `node site/demo/model.mjs`. It reads each build's
+// `.glb` and result, places each as `molda.json` does, thins the triangles (KiCad's part models and tunel's skin are
+// far finer than a page needs), keeps a few dozen of tunel's flow lines and draws the stills from the same triangles.
+// Nothing here runs when the site is built: what it writes is kept in the repository.
 
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { deflateSync, crc32 } from 'node:zlib'
 import { MeshoptSimplifier } from 'meshoptimizer'
-import { UNITS_PER_MM, meshesOf } from '../src/model/format.mjs'
-import { arrow, basisOf, fadeOf, moveOf, PALETTE, STILLS, VIEWS } from '../src/model/views.mjs'
+import { UNITS_PER_MM, UNITS_PER_MS, meshesOf } from '../src/model/format.mjs'
+import { arrow, basisOf, fadeOf, LIFT_AT, moveOf, PALETTE, STILLS, VIEWS } from '../src/model/views.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
-const demo = fileURLToPath(new URL('./sim-panel', import.meta.url))
+const demo = fileURLToPath(new URL('./rc-car', import.meta.url))
 const out = fileURLToPath(new URL('../public/model/', import.meta.url))
+const madeFile = fileURLToPath(new URL('./made-car.json', import.meta.url))
 const run = join(root, 'site', '.demo-run')
-const built = join(run, 'sim-panel')
+const built = join(run, 'rc-car')
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'))
 
 const project = json(join(demo, 'molda.json'))
+const made = json(madeFile)
 const record = (item) => JSON.parse(readFileSync(join(built, '.molda', 'builds', `${item}.jsonl`), 'utf8').trim().split('\n').at(-1))
 const folderOf = (item) => {
   const { toolkit } = project.items.find((one) => one.id === item)
   return join(built, '.molda', toolkit, 'builds', item, String(record(item).number))
+}
+// The builds this is made from are the ones `made-car.json` says, or it would quote one build and draw another.
+for (const [item, build] of Object.entries(made.builds)) {
+  if (record(item).number !== build.number) throw new Error(`${item}: made-car.json is of build #${build.number}, the run folder's newest is #${record(item).number}`)
 }
 
 // --- Reading a .glb ---
@@ -68,12 +74,14 @@ const apply = (m, x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x 
 // As the app's `shared/space.ts`: glTF's metres with Y up, in the item's millimetres with Z up.
 const FROM_GLTF = [1000, 0, 0, 0, 0, 0, 1000, 0, 0, -1000, 0, 0, 0, 0, 0, 1]
 
-/** Where an item stands. The demo turns nothing, so a place is a shift. */
+/**
+ * Where an item stands. The car turns nothing, so a place is a shift. The strength study stands on the part it
+ * studies, and the flow study's files are in the frame of its first item, the body, which stands at the origin.
+ */
 function placeOf(item) {
-  const entry = project.items.find((one) => one.id === item)
-  const standsOn = item === 'arm-load' ? 'arm' : item
-  const frame = entry.frame ?? project.items.find((one) => one.id === standsOn).frame
-  if (frame.rotation.some((turn) => turn !== 0)) throw new Error(`${item} is turned, which this script does not follow`)
+  const on = { 'wing-load': 'wing', airflow: json(join(demo, 'airflow', 'flow.json')).items[0] }[item] ?? item
+  const { frame } = project.items.find((one) => one.id === on)
+  if (frame.rotation.some((turn) => turn !== 0)) throw new Error(`${on} is turned, which this script does not follow`)
   return frame.position
 }
 
@@ -157,6 +165,18 @@ function thin({ positions, indices, ...rest }, error, attributes = null) {
   return { ...rest, positions: corners.flatMap((old) => positions.slice(old * 3, old * 3 + 3)), indices: out, corners }
 }
 
+/** A coloured surface thinned with its colours held: what `weld` and `thin` make of a study's skin. */
+function thinPainted(primitive, error) {
+  const colourOf = (i) => {
+    const { values, wide } = primitive.painted
+    return [0, 1, 2].map((k) => screen(values[i * wide + k]))
+  }
+  const welded = weld(primitive.points, primitive.indices, { of: colourOf })
+  const attributes = { values: new Float32Array(welded.colours.map((n) => n / 255)), wide: 3, weights: [6, 6, 6] }
+  const rest = thin(welded, error, attributes)
+  return { welded, rest, colours: rest.corners.flatMap((old) => welded.colours.slice(old * 3, old * 3 + 3)) }
+}
+
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -191,13 +211,14 @@ function featureEdges({ positions, indices }, degrees, shortest) {
 /** A colour of a file, which glTF says in linear light, as the three bytes a screen takes. */
 const screen = (linear) => Math.round(255 * (linear <= 0.0031308 ? linear * 12.92 : 1.055 * linear ** (1 / 2.4) - 0.055))
 const hex = (colour) => `#${colour.slice(0, 3).map((n) => screen(n).toString(16).padStart(2, '0')).join('')}`
+const rgb = (text) => [1, 3, 5].map((i) => parseInt(text.slice(i, i + 2), 16))
 
 await MeshoptSimplifier.ready
 const meshes = []
 const add = (group, colour, mesh) => mesh.indices.length && meshes.push({ group, colour, ...mesh })
 
-// torno's parts: their triangles as built, and the exact edges torno draws.
-for (const [item, groupOf] of [['box', (names) => (names.includes('lid') ? 'lid' : 'case')], ['arm', () => 'arm']]) {
+// torno's parts: their triangles as built, and the exact edges torno draws. The body's two solids are two groups.
+for (const [item, groupOf] of [['body', (names) => (names.includes('floor') ? 'floor' : 'shell')], ['wing', () => 'wing']]) {
   const parts = primitivesOf(join(folderOf(item), 'part.glb'), { space: 'mm-z-up', shift: placeOf(item) })
   const byGroup = new Map()
   for (const one of parts) {
@@ -207,7 +228,7 @@ for (const [item, groupOf] of [['box', (names) => (names.includes('lid') ? 'lid'
   }
   for (const [group, { faces, lines }] of byGroup) {
     for (const face of faces) {
-      const mesh = thin(weld(face.points, face.indices), 0.04)
+      const mesh = thin(weld(face.points, face.indices), 0.06)
       const edges = lines.flatMap((line) => line.indices.flatMap((i) => line.points.slice(i * 3, i * 3 + 3)))
       add(group, null, { ...mesh, edges })
     }
@@ -216,8 +237,8 @@ for (const [item, groupOf] of [['box', (names) => (names.includes('lid') ? 'lid'
 
 // pino's board, from KiCad: the board itself apart from the parts on it, a mesh for each colour of each.
 {
-  const { nodes } = json(join(folderOf('buttons'), 'board.refs.json'))
-  const found = primitivesOf(join(folderOf('buttons'), 'board.glb'), { space: 'gltf', shift: placeOf('buttons') })
+  const { nodes } = json(join(folderOf('controller'), 'board.refs.json'))
+  const found = primitivesOf(join(folderOf('controller'), 'board.glb'), { space: 'gltf', shift: placeOf('controller') })
   const buckets = new Map()
   for (const one of found) {
     if (one.mode !== 4) continue
@@ -231,27 +252,148 @@ for (const [item, groupOf] of [['box', (names) => (names.includes('lid') ? 'lid'
     for (const index of one.indices) bucket.indices.push(base + index)
   }
   for (const { group, colour, points, indices } of buckets.values()) {
-    const mesh = thin(weld(points, indices), 0.12)
+    const mesh = thin(weld(points, indices), 0.14)
     add(group, colour, { ...mesh, edges: featureEdges(mesh, 38, group === 'board' ? 0.9 : 1.3) })
   }
 }
 
-// limite's study: the part coloured by its stress, and the same triangles bent as the solve has it.
-const study = json(join(folderOf('arm-load'), 'result.json'))
+// limite's study: the wing coloured by its stress, and the same triangles bent as the solve has it.
+const study = json(join(folderOf('wing-load'), 'result.json'))
 {
-  const [stress, bent] = ['stress', 'bent'].map((name) => primitivesOf(join(folderOf('arm-load'), 'study.glb'), { space: 'mm-z-up', shift: placeOf('arm-load') }).find((one) => one.names.includes(name)))
-  const colourOf = (i) => {
-    const { values, wide } = stress.painted
-    return [0, 1, 2].map((k) => screen(values[i * wide + k]))
-  }
-  const welded = weld(stress.points, stress.indices, { of: colourOf })
-  const attributes = { values: new Float32Array(welded.colours.map((n) => n / 255)), wide: 3, weights: [6, 6, 6] }
-  const rest = thin(welded, 0.35, attributes)
-  const colours = rest.corners.flatMap((old) => welded.colours.slice(old * 3, old * 3 + 3))
+  const [stress, bent] = ['stress', 'bent'].map((name) => primitivesOf(join(folderOf('wing-load'), 'study.glb'), { space: 'mm-z-up', shift: placeOf('wing-load') }).find((one) => one.names.includes(name)))
+  const { welded, rest, colours } = thinPainted(stress, 0.3)
   const bentAt = rest.corners.flatMap((old) => bent.points.slice(welded.from[old] * 3, welded.from[old] * 3 + 3))
   // The part's own edges, as torno drew them, so that the study reads as a part.
-  add('stress', null, { positions: rest.positions, indices: rest.indices, colours, edges: meshes.find((mesh) => mesh.group === 'arm').edges })
+  add('stress', null, { positions: rest.positions, indices: rest.indices, colours, edges: meshes.find((mesh) => mesh.group === 'wing').edges })
   add('bent', null, { positions: bentAt, indices: rest.indices, colours, edges: [] })
+}
+
+// tunel's study: the skins coloured by pressure, as `flow.glb` has them.
+const flow = json(join(folderOf('airflow'), 'result.json'))
+for (const skin of primitivesOf(join(folderOf('airflow'), 'flow.glb'), { space: 'mm-z-up', shift: placeOf('airflow') })) {
+  if (skin.mode !== 4) continue
+  const { rest, colours } = thinPainted(skin, 0.5)
+  // The torno part's own edges over it, so that the study reads as the parts.
+  const edges = meshes.filter((mesh) => skin.names.includes(mesh.group === 'wing' ? 'wing' : 'body') && ['shell', 'wing'].includes(mesh.group)).flatMap((mesh) => [...mesh.edges])
+  add('pressure', null, { positions: rest.positions, indices: rest.indices, colours, edges })
+}
+
+// --- tunel's flow lines: a few dozen of them, where they pass the car ---
+
+/** Where a colour of the ramp, given as sRGB bytes, lies on it: 0 at its first stop and 1 at its last. */
+function onRamp(colour, ramp) {
+  const stops = ramp.map(rgb)
+  let best = { far: Infinity, at: 0 }
+  for (let i = 0; i + 1 < stops.length; i++) {
+    const along = sub(stops[i + 1], stops[i])
+    const share = Math.min(1, Math.max(0, dot(sub(colour, stops[i]), along) / dot(along, along)))
+    const far = Math.hypot(...sub(colour, stops[i].map((n, k) => n + along[k] * share)))
+    if (far < best.far) best = { far, at: (i + share) / (stops.length - 1) }
+  }
+  return best.at
+}
+
+/** How many lines the page draws, and how near the car one has to pass to be among them. */
+const MOST_LINES = 36
+const NEAR_MM = 14
+/** How far ahead of the car's nose and behind its tail a line is kept, in millimetres. */
+const AHEAD_MM = 30
+const BEHIND_MM = 110
+/** Points closer to a line through their neighbours than this are left out. */
+const LINE_ERROR_MM = 0.35
+const lines = []
+{
+  const drawn = primitivesOf(join(folderOf('airflow'), 'lines.glb'), { space: 'mm-z-up', shift: placeOf('airflow') }).find((one) => one.names.includes('lines'))
+  const topSpeed = flow.air.speed_max_ms
+  const speedOf = (i) => {
+    const { values, wide } = drawn.painted
+    return onRamp([0, 1, 2].map((k) => screen(values[i * wide + k])), flow.ramp) * topSpeed
+  }
+  // The segments run along each line in order: a new line starts where a segment does not go on from the last.
+  const runs = []
+  for (let s = 0; s < drawn.indices.length; s += 2) {
+    const [a, b] = [drawn.indices[s], drawn.indices[s + 1]]
+    if (runs.at(-1)?.at(-1) === a) runs.at(-1).push(b)
+    else runs.push([a, b])
+  }
+  const body = meshes.filter((mesh) => mesh.group === 'pressure')
+  const skinPoints = body.flatMap((mesh) => Array.from({ length: mesh.positions.length / 3 }, (_, i) => cornerAt(mesh.positions, i)))
+  const front = Math.max(...skinPoints.map((p) => p[0]))
+  const back = Math.min(...skinPoints.map((p) => p[0]))
+  // A coarse grid of the skin's points, for how near a line comes.
+  const CELL = NEAR_MM
+  const grid = new Map()
+  const keyOf = (p) => p.map((n) => Math.floor(n / CELL)).join()
+  for (const p of skinPoints) {
+    const key = keyOf(p)
+    if (!grid.has(key)) grid.set(key, [])
+    grid.get(key).push(p)
+  }
+  const nearest = (p) => {
+    let best = Infinity
+    const [x, y, z] = p.map((n) => Math.floor(n / CELL))
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) for (const q of grid.get([x + dx, y + dy, z + dz].join()) ?? []) best = Math.min(best, Math.hypot(...sub(p, q)))
+    return best
+  }
+  const candidates = []
+  for (const run of runs) {
+    const points = run.map((i) => cornerAt(drawn.points, i))
+    // Kept between a little ahead of the nose and a little behind the tail.
+    const kept = []
+    for (let k = 0; k < points.length; k++) if (points[k][0] <= front + AHEAD_MM && points[k][0] >= back - BEHIND_MM) kept.push(k)
+    if (kept.length < 2) continue
+    const first = kept[0]
+    const last = kept.at(-1)
+    const span = run.slice(first, last + 1)
+    const at = points.slice(first, last + 1)
+    const closest = Math.min(...at.map(nearest))
+    if (closest > NEAR_MM) continue
+    // When the air reaches each point from the line's first, in milliseconds: a millimetre at 1 m/s takes 1 ms.
+    const speeds = span.map(speedOf)
+    const when = [0]
+    for (let k = 1; k < at.length; k++) when.push(when[k - 1] + Math.hypot(...sub(at[k], at[k - 1])) / Math.max(0.5, (speeds[k] + speeds[k - 1]) / 2))
+    candidates.push({ at, when, closest, start: at[0] })
+  }
+  // Spread over where they begin, across the car and up it, rather than the nearest alone.
+  candidates.sort((a, b) => a.start[1] - b.start[1] || a.start[2] - b.start[2])
+  const step = Math.max(1, candidates.length / MOST_LINES)
+  for (let i = 0; i < candidates.length && lines.length < MOST_LINES; i += step) lines.push(candidates[Math.floor(i)])
+  console.log(`flow lines: ${runs.length} in lines.glb, ${candidates.length} pass the car, ${lines.length} kept`)
+}
+
+/** A line with the points left out that lie within `error` of the line through those kept on each side. */
+function simplified({ at, when }, error) {
+  const keep = new Set([0, at.length - 1])
+  const split = (from, to) => {
+    let far = 0
+    let at_ = -1
+    const way = sub(at[to], at[from])
+    const long = Math.hypot(...way) || 1
+    for (let k = from + 1; k < to; k++) {
+      const off = Math.hypot(...cross(sub(at[k], at[from]), way)) / long
+      if (off > far) [far, at_] = [off, k]
+    }
+    if (far > error) {
+      keep.add(at_)
+      split(from, at_)
+      split(at_, to)
+    }
+  }
+  split(0, at.length - 1)
+  const order = [...keep].sort((a, b) => a - b)
+  return { at: order.map((k) => at[k]), when: order.map((k) => when[k]) }
+}
+{
+  const thinned = lines.map((line) => simplified(line, LINE_ERROR_MM))
+  meshes.push({
+    group: 'lines',
+    colour: null,
+    positions: thinned.flatMap((line) => line.at.flat()),
+    strips: thinned.map((line) => line.at.length),
+    along: thinned.flatMap((line) => line.when.map((ms) => Math.min(65535, Math.round(ms * UNITS_PER_MS)))),
+    indices: [],
+    edges: []
+  })
 }
 
 // --- Writing the model ---
@@ -273,13 +415,15 @@ const header = {
   unitsPerMm: UNITS_PER_MM,
   meshes: meshes.map((mesh) => {
     if (mesh.positions.length / 3 > 65535) throw new Error(`a mesh of ${mesh.group} has too many corners for 16 bits`)
+    if (mesh.positions.some((n) => Math.abs(snap(n)) > 32767)) throw new Error(`a mesh of ${mesh.group} reaches past 327 mm`)
     return {
       group: mesh.group,
       colour: mesh.colour,
       positions: put(Int16Array, whole(mesh.positions)),
-      indices: put(Uint16Array, mesh.indices),
+      indices: mesh.indices.length ? put(Uint16Array, mesh.indices) : null,
       edges: mesh.edges.length ? put(Int16Array, whole(mesh.edges)) : null,
-      colours: mesh.colours?.length ? put(Uint8Array, mesh.colours) : null
+      colours: mesh.colours?.length ? put(Uint8Array, mesh.colours) : null,
+      ...(mesh.strips && { strips: put(Uint16Array, mesh.strips), along: put(Uint16Array, mesh.along) })
     }
   })
 }
@@ -288,12 +432,85 @@ mkdirSync(out, { recursive: true })
 writeFileSync(join(out, 'assembly.bin'), binary)
 writeFileSync(join(out, 'assembly.json'), JSON.stringify(header))
 
-// --- The still pictures: the same triangles, drawn here, so that they need no browser ---
+// --- Where the labels point ---
 
 const drawn = meshesOf(header, binary.buffer.slice(binary.byteOffset, binary.byteOffset + binary.byteLength))
+const pointsOf = (group, among = () => true) =>
+  drawn.filter((mesh) => mesh.group === group).flatMap((mesh) => Array.from({ length: mesh.positions.length / 3 }, (_, i) => [0, 1, 2].map((k) => mesh.positions[i * 3 + k] / UNITS_PER_MM))).filter(among)
+const tenth = (p) => p.map((n) => Math.round(n * 10) / 10)
+
+/**
+ * The middle of the largest face of some meshes that looks `way` (a unit vector), for a leader to end on: a part's
+ * highest points may be its rims, whose middle is in the air.
+ */
+function faceOf(group, among, way = [0, 0, 1]) {
+  let best = { area: 0 }
+  for (const mesh of drawn.filter((one) => one.group === group)) {
+    for (let t = 0; t < mesh.indices.length; t += 3) {
+      const corners = [0, 1, 2].map((k) => [0, 1, 2].map((q) => mesh.positions[mesh.indices[t + k] * 3 + q] / UNITS_PER_MM))
+      const normal = cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]))
+      const area = Math.hypot(...normal)
+      const middle = [0, 1, 2].map((k) => (corners[0][k] + corners[1][k] + corners[2][k]) / 3)
+      // The files' triangles turn outward, so a face that looks the other way is the far side of a thin part.
+      if (area <= best.area || dot(normal, way) < 0.94 * area || !among(middle)) continue
+      best = { area, at: tenth(middle) }
+    }
+  }
+  if (!best.at) throw new Error(`no face of ${group} looks ${way}`)
+  return best.at
+}
+/**
+ * The point of a group's skin over (`way` 1) or under (`way` -1) a place on the ground, on a face that is near level:
+ * the highest such point, or the lowest. A label's leader ends there.
+ */
+function dropOn(group, [x, y], way = 1) {
+  let best = null
+  for (const mesh of drawn.filter((one) => one.group === group && one.indices)) {
+    for (let t = 0; t < mesh.indices.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((q) => mesh.positions[mesh.indices[t + k] * 3 + q] / UNITS_PER_MM))
+      // Either winding: tunel's skins turn inward.
+      const normal = cross(sub(b, a), sub(c, a))
+      if (Math.abs(normal[2]) < 0.5 * Math.hypot(...normal)) continue
+      // Where (x, y) is in the triangle, seen from above.
+      const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+      const u = ((b[0] - x) * (c[1] - y) - (b[1] - y) * (c[0] - x)) / area
+      const v = ((c[0] - x) * (a[1] - y) - (c[1] - y) * (a[0] - x)) / area
+      const s = 1 - u - v
+      if (u < 0 || v < 0 || s < 0) continue
+      const z = u * a[2] + v * b[2] + s * c[2]
+      if (best === null || z * way > best * way) best = z
+    }
+  }
+  if (best === null) throw new Error(`nothing of ${group} at ${x}, ${y}`)
+  return tenth([x, y, best])
+}
+const { poses } = json(join(folderOf('controller'), 'placement.json'))
+const [boardX, boardY, boardZ] = placeOf('controller')
+const near = (ref, radius) => (p) => Math.hypot(p[0] - boardX - poses[ref].x, p[1] - boardY - poses[ref].y) < radius && p[2] > boardZ + 1.7
+const [wingX, wingY, wingZ] = placeOf('wing')
+const anchors = {
+  roof: dropOn('shell', [-26, 20]),
+  wing: dropOn('wing', [wingX, wingY + 40]),
+  floor: dropOn('floor', [70, 24]),
+  module: faceOf('parts', near('U1', 9)),
+  regulator: dropOn('parts', [boardX + poses.U3.x, boardY + poses.U3.y]),
+  // The top of the connector's housing, beside its opening.
+  motor: dropOn('parts', [boardX + poses.J2.x - 1, boardY + poses.J2.y + 0.5]),
+  rim: dropOn('floor', [48, 30]),
+  wingSkin: dropOn('pressure', [wingX, wingY + 40]),
+  roofSkin: dropOn('pressure', [-26, 18]),
+  // Beside the bolt's hole in the foot.
+  foot: dropOn('stress', [wingX + 4, wingY + 30], -1),
+  lifted: dropOn('stress', [LIFT_AT[0], LIFT_AT[1]], -1)
+}
+void wingZ
+// The arrow is drawn where `views.mjs` says, which has to be on the wing's underside.
+if (Math.hypot(...sub(anchors.lifted, LIFT_AT)) > 1) console.log(`LIFT_AT in views.mjs should be ${JSON.stringify(anchors.lifted)}`)
+
+// --- The still pictures: the same triangles, drawn here, so that they need no browser ---
+
 const load = arrow()
-const shapes = [...drawn, { group: 'load', colour: null, positions: Int16Array.from(load.positions, snap), indices: Uint16Array.from(load.indices), edges: null, colours: null }]
-const rgb = (text) => [1, 3, 5].map((i) => parseInt(text.slice(i, i + 2), 16))
+const shapes = [...drawn, { group: 'load', colour: null, positions: Int16Array.from(load.positions, snap), indices: Uint16Array.from(load.indices), edges: null, colours: null, strips: null }]
 const SUN = unit([0.35, -0.55, 0.76])
 
 const WIDTH = 1200
@@ -304,24 +521,26 @@ function picture(name, theme) {
   const view = VIEWS[name]
   const { toEye, right, up } = basisOf(view)
   const colours = PALETTE[theme]
-  const project = (shape, array, i, move) => {
+  const project = (array, i, move) => {
     const p = [0, 1, 2].map((k) => array[i * 3 + k] / UNITS_PER_MM + move[k])
     return [dot(p, right), dot(p, up), dot(p, toEye)]
   }
   const seen = shapes.filter((shape) => fadeOf(view, shape.group) > 0.01)
   const flat = seen.map((shape) => {
     const move = moveOf(view, shape.group)
-    const points = Array.from({ length: shape.positions.length / 3 }, (_, i) => project(shape, shape.positions, i, move))
-    const lines = shape.edges ? Array.from({ length: shape.edges.length / 3 }, (_, i) => project(shape, shape.edges, i, move)) : []
+    const points = Array.from({ length: shape.positions.length / 3 }, (_, i) => project(shape.positions, i, move))
+    const lines = shape.edges ? Array.from({ length: shape.edges.length / 3 }, (_, i) => project(shape.edges, i, move)) : []
     return { shape, move, points, lines, solid: fadeOf(view, shape.group) }
   })
-  // The picture is framed on what is solid in it, with a margin.
-  const framed = flat.filter((one) => one.solid > 0.3).flatMap((one) => one.points)
+  // The picture is framed on what is drawn in it, see-through parts too, with a margin. Flow lines are not framed on: they end where they
+  // were cut, and the picture may cut them again.
+  const framed = flat.filter((one) => one.solid > 0.1 && !one.shape.strips).flatMap((one) => one.points)
   const low = [0, 1].map((k) => framed.reduce((least, p) => Math.min(least, p[k]), Infinity))
   const high = [0, 1].map((k) => framed.reduce((most, p) => Math.max(most, p[k]), -Infinity))
   const w = WIDTH * FINE
   const h = HEIGHT * FINE
-  const scale = Math.min((w * 0.92) / (high[0] - low[0]), (h * 0.92) / (high[1] - low[1]))
+  const margin = view.margin ?? 0.92
+  const scale = Math.min((w * margin) / (high[0] - low[0]), (h * margin) / (high[1] - low[1]))
   const toScreen = (p) => [w / 2 + (p[0] - (low[0] + high[0]) / 2) * scale, h / 2 - (p[1] - (low[1] + high[1]) / 2) * scale, p[2]]
 
   const pixels = new Float32Array(w * h * 4)
@@ -354,14 +573,15 @@ function picture(name, theme) {
       }
     }
   }
-  function line(a, b, colour, alpha) {
+  /** A line `FINE` pixels wide, seen where nothing solid is more than `ahead` mm in front of it. */
+  function line(a, b, colour, alpha, ahead = 0.9) {
     const steps = Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]))) + 1
     for (let n = 0; n <= steps; n++) {
       const t = n / steps
       const x = a[0] + (b[0] - a[0]) * t
       const y = a[1] + (b[1] - a[1]) * t
-      // Seen when nothing solid is more than this far in front of it, in mm.
-      const z = a[2] + (b[2] - a[2]) * t + 0.9
+      const z = a[2] + (b[2] - a[2]) * t + ahead
+      const strength = typeof alpha === 'function' ? alpha(t) : alpha
       for (let dy = 0; dy < FINE; dy++) {
         for (let dx = 0; dx < FINE; dx++) {
           const px = Math.round(x) + dx - 1
@@ -369,8 +589,8 @@ function picture(name, theme) {
           if (px < 0 || py < 0 || px >= w || py >= h) continue
           const i = py * w + px
           if (z >= depth[i] && pixels[i * 4 + 3] < 2) {
-            for (let k = 0; k < 3; k++) pixels[i * 4 + k] = colour[k] * alpha + pixels[i * 4 + k] * (1 - alpha)
-            pixels[i * 4 + 3] = Math.max(pixels[i * 4 + 3], alpha)
+            for (let k = 0; k < 3; k++) pixels[i * 4 + k] = colour[k] * strength + pixels[i * 4 + k] * (1 - strength)
+            pixels[i * 4 + 3] = Math.max(pixels[i * 4 + 3], strength)
           }
         }
       }
@@ -379,7 +599,8 @@ function picture(name, theme) {
   // Solid first, then what is seen through, and each group's edges once its own faces are in the depth.
   for (const pass of [flat.filter((one) => one.solid > 0.6), flat.filter((one) => one.solid <= 0.6)]) {
     for (const { shape, points, solid } of pass) {
-      const base = rgb(shape.colour ?? colours[shape.group] ?? colours.arm)
+      if (shape.strips) continue
+      const base = rgb(shape.colour ?? colours[shape.group] ?? colours.wing)
       const at = points.map(toScreen)
       for (let t = 0; t < shape.indices.length; t += 3) {
         const [i, j, k] = [shape.indices[t], shape.indices[t + 1], shape.indices[t + 2]]
@@ -399,43 +620,63 @@ function picture(name, theme) {
         triangle(at[i], at[j], at[k], shade, solid, solid > 0.6)
       }
     }
-    for (const { lines, solid } of pass) {
+    for (const { shape, lines, solid } of pass) {
+      if (shape.strips) continue
       const at = lines.map(toScreen)
       for (let i = 0; i + 1 < at.length; i += 2) line(at[i], at[i + 1], rgb(colours.edge), 0.72 * solid)
+    }
+  }
+  // The flow lines last, in the theme's ink, faded in at their starts and out at their ends.
+  for (const { shape, points, solid } of flat.filter((one) => one.shape.strips)) {
+    const at = points.map(toScreen)
+    let first = 0
+    for (const count of shape.strips) {
+      const ends = endsOf(shape.positions, first, count)
+      for (let k = first; k + 1 < first + count; k++) line(at[k], at[k + 1], rgb(colours.lines), (t) => 0.8 * solid * Math.min(ends[k - first] + t * (ends[k - first + 1] - ends[k - first]), 1), 0.4)
+      first += count
     }
   }
   return png(pixels, w, h)
 }
 
-/** A PNG of the picture at half its size each way, which smooths its edges. Colours are not multiplied by the alpha. */
+/** Over each point of a line, how solid it is drawn: from 0 at either end to 1 `FADE_MM` along it. */
+const FADE_MM = 24
+function endsOf(positions, first, count) {
+  const along = [0]
+  for (let k = first + 1; k < first + count; k++) along.push(along.at(-1) + Math.hypot(...sub(cornerAt(positions, k), cornerAt(positions, k - 1))) / UNITS_PER_MM)
+  const total = along.at(-1)
+  return along.map((s) => Math.min(1, s / FADE_MM, (total - s) / FADE_MM))
+}
+
+/**
+ * A PNG of the picture at half its size each way, which smooths its edges, in 256 colours or fewer. A still has a
+ * thousand or two colours, mostly along a ramp or between a part's grey and the ink of its edges, so 256 chosen well
+ * cannot be told from them, and the file is a fifth of the size. Colours are not multiplied by the alpha.
+ */
 function png(pixels, w, h) {
   const W = w / FINE
   const H = h / FINE
-  const rows = Buffer.alloc((W * 4 + 1) * H)
+  const rgba = new Uint8Array(W * H * 4)
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const sum = [0, 0, 0, 0]
       for (let dy = 0; dy < FINE; dy++) {
         for (let dx = 0; dx < FINE; dx++) {
           const i = ((y * FINE + dy) * w + x * FINE + dx) * 4
-          const alpha = pixels[i + 3]
           for (let k = 0; k < 3; k++) sum[k] += pixels[i + k]
-          sum[3] += alpha
+          sum[3] += pixels[i + 3]
         }
       }
       const alpha = sum[3] / (FINE * FINE)
-      const o = y * (W * 4 + 1) + 1 + x * 4
-      // Colours a few steps apart are made one, which a page cannot tell and a file is much smaller for.
-      for (let k = 0; k < 3; k++) rows[o + k] = alpha > 0 ? Math.min(255, Math.round(sum[k] / sum[3] / 3) * 3) : 0
-      rows[o + 3] = Math.min(255, Math.round((alpha * 255) / 15) * 15)
+      const o = (y * W + x) * 4
+      for (let k = 0; k < 3; k++) rgba[o + k] = alpha > 0 ? Math.min(255, Math.round(sum[k] / sum[3])) : 0
+      rgba[o + 3] = Math.min(255, Math.round((alpha * 255) / 15) * 15)
     }
-    // The "up" filter: each byte as its difference from the one above, taken from the last row to the first.
   }
-  const wide = W * 4 + 1
-  for (let y = H - 1; y > 0; y--) {
-    rows[y * wide] = 2
-    for (let x = 1; x < wide; x++) rows[y * wide + x] = (rows[y * wide + x] - rows[(y - 1) * wide + x]) & 255
-  }
+  const { colours, index } = paletteOf(rgba)
+  const wide = W + 1
+  const rows = Buffer.alloc(wide * H)
+  for (let p = 0; p < W * H; p++) rows[Math.floor(p / W) * wide + 1 + (p % W)] = index[p]
   const chunk = (type, data) => {
     const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
     const framed = Buffer.alloc(body.length + 8)
@@ -447,96 +688,132 @@ function png(pixels, w, h) {
   const head = Buffer.alloc(13)
   head.writeUInt32BE(W, 0)
   head.writeUInt32BE(H, 4)
-  head.set([8, 6, 0, 0, 0], 8)
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows, { level: 9 })), chunk('IEND', Buffer.alloc(0))])
+  head.set([8, 3, 0, 0, 0], 8)
+  const plte = Buffer.from(colours.flatMap((c) => c.slice(0, 3)))
+  const trns = Buffer.from(colours.map((c) => c[3]))
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', head),
+    chunk('PLTE', plte),
+    chunk('tRNS', trns),
+    chunk('IDAT', deflateSync(rows, { level: 9 })),
+    chunk('IEND', Buffer.alloc(0))
+  ])
 }
 
-for (const name of STILLS) for (const theme of ['light', 'dark']) writeFileSync(join(out, `still-${name}-${theme}.png`), picture(name, theme))
-
-// --- What it was made from, and what MOLDA said of it ---
-
-/** Every file of the demo project, by its path in it, with its SHA-256. */
-const sources = Object.fromEntries(
-  readdirSync(demo, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => relative(demo, join(entry.parentPath, entry.name)).split(sep).join('/'))
-    .sort()
-    .map((path) => [path, createHash('sha256').update(readFileSync(join(demo, path))).digest('hex')])
-)
-const said = (command, args) => execFileSync(command, args, { encoding: 'utf8' }).split('\n')[0].trim()
-const verdicts = json(join(run, 'verdicts.json'))
-const entry = json(join(demo, '.molda', 'brief.json')).entries.find((one) => one.check)
-
-/** The middle of the top of what some meshes draw, for a label's leader to end on. */
-function topOf(group, among = () => true) {
-  const points = drawn.filter((mesh) => mesh.group === group).flatMap((mesh) => Array.from({ length: mesh.positions.length / 3 }, (_, i) => [0, 1, 2].map((k) => mesh.positions[i * 3 + k] / UNITS_PER_MM))).filter(among)
-  const top = points.reduce((most, p) => Math.max(most, p[2]), -Infinity)
-  const highest = points.filter((p) => p[2] > top - 0.1)
-  return [0, 1, 2].map((k) => Math.round((highest.reduce((sum, p) => sum + p[k], 0) / highest.length) * 10) / 10)
-}
 /**
- * The middle of the largest face of some meshes that looks up, for a leader to end on where a part's highest points
- * are its rims, whose middle may be in the air.
+ * At most 256 colours for a picture's pixels, by median cut: the box of colours that spans most, weighed by how many
+ * pixels it holds, is cut in two at its middle pixel along its widest channel, until there are 256. Each pixel then
+ * takes the nearest of their means. The see-through ones are one colour.
  */
-function faceOf(group, among) {
-  let best = { area: 0 }
-  for (const mesh of drawn.filter((one) => one.group === group)) {
-    for (let t = 0; t < mesh.indices.length; t += 3) {
-      const corners = [0, 1, 2].map((k) => [0, 1, 2].map((q) => mesh.positions[mesh.indices[t + k] * 3 + q] / UNITS_PER_MM))
-      const normal = cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]))
-      const area = Math.hypot(...normal)
-      const middle = [0, 1, 2].map((k) => (corners[0][k] + corners[1][k] + corners[2][k]) / 3)
-      if (area <= best.area || Math.abs(normal[2]) < 0.98 * area || !among(middle)) continue
-      best = { area, at: middle.map((n) => Math.round(n * 10) / 10) }
-    }
+function paletteOf(rgba) {
+  const counts = new Map()
+  const keyOf = (o) => (rgba[o + 3] === 0 ? 0 : ((rgba[o] << 24) | (rgba[o + 1] << 16) | (rgba[o + 2] << 8) | rgba[o + 3]) >>> 0)
+  for (let o = 0; o < rgba.length; o += 4) {
+    const key = keyOf(o)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
   }
-  return best.at
+  const channels = (key) => [key >>> 24, (key >>> 16) & 255, (key >>> 8) & 255, key & 255]
+  const all = [...counts].map(([key, count]) => ({ c: channels(key), count }))
+  const spread = (box) => {
+    let best = { span: -1, k: 0 }
+    for (let k = 0; k < 4; k++) {
+      let lo = 255
+      let hi = 0
+      for (const one of box) {
+        lo = Math.min(lo, one.c[k])
+        hi = Math.max(hi, one.c[k])
+      }
+      if (hi - lo > best.span) best = { span: hi - lo, k }
+    }
+    return best
+  }
+  const boxes = [all]
+  while (boxes.length < 256) {
+    let pick = -1
+    let most = 0
+    for (let b = 0; b < boxes.length; b++) {
+      if (boxes[b].length < 2) continue
+      const weight = spread(boxes[b]).span * Math.sqrt(boxes[b].reduce((sum, one) => sum + one.count, 0))
+      if (weight > most) {
+        most = weight
+        pick = b
+      }
+    }
+    if (pick < 0) break
+    const box = boxes[pick]
+    const { k } = spread(box)
+    box.sort((a, b) => a.c[k] - b.c[k])
+    const half = box.reduce((sum, one) => sum + one.count, 0) / 2
+    let cut = 1
+    for (let seen = 0; cut < box.length - 1; cut++) {
+      seen += box[cut - 1].count
+      if (seen >= half) break
+    }
+    boxes.splice(pick, 1, box.slice(0, cut), box.slice(cut))
+  }
+  const colours = boxes.map((box) => {
+    const total = box.reduce((sum, one) => sum + one.count, 0)
+    return [0, 1, 2, 3].map((k) => Math.round(box.reduce((sum, one) => sum + one.c[k] * one.count, 0) / total))
+  })
+  const nearest = new Map()
+  for (const [key] of counts) {
+    const c = channels(key)
+    let best = 0
+    let least = Infinity
+    for (let n = 0; n < colours.length; n++) {
+      const d = colours[n].reduce((sum, v, k) => sum + (v - c[k]) ** 2, 0)
+      if (d < least) {
+        least = d
+        best = n
+      }
+    }
+    nearest.set(key, best)
+  }
+  const index = new Uint8Array(rgba.length / 4)
+  for (let o = 0; o < rgba.length; o += 4) index[o / 4] = nearest.get(keyOf(o))
+  return { colours, index }
 }
-const { poses } = json(join(folderOf('buttons'), 'placement.json'))
-const [, , boardAt] = placeOf('buttons')
-const near = (ref, radius) => (p) => Math.hypot(p[0] - poses[ref].x, p[1] - poses[ref].y) < radius && p[2] > boardAt + 1.7
 
-writeFileSync(
-  fileURLToPath(new URL('./made.json', import.meta.url)),
-  `${JSON.stringify(
-    {
-      made: new Date().toISOString().slice(0, 10),
-      with: {
-        uv: said('uv', ['--version']).replace(/ \(.*/, ''),
-        kicad: said('kicad-cli', ['version']),
-        calculix: execFileSync('sh', ['-c', 'ccx -v 2>&1 || true'], { encoding: 'utf8' }).match(/Version ([\d.]+)/)?.[1] ?? 'unknown',
-        three: json(join(root, 'sdk', 'package.json')).dependencies?.three ?? json(join(root, 'site', 'package.json')).devDependencies.three
-      },
-      sources,
-      link: { requirement: entry.text, verdict: verdicts[entry.id].words, state: verdicts[entry.id].state },
-      study: {
-        factor: Math.floor(study.factor * 10) / 10,
-        needs: json(join(demo, 'arm-load', 'study.json')).safety,
-        maxMpa: Math.round(study.stress.max_mpa * 10) / 10,
-        bendsMm: Math.round(study.deflection.max_mm * 10) / 10,
-        drawnTimes: Math.round(study.drawn_scale * 10) / 10,
-        forceN: -json(join(demo, 'arm-load', 'study.json')).loads[0].force_n[2],
-        verdict: record('arm-load').verdict,
-        ramp: study.ramp
-      },
-      anchors: {
-        box: topOf('lid', (p) => p[0] > 30 && p[1] > 20),
-        tub: topOf('case', (p) => p[0] > 30 && p[1] > 30),
-        arm: topOf('arm', (p) => p[0] < -105),
-        button: topOf('parts', near('SW2', 8)),
-        usb: topOf('parts', near('J1', 6)),
-        module: faceOf('parts', near('U1', 10)),
-        held: topOf('stress', (p) => p[0] > -75 && p[0] < -66 && p[2] < -44),
-        pushed: [14, 0, 0]
-      },
-      bytes: { model: binary.length + Buffer.byteLength(JSON.stringify(header)) },
-      triangles: meshes.reduce((sum, mesh) => sum + mesh.indices.length / 3, 0)
-    },
-    null,
-    2
-  )}\n`
-)
+const only = process.argv.slice(2)
+for (const name of STILLS) {
+  if (only.length && !only.includes(name)) continue
+  for (const theme of ['light', 'dark']) writeFileSync(join(out, `still-${name}-${theme}.png`), picture(name, theme))
+}
+
+// --- What the page quotes, beside what `build-car.mjs` wrote ---
+
+const hashOf = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
+made.model = {
+  made: new Date().toISOString().slice(0, 10),
+  three: json(join(root, 'site', 'package.json')).devDependencies.three,
+  of: Object.fromEntries(Object.entries(made.builds).map(([item, build]) => [item, build.number])),
+  bytes: binary.length + Buffer.byteLength(JSON.stringify(header)),
+  hash: hashOf(join(out, 'assembly.bin')),
+  triangles: meshes.reduce((sum, mesh) => sum + mesh.indices.length / 3, 0),
+  lines: lines.length,
+  // The requirement the link chapter quotes: the brief's one on a link.
+  linkCheck: json(join(demo, '.molda', 'brief.json')).entries.find((entry) => entry.check && entry.scope.on === 'link').id,
+  anchors,
+  stress: {
+    misesMpa: Math.round(study.mises_max_mpa * 100) / 100,
+    drawnTimes: Math.round(study.drawn_scale),
+    ramp: study.ramp
+  },
+  pressure: {
+    low: flow.pressure.cp_min < 1 ? flow.pressure.cp_min : 0,
+    high: 1,
+    ramp: flow.ramp
+  }
+}
+writeFileSync(madeFile, `${JSON.stringify(made, null, 2)}\n`)
 for (const name of readdirSync(out)) console.log(name, readFileSync(join(out, name)).length)
 const per = {}
-for (const mesh of meshes) per[mesh.group] = (per[mesh.group] ?? 0) + mesh.indices.length / 3
-console.log('triangles by group', JSON.stringify(per))
+for (const mesh of meshes) per[mesh.group] = (per[mesh.group] ?? 0) + (mesh.strips ? mesh.positions.length / 3 : mesh.indices.length / 3)
+console.log('triangles by group (points for lines)', JSON.stringify(per))
+const bytesPer = {}
+for (const [i, mesh] of header.meshes.entries()) {
+  const size = ['positions', 'indices', 'edges', 'colours', 'strips', 'along'].reduce((sum, key) => sum + (mesh[key] ? mesh[key].count * { positions: 2, indices: 2, edges: 2, colours: 1, strips: 2, along: 2 }[key] : 0), 0)
+  bytesPer[meshes[i].group] = (bytesPer[meshes[i].group] ?? 0) + size
+}
+console.log('bytes by group', JSON.stringify(bytesPer))
