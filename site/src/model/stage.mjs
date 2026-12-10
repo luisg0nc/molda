@@ -30,7 +30,7 @@ import { modelAt } from './scroll.mjs'
 import { arrow, extentOf, fadeOf, GROUPS, moveOf, NARROW, PALETTE, screenOf, VIEWS } from './views.mjs'
 
 /** How far each group starts from home as the model flies together, in millimetres up, and how late it sets off. */
-const FLIGHT = { floor: [-150, 0], board: [200, 180], parts: [280, 360], shell: [380, 560], wing: [480, 780] }
+const FLIGHT = { chassis: [-150, 0], tyres: [-150, 0], rims: [-150, 0], bought: [140, 120], mast: [140, 120], board: [200, 180], parts: [280, 360], radio: [240, 260], lights: [240, 260], shell: [380, 560], wing: [480, 780] }
 const FLIGHT_MS = 1200
 
 /**

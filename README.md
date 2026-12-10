@@ -129,19 +129,19 @@ Four toolkits come with MOLDA, each from a repository of its own.
     <td>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-torno-dark.png">
-        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-torno-light.png" alt="The demo car taken apart: the shell lifted off, the wing above it, and the floor with a see-through board on its posts">
+        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-torno-light.png" alt="The demo car taken apart: the shell and the wing lifted off the chassis, with the boards, the battery, the motor and the steering servo in place">
       </picture>
     </td>
     <td>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-pino-dark.png">
-        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-pino-light.png" alt="The car's controller board seen from above, with an ESP32-C3 module, a regulator and the connectors for the battery, the motor and the servo">
+        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-pino-light.png" alt="The car's three boards seen from above: the controller with its ESP32-C3 module, the radio with a socket for the antenna, and the light bar with two white LEDs">
       </picture>
     </td>
     <td>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-tunel-dark.png">
-        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-tunel-light.png" alt="The car's flow study: the body and the wing coloured by the pressure of the air, with lines that show where the air goes">
+        <img src="https://raw.githubusercontent.com/luisg0nc/molda/main/site/public/model/still-tunel-light.png" alt="The car's flow study: the shell, the wing and the wheels coloured by the pressure of the air, with lines that show where the air goes">
       </picture>
     </td>
     <td>

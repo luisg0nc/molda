@@ -7,18 +7,22 @@ const newtons = (n) => `${Math.abs(n).toFixed(3)} N`
 export function tagsOf({ model, checks, flow, strength }) {
   const { anchors } = model
   const tag = (name, note, anchor, group, dot) => ({ name, note, anchor, group, ...(dot && { dot }) })
-  const fit = checks.find((check) => check.id === model.linkCheck)
+  const said = (id) => checks.find((check) => check.id === id)
+  const mast = said('E5')
   const body = flow.items.body.downforceN
   return {
-    whole: [tag('body', 'torno', anchors.roof, 'shell'), tag('wing', 'torno', anchors.wing, 'wing')],
-    torno: [tag('shell', 'body', anchors.roof, 'shell'), tag('floor', 'body', anchors.floor, 'floor'), tag('wing', 'torno', anchors.wing, 'wing')],
-    pino: [tag('U1', 'ESP32-C3', anchors.module, 'parts'), tag('U3', '3.3 V regulator', anchors.regulator, 'parts'), tag('J2', 'motor', anchors.motor, 'parts')],
-    link: [tag('board', 'sits in body', anchors.module, 'parts'), tag(fit.verdict.replace('Passing, ', ''), 'passing', anchors.rim, 'floor', 'ok')],
+    whole: [tag('body', 'torno', anchors.roof, 'shell'), tag('wing', 'torno', anchors.wing, 'wing'), tag('antenna', 'to the radio', anchors.antenna, 'mast')],
+    torno: [tag('shell', 'lifted off', anchors.roof, 'shell'), tag('battery', '2S LiPo', anchors.battery, 'bought'), tag('motor', '370 can', anchors.motor, 'bought'), tag('servo', 'steering', anchors.servo, 'bought')],
+    pino: [tag('controller', 'ESP32-C3', anchors.module, 'parts'), tag('radio', 'U.FL socket', anchors.receiver, 'radio'), tag('lights', 'two white LEDs', anchors.led, 'lights')],
+    link: [
+      tag('mast', `lines up, ${mast.verdict.replace('Passing, ', '')}`, anchors.antenna, 'mast', mast.state === 'passing' ? 'ok' : 'fail')
+    ],
     tunel: [
       tag('wing', `${newtons(flow.items.wing.downforceN)} down`, anchors.wingSkin, 'pressure'),
-      tag('body', `${newtons(body)} ${body < 0 ? 'up' : 'down'}`, anchors.roofSkin, 'pressure')
+      tag('body', `${newtons(body)} ${body < 0 ? 'up' : 'down'}`, anchors.roofSkin, 'pressure'),
+      tag('wheels', `${newtons(flow.items.wheels.dragN)} drag`, anchors.tyreSkin, 'pressure')
     ],
-    limite: [tag('held here', 'bolted to the deck', anchors.foot, 'stress'), tag('lifted here', `${strength.forceN[2]} N, up`, anchors.lifted, 'stress')],
+    limite: [tag('held here', 'bolted to the shell', anchors.foot, 'stress'), tag('lifted here', `${strength.forceN[2]} N, up`, anchors.lifted, 'stress')],
     done: []
   }
 }

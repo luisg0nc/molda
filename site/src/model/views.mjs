@@ -3,15 +3,17 @@
 
 /**
  * What the scroll moves, fades or hides as one. `load` is an arrow of the site's own; all else is from the builds:
- * torno's shell, floor and wing, pino's board and the parts on it, limite's study (`stress`, and `bent` as the solve
- * has it), and tunel's study (`pressure` on the skin, and its flow `lines`).
+ * torno's shell, wing and chassis, the wheels' tyres and rims, the bought bodies torno draws in the chassis (`bought`,
+ * and the antenna's `mast` apart), pino's controller (`board` and the `parts` on it) and its two smaller boards whole
+ * (`radio`, `lights`), limite's study (`stress`, and `bent` as the solve has it), and tunel's study (`pressure` on the
+ * skin, and its flow `lines`).
  */
-export const GROUPS = ['shell', 'floor', 'wing', 'board', 'parts', 'stress', 'bent', 'load', 'pressure', 'lines']
+export const GROUPS = ['shell', 'wing', 'chassis', 'tyres', 'rims', 'bought', 'mast', 'board', 'parts', 'radio', 'lights', 'stress', 'bent', 'load', 'pressure', 'lines']
 
-/** The flat colours of what has none of its own in its file. The board and its parts keep KiCad's. */
+/** The flat colours of what has none of its own in its file. The boards and their parts keep KiCad's. */
 export const PALETTE = {
-  light: { shell: '#E9ECEE', floor: '#C3CACE', wing: '#F8F9F9', load: '#F5C400', edge: '#1E2427', lines: '#4F5D65' },
-  dark: { shell: '#59656B', floor: '#4A555B', wing: '#6B777E', load: '#F5C400', edge: '#E6EAEC', lines: '#A9B5BB' }
+  light: { shell: '#E9ECEE', wing: '#F8F9F9', chassis: '#AEB7BC', tyres: '#2E3438', rims: '#D3D8DB', bought: '#7E8B93', mast: '#1E2427', load: '#F5C400', edge: '#1E2427', lines: '#4F5D65' },
+  dark: { shell: '#59656B', wing: '#6B777E', chassis: '#3F4A50', tyres: '#1D2225', rims: '#87939A', bought: '#4C5960', mast: '#D9DFE2', load: '#F5C400', edge: '#E6EAEC', lines: '#A9B5BB' }
 }
 
 /** Where a group is, how solid it is and whether the camera sees it, in a view that says nothing of it. */
@@ -19,7 +21,12 @@ const AT_HOME = {}
 const UNSEEN = { stress: 0, bent: 0, load: 0, pressure: 0, lines: 0 }
 
 /** Where the hand lifts the wing, on its underside in the project's frame: where the load's arrow points. */
-export const LIFT_AT = [-104, 0, 78.1]
+export const LIFT_AT = [-58, 0, 81.8]
+
+/** What a view hides and moves away, all but the study it shows. */
+const CAR = ['shell', 'wing', 'chassis', 'tyres', 'rims', 'bought', 'mast', 'board', 'parts', 'radio', 'lights']
+const none = (groups) => Object.fromEntries(groups.map((group) => [group, 0]))
+const all = (groups, move) => Object.fromEntries(groups.map((group) => [group, move]))
 
 /**
  * One view for each chapter of the home page. `az` and `el` are the camera's angles in degrees, `at` what it looks at,
@@ -27,13 +34,22 @@ export const LIFT_AT = [-104, 0, 78.1]
  * the side the words are not on. `move` takes groups apart and `fade` says how solid each is.
  */
 export const VIEWS = {
-  whole: { az: -58, el: 20, at: [-10, 0, 44], span: 340, shift: 0.22, move: {}, fade: {} },
-  torno: { az: -62, el: 18, at: [-8, 0, 72], span: 390, shift: 0.21, move: { shell: [0, 0, 78], wing: [-26, 0, 106], board: [0, 0, 26], parts: [0, 0, 26] }, fade: { board: 0.14, parts: 0.14 } },
-  pino: { az: -90, el: 62, at: [-20, -4, 50], span: 92, shift: -0.18, move: { shell: [0, 0, 190], wing: [0, 0, 220], board: [0, 0, 30], parts: [0, 0, 30], floor: [0, 0, -12] }, fade: { shell: 0, wing: 0, floor: 0 } },
-  link: { az: -62, el: 34, at: [8, 0, 36], span: 330, shift: 0.22, move: {}, fade: { shell: 0.14, wing: 0.14 } },
-  tunel: { az: -52, el: 16, at: [-20, 0, 46], span: 340, shift: -0.22, move: {}, fade: { shell: 0, floor: 0, wing: 0, board: 0, parts: 0, pressure: 1, lines: 1 } },
-  limite: { az: -66, el: -18, at: [-104, 0, 70], span: 120, shift: 0.19, move: { shell: [0, 0, -170], floor: [0, 0, -170], board: [0, 0, -170], parts: [0, 0, -170] }, fade: { shell: 0, floor: 0, board: 0, parts: 0, wing: 0, stress: 1, bent: 0.34, load: 1 } },
-  done: { az: -45, el: 30, at: [0, 0, 40], span: 620, shift: 0, move: {}, fade: { shell: 0, floor: 0, wing: 0, board: 0, parts: 0 } }
+  whole: { az: -58, el: 20, at: [0, 0, 52], span: 330, shift: 0.22, move: {}, fade: {} },
+  torno: { az: -62, el: 36, at: [0, 0, 66], span: 380, shift: 0.21, move: { shell: [0, 0, 84], wing: [0, 0, 104] }, fade: {} },
+  pino: {
+    az: -90,
+    el: 62,
+    at: [-10, -29, 30],
+    span: 150,
+    shift: -0.18,
+    // The two small boards in a column to the left of the controller: the radio over the light bar.
+    move: { radio: [-94, -21, 14], lights: [-149, -44, 7], board: [0, 0, 14], parts: [0, 0, 14], ...all(['shell', 'wing', 'mast'], [0, 0, 220]) },
+    fade: none(['shell', 'wing', 'chassis', 'tyres', 'rims', 'bought', 'mast'])
+  },
+  link: { az: -62, el: 30, at: [20, 0, 50], span: 330, shift: 0.22, move: {}, fade: { shell: 0.14, wing: 0.14 } },
+  tunel: { az: -52, el: 16, at: [-10, 0, 44], span: 400, shift: -0.15, move: {}, fade: { ...none(CAR), pressure: 1, lines: 1 } },
+  limite: { az: -66, el: -18, at: [-75, 0, 72], span: 160, shift: 0.23, move: all(CAR.filter((group) => group !== 'wing'), [0, 0, -170]), fade: { ...none(CAR), stress: 1, bent: 0.34, load: 1 } },
+  done: { az: -45, el: 30, at: [0, 0, 40], span: 620, shift: 0, move: {}, fade: none(CAR) }
 }
 
 /** The chapters that have a still picture of their own, for a page with no live drawing. */

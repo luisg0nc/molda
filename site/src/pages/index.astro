@@ -32,7 +32,8 @@ const icons = import.meta.glob('../../../toolkits/{torno,pino,limite,tunel}/icon
 const icon = (id: string) => icons[`../../../toolkits/${id}/icons/${id}.svg`]
 
 const { model, flow, strength } = made
-const link = made.checks.find((check) => check.id === model.linkCheck)
+const [link, ...others] = model.linkChecks.map((id: string) => made.checks.find((check) => check.id === id))
+const othersPass = others.every((check) => check.state === 'passing')
 const tags = tagsOf(made)
 /** A legend's bar: limite's ramp says where each stop is, and tunel's stops are evenly apart. */
 const gradient = (stops: { at: number; colour: string }[]) => `linear-gradient(90deg, ${stops.map((stop) => `${stop.colour} ${stop.at * 100}%`).join(', ')})`
@@ -55,29 +56,29 @@ const lift = strength.forceN[2]
 
   <main id="main">
     <section class="chapter first" data-view="whole">
-      <Still view="whole" first alt="The demo car drawn as a technical drawing: a printed body with a rear wing on two uprights." />
+      <Still view="whole" first alt="The demo car drawn as a technical drawing: a buggy with a printed shell, four wheels, a rear wing with end plates and an antenna on a mast." />
       <div class="copy">
         <h1>Things made of parts that have to fit</h1>
-        <p>MOLDA is a workbench where Claude Code builds a car's body, the board inside it and its wing, in one project. Then it checks that they fit, how the air flows round them and what load they take.</p>
+        <p>MOLDA is a workbench where Claude Code builds a car's shell, chassis, wheels and wing, and the three boards inside it, in one project. Then it checks that they fit, how the air flows round them and what load they take.</p>
         <p class="act"><a class="btn primary" href="/install/">Install MOLDA</a> <a class="btn" href="/#how-it-works">How it works</a></p>
-        <p class="fine">The model is a <a href={`${REPOSITORY}/tree/main/site/demo/rc-car`}>demo project</a>, built by MOLDA's own toolkits. Its board isn't routed, nobody has made the car, and its flow study ran on a quick mesh.</p>
+        <p class="fine">The model is a <a href={`${REPOSITORY}/tree/main/site/demo/rc-car`}>demo project</a>, built by MOLDA's own toolkits. Its boards aren't routed, nobody has made the car, and its flow study ran on a quick mesh.</p>
       </div>
       <p class="cue">Scroll to take it apart</p>
     </section>
 
     <section class="chapter" data-view="torno">
-      <Still view="torno" alt="The car taken apart: the shell lifted off, the wing above it, and the floor with a see-through board on its posts." />
+      <Still view="torno" alt="The car taken apart: the shell and the wing lifted off the chassis, with the boards, the battery, the motor and the steering servo in place." />
       <div class="copy">
         <Icon src={icon('torno')} />
         <h2><Line toolkit="torno" /></h2>
         <p>A part is a Python model written with build123d. MOLDA builds it each time it's saved, draws the last good build and keeps that build's sources in your project.</p>
-        <p>Claude measures the result before it hands it back. You point at a face, and your next message says which one.</p>
+        <p>Bought parts such as the battery, the motor and the servo are drawn in place and never printed. Claude measures the result before it hands it back.</p>
         <p><a href="/torno/">The torno chapter</a></p>
       </div>
     </section>
 
     <section class="chapter right" data-view="pino">
-      <Still view="pino" alt="The controller board from above: an ESP32-C3 module, a regulator and the connectors for the battery, the motor and the servo." />
+      <Still view="pino" alt="The car's three boards from above: the controller with its ESP32-C3 module, the radio with a socket for the antenna, and the light bar with two white LEDs." />
       <div class="copy">
         <Icon src={icon('pino')} />
         <h2><Line toolkit="pino" /></h2>
@@ -88,18 +89,19 @@ const lift = strength.forceN[2]
     </section>
 
     <section class="chapter" data-view="link">
-      <Still view="link" alt="The board on its posts inside the body, seen through the shell and the wing." />
+      <Still view="link" alt="The car seen through its shell: the antenna's mast rises from the chassis, beside the radio, through a hole in the shell." />
       <div class="copy">
         <h2>A link checks that they fit</h2>
-        <p>Say what one item does to another: the board sits in the body. A requirement on that link is checked again after each good build of either side.</p>
-        <p>This is the demo's:</p>
+        <p>Say what one item does to another: the chassis carries the antenna's mast through the shell. A requirement on that link is checked again after each good build of either side.</p>
+        <p>This is one of the demo's:</p>
         <blockquote>{link.requirement}</blockquote>
         <p class="verdict"><i class:list={['dot', link.state === 'passing' ? 'ok' : 'fail']} aria-hidden="true"></i> {link.verdict}</p>
+        <p>{othersPass ? `Its other ${others.length} link checks, one for each board's fit, pass too.` : `Not all of its other ${others.length} link checks pass.`}</p>
       </div>
     </section>
 
     <section class="chapter right" data-view="tunel">
-      <Still view="tunel" alt="The car coloured by the pressure of the air on it, with lines that show where the air goes." />
+      <Still view="tunel" alt="The car's shell, wing and wheels coloured by the pressure of the air on them, with lines that show where the air goes." />
       <div class="copy">
         <Icon src={icon('tunel')} />
         <h2><Line toolkit="tunel" /></h2>
@@ -110,7 +112,7 @@ const lift = strength.forceN[2]
           <span>{model.pressure.low.toFixed(2)}</span><span>{model.pressure.high}</span>
         </div>
         <p>At {Math.round(flow.speedMs * 3.6)} km/h the car has {flow.total.dragN} N of drag, a drag coefficient of {flow.total.cd.toFixed(2)}, and its wing pushes the tail down with {wing.downforceN} N. It {flow.settled} on {flow.cells.toLocaleString('en')} cells.</p>
-        <p class="fine">A quick mesh is for comparing designs, and its drag runs high. The <a href="/tunel/">tunel chapter</a> says how far to trust it.</p>
+        <p class="fine">The wheels stand still on a moving road, and the chassis under the shell is left out. A quick mesh is for comparing designs, and its drag runs high. The <a href="/tunel/">tunel chapter</a> says how far to trust it.</p>
       </div>
     </section>
 
@@ -125,7 +127,7 @@ const lift = strength.forceN[2]
           <div style={`background: ${stressRamp}`}></div>
           <span>0</span><span>{model.stress.misesMpa} MPa</span>
         </div>
-        <p>A hand lifts the car by its wing: {lift} N, three times a 600 g car. It holds with a factor of {strength.factor} where it needs {strength.needs}, and bends {strength.bendsMm.toFixed(3)} mm, drawn {model.stress.drawnTimes} times larger.</p>
+        <p>A hand lifts the car by its wing: {lift} N, three times a 500 g car. It holds with a factor of {strength.factor} where it needs {strength.needs}, and bends {strength.bendsMm.toFixed(3)} mm, drawn {model.stress.drawnTimes} times larger.</p>
         <p class="fine">A printed part's result is an estimate, from typical strengths for the material and not from your printer. The <a href="/limite/">limite chapter</a> says how far to trust it.</p>
       </div>
     </section>

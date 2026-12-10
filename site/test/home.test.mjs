@@ -23,7 +23,7 @@ test('each toolkit has its line, which reads whole', () => {
 
 test('the home page quotes the car’s checks as MOLDA said them', () => {
   const home = words(read('index.html'))
-  const link = car.checks.find((check) => check.id === car.model.linkCheck)
+  const link = car.checks.find((check) => check.id === car.model.linkChecks[0])
   assert(home.includes(link.requirement), 'the requirement')
   assert(home.includes(link.verdict), 'its verdict')
   assert(home.includes(`factor of ${car.strength.factor} where it needs ${car.strength.needs}`), "the study's factor")
@@ -35,8 +35,8 @@ test('the home page quotes the car’s checks as MOLDA said them', () => {
 test('the study’s load is what its note says, and the page says the same of it', () => {
   const home = words(read('index.html'))
   assert.deepEqual(car.strength.forceN, study.loads[0].force_n)
-  for (const said of ['600 g', '3 times', `${car.strength.forceN[2]} N`]) assert(study.note.includes(said), `the note does not say ${said}`)
-  assert(home.includes('three times a 600 g car'), 'the weight and the margin')
+  for (const said of ['500 g', '3 times', `${car.strength.forceN[2]} N`]) assert(study.note.includes(said), `the note does not say ${said}`)
+  assert(home.includes('three times a 500 g car'), 'the weight and the margin')
 })
 
 test('the home page quotes the flow study as MOLDA said it', () => {
@@ -48,6 +48,7 @@ test('the home page quotes the flow study as MOLDA said it', () => {
   assert(home.includes(`${flow.cells.toLocaleString('en')} cells`), 'the cells')
   assert(home.includes(`It ${flow.settled} on`), 'how well it settled')
   assert(/quick mesh/.test(home) && home.includes('how far to trust it'), 'a quick mesh, and how far to trust it')
+  assert(home.includes('The wheels stand still'), 'that the wheels do not turn in it')
 })
 
 test('how it works reads from the first sentence to the last with no script', () => {

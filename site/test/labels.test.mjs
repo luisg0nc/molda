@@ -144,7 +144,7 @@ for (const { width, height, words } of SIZES) {
           const run = Math.abs(one.path.at(-2)[0] - labels[i].x)
           assert(run <= (model.right - model.left) * 0.6, `${name} at ${width}: "${tags[i].name}" runs ${Math.round(run)} px across a model ${Math.round(model.right - model.left)} px wide`)
         })
-        if (name === 'whole') assert.deepEqual(found.sides, ['right', 'left'], 'the body by the right, the wing by the left, toward the words')
+        if (name === 'whole') assert.deepEqual(found.sides, ['right', 'left', 'right'], 'the body and the antenna by the right, the wing by the left, toward the words')
         // The sway moves no label to the other side.
         if (sides) assert.deepEqual(found.sides, sides)
         sides = found.sides
