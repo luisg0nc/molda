@@ -1,6 +1,7 @@
 // `writeItemFiles`: Go back's write into an item's folder, all of it or none. A rename or a link is made to fail where a
 // test says, as a file system does.
 
+import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
@@ -9,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectInfo } from '../shared/project'
 
 /** Which rename fails, by the end of where it goes to; and whether hard links are refused, as some file systems do. */
-const fails = vi.hoisted(() => ({ renameTo: null as string | null, links: false }))
+const fails = vi.hoisted(() => ({ renameTo: null as string | null, links: false, beforeLink: null as ((to: string) => void) | null }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
   return {
@@ -23,13 +24,15 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       return actual.rename(from, to)
     }) as typeof actual.rename,
     link: (async (from: string, to: string) => {
+      // What happens in the moment before a link, such as an editor's save.
+      fails.beforeLink?.(String(to))
       if (fails.links) throw Object.assign(new Error('not permitted'), { code: 'EPERM' })
       return actual.link(from, to)
     }) as typeof actual.link
   }
 })
 
-import { writeItemFiles } from './own'
+import { ChangedMeanwhile, writeItemFiles } from './own'
 
 let temp: string
 let project: ProjectInfo
@@ -51,6 +54,7 @@ const tree = (dir = item.dir): Record<string, string> =>
 beforeEach(() => {
   fails.renameTo = null
   fails.links = false
+  fails.beforeLink = null
   temp = mkdtempSync(join(realpathSync(tmpdir()), 'molda-items-write-'))
   project = { id: 'p0123456789ab', dir: join(temp, 'lid'), name: 'lid' }
   item = { id: 'box', toolkit: 'example', kind: 'note', dir: join(project.dir, 'box') }
@@ -163,5 +167,56 @@ describe('writeItemFiles', () => {
     rmSync(item.dir, { recursive: true })
     await expect(writeItemFiles(project, item, { 'a.md': bytes('a') }, [])).rejects.toThrow('is not a folder')
     expect(existsSync(item.dir)).toBe(false)
+  })
+})
+
+describe('writeItemFiles held to the bytes a file has as it is replaced', () => {
+  const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
+  const ours = (): string[] => (readdirSync(item.dir, { recursive: true }) as string[]).filter((name) => name.includes('molda-back'))
+
+  it('writes the file whole when it still has them, and leaves nothing of its own', async () => {
+    await writeItemFiles(project, item, { 'a.md': bytes('a then') }, [], { 'a.md': sha('a now') })
+    expect(tree()).toMatchObject({ 'a.md': 'a then', 'b.md': 'b now' })
+    expect(ours()).toEqual([])
+  })
+
+  it('refuses, writing nothing, when it has others or is not there', async () => {
+    await expect(writeItemFiles(project, item, { 'a.md': bytes('a then') }, [], { 'a.md': sha('a before') })).rejects.toThrow(ChangedMeanwhile)
+    await expect(writeItemFiles(project, item, { 'new.md': bytes('n') }, [], { 'new.md': sha('') })).rejects.toThrow(ChangedMeanwhile)
+    expect(tree()).toEqual({ 'a.md': 'a now', 'b.md': 'b now', 'gone.md': 'gone now', 'notes.txt': 'mine' })
+  })
+
+  it('a save that lands after the file was judged stays where it landed, and nothing is written', async () => {
+    // Between the file's going aside and the new one's link: the new one would write over it, and is refused.
+    fails.beforeLink = (to) => {
+      if (to.endsWith('/a.md')) writeFileSync(join(item.dir, 'a.md'), 'a saved')
+      fails.beforeLink = null
+    }
+    await expect(writeItemFiles(project, item, { 'a.md': bytes('a then') }, [], { 'a.md': sha('a now') })).rejects.toThrow(
+      'a.md changed while it was being written: nothing is written. These could not be put back'
+    )
+    expect(readFileSync(join(item.dir, 'a.md'), 'utf8')).toBe('a saved')
+    // What stood there before the save is kept beside it, and named, rather than lost.
+    expect(ours().map((name) => readFileSync(join(item.dir, name), 'utf8'))).toEqual(['a now'])
+  })
+
+  it('a save that landed just before the file went aside is put back, and nothing is written', async () => {
+    // Saved after the caller looked and before the write: what goes aside is the save, which is judged and put back.
+    const looked = sha('a now')
+    writeFileSync(join(item.dir, 'a.md'), 'a saved')
+    await expect(writeItemFiles(project, item, { 'a.md': bytes('a then') }, [], { 'a.md': looked })).rejects.toThrow(ChangedMeanwhile)
+    expect(readFileSync(join(item.dir, 'a.md'), 'utf8')).toBe('a saved')
+    expect(ours()).toEqual([])
+  })
+
+  it('puts the file back where a later file of the same write fails, and on a file system with no hard links', async () => {
+    fails.links = true
+    fails.renameTo = '/b.md'
+    await expect(writeItemFiles(project, item, { 'a.md': bytes('a then'), 'b.md': bytes('b then') }, [], { 'a.md': sha('a now') })).rejects.toThrow('no space left')
+    expect(tree()).toEqual({ 'a.md': 'a now', 'b.md': 'b now', 'gone.md': 'gone now', 'notes.txt': 'mine' })
+    fails.links = true
+    await writeItemFiles(project, item, { 'a.md': bytes('a then') }, [], { 'a.md': sha('a now') })
+    expect(readFileSync(join(item.dir, 'a.md'), 'utf8')).toBe('a then')
+    expect(ours()).toEqual([])
   })
 })

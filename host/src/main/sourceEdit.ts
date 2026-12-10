@@ -13,7 +13,7 @@ import type { Builds } from './builds'
 import { keepBytes } from './builds/history'
 import { bytesOf, hashOf, MAX_SOURCE_BYTES, readSources, type SharedRead, sourceMatcher, type Sources } from './builds/sources'
 import { MOST_TOLD, standingAt } from './goBack'
-import { isItemPath, writeItemFiles } from './own'
+import { ChangedMeanwhile, isItemPath, writeItemFiles } from './own'
 
 const MiB = 1024 * 1024
 const SHA256 = /^[0-9a-f]{64}$/
@@ -128,14 +128,13 @@ export class SourceEdits {
         } catch (e) {
           throw new Error(`${path} as it is now could not be kept in the history, so MOLDA could not give it back: nothing is written (${said(e)})`)
         }
-        // Looked at once more, as near the write as can be.
-        const last = await bytesOf(join(item.dir, path)).catch(() => null)
-        if (!last || hashOf(last) !== was) throw new Error(changedWords(path))
         const late = this.busy(project, item, kind, name)
         if (late !== null) throw new Error(late)
+        // Held to `was` in the write itself, so that a save that lands at any moment before it is never written over.
         try {
-          await writeItemFiles(project, item, { [path]: bytes }, [])
+          await writeItemFiles(project, item, { [path]: bytes }, [], { [path]: was })
         } catch (e) {
+          if (e instanceof ChangedMeanwhile) throw new Error(changedWords(path))
           throw new Error(`Nothing was written: ${said(e)}`)
         }
         const sha256 = hashOf(bytes)

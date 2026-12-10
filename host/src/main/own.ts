@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { constants, lstatSync, mkdirSync, type Stats } from 'node:fs'
 import { copyFile, link, lstat, mkdir, open, readdir, rename, rm, rmdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -188,6 +188,33 @@ async function clearLeft(dir: string): Promise<void> {
   }
 }
 
+/** A file `writeItemFiles` was to write over did not have the bytes it was told, or was not there: nothing is written. */
+export class ChangedMeanwhile extends Error {
+  constructor(readonly path: string) {
+    super(`${path} changed while it was being written: nothing is written`)
+  }
+}
+
+/** Whether a file, a plain one, has the bytes of this SHA-256. */
+async function holds(path: string, sha256: string): Promise<boolean> {
+  if (!(await lstat(path)).isFile()) return false
+  const hash = createHash('sha256')
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
+  try {
+    for await (const chunk of file.createReadStream({ autoClose: false })) hash.update(chunk as Buffer)
+  } finally {
+    await file.close()
+  }
+  return hash.digest('hex') === sha256
+}
+
+/** Puts a file at `target` under a second name, over nothing; a copy where the file system has no such thing. */
+const placeNew = (from: string, target: string): Promise<void> =>
+  link(from, target).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === 'EEXIST') throw e
+    return copyFile(from, target, constants.COPYFILE_EXCL)
+  })
+
 /**
  * Writes and removes files of an item's folder, all of it or nothing: what Go back does. No link is followed on the way,
  * and the item's folder is not made. Each file is first written whole beside its place, as
@@ -195,8 +222,19 @@ async function clearLeft(dir: string): Promise<void> {
  * renames takes the temporary files away, and nothing was written. One after them puts every file back as it was, from
  * a second name each old file was given meanwhile, and rejects. What an earlier write left behind goes first
  * (`clearLeft`): whoever writes sees to it that no other write of the item runs.
+ *
+ * `over` holds a file written to the bytes it must have as it is replaced, by their SHA-256: what stands there is renamed
+ * aside in one step and only then judged, and the new file is put in place by a link, which writes over nothing. So a
+ * save that lands at any moment before is found, or stays where it landed, and nothing is written: it rejects with
+ * `ChangedMeanwhile`.
  */
-export async function writeItemFiles(project: ProjectInfo, item: ItemInfo, write: Record<string, Uint8Array>, remove: string[]): Promise<void> {
+export async function writeItemFiles(
+  project: ProjectInfo,
+  item: ItemInfo,
+  write: Record<string, Uint8Array>,
+  remove: string[],
+  over: Record<string, string> = {}
+): Promise<void> {
   const root = join(project.dir, item.id)
   if (!ITEM_ID.test(item.id) || item.dir !== root) throw new Error(`${item.dir} is not the folder of ${item.id}.`)
   const wrong = [...Object.keys(write), ...remove].find((path) => !isItemPath(path))
@@ -238,13 +276,17 @@ export async function writeItemFiles(project: ProjectInfo, item: ItemInfo, write
     return { target, name: names[names.length - 1], standing }
   }
 
-  const staged: Array<{ temp: string; target: string; name: string; replaces: boolean }> = []
+  const staged: Array<{ path: string; temp: string; target: string; name: string; replaces: boolean }> = []
   const removals: Array<{ target: string; name: string }> = []
-  /** What has been renamed, in order: where it went, and the second name of what stood there, if anything did. */
-  const done: Array<{ target: string; old: string | null }> = []
+  /**
+   * What has been renamed, in order: where it went, and the second name of what stood there, if anything did. `placed`
+   * is false while what stood there is aside and nothing of ours is in its place, which only a write held to `over` is.
+   */
+  const done: Array<{ target: string; old: string | null; placed?: boolean }> = []
   try {
     for (const [path, bytes] of Object.entries(write)) {
       const { target, name, standing } = await placeOf(path, true)
+      if (over[path] !== undefined && !standing) throw new ChangedMeanwhile(path)
       const temp = nameBeside(target, name)
       const file = await open(temp, 'wx')
       try {
@@ -254,14 +296,29 @@ export async function writeItemFiles(project: ProjectInfo, item: ItemInfo, write
       } finally {
         await file.close()
       }
-      staged.push({ temp, target, name, replaces: standing !== null })
+      staged.push({ path, temp, target, name, replaces: standing !== null })
     }
     for (const path of remove) {
       const { target, name, standing } = await placeOf(path, false)
       if (standing) removals.push({ target, name })
     }
 
-    for (const { temp, target, name, replaces } of staged) {
+    for (const { path, temp, target, name, replaces } of staged) {
+      const want = over[path]
+      if (want !== undefined) {
+        const old = nameBeside(target, name)
+        await rename(target, old).catch((e: NodeJS.ErrnoException) => {
+          throw e.code === 'ENOENT' ? new ChangedMeanwhile(path) : e
+        })
+        const entry = { target, old, placed: false }
+        done.push(entry)
+        if (!(await holds(old, want))) throw new ChangedMeanwhile(path)
+        await placeNew(temp, target).catch((e: NodeJS.ErrnoException) => {
+          throw e.code === 'EEXIST' ? new ChangedMeanwhile(path) : e
+        })
+        entry.placed = true
+        continue
+      }
       let old: string | null = null
       if (replaces) {
         old = nameBeside(target, name)
@@ -278,9 +335,11 @@ export async function writeItemFiles(project: ProjectInfo, item: ItemInfo, write
     }
   } catch (e) {
     const stuck: string[] = []
-    for (const { target, old } of done.reverse()) {
+    for (const { target, old, placed } of done.reverse()) {
       try {
         if (old === null) await rm(target)
+        // Over nothing: a save that landed in its place since stays, and this one is said.
+        else if (placed === false) await placeNew(old, target)
         else await rename(old, target)
       } catch {
         // The old file stays under its second name, which is said.
@@ -291,6 +350,7 @@ export async function writeItemFiles(project: ProjectInfo, item: ItemInfo, write
     for (const path of beside) await rm(path, { force: true }).catch(() => {})
     for (const folder of made.reverse()) await rmdir(folder).catch(() => {})
     if (stuck.length === 0) throw e
+    // A save it could not put back may have been the person's: its file is kept, and named.
     throw new Error(`${(e as Error).message}. These could not be put back: ${stuck.join(', ')}.`)
   }
   // Done: what is left beside are the second names of the old files.
