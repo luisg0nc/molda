@@ -101,7 +101,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await parts.engines.disposeAll()
-  await rm(root, { recursive: true, force: true })
+  // A container that was just ended may still be writing its state here.
+  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 })
 
 const echo = (run: ToolDef['run'] = (input) => ({ text: `You said: ${(input as { text: string }).text}` })): ToolDef => ({

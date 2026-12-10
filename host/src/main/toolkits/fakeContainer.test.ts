@@ -20,7 +20,8 @@ beforeEach(() => {
 afterEach(() => {
   for (const child of started) if (child.exitCode === null) child.kill('SIGKILL')
   for (const name of Object.keys(read().containers ?? {})) call(['kill', name])
-  rmSync(folder, { recursive: true, force: true })
+  // A container that was just ended may still be writing its state here.
+  rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 })
 
 interface Book {
