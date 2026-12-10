@@ -84,7 +84,8 @@ afterEach(async () => {
       process.kill(-pid, 'SIGKILL')
     } catch {}
   }
-  await rm(root, { recursive: true, force: true })
+  // A kill sent as a quit sends it is waited for by nobody, and its stand-in may still write its state here.
+  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 })
 
 // An engine: says where it is and what it sees, echoes its input, and leaves when its input ends unless it is deaf.
