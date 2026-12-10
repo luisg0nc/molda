@@ -528,9 +528,18 @@ export class Engines {
     // Made by the person here, so that no runtime makes one as root.
     if (places.project !== null) makeOwn(places.project, '.molda', owner)
     mkdirSync(places.previews, { recursive: true })
+    // The shelf's own folder, made empty where it is not yet, so that what is put on it later is seen.
+    let shelf = places.shelf
+    if (shelf !== null) {
+      try {
+        mkdirSync(shelf, { recursive: true })
+      } catch {
+        shelf = null
+      }
+    }
     const containerHome = join(places.cache, CONTAINER_HOME)
     mkdirSync(containerHome, { recursive: true })
-    const mounts = mountsFor({ ...places, toolkitDir, toolkitId: owner }, spec.reads, spec.writes)
+    const mounts = mountsFor({ ...places, shelf, toolkitDir, toolkitId: owner }, spec.reads, spec.writes)
     if (mounts.some(({ path }) => path.includes(':'))) throw new Error("a folder the engine's container needs has a colon in its path, which no mount can name")
     const workdir = spec.cwd ?? toolkitDir
     if (!mounts.some(({ path }) => isUnder(path, workdir))) throw new Error("the engine's cwd is in no folder its container is given")
@@ -582,6 +591,16 @@ export class Engines {
     } catch {
       // Nothing more can be done for it now: the next start's sweep removes it.
     }
+  }
+
+  /**
+   * Ends the containers that mount no project or another than the one in `dir`, which has just opened: a container's
+   * mounts are fixed when it starts, so such an engine would not see it. The toolkit starts a new one when it next asks.
+   */
+  async projectOpened(dir: string): Promise<void> {
+    const blind = [...this.mounting].filter(([, project]) => project !== dir).map(([running]) => running)
+    for (const running of blind) for (const owned of this.running.values()) owned.delete(running)
+    await Promise.all(blind.map((running) => running.dispose()))
   }
 
   /** Ends the containers that mount the project in `dir`: one is started for the project that is open. */

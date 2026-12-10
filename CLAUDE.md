@@ -319,9 +319,9 @@ the folder holds says nothing.
 **Where engines run** (`engineChoice.ts`, SDK 1.2). `engineIn` in `config.json` (`{ <id>: 'container' }`, this
 computer's, absent for native) is the person's choice in the Toolkits room, offered only where the manifest has an
 image for this platform, and refused in words with no Docker or Podman. A change while a build of the toolkit runs is
-refused with the items that build, the room asks, and the yes stops them; then the config is saved, the toolkit's
-engines end, its readiness runs again and nothing starts. MOLDA never switches by itself. `ToolkitState.engine` tells
-the room. A readiness check's `how` is folded under it with commands to copy, which MOLDA never runs.
+refused with the items that build, the room asks, and the yes stops them (`Builds.stopToolkit`, any kind, running or
+waiting, with no record); then the config is saved, the toolkit's engines end, its readiness runs again and nothing
+starts. MOLDA never switches by itself. `ToolkitState.engine` tells the room. A readiness check's `how` is folded under it with commands to copy, which MOLDA never runs.
 
 **Loader** (`loader.ts`).
 - An id is one toolkit's, chosen by `chooseOne` (`locate.ts`): of the folders whose `sdk` range this host satisfies, the
@@ -626,7 +626,8 @@ newest good ones as they change, a side of Compare its side's, a picture's the n
   `/opt/venv/bin/python -m`, `environment()` is the image (`image inspect`: here for this platform, and its label
   `me.luisg.molda.lock` the SHA-256 of the project's `uv.lock`), and `sync` is the one pull, after which
   `<envs>/<id>/molda-container.json` names the project. `dispose` kills by name in place of the SIGKILL, `killAll` fires
-  a kill by name for each, a project's close ends the containers that mount it (`projectClosed`), and a start where any
+  a kill by name for each, a project's close ends the containers that mount it (`projectClosed`) and an open those that
+  mount none or another (`projectOpened`), the shelf's folder is made before it is mounted, and a start where any
   `engineIn` is set removes the containers of another run's label (`sweep`, 10 s). A build's record line says `where`
   (`native` or `container:<12 hex>`), and its row says "in a container" where it differs from the newest good build.
   A container is no sandbox, and the docs say so.

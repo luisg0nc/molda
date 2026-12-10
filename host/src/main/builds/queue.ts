@@ -407,6 +407,25 @@ export class ItemQueue {
     return run.number
   }
 
+  /**
+   * Stops the build that runs or is on its way, of any kind, as `cancel` does a long one's: it leaves nothing, and no
+   * build follows it until a change, a new build of what it reads or a request. For a change of where the toolkit's
+   * engines run, which the build that runs would not survive.
+   */
+  stop(): void {
+    clearTimeout(this.settling)
+    this.settling = undefined
+    this.asking = undefined
+    this.due = false
+    this.why = undefined
+    this.stopped = true
+    this.deps.turns.leave(this)
+    this.cancelled = null
+    this.abort()
+    this.release(this.past.splice(0))
+    this.tell()
+  }
+
   /** How the item stands. A change of what it answers is told (`tell`), one of the loaded toolkit's version too. */
   state(): BuildState {
     const older = this.builtWith()

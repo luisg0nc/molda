@@ -2137,7 +2137,7 @@ The person chooses where your engines run, for each toolkit and on each computer
 computer" or "In a container". MOLDA keeps the choice in its `config.json`, never in a project. The choice is only there
 when the manifest has a digest for this computer's platform, and "In a container" can only be chosen when Docker or
 Podman is found. A change ends your engines, as a release does, and runs your readiness checks again. It starts
-nothing. If a build of your toolkit is running, the room asks first, and a yes cancels it. MOLDA never switches from one
+nothing. If a build of your toolkit is running or waiting, the room asks first, and a yes cancels it with no record. MOLDA never switches from one
 to the other by itself.
 
 `host.engine.where()` says which it is now, `'native'` or `'container'`. Ask it each time, in your readiness check too,
@@ -2184,9 +2184,11 @@ MOLDA mounts each of these at the same path it has outside, so no path your prot
 | The [shelf's](#shelf-entries) folder | read-only |
 
 Name anything else at the call. `python` and `start` take `reads` and `writes`, each a list of whole paths that exist,
-mounted read-only and read-write. MOLDA refuses a path with a colon, a link, the home folder and a folder that holds it.
+mounted read-only and read-write. MOLDA refuses a path with a colon or with a link anywhere on the way, the home folder
+and a folder that holds it.
 Natively the two lists do nothing. For the engine, a path outside the mounts isn't there. An engine started while a
-project is open is mounted with that project, and MOLDA ends it when the project closes. The engine has no display and
+project is open is mounted with that project, and MOLDA ends it when the project closes. One started with no project
+open ends when a project opens, so start it again when you next need it. The engine has no display and
 no GPU, and no network unless the manifest says `network`.
 
 MOLDA registers no readiness check for your toolkit. In a container your check stops asking about uv and asks about

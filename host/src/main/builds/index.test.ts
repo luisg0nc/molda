@@ -1455,6 +1455,36 @@ describe('what the window is told of builds', () => {
   })
 })
 
+describe("a toolkit's builds stopped, as a change of where its engines run does", () => {
+  test('one that runs, of a kind that is not long, leaves no record, and nothing builds until a change', async () => {
+    await opened('todo')
+    await save('todo')
+    await flush(SETTLE_MS)
+    const call = calls.shift()!
+    builds.stopToolkit(project.id, 'kit')
+    expect(call.signal.aborted).toBe(true)
+    expect(builds.underWay(project.id)).toEqual([])
+    await call.end()
+    await flush(60_000)
+    expect(calls).toEqual([])
+    expect(numbers()).toEqual([1])
+    await save('todo')
+    await flush(SETTLE_MS)
+    expect(calls.map((one) => one.number)).toEqual([2])
+  })
+
+  test('one on its way does not start, and another toolkit or project is not touched', async () => {
+    await opened('todo')
+    await save('todo')
+    builds.stopToolkit(project.id, 'other')
+    builds.stopToolkit('another-project', 'kit')
+    builds.stopToolkit(project.id, 'kit')
+    await flush(60_000)
+    expect(calls).toEqual([])
+    expect(numbers()).toEqual([1])
+  })
+})
+
 describe("a long build's progress and the person's Cancel", () => {
   let say: (line: string, fraction?: number) => void
 

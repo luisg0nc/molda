@@ -186,6 +186,19 @@ export class Builds {
     }
   }
 
+  /**
+   * Stops every build of the toolkit's items in the project that runs or is on its way, of any kind, with no record,
+   * and none builds again until a change, a new build of what it reads or a request: the person's yes to a change of
+   * where the toolkit's engines run. Nothing for a project that is not the one that builds.
+   */
+  stopToolkit(projectId: string, toolkit: string): void {
+    const running = this.running
+    if (running?.project.id !== projectId) return
+    for (const { item } of this.builders(running.project)) {
+      if (item.toolkit === toolkit) running.queues.get(item.id)?.stop()
+    }
+  }
+
   /** Told of each build the person cancels. */
   onCancel(fn: (projectId: string, item: string, number: number) => void): () => void {
     this.cancelListeners.add(fn)

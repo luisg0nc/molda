@@ -118,7 +118,17 @@ describe('handedProblem: what reads and writes may name', () => {
   writeFileSync(join(home, 'Downloads', 'scan.stl'), 'solid')
   symlinkSync('/etc', join(root, 'out'))
   writeFileSync(join(root, 'a:b'), '')
+  // A link earlier in the path, to the home folder: the path's last name is no link.
+  symlinkSync(home, join(root, 'tohome'))
+  // A home that is reached by a link, as where /home is one: the home is named by its linked path.
+  const linkedHome = join(root, 'linked-home')
+  symlinkSync(home, linkedHome)
   afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+  test('the home folder by its real path, where the home is named through a link, is refused', () => {
+    expect(handedProblem([home], 'reads', linkedHome)).toMatch(/reads\[0\] is the home folder or holds it/)
+    expect(handedProblem([join(home, 'Downloads')], 'reads', linkedHome)).toBeNull()
+  })
 
   test('a file or a folder that is there, under the home folder too, passes', () => {
     expect(handedProblem([join(home, 'Downloads', 'scan.stl'), join(home, 'Downloads')], 'reads', home)).toBeNull()
@@ -133,7 +143,9 @@ describe('handedProblem: what reads and writes may name', () => {
     ['the root', () => ['/'], /reads\[0\] is the home folder or holds it/],
     ['a relative path', () => ['scan.stl'], /reads\[0\] is no whole path/],
     ['a path with a colon, which no mount can name', () => [join(root, 'a:b')], /reads\[0\] has a colon/],
-    ['no list of strings', () => 'x' as unknown as string[], /reads must be a list of whole paths/]
+    ['no list of strings', () => 'x' as unknown as string[], /reads must be a list of whole paths/],
+    ['a path through a link to the home folder', () => [join(root, 'tohome', '.')], /reads\[0\] (is a link|leads through a link)/],
+    ['a file through a link earlier in its path', () => [join(root, 'tohome', 'Downloads', 'scan.stl')], /reads\[0\] leads through a link/]
   ])('refuses %s, and names no path', (_what, paths, why) => {
     const said = handedProblem(paths(), 'reads', home)
     expect(said).toMatch(why)

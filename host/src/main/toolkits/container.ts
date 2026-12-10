@@ -2,8 +2,8 @@
 // too, pure, so that it can be held whole by a test; `engine.ts` runs it.
 
 import { randomBytes } from 'node:crypto'
-import { lstatSync } from 'node:fs'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { lstatSync, realpathSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { ContainerPlatform, ToolkitManifest } from '@molda/sdk'
 
 /** What a toolkit's engine runs in on this platform: its image by digest, and what the engine may reach. */
@@ -116,12 +116,20 @@ const isUnder = (folder: string, path: string): boolean => {
 
 /**
  * What is wrong with the paths a toolkit hands its engine's container (`reads` or `writes`); null for none. Each is a
- * whole path that is there and is no link, is not the home folder or what holds it, and has no colon, which no mount
- * can name. The words name no path: the toolkit or the person gave it, and it is said by its place in the list.
+ * whole path that is there with no link on the way, is not the home folder or what holds it (by its real path too), and
+ * has no colon, which no mount can name. The words name no path: the toolkit or the person gave it, and it is said by
+ * its place in the list.
  */
 export function handedProblem(paths: unknown, field: 'reads' | 'writes', home: string): string | null {
   if (paths === undefined) return null
   if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string')) return `${field} must be a list of whole paths`
+  // The home as the disk has it, where it is named through a link (a /home that is one).
+  let realHome = home
+  try {
+    realHome = realpathSync(home)
+  } catch {
+    // No such folder: the home as named is all there is to compare.
+  }
   for (const [at, path] of (paths as string[]).entries()) {
     const which = `${field}[${at}]`
     if (!isAbsolute(path)) return `${which} is no whole path`
@@ -133,7 +141,15 @@ export function handedProblem(paths: unknown, field: 'reads' | 'writes', home: s
       return `${which} is not there, so the engine's container cannot be given it`
     }
     if (stat.isSymbolicLink()) return `${which} is a link, which would hand the container what it leads to: give the path it leads to`
-    if (isUnder(path, home)) return `${which} is the home folder or holds it, which is not handed to a container whole`
+    // A link earlier in the path is followed by the runtime as by lstat: the path must be its own real one.
+    let real: string
+    try {
+      real = realpathSync(path)
+    } catch {
+      return `${which} is not there, so the engine's container cannot be given it`
+    }
+    if (real !== resolve(path)) return `${which} leads through a link, which would hand the container what it leads to: give the path it leads to`
+    if (isUnder(real, realHome) || isUnder(path, home)) return `${which} is the home folder or holds it, which is not handed to a container whole`
   }
   return null
 }

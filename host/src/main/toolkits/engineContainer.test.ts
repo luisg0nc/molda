@@ -271,6 +271,24 @@ describe('ending a container', () => {
     expect(containers()[0]!.mounts.map((m) => m.source)).not.toContain(project)
   })
 
+  test('opening a project ends the containers that mount none or another, since a mount is fixed when it starts', async () => {
+    await seed({ images: { [REF]: {} } })
+    const blind = enginesWith({ placesFor: () => ({ project: null, cache: join(root, 'cache', 'kit'), previews: join(root, 'cache', 'previews', '.working'), shelf: null }) })
+    await hello(serve('echo', {}, blind))
+    await hello(serve())
+    await Promise.all([engines.projectOpened(project), blind.projectOpened(project)])
+    expect(containers()).toHaveLength(1)
+    expect(containers()[0]!.mounts.map((m) => m.source)).toContain(project)
+  })
+
+  test("a shelf folder that is not there yet is made before it is mounted, so the engine sees what is put on it later", async () => {
+    await seed({ images: { [REF]: {} } })
+    const shelf = join(root, 'shelf-to-be')
+    const later = enginesWith({ placesFor: () => ({ project, cache: join(root, 'cache', 'kit'), previews: join(root, 'cache', 'previews', '.working'), shelf }) })
+    await hello(serve('echo', {}, later))
+    expect(containers()[0]!.mounts.find((m) => m.source === shelf)).toMatchObject({ mode: 'ro' })
+  })
+
   test("sweep removes what an earlier run left, and none of this run's", async () => {
     await seed({ images: { [REF]: {} } })
     await hello(serve())

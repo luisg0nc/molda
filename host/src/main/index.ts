@@ -539,7 +539,7 @@ async function start(): Promise<void> {
       project: opened?.project()?.dir ?? null,
       cache: parts.cacheOf(owner),
       previews: join(isTest ? testCacheDir(dataDir) : cacheDir(), PREVIEWS, WORKING),
-      shelf: existsSync(shelf) ? shelf : null
+      shelf
     }
   }
   // What a crash or a failed exit left running, on a computer where any toolkit is set to run in a container.
@@ -915,6 +915,8 @@ async function start(): Promise<void> {
   // Not waited for: the builds of a project go on behind the window. Left projects were stopped as they closed.
   holder.onChange((project) => {
     if (!project) return
+    // A container's mounts are fixed when it starts: one started with no project, or another, does not see this one.
+    void engines.projectOpened(project.dir).catch((e: unknown) => console.error(e))
     // The checks once each item has been looked at: before that no build is known. Not for a project left meanwhile.
     void building.start(project).then(() => {
       if (holder.project()?.id !== project.id) return
@@ -1001,16 +1003,10 @@ async function start(): Promise<void> {
     endEngines: (id) => engines.disposeOwner(id),
     check: (id) => readiness.run(id),
     building: buildingWith,
+    // Of any kind, running or on its way, with no record: the engines they ran on are about to end.
     stopBuilds: (id) => {
       const project = opened?.project()
-      if (!project) return
-      for (const item of buildingWith(id)) {
-        try {
-          building.cancel(project.id, item)
-        } catch {
-          // Not a long build: it ends with the engines it ran on.
-        }
-      }
+      if (project) building.stopToolkit(project.id, id)
     },
     // The checks that run again tell the window.
     changed: () => {},
