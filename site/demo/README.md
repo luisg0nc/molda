@@ -6,44 +6,65 @@ and comes apart as you scroll, with a chapter for each toolkit. "How it works" o
 
 ## The car
 
-`rc-car/` uses all four toolkits: a radio-controlled car at about 1:18, 250 mm long. Its items are:
+`rc-car/` uses all four toolkits: a radio-controlled buggy at about 1:18, 225 mm long. Its items are:
 
-- `body` (torno): the printed shell, open at the bottom, and the floor that closes it, with four posts for the board.
-  It stands 12 mm over the road. It has no wheels.
-- `wing` (torno): a rear wing on two uprights, with a foot under each that is bolted to the body's rear deck. The
-  section is an upside-down NACA 4412, nose down by 8 degrees, cut short so its trailing edge prints.
-- `controller` (pino): the board inside the body. An ESP32-C3 module, a DRV8837 H-bridge for the motor, a 3.3 V
-  regulator, and connectors for a 2S LiPo battery, the motor, the steering servo and a serial cable.
-- `airflow` (tunel): the air round the body and the wing as they stand in the Assembly, at 15 m/s over a road that
-  moves with the air, on the quick mesh.
+- `body` (torno): the printed shell, lofted from a tub and a cab, with wheel arches, a scoop, side vents, a hole for the
+  antenna's mast and two flats on its tail for the wing's feet. It is open at the bottom and sits over the chassis.
+- `wing` (torno): a rear wing on two uprights, with an end plate at each tip and a foot under each upright that is
+  bolted to a flat on the shell's tail. The section is an upside-down NACA 4412, nose down by 8 degrees, cut short so
+  its trailing edge prints.
+- `chassis` (torno): the printed plate with its bulkheads, shock towers, bumpers and gearbox case in one piece, posts
+  for the three boards, a holder for the mast, and four printed A-arms. The battery, the motor, the steering servo,
+  the four shocks and the antenna's tube are drawn on it as bought parts (torno's references): they stand where the
+  chassis holds them, are drawn grey and are never printed. They are no items of their own, since nothing is designed
+  of them here and only the chassis says where they go.
+- `wheels` (torno): four printed wheels, each a tyre with 18 lugs and its rim in one piece, 54 mm across and 24 mm
+  wide.
+- `controller` (pino): the main board, on the chassis's deck. An ESP32-C3 module, a DRV8837 H-bridge for the motor, a
+  3.3 V regulator, and connectors for a 2S LiPo battery, the motor, the steering servo, a serial cable, the radio and
+  the lights.
+- `radio` (pino): a small board beside it with an ESP32-C3-WROOM-02U, the module with a U.FL socket for an outside
+  antenna, its power filter, a reset pull-up, a status LED and the connector to the controller. Its antenna runs up
+  the mast.
+- `lights` (pino): a light bar on the front bumper, two white 3 mm LEDs switched by a small MOSFET from the controller.
+- `airflow` (tunel): the air round the shell, the wing and the wheels as they stand in the Assembly, at 15 m/s over a
+  road that moves with the air, on the quick mesh.
 - `wing-load` (limite): the wing lifted by a hand, held at its feet.
 
-`molda.json` places them and links the board to the body, and `.molda/brief.json` holds the first words and three
-requirements, each with a check that MOLDA runs: the board fits inside the body (the host's `fits-inside`), the wing
-holds the car when a hand lifts it by the wing with a factor of at least 2 (limite), and the wing pushes the tail down
-with at least 0.4 N at 15 m/s (tunel). `made-car.json` says how each came out. In short: the board has 27.7 mm to
-spare, the wing holds with a factor of 15.9, and it makes about 0.46 N of downforce for 0.08 N of drag. The whole car
-has about 0.39 N of drag (a drag coefficient of 0.41) and 0.38 N of downforce, since the body alone lifts a little.
-The flow study nearly settled on about 457,000 cells, and its last figures move by a few thousandths from one solve to
-the next.
+`molda.json` places them and links each board to the chassis and the chassis to the shell. `.molda/brief.json` holds
+the first words and six requirements, each with a check that MOLDA runs. `made-car.json` says how each came out:
 
-The strength study's load is a hand that lifts the car by its wing, with the fingers under it: 18 N up on the wing's
-underside. That is the car's weight, taken as 600 g with its battery, times 3 for a quick lift or a shake. The shell,
-the floor and the wing are 181 cm3 of PETG, about 200 g as printed, and a 2S LiPo is about 80 g; the motor, the servo,
-the board, the wheels and the gears are assumed to make up the rest. The air's load on the wing, about 0.5 N in the
-flow study, is far under it, so the study leaves it out. The layers pull apart most where an upright meets the wing. A
-crash or a fall is not in it, and its result is an estimate, as every result for a printed part is.
+- the controller fits on the chassis's deck with at least 3 mm to spare (`fits-inside`): 5.00 mm;
+- the radio fits on the deck with at least 3 mm to spare: 3.00 mm;
+- the light bar fits on the front bumper with at least 1 mm to spare: 2.00 mm;
+- the antenna's mast lines up with the hole in the shell within 0.5 mm (`lines-up`): 0.00 mm;
+- the wing holds the car when a hand lifts it by the wing, with a factor of at least 2 (limite): 13.1;
+- at 15 m/s the wing pushes the tail down with at least 0.4 N (tunel): 0.508 N.
 
-It is a demonstration. The board isn't routed and nobody has made it. pino reports three warnings on it: KiCad's
-library has no 3D model of the XT30 socket or of the DRV8837's package, and two power symbols' words overlap on the
-schematic. Nobody has printed the body or the wing, and nothing holds the floor in the shell in the model.
+The whole car has 0.732 N of drag (a drag coefficient of 0.71) and 0.408 N of downforce, since the shell alone lifts
+0.113 N. Of the drag, 0.384 N is the wheels', 0.213 N the shell's and 0.134 N the wing's. The flow study nearly
+settled on 513,527 cells.
+
+The strength study's load is a hand that lifts the car by its wing, with the fingers under it: 15 N up on the wing's
+underside. That is the car's weight, taken as 500 g, times 3 for a quick lift or a shake. The shell, the chassis, the
+arms, the wheels and the wing are about 360 cm3 of PETG, about 300 g as printed; a 2S 1000 mAh LiPo is about 60 g, the
+motor about 50 g, and the servo, the shocks, the boards, the wires and the screws about 90 g. That makes 14.7 N,
+rounded up. The air's load on the wing, about 0.5 N in the flow study, is far under it, so the study leaves it out.
+The layers pull apart most where an upright meets the wing. A crash or a fall is not in it, and its result is an
+estimate, as every result for a printed part is.
+
+It is a demonstration. The boards aren't routed and nobody has made them, the car or any of its parts. pino reports
+three warnings on the controller: KiCad's library has no 3D model of the XT30 socket or of the DRV8837's package, and
+two power symbols' words overlap on the schematic. The bought parts are simple bodies of their makers' usual sizes,
+not their makers' models. Nothing in the model holds the shell to the chassis, and the gearbox case has no gears in
+it.
 
 What was not checked: the flow study ran on the quick mesh alone, and on one OpenFOAM version, v2512, in tunel's own
 image. tunel's manual says a quick mesh is for comparing one design with another, and that its drag runs about 15
 percent high on a body with sharp edges. The study ended nearly settled: it went through all its 500 iterations, and
-over the last fifth of them the drag moved by about half a percent. The manual says that is how a study of air round a
-body usually ends, since the wake behind it never quite stops moving. The car has no wheels, so their drag is not in
-it. A normal or fine mesh was not run.
+over the last fifth of them the drag moved by about 0.1 percent. The wheels stand still on the moving road, where a
+real car's wheels turn, so their drag is not that of a car driving. The chassis, the boards and the bought parts under the
+shell are left out of the study. A normal or fine mesh was not run.
 
 ### Making the car and the home page's model again
 
@@ -84,8 +105,9 @@ project changes and the project isn't built again, and when a build or a check n
 `site/test/model.test.mjs` fails when the model was not made from the builds `made-car.json` names, and when the model
 grows past 450 KB or a still past 120 KB.
 
-The link's check and the strength study name faces by tags (`body/floor/@top`, `wing/wing/@lower`, `@foot_left`,
-`@foot_right`), which the models give, so a change to a model keeps them on their faces.
+The link checks and the strength study name faces by tags (`chassis/plate/@deck`, `@bumper` and `@mast`,
+`body/shell/@mast`, `wing/wing/@lower`, `@foot_left`, `@foot_right`), which the models give, so a change to a model
+keeps them on their faces.
 
 ## The panel
 
@@ -114,6 +136,6 @@ again.
 
 ## Whose the pieces are
 
-The box, the arm, the car's body and wing, and the two boards are the projects' own, under the repository's licence.
+The box, the arm, the car's parts and the four boards are the projects' own, under the repository's licence.
 The 3D models of the boards' parts are from KiCad's 3D model library, under CC-BY-SA 4.0 with the library's exception,
 which waives the share-alike terms for designs and the files made from them: https://www.kicad.org/libraries/license/
