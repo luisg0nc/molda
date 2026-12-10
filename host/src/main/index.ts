@@ -520,6 +520,10 @@ async function start(): Promise<void> {
     },
     log: toolkitLog
   }
+  // A toolkit whose containers a project's open or close ended: a check of its may have been under one of them.
+  const checkAgain = (owners: string[]): void => {
+    for (const id of owners) void parts.readiness.runAgain(id)
+  }
   const loader = new Loader({
     hostFor: (manifest, dir) => makeMainHost(manifest, dir, parts),
     activated: (id) => activated(id, parts),
@@ -858,7 +862,7 @@ async function start(): Promise<void> {
         throw e
       }
       // A container mounts the project it was started for: its engine goes with it.
-      await engines.projectClosed(project.dir)
+      checkAgain(await engines.projectClosed(project.dir))
     }
   }))
   // Before `registerIpc`, so that a selection is cleared before the window is told of another project.
@@ -916,7 +920,7 @@ async function start(): Promise<void> {
   holder.onChange((project) => {
     if (!project) return
     // A container's mounts are fixed when it starts: one started with no project, or another, does not see this one.
-    void engines.projectOpened(project.dir).catch((e: unknown) => console.error(e))
+    void engines.projectOpened(project.dir).then(checkAgain).catch((e: unknown) => console.error(e))
     // The checks once each item has been looked at: before that no build is known. Not for a project left meanwhile.
     void building.start(project).then(() => {
       if (holder.project()?.id !== project.id) return

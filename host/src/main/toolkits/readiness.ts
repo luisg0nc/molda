@@ -264,10 +264,15 @@ export class ReadinessBook {
     mine.state.running = false
     if (this.last.get(id) !== mine) return
     this.changed()
-    // A run under way may have looked before the action was done: another is made once it has ended.
+    // A run under way may have looked before the action was done.
+    await this.runAgain(id)
+  }
+
+  /** A run that begins now: after the one under way, whose answer may be of how things stood before. It does not reject. */
+  async runAgain(id: string): Promise<Readiness> {
     const under = this.entries.get(id)?.running
     if (under) await under
-    await this.run(id)
+    return this.run(id)
   }
 
   private heard(id: string, state: ActionState, line: string): void {

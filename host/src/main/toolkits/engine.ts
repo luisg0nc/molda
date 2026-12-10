@@ -629,18 +629,26 @@ export class Engines {
   /**
    * Ends the containers that mount no project or another than the one in `dir`, which has just opened: a container's
    * mounts are fixed when it starts, so such an engine would not see it. The toolkit starts a new one when it next asks.
+   * It answers whose they were, as `projectClosed` does: one may have been under a readiness check, which is then run
+   * again, since the host cannot tell such an engine from one that is kept.
    */
-  async projectOpened(dir: string): Promise<void> {
-    const blind = [...this.mounting].filter(([, project]) => project !== dir).map(([running]) => running)
-    for (const running of blind) for (const owned of this.running.values()) owned.delete(running)
-    await Promise.all(blind.map((running) => running.dispose()))
+  projectOpened(dir: string): Promise<string[]> {
+    return this.endMounting((project) => project !== dir)
   }
 
   /** Ends the containers that mount the project in `dir`: one is started for the project that is open. */
-  async projectClosed(dir: string): Promise<void> {
-    const mine = [...this.mounting].filter(([, project]) => project === dir).map(([running]) => running)
-    for (const running of mine) for (const owned of this.running.values()) owned.delete(running)
-    await Promise.all(mine.map((running) => running.dispose()))
+  projectClosed(dir: string): Promise<string[]> {
+    return this.endMounting((project) => project === dir)
+  }
+
+  private async endMounting(which: (project: string | null) => boolean): Promise<string[]> {
+    const ended = [...this.mounting].filter(([, project]) => which(project)).map(([running]) => running)
+    const owners: string[] = []
+    for (const [owner, owned] of this.running) {
+      for (const running of ended) if (owned.delete(running) && !owners.includes(owner)) owners.push(owner)
+    }
+    await Promise.all(ended.map((running) => running.dispose()))
+    return owners
   }
 
   /**

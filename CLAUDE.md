@@ -633,7 +633,9 @@ newest good ones as they change, a side of Compare its side's, a picture's the n
   `me.luisg.molda.lock` the SHA-256 of the project's `uv.lock`), and `sync` is the one pull, after which
   `<envs>/<id>/molda-container.json` names the project. `dispose` kills by name in place of the SIGKILL, `killAll` fires
   a kill by name for each, a project's close ends the containers that mount it (`projectClosed`) and an open those that
-  mount none or another (`projectOpened`), the shelf's folder is made before it is mounted, and a start where any
+  mount none or another (`projectOpened`); both answer whose they ended, and those toolkits are checked again
+  (`ReadinessBook.runAgain`), since an open can end the probe of a check under way and leave it failed. The shelf's
+  folder is made before it is mounted, and a start where any
   `engineIn` is set removes the containers of another run's label (`sweep`, 10 s). A build's record line says `where`
   (`native` or `container:<12 hex>`), and its row says "in a container" where it differs from the newest good build.
   A container is no sandbox, and the docs say so.

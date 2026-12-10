@@ -113,6 +113,24 @@ describe('what a toolkit needs on this computer', () => {
     expect(book.get('one').state).toBe('ready')
   })
 
+  test('runAgain does not take the answer of a run under way, which may have looked too soon: it runs once that one ends', async () => {
+    const book = new ReadinessBook()
+    const answers: Array<(checks: ReadinessCheck[]) => void> = []
+    book.set('one', () => new Promise((answer) => answers.push(answer)))
+    const first = book.run('one')
+    const again = book.runAgain('one')
+    expect(answers).toHaveLength(1)
+    answers[0]!([missing])
+    await first
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    answers[1]!([ok])
+    expect(await again).toMatchObject({ state: 'ready' })
+    // With none under way it is a run like any other.
+    const alone = book.runAgain('one')
+    answers[2]!([missing])
+    expect(await alone).toMatchObject({ state: 'needs' })
+  })
+
   test('runAll runs every check, and one that fails does not stop the rest', async () => {
     const book = new ReadinessBook()
     book.set('bad', async () => {
