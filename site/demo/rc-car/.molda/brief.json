@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "next": 5,
+  "seq": 4,
+  "entries": [
+    {
+      "id": "E1",
+      "kind": "words",
+      "scope": { "on": "project" },
+      "text": "A small radio-controlled car, about 1:18 and 250 mm long: a printed body with a rear wing, and the board that drives it inside.",
+      "by": "person",
+      "madeAt": "2026-12-10T12:00:00.000Z",
+      "seq": 1
+    },
+    {
+      "id": "E2",
+      "kind": "requirement",
+      "scope": { "on": "link", "link": "fit" },
+      "text": "The board fits inside the body with at least 3 mm to spare.",
+      "by": "person",
+      "madeAt": "2026-12-10T12:01:00.000Z",
+      "seq": 2,
+      "check": { "test": "fits-inside", "a": "controller/board", "b": "body/floor/@top", "mm": 3 }
+    },
+    {
+      "id": "E3",
+      "kind": "requirement",
+      "scope": { "on": "item", "item": "wing-load" },
+      "text": "The wing's uprights hold the air's load on the wing with a safety factor of 2.",
+      "by": "person",
+      "madeAt": "2026-12-10T12:02:00.000Z",
+      "seq": 3,
+      "check": { "test": "toolkit", "toolkit": "limite", "check": "holds", "params": {} }
+    },
+    {
+      "id": "E4",
+      "kind": "requirement",
+      "scope": { "on": "item", "item": "airflow" },
+      "text": "At 15 m/s the wing pushes the tail down with at least 0.4 N.",
+      "by": "person",
+      "madeAt": "2026-12-10T12:03:00.000Z",
+      "seq": 4,
+      "check": { "test": "toolkit", "toolkit": "tunel", "check": "downforce-at-least", "params": { "n": 0.4, "item": "wing" } }
+    }
+  ]
+}

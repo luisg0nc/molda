@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "part": "wing",
+  "of_build": 1,
+  "fixed": [{ "name": "bolted to the deck", "faces": ["wing/wing/@foot_left", "wing/wing/@foot_right"] }],
+  "loads": [{ "name": "the air at 30 m/s", "force_n": [-0.5, 0, -2.0], "faces": ["wing/wing/@upper", "wing/wing/@lower"] }],
+  "safety": 2,
+  "mesh_mm": 1,
+  "note": "The flow study puts about 0.08 N of drag and 0.46 N of downforce on the wing at 15 m/s, on its quick mesh, and the last figure moves by a few thousandths from one solve to the next. Taken 4 times, which is that force at 30 m/s since it grows with the square of the speed, and rounded up to 0.5 N and 2 N. A crash or a fall is not in it."
+}

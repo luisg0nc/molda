@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "process": "print",
+  "material": "PETG",
+  "print": { "down": "+z", "walls_mm": 1.2, "top_bottom_mm": 1.0, "infill": { "percent": 20, "pattern": "gyroid" }, "layer_mm": 0.2 },
+  "parts": { "floor": { "print": { "down": "-z" } } },
+  "note": "Assumed: PETG. The shell prints on its roof, with supports under the nose and the deck, and the floor flat."
+}
