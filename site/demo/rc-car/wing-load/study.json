@@ -3,8 +3,8 @@
   "part": "wing",
   "of_build": 1,
   "fixed": [{ "name": "bolted to the deck", "faces": ["wing/wing/@foot_left", "wing/wing/@foot_right"] }],
-  "loads": [{ "name": "the air at 30 m/s", "force_n": [-0.5, 0, -2.0], "faces": ["wing/wing/@upper", "wing/wing/@lower"] }],
+  "loads": [{ "name": "a hand lifting the car by its wing", "force_n": [0, 0, 18], "faces": ["wing/wing/@lower"] }],
   "safety": 2,
   "mesh_mm": 1,
-  "note": "The flow study puts about 0.08 N of drag and 0.46 N of downforce on the wing at 15 m/s, on its quick mesh, and the last figure moves by a few thousandths from one solve to the next. Taken 4 times, which is that force at 30 m/s since it grows with the square of the speed, and rounded up to 0.5 N and 2 N. A crash or a fall is not in it."
+  "note": "A hand lifts the car by its wing, the fingers under it. Assumed: the car weighs 600 g with its battery. The shell, floor and wing are 181 cm3 of PETG, about 200 g as printed; a 2S LiPo is about 80 g; the motor, the servo, the board, the wheels and the gears make up the rest. Taken 3 times for a quick lift or a shake, that is 17.7 N, rounded up to 18 N, upward on the wing's underside. The air at 15 m/s pushes on the wing with about 0.5 N in the flow study, far under this. A crash or a fall is not in it."
 }

@@ -16,14 +16,14 @@
     "tunelImage": "ghcr.io/luisg0nc/tunel-engine@sha256:751ceba8a17e393c976cc7a7d2b9154efa4a16174517cb1ebf5c4967b0bbaba9"
   },
   "sources": {
-    ".molda/brief.json": "b340e4ed9f9420d096e4f9e4b3fbb6cf2c8fa1a0ec06a8273f04fdf915c7cdd3",
+    ".molda/brief.json": "112f6f337a2041dc602c5da8e90d7dfc5cc54445920030a62e3a310a313efbd6",
     "airflow/flow.json": "b58d983fa0ba68cc1e7e01047cf6e97fd9921b80ef64a91c10289d058815641b",
     "body/body.py": "3ce1d8df3d7c2c3b5dc10db9d97b7f24c34a84bd4e941bd7ecce03b663aa7ec7",
     "body/making.json": "b33fe7bca028dc05067f664856e66a652861b47aef044de9121a548cac566286",
     "controller/board.py": "822bcefb258c76f52c802d20c454d2d1e787d232b969c975ff436ceb6751f5ea",
     "controller/outline.json": "b2dd5da293038db3bc542690632e2dec0124e15b27211c64c940e067d79495c3",
     "molda.json": "26fb1e67b6cd4a7bd61843477b762af444a1554556cc776d1c957d950685a3e2",
-    "wing-load/study.json": "a7a15b25597b8eb3a95d38196738900f4c6618ec2017e3564eed88cdeb4226c7",
+    "wing-load/study.json": "801e1cbbfac118fbe9359a19ba9a77994577c34416568b26def46b398f1c8710",
     "wing/making.json": "1b3d2a746a593bc0b13428259ca150f940e5b17c39a8904a430a4cb612d79cba",
     "wing/wing.py": "b449775b2183f7befd5f5f6f2c820c179f55efbaecbd9f9ca088215ef3dd7346"
   },
@@ -31,7 +31,7 @@
     "body": {
       "number": 1,
       "status": "ok",
-      "verdict": "Made 2 parts in 0.9 s.",
+      "verdict": "Made 2 parts in 1.0 s.",
       "seconds": 6.3,
       "counts": {
         "error": 0,
@@ -43,7 +43,7 @@
       "number": 1,
       "status": "ok",
       "verdict": "Made 1 part in 0.4 s.",
-      "seconds": 5.1,
+      "seconds": 5,
       "counts": {
         "error": 0,
         "warning": 0,
@@ -64,8 +64,8 @@
     "wing-load": {
       "number": 1,
       "status": "ok",
-      "verdict": "Holds with a factor of 178.7 (needs 2): 0.0431 MPa of shear between layers at most, at (-8, 31.7, 3.8) mm, of 7.7 MPa (shear between layers of PETG); bends 0.00652 mm at most. Estimate: printed in layers, -z on the bed; layer strengths are typical values for PETG, not of this printer; infill 30% gyroid taken as an even, weaker core.",
-      "seconds": 34.3,
+      "verdict": "Holds with a factor of 15.9 (needs 2): 0.843 MPa of pull between layers at most, at (-8, 28.5, 29.7) mm, of 13.4 MPa (pull between layers of PETG); bends 0.0257 mm at most. Estimate: printed in layers, -z on the bed; layer strengths are typical values for PETG, not of this printer; infill 30% gyroid taken as an even, weaker core.",
+      "seconds": 33.2,
       "counts": {
         "error": 0,
         "warning": 0,
@@ -75,8 +75,8 @@
     "airflow": {
       "number": 1,
       "status": "ok",
-      "verdict": "Nearly settled: drag 0.394 N, downforce 0.383 N at 54 km/h (quick). Good for comparing, not for a final number.",
-      "seconds": 244.6,
+      "verdict": "Nearly settled: drag 0.393 N, downforce 0.382 N at 54 km/h (quick). Good for comparing, not for a final number.",
+      "seconds": 249.8,
       "counts": {
         "error": 0,
         "warning": 1,
@@ -93,64 +93,64 @@
     },
     {
       "id": "E3",
-      "requirement": "The wing's uprights hold the air's load on the wing with a safety factor of 2.",
+      "requirement": "The wing holds the car when a hand lifts it by the wing, with a safety factor of 2.",
       "state": "passing",
-      "verdict": "Passing: a factor of 178.7, needs 2 (estimate)"
+      "verdict": "Passing: a factor of 15.9, needs 2 (estimate)"
     },
     {
       "id": "E4",
       "requirement": "At 15 m/s the wing pushes the tail down with at least 0.4 N.",
       "state": "passing",
-      "verdict": "Downforce of wing 0.454 N, at least 0.4 N (nearly settled)."
+      "verdict": "Downforce of wing 0.455 N, at least 0.4 N (nearly settled)."
     }
   ],
   "flow": {
     "speedMs": 15,
     "mesh": "quick",
-    "cells": 456947,
+    "cells": 456982,
     "layersShare": 0.953,
     "yPlus": {
-      "min": 1.64,
+      "min": 1.9,
       "mean": 30.8,
       "max": 110
     },
     "settled": "nearly settled",
-    "dragMoved": 0.000939,
+    "dragMoved": 0.00556,
     "iterations": 500,
     "referenceAreaMm2": 7024,
     "total": {
-      "dragN": 0.394,
-      "downforceN": 0.383,
-      "cd": 0.407,
-      "cl": -0.395
+      "dragN": 0.393,
+      "downforceN": 0.382,
+      "cd": 0.406,
+      "cl": -0.394
     },
     "items": {
       "body": {
         "dragN": 0.314,
-        "downforceN": -0.072,
+        "downforceN": -0.074,
         "cd": 0.324,
-        "cl": 0.075
+        "cl": 0.077
       },
       "wing": {
-        "dragN": 0.08,
-        "downforceN": 0.455,
+        "dragN": 0.079,
+        "downforceN": 0.456,
         "cd": 0.082,
-        "cl": -0.47
+        "cl": -0.471
       }
     },
-    "verdict": "Nearly settled: drag 0.394 N, downforce 0.383 N at 54 km/h (quick). Good for comparing, not for a final number."
+    "verdict": "Nearly settled: drag 0.393 N, downforce 0.382 N at 54 km/h (quick). Good for comparing, not for a final number."
   },
   "strength": {
-    "factor": 178.7,
+    "factor": 15.9,
     "needs": 2,
-    "governs": "shear between layers",
-    "maxMpa": 0.0431,
-    "bendsMm": 0.0065,
+    "governs": "pull between layers",
+    "maxMpa": 0.8426,
+    "bendsMm": 0.0257,
     "forceN": [
-      -0.5,
       0,
-      -2
+      0,
+      18
     ],
-    "verdict": "Holds with a factor of 178.7 (needs 2): 0.0431 MPa of shear between layers at most, at (-8, 31.7, 3.8) mm, of 7.7 MPa (shear between layers of PETG); bends 0.00652 mm at most. Estimate: printed in layers, -z on the bed; layer strengths are typical values for PETG, not of this printer; infill 30% gyroid taken as an even, weaker core."
+    "verdict": "Holds with a factor of 15.9 (needs 2): 0.843 MPa of pull between layers at most, at (-8, 28.5, 29.7) mm, of 13.4 MPa (pull between layers of PETG); bends 0.0257 mm at most. Estimate: printed in layers, -z on the bed; layer strengths are typical values for PETG, not of this printer; infill 30% gyroid taken as an even, weaker core."
   }
 }
