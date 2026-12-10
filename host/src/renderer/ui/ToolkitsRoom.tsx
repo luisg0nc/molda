@@ -6,6 +6,7 @@ import { shownWords } from '../state/home'
 import type { Downloading } from '../state/toolkits'
 import { AddToolkit } from './AddToolkit'
 import { Confirm } from './Confirm'
+import { How } from './Notices'
 import { useHang } from './hang'
 import { Button } from './kit/Button'
 import { Chip } from './kit/Chip'
@@ -35,7 +36,11 @@ export interface ToolkitsRoomProps {
   onAnswer: (yes: boolean) => void
   /** The id of the toolkit the room is shown at: its tag is brought into sight and takes the focus. */
   at?: string
+  /** The person's choice of where a toolkit's engines run. A change while it builds is refused with the items that build. */
+  onEngineIn?: (id: string, where: 'native' | 'container', opts?: { stopBuilds?: boolean }) => Promise<EngineAnswer>
 }
+
+type EngineAnswer = { ok: true } | { ok: false; problem: string; building?: string[] }
 
 type Tone = 'ok' | 'warn' | 'fail' | 'wait'
 
@@ -120,6 +125,7 @@ function Check({ check, waitsFor, step, action, checking, onAction, onCancel }: 
         {check.ok && check.found !== undefined && <span className="toolkit-found"> {check.found}</span>}
       </p>
       {waiting && <p className="toolkit-waits">Waits for {waitsFor}</p>}
+      {!check.ok && !waiting && check.how && <How {...check.how} />}
       {tone === 'warn' && (
         <div>
           <Chip>Optional</Chip>
@@ -148,6 +154,77 @@ function Check({ check, waitsFor, step, action, checking, onAction, onCancel }: 
       )}
       {action?.check === check.id && action.lines.length > 0 && <Said lines={action.lines} />}
     </li>
+  )
+}
+
+const RUNTIMES = { docker: 'Docker', podman: 'Podman' } as const
+
+interface EngineChoiceProps {
+  name: string
+  engine: NonNullable<ToolkitState['engine']>
+  onChoose?: (where: 'native' | 'container', opts?: { stopBuilds?: boolean }) => Promise<EngineAnswer>
+}
+
+/** Where a toolkit's engine runs on this computer, for one whose manifest offers a container for it. */
+function EngineChoice({ name, engine, onChoose }: EngineChoiceProps) {
+  const [problem, setProblem] = useState<string | null>(null)
+  /** The change the person is asked about, while a build of it runs. */
+  const [asking, setAsking] = useState<{ where: 'native' | 'container'; problem: string } | null>(null)
+  const choose = async (where: 'native' | 'container', opts?: { stopBuilds?: boolean }): Promise<void> => {
+    setProblem(null)
+    const answer = await onChoose?.(where, opts)
+    if (!answer || answer.ok) return
+    if (answer.building && !opts?.stopBuilds) setAsking({ where, problem: answer.problem })
+    else setProblem(answer.problem)
+  }
+  const size = engine.megabytes === undefined ? '' : ` Its image is about ${engine.megabytes.toLocaleString('en-US')} MB to download.`
+  const options = [
+    { where: 'native' as const, label: 'On this computer', line: 'With the programs installed here.' },
+    {
+      where: 'container' as const,
+      label: 'In a container',
+      line: engine.runtime ? `With ${RUNTIMES[engine.runtime]}.${size}` : 'This needs Docker or Podman, and neither was found. Install one, then press Check again.'
+    }
+  ]
+  return (
+    <fieldset className="toolkit-engine">
+      <legend className="toolkit-mini">Where {name}&apos;s engine runs</legend>
+      {options.map((option) => {
+        const off = option.where === 'container' && engine.runtime === null && engine.where !== 'container'
+        return (
+          <label key={option.where} className="toolkit-engine-option" data-off={off || undefined}>
+            <input
+              type="radio"
+              name={`engine-${name}`}
+              aria-label={option.label}
+              checked={engine.where === option.where}
+              disabled={off}
+              onChange={() => void choose(option.where)}
+            />
+            <span>
+              <span className="toolkit-engine-label">{option.label}</span>
+              <span className="toolkit-more">{option.line}</span>
+            </span>
+          </label>
+        )
+      })}
+      {problem && <p className="toolkit-problem selectable">{problem}</p>}
+      {asking && (
+        <Confirm
+          label={asking.problem}
+          accept="Stop it and change"
+          cancel="Keep building"
+          onAccept={() => {
+            const { where } = asking
+            setAsking(null)
+            void choose(where, { stopBuilds: true })
+          }}
+          onCancel={() => setAsking(null)}
+        >
+          The build ends now, and the item builds again with its next change.
+        </Confirm>
+      )}
+    </fieldset>
   )
 }
 
@@ -203,11 +280,12 @@ interface RowProps {
   onRemoveOther: (dir: string) => void
   onAction: (actionId: string) => void
   onCancelAction: () => void
+  onEngineIn?: EngineChoiceProps['onChoose']
   /** The room is shown at this one. */
   here: boolean
 }
 
-function Row({ toolkit, all, onCheck, onRemove, onRemoveOther, onAction, onCancelAction, here }: RowProps) {
+function Row({ toolkit, all, onCheck, onRemove, onRemoveOther, onAction, onCancelAction, onEngineIn, here }: RowProps) {
   const about = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const tag = about.current?.parentElement
@@ -262,6 +340,7 @@ function Row({ toolkit, all, onCheck, onRemove, onRemoveOther, onAction, onCance
             </Button>
           )}
         </div>
+        {loaded && toolkit.engine?.offers && <EngineChoice name={toolkit.name} engine={toolkit.engine} onChoose={onEngineIn} />}
         {(toolkit.dependsOn.length > 0 || checks.length > 0) && <p className="toolkit-mini">Depends on</p>}
         {toolkit.dependsOn.length > 0 && (
           <ul className="toolkit-deps">
@@ -320,7 +399,7 @@ function Row({ toolkit, all, onCheck, onRemove, onRemoveOther, onAction, onCance
 }
 
 /** The Toolkits room: what MOLDA itself needs, each toolkit and how it stands, and the way to add one. */
-export function ToolkitsRoom({ toolkits, claude, adding, downloading, problem, asked, onCheck, onAction, onCancelAction, onRemove, onRemoveOther, onAdd, onAnswer, onCancelDownload, at }: ToolkitsRoomProps) {
+export function ToolkitsRoom({ toolkits, claude, adding, downloading, problem, asked, onCheck, onAction, onCancelAction, onRemove, onRemoveOther, onAdd, onAnswer, onCancelDownload, onEngineIn, at }: ToolkitsRoomProps) {
   const board = useHang('.toolkit-row, .toolkit-add')
   const host: [Tone, string] =
     claude === null ? ['wait', 'Checking'] : claude ? ['ok', 'Claude Code is ready'] : ['warn', `Claude Code was not found: install it, then start ${APP_TITLE} again`]
@@ -354,6 +433,7 @@ export function ToolkitsRoom({ toolkits, claude, adding, downloading, problem, a
                 onRemoveOther={(dir) => onRemoveOther(toolkit.id, dir)}
                 onAction={(actionId) => onAction(toolkit.id, actionId)}
                 onCancelAction={() => onCancelAction(toolkit.id)}
+                {...(onEngineIn ? { onEngineIn: (where: 'native' | 'container', opts?: { stopBuilds?: boolean }) => onEngineIn(toolkit.id, where, opts) } : {})}
               />
             ))}
           </ul>

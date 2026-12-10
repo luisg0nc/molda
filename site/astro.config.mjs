@@ -1,5 +1,6 @@
 // molda.luisg.me: static files, with nothing fetched from anywhere else.
 import { fileURLToPath } from 'node:url'
+import { unified } from '@astrojs/markdown-remark'
 import { defineConfig } from 'astro/config'
 import { standingAside, toolkitsMissing } from '../scripts/lock-words.mjs'
 import { rewriteLinks } from './src/rewriteLinks.mjs'
@@ -22,10 +23,9 @@ export default defineConfig({
   // Nothing about a build is sent anywhere, and no tool of Astro's is put in a page.
   devToolbar: { enabled: false },
   markdown: {
-    // The words are the writer's own: no quote or dash is changed.
-    smartypants: false,
-    syntaxHighlight: false,
-    rehypePlugins: [rewriteLinks]
+    // Astro 7's own processor is Sätteri. The pages are still made by unified, which runs the link rewrite as a rehype
+    // plugin, and the words are the writer's own: no quote or dash is changed.
+    processor: unified({ smartypants: false, syntaxHighlight: false, rehypePlugins: [rewriteLinks] })
   },
   // The app's tokens, the toolkits' logos and the manual's chapters are read from beside this folder.
   vite: { server: { fs: { allow: ['..'] } } }

@@ -22,6 +22,7 @@
 // The window side is `@molda/sdk/ui`: it needs the DOM's types and three.js's, and nothing here does.
 
 export * from './common'
+export * from './containerChecks'
 export * from './manifest'
 export * from './version'
 export type * from './main'

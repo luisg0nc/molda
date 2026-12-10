@@ -186,3 +186,13 @@ test('a toolkit whose tool needs a check that is not optional does not load, and
   expect(await states()).toMatchObject([{ id: 'alpha', status: 'failed', problem: 'alpha_zip needs the check "x", which is not among the optional checks of ALPHA', tools: [] }])
   expect(parts.registry.list()).toEqual([])
 })
+
+test('where each loaded toolkit runs its engines is laid over it, where the room is told; one that did not load has none', async () => {
+  await toolkit('alpha')
+  await toolkit('broken', {}, 'export const nothing = 1\n')
+  await loadAll()
+  const [alpha, broken] = await toolkitStates({ loader, ...parts, engine: async (id) => ({ offers: id === 'alpha', where: 'native', runtime: null }) })
+  expect(alpha!.engine).toEqual({ offers: true, where: 'native', runtime: null })
+  expect(broken!.engine).toBeUndefined()
+  expect((await states())[0]!.engine).toBeUndefined()
+})

@@ -4,20 +4,21 @@
 export const MASCOT = true
 
 /** The release the install page names. Its files are what CI's Package job and the Mac's workflow make. */
-export const VERSION = '1.1.1'
+export const VERSION = '1.2.0'
 
 export const REPOSITORY = 'https://github.com/luisg0nc/molda'
 export const RELEASES = `${REPOSITORY}/releases/latest`
 
-/** The three toolkits that come with MOLDA, in the order the site shows them, each with its line. `{claude}` is the mascot. */
+/** The four toolkits that come with MOLDA, in the order the site shows them, each with its line. `{claude}` is the mascot. */
 export const TOOLKITS = [
   { id: 'torno', line: 'torno gives {claude} the tools to model parts.' },
   { id: 'pino', line: 'pino gives {claude} the tools to design circuit boards.' },
-  { id: 'limite', line: 'limite lets {claude} check whether a part is strong enough.' }
+  { id: 'limite', line: 'limite lets {claude} check whether a part is strong enough.' },
+  { id: 'tunel', line: 'tunel lets {claude} see how air flows round a part.' }
 ]
 
 const chapter = (id) => ({ url: `/${id}/`, words: `The ${id} chapter` })
-// Each of the three is to have a repository of its own, under the account that has MOLDA's.
+// Each of the four is to have a repository of its own, under the account that has MOLDA's.
 const ownRepository = (id) => ({ url: REPOSITORY.replace(/molda$/, id), words: `The ${id} repository` })
 
 /** What the Toolkits page says of each toolkit that its manifest does not. */
@@ -39,6 +40,12 @@ export const TOOLKITS_PAGE = [
     needs: 'CalculiX 2.20 or later, which you install. gmsh comes with the setup, and on Linux needs a few system libraries, libGLU.so.1 among them. limite also needs torno switched on.',
     manual: chapter('limite'),
     repository: ownRepository('limite')
+  },
+  {
+    id: 'tunel',
+    needs: 'OpenFOAM from ESI (openfoam.com), version v2406 or newer, which you install. gmsh comes with the setup, and on Linux needs a few system libraries, libGLU.so.1 among them. tunel also needs torno switched on.',
+    manual: chapter('tunel'),
+    repository: ownRepository('tunel')
   }
 ]
 
@@ -52,5 +59,6 @@ export const CHAPTERS = [
   { url: '/torno/', name: 'torno' },
   { url: '/pino/', name: 'pino' },
   { url: '/limite/', name: 'limite' },
+  { url: '/tunel/', name: 'tunel' },
   { url: '/write-a-toolkit/', name: 'Write a toolkit' }
 ]

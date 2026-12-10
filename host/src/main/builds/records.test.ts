@@ -137,6 +137,25 @@ describe('BuildRecords', () => {
     }
   })
 
+  test("where the build's engine ran is on its line too, read back with it, and no field of the record", async () => {
+    const records = open()
+    records.add(record(1), undefined, '1.0.0', 'container:0123456789ab')
+    records.add(record(2), undefined, '1.0.0', 'native')
+    records.add(record(3))
+    expect(records.whereOf('todo', 1)).toBe('container:0123456789ab')
+    await records.writing()
+    expect(JSON.parse(readFileSync(file(), 'utf8').split('\n')[0]!)).toMatchObject({ number: 1, version: '1.0.0', where: 'container:0123456789ab' })
+    const again = open()
+    expect([1, 2, 3].map((n) => again.whereOf('todo', n))).toEqual(['container:0123456789ab', 'native', undefined])
+    for (const one of again.latest('todo', 3)) expect(one).not.toHaveProperty('where')
+
+    for (const wrong of [3, '', 'elsewhere', 'container:', 'container:0123456789AB', 'container:0123456789abc']) {
+      writeFileSync(file(), `${JSON.stringify({ ...record(1), where: wrong })}\n`)
+      expect(open().whereOf('todo', 1)).toBeUndefined()
+      expect(open().newest('todo')).not.toHaveProperty('where')
+    }
+  })
+
   test('a cause is read back, one of a `by` this host does not know too, and held to its shape', async () => {
     const records = open()
     records.add({ ...record(1), cause: { by: 'person', turn: { prompt: 'a1b2c3-u4' }, note: 'wall set to 2' } })

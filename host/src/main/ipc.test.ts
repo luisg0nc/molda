@@ -73,7 +73,7 @@ let placeBeside: Mock<IpcDeps['placeBeside']>
 let itemRemoval: { removal: Mock<(project: unknown, id: string) => unknown>; remove: Mock<(project: unknown, id: string, who: unknown) => Promise<void>> }
 let createForItem: Mock<IpcDeps['createFor']>
 let newItem: Mock<IpcDeps['newItem']>
-let builds: { latest: ReturnType<typeof vi.fn>; versionOf: ReturnType<typeof vi.fn>; states: ReturnType<typeof vi.fn>; request: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; onChange: ReturnType<typeof vi.fn>; changed?: (state: unknown) => void }
+let builds: { latest: ReturnType<typeof vi.fn>; versionOf: ReturnType<typeof vi.fn>; whereOf: ReturnType<typeof vi.fn>; states: ReturnType<typeof vi.fn>; request: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; onChange: ReturnType<typeof vi.fn>; changed?: (state: unknown) => void }
 
 let jobs: { running: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; onChange: ReturnType<typeof vi.fn> }
 let jobsChanged: (projectId: string) => void
@@ -159,6 +159,7 @@ beforeEach(async () => {
     states: vi.fn((id: string) => (id ? [{ item: 'box' }] : [])),
     latest: vi.fn(() => []),
     versionOf: vi.fn(),
+    whereOf: vi.fn(),
     request: vi.fn(),
     cancel: vi.fn(),
     onChange: vi.fn((cb: (state: unknown) => void) => void (builds.changed = cb))
@@ -198,7 +199,7 @@ beforeEach(async () => {
     // The open project has one item, `box`.
     selection: (selection = new SelectionBook({ items: (id) => (deps.opened.project()?.id === id ? ['box'] : null) })),
     selectionSaid: async (id: string) => ({ entries: selection.get(id).refs.map((ref) => ({ ref })), more: 0 }),
-    views: (views = { takeAnswer: vi.fn(), tellLooking: vi.fn(), selectShown: vi.fn(() => ({ ok: true })) }) as unknown as IpcDeps['views'],
+    views: (views = { takeAnswer: vi.fn(), takeHeard: vi.fn(), tellLooking: vi.fn(), selectShown: vi.fn(() => ({ ok: true })) }) as unknown as IpcDeps['views'],
     marks: marks as unknown as IpcDeps['marks'],
     pinOnRef: (pinOnRef = vi.fn(async () => ({ id: '9' }))) as unknown as IpcDeps['pinOnRef'],
     brief: briefDeskFake as unknown as IpcDeps['brief'],
@@ -702,6 +703,8 @@ describe('what the window shows', () => {
     const project = await deps.opened.open(join(root, 'lamp'))
     tell('view:answer', 3, { outcome: 'shown' })
     expect(views.takeAnswer).toHaveBeenCalledWith(3, { outcome: 'shown' })
+    tell('view:heard', 4)
+    expect(views.takeHeard).toHaveBeenCalledWith(4)
     tell('view:looking', project.id, 'todo/text')
     expect(views.tellLooking).toHaveBeenCalledWith(project.id, 'todo/text')
     expect(await ask('view:selectShown', project.id, 'todo/title')).toEqual({ ok: true })
@@ -998,6 +1001,16 @@ describe('builds and readiness actions', () => {
     builds.latest.mockReturnValue([{ item: 'box', number: 4, status: 'ok', verdict: 'made', kept: true }])
     builds.versionOf.mockImplementation((item: string, number: number) => (item === 'box' && number === 4 ? '1.2.0' : undefined))
     expect(await ask('builds:list', project.id, 'box')).toMatchObject([{ number: 4, toolkitVersion: '1.2.0' }])
+  })
+
+  it('a listed build says it ran in a container where the newest good one did not, by its line', async () => {
+    const project = await deps.opened.open(await folder('lamp'))
+    builds.latest.mockReturnValue([
+      { item: 'box', number: 5, status: 'failed', verdict: 'no', kept: true },
+      { item: 'box', number: 4, status: 'ok', verdict: 'made', kept: true }
+    ])
+    builds.whereOf.mockImplementation((item: string, number: number) => (item === 'box' && number === 5 ? 'container:0123456789ab' : 'native'))
+    expect(await ask('builds:list', project.id, 'box')).toMatchObject([{ number: 5, container: '0123456789ab' }, { number: 4 }])
   })
 
   it('a listed build says where it went back to', async () => {

@@ -92,6 +92,7 @@ const bridge: Bridge = {
   view: {
     onAsk: (cb) => subscribe('view:ask', cb),
     answer: (id, answer) => ipcRenderer.send('view:answer', id, answer),
+    heard: (id) => ipcRenderer.send('view:heard', id),
     looking: (projectId, view) => ipcRenderer.send('view:looking', projectId, view),
     selectShown: (projectId, ref) => invoke('view:selectShown', projectId, ref),
     resolveShow: (projectId, asked) => invoke('view:resolveShow', projectId, asked)
@@ -167,6 +168,7 @@ const bridge: Bridge = {
     check: (id) => invoke('toolkits:check', id),
     action: (id, actionId) => invoke('toolkits:action', id, actionId),
     cancelAction: (id) => invoke('toolkits:cancelAction', id),
+    setEngineIn: (id, where, opts) => invoke('toolkits:setEngineIn', id, where, opts),
     onActionLine: (cb) => subscribe('toolkits:actionLine', cb),
     add: (how) => invoke('toolkits:add', how),
     addFrom: (source) => invoke('toolkits:addFrom', source),

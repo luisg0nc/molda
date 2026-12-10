@@ -113,6 +113,24 @@ describe('what a toolkit needs on this computer', () => {
     expect(book.get('one').state).toBe('ready')
   })
 
+  test('runAgain does not take the answer of a run under way, which may have looked too soon: it runs once that one ends', async () => {
+    const book = new ReadinessBook()
+    const answers: Array<(checks: ReadinessCheck[]) => void> = []
+    book.set('one', () => new Promise((answer) => answers.push(answer)))
+    const first = book.run('one')
+    const again = book.runAgain('one')
+    expect(answers).toHaveLength(1)
+    answers[0]!([missing])
+    await first
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    answers[1]!([ok])
+    expect(await again).toMatchObject({ state: 'ready' })
+    // With none under way it is a run like any other.
+    const alone = book.runAgain('one')
+    answers[2]!([missing])
+    expect(await alone).toMatchObject({ state: 'needs' })
+  })
+
   test('runAll runs every check, and one that fails does not stop the rest', async () => {
     const book = new ReadinessBook()
     book.set('bad', async () => {
@@ -517,5 +535,23 @@ describe('optional checks', () => {
     const run = book.run('kit')
     await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS)
     expect(await run).toMatchObject({ state: 'no-answer', checks: [{ id: 'check', ok: false }] })
+  })
+})
+
+describe("a check's how (1.2): the person's own steps, folded under it", () => {
+  const how = { label: 'How to start Docker', intro: 'Docker is here and does not answer.', steps: [{ words: 'Start its daemon:', commands: 'sudo systemctl start docker' }] }
+
+  test('a whole how is kept', async () => {
+    const book = new ReadinessBook()
+    book.set('kit', async () => [{ ...missing, how }])
+    expect((await book.run('kit')).checks).toEqual([{ ...missing, how }])
+  })
+
+  test('one that is not whole is left out, and the check is kept', async () => {
+    const book = new ReadinessBook()
+    for (const bad of [{ label: 'x' }, { ...how, steps: [{ words: 1, commands: '' }] }, { ...how, intro: null }, 'how', { ...how, steps: 'x' }]) {
+      book.set('kit', async () => [{ ...missing, how: bad as never }])
+      expect((await book.run('kit')).checks).toEqual([missing])
+    }
   })
 })

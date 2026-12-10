@@ -65,6 +65,15 @@ describe('a build in a row', () => {
     expect(said(draw({ build: made }))).not.toMatch(/Kit \d/)
   })
 
+  test('says it ran in a container where the newest good one did not, with its image in the tooltip, and nothing where not', () => {
+    const html = draw({ build: { ...made, container: '0123456789ab' } })
+    expect(said(html)).toContain('in a container')
+    expect(html).toMatch(/title="Its engine ran in a container of the image 0123456789ab"/)
+    expect(said(draw({ build: made }))).not.toContain('in a container')
+    const cells = draw({ build: { ...made, container: '0123456789ab' }, cells: true })
+    expect(said(cells)).toContain('in a container')
+  })
+
   test("names the item's toolkit for a build the toolkit asked for", () => {
     expect(said(draw({ build: build(2, { cause: { by: 'toolkit', note: 'new files' } }) }))).toContain('Kit: new files')
   })

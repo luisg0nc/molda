@@ -120,3 +120,12 @@ test('the theme is written and read back; one MOLDA does not know reads as syste
   writeFileSync(file, JSON.stringify({ projects: [], theme: 'sepia' }))
   expect((await openConfig(file)).read().theme).toBe('system')
 })
+
+test('engineIn is kept by a save that sets another key', async () => {
+  mkdirSync(join(folder, 'config'))
+  writeFileSync(file, JSON.stringify({ projects: [], engineIn: { kit: 'container' } }))
+  const config = await openConfig(file)
+  await config.save({ ...config.read(), chatWidth: 400 })
+  expect(written()).toEqual({ projects: [], theme: 'system', chatWidth: 400, engineIn: { kit: 'container' } })
+  expect((await openConfig(file)).read().engineIn).toEqual({ kit: 'container' })
+})

@@ -7,9 +7,12 @@ import { said } from '../../shared/within'
 import { checkIcon, iconFiles } from './icon'
 import { type AddDeps, addFrom, type Asked, sweep, uninstall } from './install'
 import { iconStamp, type Loader } from './loader'
+import type { EngineChoiceAnswer, engineChoice } from './engineChoice'
 import { type StateParts, toolkitStates } from './states'
 
-export interface DeskDeps extends StateParts, Pick<AddDeps, 'into' | 'downloads' | 'fetcher' | 'rename'> {
+export interface DeskDeps extends Omit<StateParts, 'engine'>, Pick<AddDeps, 'into' | 'downloads' | 'fetcher' | 'rename'> {
+  /** Where each toolkit's engines run, and the person's choice of it; with none, nothing is said of it. */
+  engines?: ReturnType<typeof engineChoice>
   loader: Loader
   /** The dialog for the folder of a toolkit; null when none is chosen. */
   pickFolder(): Promise<string | null>
@@ -28,6 +31,11 @@ export interface ToolkitsDesk {
   list(): Promise<ToolkitState[]>
   /** "Check again". */
   check(id: string): Promise<void>
+  /**
+   * The person's choice of where a toolkit's engines run on this computer. `stopBuilds`: they said yes to stopping its
+   * builds that run, without which a change while one runs is refused, with the items that build.
+   */
+  setEngineIn(id: string, where: 'native' | 'container', opts?: { stopBuilds?: boolean }): Promise<EngineChoiceAnswer>
   /** The button of a check's action. One at a time for a toolkit: a press while one runs is ignored. */
   action(id: string, actionId: string): void
   cancelAction(id: string): void
@@ -85,7 +93,7 @@ function readReport(report: unknown): UiReport | null {
   return { id, start, ui: { state: 'failed', problem } }
 }
 
-export function toolkitsDesk({ loader, registry, readiness, into, downloads, pickFolder, pickFile, fetcher, rename, notify }: DeskDeps): ToolkitsDesk {
+export function toolkitsDesk({ loader, registry, readiness, into, downloads, pickFolder, pickFile, fetcher, rename, notify, engines }: DeskDeps): ToolkitsDesk {
   let asker: ((question: ToolkitQuestion) => void) | null = null
   let asks = 0
   /** The question the person has not answered. */
@@ -224,8 +232,9 @@ export function toolkitsDesk({ loader, registry, readiness, into, downloads, pic
 
   return {
     swept,
-    list: () => toolkitStates({ loader, registry, readiness }),
+    list: () => toolkitStates({ loader, registry, readiness, ...(engines ? { engine: (id) => engines.state(id) } : {}) }),
     check: async (id) => void (await readiness.run(id)),
+    setEngineIn: async (id, where, opts) => (engines ? engines.set(id, where, opts) : { ok: false, problem: 'No engine can be moved here.' }),
     action: (id, actionId) => readiness.act(id, actionId),
     cancelAction: (id) => readiness.cancel(id),
     onActionLine: (cb) => readiness.onLine(cb),

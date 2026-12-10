@@ -33,7 +33,8 @@ Its `package.json` names the SDK by the release's address, and your copy keeps i
 override in `pnpm-workspace.yaml` links the example itself to the repository's `sdk/`.
 For a toolkit that [builds](#builds) its items, read [torno](https://github.com/luisg0nc/torno), where a part is a Python
 model, or [pino](https://github.com/luisg0nc/pino), where an item is a circuit board that KiCad builds. For one that builds
-on another toolkit's items, read [limite](https://github.com/luisg0nc/limite), which checks how strong a torno part is. See
+on another toolkit's items, read [limite](https://github.com/luisg0nc/limite), which checks how strong a torno part is, or
+[tunel](https://github.com/luisg0nc/tunel), which studies the flow of air round one. See
 [The toolkits that come with MOLDA](#the-toolkits-that-come-with-molda).
 
 ```
@@ -63,7 +64,7 @@ handed. The example imports only types from `@molda/sdk`.
 
 ## The toolkits that come with MOLDA
 
-torno, pino and limite each have a repository of their own. MOLDA's `toolkits.lock.json` pins a release of each, and
+torno, pino, limite and tunel each have a repository of their own. MOLDA's `toolkits.lock.json` pins a release of each, and
 `pnpm install` in MOLDA's repository fetches them into `toolkits/`.
 
 torno and pino both build items from Python files and draw them in the shared scene, but they use the SDK differently.
@@ -119,26 +120,37 @@ polls. The layer draws [the build its scene gives it](#layers-and-hostscenethree
 event for it. It does call a study's [`reads`](#items-that-read-other-items) after a move, so limite looks there at how
 the part stands, and [`ui.send`](#hostui) tells an open panel to ask again.
 
+tunel also builds on torno's parts. A flow study names one or more of them, and the wind and the ground, or for air through a
+part the openings of one body. Its build runs gmsh and OpenFOAM as programs of their own, and is [long](#long-builds): it
+has `limitMinutes` of 240. Like limite's, its study [reads](#items-that-read-other-items) its parts and is
+[placed with](#placed-with-another-item) the first, and its scene [covers](#content-that-covers-another) theirs and
+colours it by pressure, with a [legend](#legends). It has no views of its own either: a
+[Result panel](https://github.com/luisg0nc/tunel/blob/main/ui/panel.ts), a
+[3D layer](https://github.com/luisg0nc/tunel/blob/main/ui/layer.ts) with the arrows, a probe under the pointer and a Cut
+switch in the view's bar. What it reads of a part's move depends on the study's mesh: a move builds a `quick` study again,
+and a slower one [waits](#items-that-read-other-items) and says it is out of date. tunel uses `TornoApi` and declares the
+types again in [`torno.ts`](https://github.com/luisg0nc/tunel/blob/main/main/torno.ts).
+
 Read whichever toolkit is closer to what you're making.
 
-| | torno (parts) | pino (circuit boards) | limite (strength checks) |
-|---|---|---|---|
-| Kinds of item | `part`, which builds, and `scan`, which doesn't. | `board`. | `study`, which builds from `study.json`. |
-| UI | No views of its own. Panels, scene tools and 3D layers. | Schematic and Board views, and the Layers, Checks, Net and Routing panels. | No views of its own. The Result panel and a 3D layer. |
-| Published interface | `TornoApi`, of parts, as above. | A board's nets and parts. | None. It uses torno's (`dependsOn`). |
-| [Brief](#hostbrief) check | `dimension`, a size with a target. | `fits-within`: a board's outline is no wider and no taller than a given size. | `holds`, `stress-under` and `deflects-less`, of a study. They read `Not checked` while the study is older than its part. |
-| [Refs across builds](#carrying-refs) | A part's `carry` finds a face or an edge again by what the build wrote down of it. | No `carry`. | No `carry`; its two refs, `stress` and `bent`, are lasting. The faces a study names are torno's, which it carries to the part's new build with `TornoApi.carry`. |
-| [Shelf](#shelf-entries) and [folders](#folders-a-toolkit-knows) | A shelf kind, `part`. It knows an old workspace of the standalone torno. | Neither. | Neither. |
-| [Sub-agents](#sub-agents) | None. | `drc`, which works through a board's design-rule errors. | None. |
-| [Engine](#hostengine) | Sends length-prefixed frames with the meshes in them. One engine for each item. | Reads and writes JSON lines. One request can answer with many events, and a cancel is answered out of order. One engine builds, and others take the other requests, so that a cancelled build ends no route. | One process for each request, writing JSON lines. It runs gmsh and CalculiX as programs. |
-| [Builds at once](#how-many-run-at-once) | No limit. | `atOnce: 1`. | `atOnce: 1`, and its builds are [long](#long-builds). |
-| What a build leaves | A `.glb` in millimetres with Z up, a ref map and `facts.json`. | Everything KiCad and the engine write, in `ctx.out`. The `.glb` is KiCad's own, in [`space: 'gltf'`](#scene-content), and the toolkit writes the ref map beside it from the node names. | A `.glb` with vertex colours, a ref map, `job.json`, `result.json`, `faces.json` for the layer and `probe.bin` for the probe. |
-| Long work | A scan's import is a [job](#hostjobs), which runs the engine as a process of its own. | Routing is a [job](#hostjobs). `route_start` answers once its job has started. When a route ends well, the toolkit asks for a build with `builds.request`, so the new record says where the copper stands. | The build itself, which says its [progress](#long-builds). |
-| [Exports](#exports) | STEP, STL and 3MF, with the build's parts as pieces. | Fab files for a board maker. The engine's release writes them straight into the set's folder. | None. |
-| [Compare](#compare) | Compares the facts of two builds. | Asks its engine to compare the two build folders. | Compares the factor, what governs, the largest stress and deflection, the material, the face on the bed and the part's build. |
-| Outside the build folder | Imported scans, and what torno keeps of a part, in [`host.storage`](#hoststorage). | Routes, trials and what each release of fab files said in [`host.storage`](#hoststorage); the parts it looked up and the router it fetched in [`host.cache`](#hostcache). | Where each study's faces were last found, in [`host.storage`](#hoststorage). |
-| [Optional checks](#optional-checks) | An environment made from an older lock. No tool needs it. | The same, and the router, which `route_start` and `route_net` name in `needs`. `route`, which says where a route stands and cancels it, needs nothing. | An environment made from an older lock. No tool needs it. |
-| Other | A [`hold`](#holding-an-items-turn), to measure a part no engine holds. | Nothing. | A study with gravity says `the part was turned since #4: build again` once its part is turned, which starts no build. The panel's Build again and the tool `limite_rebuild` call `builds.request`. |
+| | torno (parts) | pino (circuit boards) | limite (strength checks) | tunel (flow studies) |
+|---|---|---|---|---|
+| Kinds of item | `part`, which builds, and `scan`, which doesn't. | `board`. | `study`, which builds from `study.json`. | `flow`, which builds from `flow.json`. |
+| UI | No views of its own. Panels, scene tools and 3D layers. | Schematic and Board views, and the Layers, Checks, Net and Routing panels. | No views of its own. The Result panel and a 3D layer. | No views of its own. The Result panel, a 3D layer, a probe under the pointer and a Cut switch. |
+| Published interface | `TornoApi`, of parts, as above. | A board's nets and parts. | None. It uses torno's (`dependsOn`). | None. It uses torno's (`dependsOn`). |
+| [Brief](#hostbrief) check | `dimension`, a size with a target. | `fits-within`: a board's outline is no wider and no taller than a given size. | `holds`, `stress-under` and `deflects-less`, of a study. They read `Not checked` while the study is older than its part. | `drag-under`, `downforce-at-least`, `lift-at-least` and `cd-under` of the air round parts, `pressure-drop-under` and `flow-at-least` of air through a part. They read `Not checked` while the study did not settle, or a part was built or moved since. |
+| [Refs across builds](#carrying-refs) | A part's `carry` finds a face or an edge again by what the build wrote down of it. | No `carry`. | No `carry`; its two refs, `stress` and `bent`, are lasting. The faces a study names are torno's, which it carries to the part's new build with `TornoApi.carry`. | No `carry`; what a study draws is named by its items, and is lasting. The faces a study of air through a part names are torno's, which it carries to the part's new build with `TornoApi.carry`. |
+| [Shelf](#shelf-entries) and [folders](#folders-a-toolkit-knows) | A shelf kind, `part`. It knows an old workspace of the standalone torno. | Neither. | Neither. | Neither. |
+| [Sub-agents](#sub-agents) | None. | `drc`, which works through a board's design-rule errors. | None. | None. |
+| [Engine](#hostengine) | Sends length-prefixed frames with the meshes in them. One engine for each item. | Reads and writes JSON lines. One request can answer with many events, and a cancel is answered out of order. One engine builds, and others take the other requests, so that a cancelled build ends no route. | One process for each request, writing JSON lines. It runs gmsh and CalculiX as programs. | One process for each request, writing JSON lines. It runs gmsh and OpenFOAM as programs. |
+| [Builds at once](#how-many-run-at-once) | No limit. | `atOnce: 1`. | `atOnce: 1`, and its builds are [long](#long-builds). | `atOnce: 1`, and its builds are [long](#long-builds), with a limit of 4 hours. |
+| What a build leaves | A `.glb` in millimetres with Z up, a ref map and `facts.json`. | Everything KiCad and the engine write, in `ctx.out`. The `.glb` is KiCad's own, in [`space: 'gltf'`](#scene-content), and the toolkit writes the ref map beside it from the node names. | A `.glb` with vertex colours, a ref map, `job.json`, `result.json`, `faces.json` for the layer and `probe.bin` for the probe. | A `.glb` coloured by pressure, a ref map, and [alternates](#scene-content) for the friction and the flow lines, with the files the panel, the probe and the Cut read. |
+| Long work | A scan's import is a [job](#hostjobs), which runs the engine as a process of its own. | Routing is a [job](#hostjobs). `route_start` answers once its job has started. When a route ends well, the toolkit asks for a build with `builds.request`, so the new record says where the copper stands. | The build itself, which says its [progress](#long-builds). | The build itself, which says its [progress](#long-builds) by stage. |
+| [Exports](#exports) | STEP, STL and 3MF, with the build's parts as pieces. | Fab files for a board maker. The engine's release writes them straight into the set's folder. | None. | None. |
+| [Compare](#compare) | Compares the facts of two builds. | Asks its engine to compare the two build folders. | Compares the factor, what governs, the largest stress and deflection, the material, the face on the bed and the part's build. | Compares the speed, the forces in all and on each part, the way ahead, the ground, the reference, the mesh and how well each solve settled. A study of air through a part is compared by its pressure drop, its flow and each opening. |
+| Outside the build folder | Imported scans, and what torno keeps of a part, in [`host.storage`](#hoststorage). | Routes, trials and what each release of fab files said in [`host.storage`](#hoststorage); the parts it looked up and the router it fetched in [`host.cache`](#hostcache). | Where each study's faces were last found, in [`host.storage`](#hoststorage). | Where each study's faces were last found, in [`host.storage`](#hoststorage), and the solver's case while it runs, in [`host.cache`](#hostcache). |
+| [Optional checks](#optional-checks) | An environment made from an older lock. No tool needs it. | The same, and the router, which `route_start` and `route_net` name in `needs`. `route`, which says where a route stands and cancels it, needs nothing. | An environment made from an older lock. No tool needs it. | An environment made from an older lock. No tool needs it. |
+| Other | A [`hold`](#holding-an-items-turn), to measure a part no engine holds. | Nothing. | A study with gravity says `the part was turned since #4: build again` once its part is turned, which starts no build. The panel's Build again and the tool `limite_rebuild` call `builds.request`. | A study whose mesh is `normal` or `fine` is a [reader that waits](#items-that-read-other-items): it says it is out of date and the panel's Build again, or the tool `tunel_rebuild`, starts the build. |
 
 limite's [engine](https://github.com/luisg0nc/limite/blob/main/engine/README.md) writes only into the build folder it's given.
 
@@ -177,6 +189,18 @@ A later 1.y may do these things, so write your toolkit to cope with them:
 A manifest key that a MOLDA doesn't know is never a problem, at the top of `toolkit.json`, in `icon` and `icon.small`,
 or in an entry of `items`, `views` or `panels`. MOLDA ignores it with a warning and loads the toolkit, so you can use a
 key that a later 1.y adds and still load on an older one.
+
+### What each 1.y added
+
+- **1.1**: a long kind may set its own time limit, `limitMinutes` ([Long builds](#long-builds)); a reader may answer
+  `onChange: 'wait'`, and `BuildState.behind` names what it is behind ([A reader that waits to be
+  asked](#a-reader-that-waits-to-be-asked)). MOLDA with SDK 1.1 also asks the person before a quit or a close loses a
+  long build, which needs nothing of a toolkit.
+- **1.2**: a toolkit's engines may run in a container image the manifest names, `container`, where the person chooses
+  that in the Toolkits room ([In a container](#in-a-container)). `host.engine` gains `where()` and `runtime()`,
+  `python` and `start` take `reads` and `writes`, and `environment()` may answer `problem` and `image`. A readiness
+  check may carry `how`, the steps the person follows ([`host.readiness`](#hostreadiness)), and the SDK exports
+  `containerChecks`.
 
 ### Using something newer
 
@@ -221,6 +245,7 @@ detected by its presence. MOLDA doesn't tell a toolkit which SDK version it has.
 | `skill` | no | A folder inside the toolkit with one folder for each skill. |
 | `agents` | no | A folder inside the toolkit with one `<name>.md` for each sub-agent. |
 | `icon` | no | The toolkit's [logo](#the-logo), as SVG files inside the toolkit. A mistake here never stops the toolkit. |
+| `container` | no | Since 1.2: the image the toolkit's engines may run in, for the person who chooses that. See [In a container](#in-a-container). |
 
 No path may contain `..` or lead out of the toolkit. MOLDA ignores a key that isn't in this table
 [with a warning](#versions).
@@ -425,7 +450,8 @@ kind says so with `reads(item, { project, signal })`, which works from the item'
 ```
 
 `items` holds the ids of up to 16 other items of the project, each of a kind that builds. `placedWith`, which is
-optional, is described [below](#placed-with-another-item). MOLDA calls `reads` when the project opens, after each
+optional, is described [below](#placed-with-another-item), and so is `onChange` ([A reader that waits to be
+asked](#a-reader-that-waits-to-be-asked)). MOLDA calls `reads` when the project opens, after each
 change to the item's sources and before its build is queued, and when the project's items change, which includes any
 item being placed or moved. It has 4 seconds, and
 `signal` aborts when they are up. MOLDA uses the answer until it asks again.
@@ -461,6 +487,32 @@ If the cause is outside the item, there is no record, no number and no hold. Tha
 no good build yet and none on its way, or when that item's toolkit isn't loaded or is switched off in the project.
 `BuildState.blocked` says why, for example `Not built: bracket has no good build yet`. It goes away when the cause
 does, and MOLDA builds the item then.
+
+#### A reader that waits to be asked
+
+A build that runs for hours should not start, and be cancelled, each time someone saves an item it reads. Such a kind
+answers `onChange: 'wait'`:
+
+```ts
+{ items: ['other'], onChange: 'wait' }
+```
+
+A new good build of an item it reads then neither builds the item again nor cancels its build that runs, which ends on
+what it was handed. MOLDA builds it only for a change of its own sources, `host.builds.request`, the person's Rebuild
+and its first build; opening the project builds it only if its own sources need it. While it waits,
+`BuildState.behind` names the items it reads whose newest good build is newer than the one its newest good build read,
+and those it reads now that that build did not read and that have a good build. The item's card on the Map and the
+head of its page say "Out of date: bracket built since." with a Rebuild.
+
+MOLDA keeps the folders of the builds an item read only while a build of the item is on its way or runs. Between two
+builds of a reader that waits, which may be days apart, the builds it read go on and their folders past the newest 5
+are deleted. So such a kind keeps in its own build's folder whatever it needs of a build it read: what it compares the
+next frames with, or what it carries refs from.
+`onChange: 'build'`, or none, is what the list above says. Any other value is a fault of the item's own, as a bad answer
+is. It came in SDK 1.1, so a toolkit that answers it says `"sdk": "^1.1.0"`.
+
+A move of an item is no build, so it doesn't make a reader behind. A kind that depends on where items stand compares
+the frames itself.
 
 #### Placed with another item
 
@@ -909,8 +961,8 @@ one that says why.
 closed and when the app quits. Stop your work when it does. MOLDA still waits for your `build` to return before it
 starts the item's next one. A cancelled build leaves no record and takes no number, whatever it answers or throws.
 
-A build has 10 minutes. After that its `signal` aborts, and it is recorded as failed with "The build did not finish in
-10 minutes."
+A build has 10 minutes, unless its kind is [long](#long-builds) and sets `limitMinutes`. After that its `signal`
+aborts, and it is recorded as failed with "The build did not finish in 10 minutes." (or the kind's minutes).
 
 #### How many run at once
 
@@ -933,7 +985,18 @@ failed after the turn ended holds the next turn, like any failed build the agent
 The window offers Cancel beside a long build. A build the person cancels leaves no record and takes no number, as when
 a source changes, and the next prompt tells the agent. MOLDA doesn't build the item again until one of its sources
 changes, an item it [reads](#items-that-read-other-items) gets a new good build, or `host.builds.request` asks for it.
-Opening the project again builds it too, if it still needs a build. The 10-minute limit still applies.
+Opening the project again builds it too, if it still needs a build.
+
+While a long build runs, quitting MOLDA and closing its project ask the person first, in the window, naming each such
+item with its progress line: "solve is still building (solving, 50%). Quit and lose it?", with "Quit" and "Keep
+building". A yes goes on as it would have, and the build is lost, with no record. A failed exit and a crash ask
+nothing, and nor does a window that cannot ask (its page is gone or does not respond). On Linux a signal (as at a
+logout) quits without asking.
+
+A long build has 10 minutes too, unless the kind sets `limitMinutes`: a whole number of minutes from 10 to 720, such as
+`limitMinutes: 240` for a solve that may take hours. `registerKind` throws for another value, and for `limitMinutes`
+on a kind that is not long. Nothing else changes: the turn's hold, `build_wait`, Cancel, progress and a quit behave as
+for any long build. It came in SDK 1.1, so a toolkit that sets it says `"sdk": "^1.1.0"`.
 
 Every build, long or not, can say what it is doing with `ctx.progress(line, fraction)`. `fraction`, from 0 to 1, is
 optional. The call is cheap, so make it as often as you like. MOLDA keeps the newest line, cut to 200 characters, until
@@ -1085,7 +1148,8 @@ In a `BuildState`, `status` is `pending` while a change settles or a build waits
 about. `stale` means something is drawn from an older build. `counts` comes with `ok` and `failed`. While a build runs,
 `progress` may hold the newest line it gave with [`ctx.progress`](#long-builds) (`line`, `fraction` if it gave one, and
 `since`). A pending build may list in `waitsFor` the items it [waits for](#items-that-read-other-items), and `blocked`
-says why an item isn't being built when the cause is outside it.
+says why an item isn't being built when the cause is outside it. `behind` names what an item that [waits to be
+asked](#a-reader-that-waits-to-be-asked) reads and has been built since its newest good build.
 
 Use `current` rather than hashing the folder yourself. It applies MOLDA's own rules for [sources](#sources). It also
 returns `false` when it can't tell, for example for an item nothing builds or a folder it can't read.
@@ -1636,10 +1700,12 @@ so say in your skill what a view takes.
 ### `host.readiness`
 
 A readiness check says whether what the toolkit needs is on this computer. Register it once. It returns a list of
-`{ id, label, ok, found?, fix?, action?, waitsFor?, setup? }`. The person reads `label` whether the check passed or not,
-`found` says what was there, such as a version, `fix` says what to do about a failure, and `action` puts a button
+`{ id, label, ok, found?, fix?, action?, waitsFor?, setup?, how? }`. The person reads `label` whether the check passed or
+not, `found` says what was there, such as a version, `fix` says what to do about a failure, and `action` puts a button
 beside the check (see [Readiness actions](#readiness-actions)). `setup` and `waitsFor` are for
-[first-run steps](#first-run-steps) and [checks that wait](#checks-that-wait).
+[first-run steps](#first-run-steps) and [checks that wait](#checks-that-wait). `how` (since 1.2) is what the person can
+do themselves, `{ label, intro, steps: [{ words, commands }] }`: the room folds it under the failed check, with each
+step's commands to copy. MOLDA runs none of them.
 
 ```ts
 host.readiness.register(async () => {
@@ -2053,6 +2119,116 @@ check is the place to offer to make it again.
 
 MOLDA ends your engines when it releases the toolkit and when it quits, the way `dispose()` does. It closes their
 input, signals them after 2 seconds, and kills them 2 seconds after that. Whatever an engine started goes with it.
+
+#### In a container
+
+Since 1.2 a toolkit may offer its engines in a container image. The person can then use Docker or Podman in place of
+installing the programs your engine needs. The manifest names the image:
+
+```json
+"container": {
+  "image": "ghcr.io/you/kit-engine",
+  "digests": { "linux/amd64": "sha256:…", "linux/arm64": "sha256:…" },
+  "network": false,
+  "shm": "1g",
+  "megabytes": 1200
+}
+```
+
+| Field | Required | What it is |
+|---|---|---|
+| `image` | yes | The image's address in a registry, with no tag or digest: a host with a dot, or `localhost`, an optional port, then path parts in small letters. 255 characters at most. |
+| `digests` | yes | The image's digest for each platform it is built for, `linux/amd64` and `linux/arm64`, each `sha256:` and 64 hex. MOLDA pulls and runs `image@digest` and never a tag. A computer whose platform has no digest has no choice. |
+| `network` | no | `true` if the engine has to reach the network. Without it, the engine has none. |
+| `shm` | no | The shared memory the engine needs, such as `512m` or `1g`, at most `4g`. |
+| `megabytes` | no | About how much the image is to download, a whole number from 1 to 20000. The Toolkits room says it before the person gets the image. MOLDA never asks the registry. |
+
+MOLDA leaves out a key inside `container` that it doesn't know, with a warning.
+
+The person chooses where your engines run, for each toolkit and on each computer, in the Toolkits room: "On this
+computer" or "In a container". MOLDA keeps the choice in its `config.json`, never in a project. The choice is only there
+when the manifest has a digest for this computer's platform, and "In a container" can only be chosen when Docker or
+Podman is found. A change ends your engines, as a release does, and runs your readiness checks again. It starts
+nothing. If a build of your toolkit is running or waiting, the room asks first, and a yes cancels it with no record. MOLDA never switches from one
+to the other by itself.
+
+`host.engine.where()` says which it is now, `'native'` or `'container'`. Ask it each time, in your readiness check too,
+because the person can change it while your toolkit runs. A MOLDA before 1.2 doesn't have it, and that means native.
+`host.engine.runtime()` says whether Docker or Podman was found, which one and its version, and whether it answers.
+
+In a container:
+
+- `python` returns `/opt/venv/bin/python -m <module>` with `PYTHONPATH` set as natively, and nothing of uv. `sync: false`
+  changes nothing there.
+- `start` runs its command in the image, whatever the command is: one container for each engine process. The pipes are
+  the same, so your protocol doesn't change. Where the image here was made from another `uv.lock` than that of the
+  project your last `python` or `sync` named, nothing runs: the engine ends at once, with the words of the failed check in
+  its `stderrTail()`, so a build that answers them says why.
+- `environment()` is about the image. `made` means it is here for this computer's platform, and `current` means its
+  label says it was made from your project's `uv.lock`. `problem` says why not, in words for the person, and `image`
+  gives its address, the manifest's `megabytes` and, once it is here, its size in `bytes`.
+- `sync` pulls the image by its digest, passing the runtime's lines to `say`, and rejects if the image that came was
+  made from another `uv.lock`. Nothing else pulls an image, not a start and not a build.
+- `dispose()` closes the input and sends SIGTERM as natively, and the runtime passes it on to the engine. In place of
+  the SIGKILL, it kills the container by its name. A release and a quit kill your containers by name too, and when
+  MOLDA starts it removes any container that an earlier run left behind.
+
+What MOLDA needs of the image:
+
+- The engine's Python environment at `/opt/venv`, made from the engine's `uv.lock` with `--frozen
+  --no-install-project`, and the outside programs on `PATH`, or wherever the engine already looks for them.
+- None of the engine's own code. MOLDA mounts the toolkit's folder and runs your module from there, as it does natively,
+  so a fix to the engine's code needs no new image. A change to what it depends on does.
+- The label `me.luisg.molda.lock`, the SHA-256 of the `uv.lock` it was made from. MOLDA compares it with your toolkit's,
+  and a difference is a failed check with words. The engine never runs on another environment without the person knowing.
+- No entrypoint, and no fixed user. MOLDA runs it as the person (`--user` with Docker, `--userns=keep-id` with rootless
+  Podman), so what the engine writes is theirs, and gives it a `HOME` of its own in your toolkit's cache folder.
+
+A release of your toolkit builds the image, writes its digests and `megabytes` into `toolkit.json`, and then packs.
+
+MOLDA mounts each of these at the same path it has outside, so no path your protocol passes changes:
+
+| Path | Mode |
+|---|---|
+| The toolkit's folder | read-only |
+| The open project's folder | read-only |
+| `<project>/.molda/<toolkit id>/`: your storage, your builds' `out`, your export sets | read-write |
+| Your [cache folder](#hostcache), where the container's `HOME` is | read-write |
+| The folder of a preview's `out` | read-write |
+| The [shelf's](#shelf-entries) folder | read-only |
+
+In an AppImage your toolkit's folder is in the AppImage's mount, which a daemon that runs as root cannot enter, so MOLDA
+mounts a copy of it from its cache at the same path, and nothing you pass the engine changes. The copy is made once for
+each version and `toolkit.json`, leaves out links, and a new one replaces the old.
+
+Name anything else at the call. `python` and `start` take `reads` and `writes`, each a list of whole paths that exist,
+mounted read-only and read-write. MOLDA refuses a path with a colon or with a link anywhere on the way, the home folder
+and a folder that holds it.
+Natively the two lists do nothing. For the engine, a path outside the mounts isn't there. An engine started while a
+project is open is mounted with that project, and MOLDA ends it when the project closes. One started with no project
+open, or for another project, ends when a project opens, so start it again when you next need it. The engine has no
+display and no GPU, and no network unless the manifest says `network`.
+
+MOLDA registers no readiness check for your toolkit. In a container your check stops asking about uv and asks about
+the image. The SDK's `containerChecks` gives the two checks a toolkit needs there:
+
+```ts
+import { containerChecks } from '@molda/sdk'
+
+host.readiness.register(async () => [...(await containerChecks(host, { imageAction: 'get-image' })), ...(await myChecks())])
+host.readiness.onAction('get-image', (say, signal) => host.engine.sync({ project: 'engine' }, say, signal))
+```
+
+Natively it answers no check. In a container it answers `container`, which passes while Docker or Podman is here and
+answers, and otherwise fails with a `how` that has the commands to install or start one. Given `imageAction`, it
+answers `image` too. That one is a [first-run step](#first-run-steps) while the image isn't here, and its button says
+"Get the image, about 1,200 MB" where the manifest gives `megabytes`. It fails when the image was made from another
+`uv.lock`. Checks that ask your engine what it finds don't change: the engine answers them from inside the image.
+
+A build's line in its record says where its engines ran, `native` or `container:` and 12 hex of the image's digest.
+Its row in the window says "in a container" when it ran in another one than the newest good build did.
+
+A container keeps what the engine sees tidy. It is not a sandbox ([Trust](#trust)).
 
 ### `host.log`
 
@@ -2856,16 +3032,20 @@ A name in capitals is the constant in MOLDA's source. A later 1.y may make a lim
 | A part's `promptContext` | 4 s |
 | A Stop's whole answer, which is MOLDA's hold for builds (`STOP_TIMEOUT_MS`) | 20 s |
 | Its wait for a build the turn started (`HOLD_WAIT_MS`) | 15 s of those |
-| A long build's turn: after that wait the turn may end, and the build runs on, to a build's 10 min | 15 s |
+| A long build's turn: after that wait the turn may end, and the build runs on, to the end of its time | 15 s |
 | After the last change to a source, before a build starts (`SETTLE_MS`) | 300 ms |
 | A kind's `reads` (`READS_TIMEOUT_MS`), asked after that and before the build is due | 4 s |
-| A build (`BUILD_TIMEOUT_MS`); no kind may lengthen it | 10 min |
+| A build (`BUILD_TIMEOUT_MS`); a long kind may set its own with `limitMinutes`, from 10 to 720 | 10 min |
 | A toolkit's hold of an item's turn (`TURN_HOLD_MS`), from when it starts | 2 min |
 | A job whose signal has aborted, before it is given up on (`JOB_GIVE_UP_MS`); a job that runs has no limit | 10 s |
 | A kind's `diff` (`DIFF_TIMEOUT_MS`), the only thing that aborts its signal | 30 s |
 | `build_wait` | 60 s unless it says, 120 s at most |
 | An engine asked to go: after its input closes, and again after the signal | 2 s each |
 | `uv --version` (`host.engine.uv`), for each uv it asks | 3 s |
+| A container runtime's `--version`, `docker` then `podman` | 3 s each |
+| Asking that runtime anything else: `info`, `image inspect`, a kill by name, each | 5 s |
+| Removing the containers an earlier run left behind, at start | 10 s |
+| A pull of an engine's image (`host.engine.sync` in a container) | none; the person can cancel it |
 | A UI module's `activate` (the import with it) | 10 s |
 | `host.call`, from a toolkit's UI to its main side | 30 s |
 | A kind's `create` (`CREATE_TIMEOUT_MS`) | 30 s |
@@ -3168,4 +3348,5 @@ yourself, "Remove" deletes the link and leaves your folder alone.
 ## Trust
 
 A toolkit is trusted code, like an editor extension. Its main module and engines run with your rights, and MOLDA does
-not sandbox them. Add only toolkits you trust.
+not sandbox them. Add only toolkits you trust. An engine in a container runs as you and sees only what MOLDA mounts, but
+that keeps things tidy and is no sandbox either.

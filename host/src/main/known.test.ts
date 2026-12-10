@@ -193,3 +193,9 @@ test("listed names each project as its molda.json does, and by its folder's name
   const list = ['named', 'none', 'broken', 'linked'].map((one) => ({ dir: join(dir, one), openedAt: one }))
   expect((await listed(list)).map((one) => one.name)).toEqual(['Desk lamp', 'none', 'broken', 'linked'])
 })
+
+test("configOf keeps where each toolkit's engine runs on this computer: 'container' alone, for any toolkit's id", () => {
+  expect(configOf({ engineIn: { torn: 'container', gone: 'container' } })).toEqual({ projects: [], theme: 'system', engineIn: { torn: 'container', gone: 'container' } })
+  expect(configOf({ engineIn: { a1: 'native', b2: true, Bad: 'container', c3: 'container' } })).toEqual({ projects: [], theme: 'system', engineIn: { c3: 'container' } })
+  for (const bad of [{ engineIn: { a1: 'native' } }, { engineIn: 'container' }, { engineIn: ['container'] }, { engineIn: null }]) expect(configOf(bad)).toEqual({ projects: [], theme: 'system' })
+})

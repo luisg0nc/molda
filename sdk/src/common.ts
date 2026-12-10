@@ -400,6 +400,11 @@ export interface BuildState {
    * for a person to read.
    */
   blocked?: string
+  /**
+   * Of an item whose kind's `reads` answered `onChange: 'wait'`: the items it reads whose newest good build is newer than
+   * the one its newest good build read. Absent when none is, and for any other item. Since 1.1.
+   */
+  behind?: string[]
 }
 
 /** How a long job of an item ended (`MainHost.jobs`). */

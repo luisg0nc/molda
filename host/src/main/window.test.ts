@@ -2,14 +2,19 @@ import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ShowRequest } from '../shared/views'
-import { MOST_REMEMBERED, MOST_VIEW, NOT_ASKED, NoAnswer, SHOW_TIMEOUT_MS, ViewDesk, windowAsker } from './window'
+import { MOST_REMEMBERED, MOST_VIEW, NOT_ASKED, NoAnswer, NotHeard, SHOW_TIMEOUT_MS, ViewDesk, watchRenderer, windowAsker } from './window'
 
 /** A window that keeps what it is sent. */
 class FakeWindow extends EventEmitter {
   sent: Array<[string, { id: number; kind: string; request: unknown }]> = []
   destroyed = false
+  crashed = false
   isDestroyed = () => this.destroyed
-  webContents = { isDestroyed: () => this.destroyed, send: (channel: string, message: { id: number; kind: string; request: unknown }) => this.sent.push([channel, message]) }
+  webContents = Object.assign(new EventEmitter(), {
+    isDestroyed: () => this.destroyed,
+    isCrashed: () => this.crashed,
+    send: (channel: string, message: { id: number; kind: string; request: unknown }) => this.sent.push([channel, message])
+  })
   close(): void {
     this.destroyed = true
     this.emit('closed')
@@ -75,6 +80,76 @@ describe('askWindow', () => {
     await expect(asker.askWindow('show', 1, 5000)).rejects.toThrow(new NoAnswer('there is no window'))
     win = null
     await expect(asker.askWindow('show', 1, 5000)).rejects.toBeInstanceOf(NoAnswer)
+  })
+})
+
+describe('a question the window must take at once (`heardMs`)', () => {
+  const ask = (): Promise<unknown> => asker.askWindow('leave', 1, 60_000, { heardMs: 3000 })
+
+  test('rejects with NotHeard when the window does not take it in time', async () => {
+    const asked = ask()
+    const refused = expect(asked).rejects.toThrow(new NotHeard('the window did not take the question in 3 s'))
+    await vi.advanceTimersByTimeAsync(3000)
+    await refused
+    expect(win!.listenerCount('closed')).toBe(0)
+  })
+
+  test('once taken, waits for its answer as any question does, and then no longer than its time', async () => {
+    const asked = ask()
+    await vi.advanceTimersByTimeAsync(2999)
+    asker.takeHeard(lastId())
+    await vi.advanceTimersByTimeAsync(10_000)
+    asker.takeAnswer(lastId(), { yes: true })
+    await expect(asked).resolves.toEqual({ yes: true })
+    const late = ask()
+    asker.takeHeard(lastId())
+    const refused = expect(late).rejects.toThrow(new NoAnswer('the window did not answer in 60 s'))
+    await vi.advanceTimersByTimeAsync(60_000)
+    await refused
+    await expect(late).rejects.not.toBeInstanceOf(NotHeard)
+  })
+
+  test('a NotHeard is a NoAnswer, and so is one with no window', async () => {
+    expect(new NotHeard('x')).toBeInstanceOf(NoAnswer)
+    win = null
+    await expect(ask()).rejects.toBeInstanceOf(NotHeard)
+  })
+})
+
+describe("a window whose page is gone or does not respond (`watchRenderer`)", () => {
+  beforeEach(() => watchRenderer(win as unknown as BrowserWindow))
+
+  test('is asked nothing: every question rejects with NotHeard at once', async () => {
+    win!.emit('unresponsive')
+    await expect(asker.askWindow('show', 1, 5000)).rejects.toThrow(new NotHeard("the window's page does not respond"))
+    win!.emit('responsive')
+    const asked = asker.askWindow('show', 1, 5000)
+    asker.takeAnswer(lastId(), 'ok')
+    await expect(asked).resolves.toBe('ok')
+    win!.crashed = true
+    await expect(asker.askWindow('show', 1, 5000)).rejects.toBeInstanceOf(NotHeard)
+    expect(win!.sent).toHaveLength(1)
+  })
+
+  test('one that is gone after a reload is asked again once it has loaded', async () => {
+    win!.webContents.emit('render-process-gone', {}, { reason: 'crashed' })
+    await expect(asker.askWindow('show', 1, 5000)).rejects.toThrow(new NotHeard("the window's page is gone"))
+    win!.webContents.emit('did-finish-load')
+    const asked = asker.askWindow('show', 1, 5000)
+    asker.takeAnswer(lastId(), 'ok')
+    await expect(asked).resolves.toBe('ok')
+  })
+
+  test('a question it was asked is given up on when the page goes or stops responding', async () => {
+    const one = asker.askWindow('leave', 1, 60_000, { heardMs: 3000 })
+    asker.takeHeard(lastId())
+    win!.emit('unresponsive')
+    await expect(one).rejects.toThrow(new NotHeard("the window's page does not respond"))
+    win!.emit('responsive')
+    const two = asker.askWindow('leave', 1, 60_000)
+    win!.webContents.emit('render-process-gone', {}, { reason: 'killed' })
+    await expect(two).rejects.toThrow(new NotHeard("the window's page is gone"))
+    expect(win!.listenerCount('unresponsive')).toBe(1)
   })
 })
 

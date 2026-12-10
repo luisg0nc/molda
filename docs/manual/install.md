@@ -21,7 +21,7 @@ allows that for MOLDA alone, the second for every program. Both need sudo, so MO
 then close MOLDA and start it again. If you turned the sandbox off yourself with --no-sandbox or
 ELECTRON_DISABLE_SANDBOX, take that away instead.
 
-1. Only MOLDA: an AppArmor profile for this AppImage, at /path/to/MOLDA-1.1.1-x86_64.AppImage. The profile names that
+1. Only MOLDA: an AppArmor profile for this AppImage, at /path/to/MOLDA-1.2.0-x86_64.AppImage. The profile names that
 one path. If the file moves or gets another name, as a new version does, run these again with the new path.
 
 ```sh
@@ -29,7 +29,7 @@ sudo tee /etc/apparmor.d/molda >/dev/null <<'EOF'
 abi <abi/4.0>,
 include <tunables/global>
 
-profile molda "/path/to/MOLDA-1.1.1-x86_64.AppImage" flags=(unconfined) {
+profile molda "/path/to/MOLDA-1.2.0-x86_64.AppImage" flags=(unconfined) {
   userns,
 }
 EOF
@@ -52,7 +52,7 @@ sudo sysctl --system
 The `.tar.gz` has no launcher script, so nothing adds `--no-sandbox` for you. Where the sandbox can't be set up, the
 window's engine, Chromium, stops before any of MOLDA runs, because it won't go on without a sandbox unless it is told
 to. It prints an error in the terminal, and you get no window and no notice. The same two ways fix it. For the first
-one, the profile names the `molda` program in the folder you unpacked, such as `/path/to/MOLDA-1.1.1-x86_64/molda`.
+one, the profile names the `molda` program in the folder you unpacked, such as `/path/to/MOLDA-1.2.0-x86_64/molda`.
 
 ### Require the sandbox
 
@@ -70,6 +70,19 @@ From then on, when the sandbox is off, MOLDA shows the words above in a dialog a
 terminal too. The window has no setting for this. If the file stops being valid JSON, MOLDA renames it and starts
 without it, so after an edit check that no file named `config.json.bad-…` has appeared beside it.
 
+## Docker or Podman in place of a toolkit's programs
+
+A toolkit may offer its engine in a container image. Then you can use Docker or Podman instead of installing the
+programs that toolkit needs, such as KiCad or CalculiX. Each toolkit's manual says whether it offers one.
+
+You choose for each toolkit, on this computer. In the Toolkits room, under the toolkit, choose "In a container", then
+press "Get the image". The button says about how much there is to download. MOLDA downloads nothing before that press.
+If neither Docker nor Podman is found, the room says how to install one. Choose "On this computer" to go back.
+
+The engine runs as you, so the files it writes in your project are yours. It sees the toolkit, the open project and
+the toolkit's own folders, and has no network unless the toolkit needs it. This keeps things tidy, but it is not a
+sandbox. It has not been tried on a Mac yet.
+
 ## On macOS
 
 MOLDA on a Mac is a preview: "built and smoke-tested by CI; a chat with Claude was not tried on a Mac".
@@ -78,13 +91,13 @@ It runs on Apple silicon Macs with macOS 13 or later. An Intel Mac cannot run it
 
 ### Download it
 
-From the [latest release](https://github.com/luisg0nc/molda/releases/latest), take `MOLDA-1.1.1-arm64.dmg` and
-`SHA256SUMS`. `MOLDA-1.1.1-arm64.zip` is the same app, if you prefer a zip. In the folder you downloaded to, print the
+From the [latest release](https://github.com/luisg0nc/molda/releases/latest), take `MOLDA-1.2.0-arm64.dmg` and
+`SHA256SUMS`. `MOLDA-1.2.0-arm64.zip` is the same app, if you prefer a zip. In the folder you downloaded to, print the
 hash of the file you took, and the release's hashes for the Mac files (if you took the zip, put its name in the first
 command):
 
 ```sh
-shasum -a 256 MOLDA-1.1.1-arm64.dmg
+shasum -a 256 MOLDA-1.2.0-arm64.dmg
 grep arm64 SHA256SUMS
 ```
 

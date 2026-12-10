@@ -27,6 +27,9 @@ const PICTURE = /@\d+x\.(?:png|jpe?g|webp|svg)$/i
 /** A lock file is the package manager's, and quotes what a dependency's registry entry says, its authors' too. */
 const LOCKS = new Set(['pnpm-lock.yaml', 'uv.lock'])
 
+/** Toolkits whose outside program has no build for the Mac that MOLDA's workflows install: they have no macos.yml. */
+const LINUX_ONLY = new Set(['tunel'])
+
 const SETTINGS = fileURLToPath(new URL('settings.sh', import.meta.url))
 /** A repository's workflow for the Mac. It never blocks a pull request, so its jobs are the ones no check requires. */
 const MACOS = 'macos.yml'
@@ -86,7 +89,7 @@ function targets() {
   const named = process.argv[2] ?? process.env.COMMUNITY_TARGET
   if (named) return [resolve(named)]
   // A toolkit that `pnpm install` fetched from the lock is no repository of ours to check: it holds no workflow.
-  return ['torno', 'pino', 'limite']
+  return ['torno', 'pino', 'limite', 'tunel']
     .map((id) => fileURLToPath(new URL(`../../toolkits/${id}/`, import.meta.url)))
     .filter((dir) => existsSync(join(dir, '.github')))
 }
@@ -171,6 +174,53 @@ function loose(text) {
     .split('\n')
     .filter((line) => /^\s*(- )?uses:/.test(line) && !/uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(line))
     .map((line) => line.trim())
+}
+
+/** The one workflow of a toolkit's repository that may push its engine's image. */
+const IMAGE = 'image.yml'
+
+/** The scopes a job of a workflow may write, besides reading: pages.yml publishes, image.yml pushes the image. */
+const MAY_WRITE = { 'pages.yml': ['id-token', 'pages'], [IMAGE]: ['packages'] }
+
+/**
+ * What a workflow asks of its token beyond reading, as the faults of each. No YAML parser is at hand to scripts/, so
+ * `permissions` is read in one form only and anything else is a fault: the key alone on its line, at the top or on a job
+ * (never quoted, never a value on the same line, so no `{ ... }` and no `write-all`), and under it a scope, a colon and
+ * `read`, `none` or `write`, each on a line of its own and unquoted. Every job holds to read, but pages.yml's job, which
+ * may write what MAY_WRITE says of it, and image.yml's, which may push packages, so no other workflow could push an
+ * image or, with `actions: write`, start image.yml from a push. image.yml may only start by hand. A comment line asks
+ * for nothing.
+ */
+function packageFaults(found) {
+  const faults = []
+  for (const { name, text } of found) {
+    const lines = text.split('\n')
+    const read = new Set()
+    let writesPackages = false
+    lines.forEach((line, at) => {
+      if (/^\s*#/.test(line) || !/permissions/i.test(line)) return
+      const key = /^( *)permissions:\s*(#.*)?$/.exec(line)
+      if (!key || (key[1].length !== 0 && key[1].length !== 4)) return void faults.push(`${name}: permissions is written in a form this rule does not read: ${line.trim()}`)
+      for (let i = at + 1; i < lines.length; i++) {
+        if (/^\s*(#.*)?$/.test(lines[i])) continue
+        if (lines[i].search(/\S/) <= key[1].length) break
+        read.add(i)
+        const scope = /^ +([a-z-]+): (read|none|write)\s*(#.*)?$/.exec(lines[i])
+        if (!scope) faults.push(`${name}: a scope of permissions is written in a form this rule does not read: ${lines[i].trim()}`)
+        else if (scope[2] === 'write') {
+          if (key[1].length !== 4 || !MAY_WRITE[name]?.includes(scope[1])) faults.push(`${name}: it may not write ${scope[1]}`)
+          else if (scope[1] === 'packages') writesPackages = true
+        }
+      }
+    })
+    // A write named anywhere else is no scope of a workflow's token, but never leave one unread.
+    lines.forEach((line, at) => {
+      if (!read.has(at) && !/^\s*#/.test(line) && /["']?\bwrite(-all)?\b["']?\s*(#.*)?$/.test(line) && /^\s*["']?[\w-]+["']?\s*:/.test(line))
+        faults.push(`${name}: a write outside permissions: ${line.trim()}`)
+    })
+    if (writesPackages && JSON.stringify(block(text, 'on')) !== JSON.stringify(['  workflow_dispatch:'])) faults.push(`${name}: it may only start by hand`)
+  }
+  return faults
 }
 
 /** What settings.sh asks of a repository's protected branches, read from what its dry run would send. */
@@ -494,6 +544,46 @@ function ccxRule(read) {
   })
 }
 
+const PAGES = () => readFile(new URL('templates/pages/.github/workflows/pages.yml', import.meta.url), 'utf8')
+const REPOS = async () => JSON.parse(await readFile(new URL('repos.json', import.meta.url), 'utf8'))
+
+/** What a workflow that publishes site/ to GitHub Pages must be. */
+function pagesRules(text) {
+  assert.deepEqual(block(text, 'on'), ['  push:', '    branches: [main]'])
+  // No install and no build: nothing runs but the actions.
+  assert.doesNotMatch(text, /^\s*(- )?run:/m)
+  const actions = [...text.matchAll(/^\s*(?:- )?uses: ([\w./-]+)@/gm)].map((m) => m[1])
+  assert.deepEqual(actions, ['actions/checkout', 'actions/upload-pages-artifact', 'actions/deploy-pages'])
+  assert.deepEqual(text.match(/^ +path: .+$/gm)?.map((line) => line.trim()), ['path: site'])
+  // Left to itself the upload drops every file whose name starts with a dot.
+  assert.match(text, /^ +include-hidden-files: true$/m)
+
+  // The job that holds the repository's files may only read; the one that may publish checks nothing out.
+  const jobs = [...jobBlocks(text).values()]
+  const publishing = jobs.filter((lines) => lines.some((line) => line.includes('actions/deploy-pages@')))
+  assert.equal(publishing.length, 1)
+  assert.deepEqual(jobPermissions(publishing[0]), ['      id-token: write', '      pages: write'])
+  assert.ok(!publishing[0].some((line) => line.includes('actions/checkout@')), 'the publishing job checks out')
+  assert.ok(publishing[0].includes('      name: github-pages'), 'it names no github-pages environment')
+  for (const lines of jobs) if (lines !== publishing[0]) assert.equal(jobPermissions(lines), null)
+}
+
+describe('templates/pages', () => {
+  test('pages.yml publishes site/ as it is, and may only read, names no secret and pins every action', async () => {
+    const text = await PAGES()
+    pagesRules(text)
+    assert.deepEqual(block(text, 'permissions'), ['  contents: read'])
+    assert.deepEqual(unsafe(text), [])
+    assert.deepEqual(loose(text), [])
+  })
+
+  test("repos.json names each toolkit's site at a name of its own, and MOLDA's none", async () => {
+    const repos = await REPOS()
+    for (const id of ['torno', 'pino', 'limite', 'tunel']) assert.equal(repos[id].pages, `https://${id}.luisg.me`, id)
+    assert.equal(repos.molda.pages, undefined)
+  })
+})
+
 // The templates themselves, which this tree holds whether or not a toolkit's repository is at hand.
 for (const id of Object.keys(ON_THE_MAC)) {
   describe(`templates/${id}`, () => {
@@ -538,6 +628,73 @@ test('what a fork could turn against the repository is found, however it is writ
   }
 })
 
+test('a workflow that may write packages is found unless it is image.yml, run by hand alone', () => {
+  const image = (on, perms = '      packages: write') =>
+    `on:\n${on}\npermissions:\n  contents: read\njobs:\n  image:\n    permissions:\n      contents: read\n${perms}\n`
+  assert.deepEqual(packageFaults([{ name: 'image.yml', text: image('  workflow_dispatch:') }]), [])
+  assert.deepEqual(packageFaults([{ name: 'ci.yml', text: 'on:\n  pull_request:\npermissions:\n  contents: read\n' }]), [])
+  // A comment that names the permission asks for nothing.
+  assert.deepEqual(packageFaults([{ name: 'ci.yml', text: '# image.yml alone has packages: write\non:\n  pull_request:\n' }]), [])
+  for (const [name, text] of [
+    ['ci.yml', image('  workflow_dispatch:')],
+    ['image.yml', image('  workflow_dispatch:\n  push:\n    branches: [main]')],
+    ['image.yml', image('  pull_request:')],
+    ['image.yml', image('  workflow_dispatch:', '    permissions: write-all')],
+    ['ci.yml', 'on:\n  pull_request:\npermissions: write-all\n']
+  ]) {
+    assert.ok(packageFaults([{ name, text }]).length > 0, `${name}\n${text}`)
+  }
+})
+
+test('a write of any kind is found however permissions are written, but for the two jobs that need one', () => {
+  const job = (perms, on = '  pull_request:') => `on:\n${on}\npermissions:\n  contents: read\njobs:\n  one:\n${perms}\n`
+  const flow = (perms) => `on:\n  workflow_dispatch:\npermissions:\n  contents: read\njobs:\n  one:\n    permissions: ${perms}\n`
+  const ok = [
+    ['ci.yml', job('    permissions:\n      contents: read\n      pull-requests: read')],
+    ['ci.yml', job('    permissions:\n      contents: read # to check out\n      actions: none')],
+    ['pages.yml', job('    permissions:\n      pages: write\n      id-token: write\n      contents: read')],
+    ['image.yml', job('    permissions:\n      contents: read\n      packages: write', '  workflow_dispatch:')]
+  ]
+  for (const [name, text] of ok) assert.deepEqual(packageFaults([{ name, text }]), [], `${name}\n${text}`)
+  const bad = [
+    // Flow form, at the top or on a job.
+    ['image.yml', flow('{ contents: read, packages: write }')],
+    ['ci.yml', flow('{ contents: read, packages: write }')],
+    ['ci.yml', 'on:\n  pull_request:\npermissions: { contents: read, packages: write }\n'],
+    ['ci.yml', 'on:\n  pull_request:\njobs:\n  one: { permissions: { packages: write } }\n'],
+    ['ci.yml', 'on:\n  pull_request:\npermissions:\n  { contents: read, packages: write }\n'],
+    // Quoted forms.
+    ['image.yml', job('    permissions:\n      contents: read\n      packages: "write"', '  workflow_dispatch:')],
+    ['image.yml', job('    permissions:\n      contents: read\n      "packages": write', '  workflow_dispatch:')],
+    ['ci.yml', job("    permissions:\n      packages: 'write'")],
+    ['ci.yml', job('    "permissions":\n      packages: write')],
+    // write-all, quoted or not, anywhere.
+    ['ci.yml', flow('write-all')],
+    ['ci.yml', flow('"write-all"')],
+    ['ci.yml', flow("'write-all'")],
+    ['image.yml', flow('write-all')],
+    ['ci.yml', 'on:\n  pull_request:\npermissions: "write-all"\n'],
+    // A job outside pages.yml and image.yml holds to read.
+    ['ci.yml', job('    permissions:\n      contents: write')],
+    ['ci.yml', job('    permissions:\n      pull-requests: write')],
+    ['ci.yml', job('    permissions:\n      id-token: write')],
+    ['ci.yml', job('    permissions:\n      pages: write')],
+    ['macos.yml', job('    permissions:\n      contents: read\n      issues: write')],
+    // Nor does pages.yml or image.yml hold more than its own scopes.
+    ['pages.yml', job('    permissions:\n      contents: write')],
+    ['pages.yml', job('    permissions:\n      packages: write')],
+    ['image.yml', job('    permissions:\n      contents: write\n      packages: write', '  workflow_dispatch:')],
+    ['image.yml', job('    permissions:\n      id-token: write', '  workflow_dispatch:')],
+    // actions: write could start image.yml from a workflow a push starts.
+    ['ci.yml', job('    permissions:\n      actions: write')],
+    ['image.yml', job('    permissions:\n      packages: write\n      actions: write', '  workflow_dispatch:')],
+    ['ci.yml', 'on:\n  push:\npermissions:\n  contents: read\n  actions: write\n'],
+    // A write named at the top is no job's.
+    ['image.yml', 'on:\n  workflow_dispatch:\npermissions:\n  packages: write\n']
+  ]
+  for (const [name, text] of bad) assert.ok(packageFaults([{ name, text }]).length > 0, `${name}\n${text}`)
+})
+
 for (const root of here) {
   const label = relative(process.cwd(), root) || '.'
   const packageName = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).name
@@ -557,6 +714,10 @@ for (const root of here) {
       const found = await workflows(root)
       assert.ok(found.length > 0, 'there is no workflow')
       assert.deepEqual(found.flatMap(({ name, text }) => unsafe(text).map((line) => `${name}: ${line}`)), [])
+    })
+
+    test('only image.yml may push an image, it starts by hand alone, and no other job writes', async () => {
+      assert.deepEqual(packageFaults(await workflows(root)), [])
     })
 
     test('every uses is pinned to a 40-hex SHA', async () => {
@@ -632,13 +793,19 @@ for (const root of here) {
       assert.deepEqual(contexts.sort(), names.sort())
     })
 
-    macRules(repo, async () => {
-      const found = (await workflows(root)).find((w) => w.name === MACOS)
-      assert.ok(found, `there is no ${MACOS}`)
-      return found.text
-    })
+    if (LINUX_ONLY.has(repo)) {
+      test('there is no macos.yml, since it runs OpenFOAM, which is Linux only here', async () => {
+        assert.equal((await workflows(root)).find((w) => w.name === MACOS), undefined)
+      })
+    } else {
+      macRules(repo, async () => {
+        const found = (await workflows(root)).find((w) => w.name === MACOS)
+        assert.ok(found, `there is no ${MACOS}`)
+        return found.text
+      })
+    }
 
-    if (repo !== 'molda') {
+    if (repo !== 'molda' && !LINUX_ONLY.has(repo)) {
       test("macos.yml runs the engine's tests as ci.yml does", async () => {
         const found = await workflows(root)
         const of = (name) => commands(found.find((w) => w.name === name)?.text ?? '').filter((line) => line.includes('pytest'))
@@ -661,23 +828,13 @@ for (const root of here) {
         return
       }
       assert.ok(pages, 'there is a site/ and no pages.yml')
-      assert.deepEqual(block(pages.text, 'on'), ['  push:', '    branches: [main]'])
-      // No install and no build: nothing runs but the actions.
-      assert.doesNotMatch(pages.text, /^\s*(- )?run:/m)
-      const actions = [...pages.text.matchAll(/^\s*(?:- )?uses: ([\w./-]+)@/gm)].map((m) => m[1])
-      assert.deepEqual(actions, ['actions/checkout', 'actions/upload-pages-artifact', 'actions/deploy-pages'])
-      assert.deepEqual(pages.text.match(/^ +path: .+$/gm)?.map((line) => line.trim()), ['path: site'])
-      // Left to itself the upload drops every file whose name starts with a dot.
-      assert.match(pages.text, /^ +include-hidden-files: true$/m)
-
-      // The job that holds the repository's files may only read; the one that may publish checks nothing out.
-      const jobs = [...jobBlocks(pages.text).values()]
-      const publishing = jobs.filter((lines) => lines.some((line) => line.includes('actions/deploy-pages@')))
-      assert.equal(publishing.length, 1)
-      assert.deepEqual(jobPermissions(publishing[0]), ['      id-token: write', '      pages: write'])
-      assert.ok(!publishing[0].some((line) => line.includes('actions/checkout@')), 'the publishing job checks out')
-      assert.ok(publishing[0].includes('      name: github-pages'), 'it names no github-pages environment')
-      for (const lines of jobs) if (lines !== publishing[0]) assert.equal(jobPermissions(lines), null)
+      pagesRules(pages.text)
+      // The same workflow as every other toolkit's, which apply.mjs writes, at the address repos.json names.
+      assert.equal(pages.text, await PAGES(), 'pages.yml is not as templates/pages/ has it')
+      const address = (await REPOS())[repo]?.pages
+      assert.ok(address, `repos.json names no "pages" address for ${repo}`)
+      const cname = join(root, 'site', 'CNAME')
+      if (existsSync(cname)) assert.equal((await readFile(cname, 'utf8')).trim(), new URL(address).host, 'site/CNAME')
     })
 
     test('no file names an email address', async () => {

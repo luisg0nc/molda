@@ -63,13 +63,13 @@ import type { ViewDesk } from './window'
 //            links:list, links:add, links:edit, links:removal, links:remove,
 //            pictures:list, usage:project, ready:host, ready:homes, scene:content, selection:get, selection:said, selection:set,
 //            project:toolkits, project:setToolkit,
-//            toolkits:list, toolkits:check, toolkits:add, toolkits:addFrom (under test only), toolkits:remove,
+//            toolkits:list, toolkits:check, toolkits:setEngineIn, toolkits:add, toolkits:addFrom (under test only), toolkits:remove,
 //            toolkits:removeOther, toolkits:cancelDownload,
 //            toolkits:action, toolkits:cancelAction,
 //            items:list, items:kinds, items:create, items:createFor, items:place, items:removal, items:remove, builds:state, builds:request, builds:cancel, builds:list, builds:compare, jobs:list, jobs:cancel, toolkit:call,
 //            view:selectShown, view:resolveShow, builds:problems, goBack:plan, goBack:go, and those of `ipc/exports.ts`,
 //            which sends exports:change
-//   sent:    chat:answer, view:answer, view:looking, toolkits:answer, toolkit:uiState, notices:listen, window:minimize, window:toggleMaximize, window:close
+//   sent:    chat:answer, view:answer, view:heard, view:looking, toolkits:answer, toolkit:uiState, notices:listen, window:minimize, window:toggleMaximize, window:close
 //   to the window: projects:change, session:status, chat:item, chat:meta, chat:capabilities,
 //            toolkits:change, toolkits:ask, toolkits:actionLine, toolkits:download, builds:change, jobs:change, toolkit:event, scene:changed, selection:change, marks:change, brief:change, links:change, pictures:change, items:change, notices:notice, window:state (whoever makes the window tells it), view:ask (`window.ts`)
 // What the window names (a project, a session) is not taken at its word: a project must be the one that is open.
@@ -103,7 +103,7 @@ export interface IpcDeps {
   /** What the next prompt will say of a project's selection (`selectionSaid`). */
   selectionSaid(projectId: string): Promise<SelectionSaid>
   /** What the window answers main, the view it says it shows, and what it lets be shown (`window.ts`). */
-  views: Pick<ViewDesk, 'tellLooking' | 'selectShown'> & { takeAnswer(id: unknown, answer: unknown): void }
+  views: Pick<ViewDesk, 'tellLooking' | 'selectShown'> & { takeAnswer(id: unknown, answer: unknown): void; takeHeard(id: unknown): void }
   /** Where a show of the person's goes (`resolveShow`), by the project's file's switches, or why it is refused. */
   resolveShow(project: ProjectInfo, asked: ShowAsked): Promise<ShowResolved>
   /** The marks of the open project. */
@@ -127,7 +127,7 @@ export interface IpcDeps {
   /** Removing an item, which the window asks after the person's yes (`itemRemoval.ts`). */
   itemRemoval: Pick<ItemRemoval, 'removal' | 'remove'>
   /** The builds of the open project. */
-  builds: Pick<Builds, 'states' | 'request' | 'cancel' | 'onChange' | 'latest' | 'versionOf'>
+  builds: Pick<Builds, 'states' | 'request' | 'cancel' | 'onChange' | 'latest' | 'versionOf' | 'whereOf'>
   /** Two builds of an item of the open project, and what changed between them. */
   compare(project: ProjectInfo, ask: CompareAsk): Promise<CompareAnswer>
   /** Go back, which is the person's alone. */
@@ -434,6 +434,7 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
   selection.onChange((projectId, now) => broadcast('selection:change', { projectId, selection: now }))
 
   hear('view:answer',(id: unknown, answer: unknown) => views.takeAnswer(id, answer))
+  hear('view:heard', (id: unknown) => views.takeHeard(id))
   hear('view:looking', (id: unknown, view: unknown) => {
     const project = openProject(id)
     if (project) views.tellLooking(project.id, view)
@@ -482,6 +483,9 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
 
   handle('toolkits:list', () => toolkits.list())
   handle('toolkits:check', (id: unknown) => toolkits.check(String(id)))
+  handle('toolkits:setEngineIn', (id: unknown, where: unknown, opts: unknown) =>
+    toolkits.setEngineIn(String(id), where === 'container' ? 'container' : 'native', { stopBuilds: (opts as { stopBuilds?: unknown } | null)?.stopBuilds === true })
+  )
   handle('toolkits:add', (how: unknown) => toolkits.add(readHow(how)))
   // A toolkit is code that runs here: outside a test its folder or file is the one the person chose in the dialog.
   handle('toolkits:addFrom', (source: unknown) => {
@@ -539,7 +543,12 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
     // A cause names its turn by the prompt's id: the person knows a prompt by its number and its words, which the chat's
     // logs give.
     const prompts = records.some((one) => one.cause?.turn) ? await listPrompts(project.dir) : []
-    return buildSummaries(records, prompts, (number) => builds.versionOf(String(itemId), number))
+    return buildSummaries(
+      records,
+      prompts,
+      (number) => builds.versionOf(String(itemId), number),
+      (number) => builds.whereOf(String(itemId), number)
+    )
   })
   handle('builds:compare', (id: unknown, asked: { item?: unknown; from?: unknown; to?: unknown } | undefined) => {
     const project = mustBeOpen(id)

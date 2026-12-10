@@ -148,7 +148,8 @@ export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBac
      * refused in words for the open project, a link and a folder that is not known or not there.
      */
     trash(dir: string): Promise<TrashResult>
-    close(): Promise<void>
+    /** False when the person kept the project open, as when a long build of it would have been lost. */
+    close(): Promise<boolean>
     current(): Promise<ProjectInfo | null>
     onChange(cb: (p: ProjectInfo | null) => void): () => void
   }
@@ -216,6 +217,8 @@ export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBac
     onAsk(cb: (question: { id: number; kind: string; request: unknown }) => void): () => void
     /** The answer to a question; `{ error }` refuses it, in words. */
     answer(id: number, answer: unknown): void
+    /** The window has the question and shows it: said at once, for one main must know is shown (`heardMs`). */
+    heard(id: number): void
     /** The window shows this view of the open project from now on. */
     looking(projectId: string, view: string): void
     /** Selects, as Claude's, a ref Claude asked to be shown selected, now that it is shown. */
@@ -361,6 +364,11 @@ export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBac
     action(id: string, actionId: string): Promise<void>
     /** Aborts the signal of the toolkit's action under way. */
     cancelAction(id: string): Promise<void>
+    /**
+     * Where the toolkit's engines run on this computer. A change while one of its builds runs is refused with the items
+     * that build, unless `stopBuilds` says the person said yes to stopping them.
+     */
+    setEngineIn(id: string, where: 'native' | 'container', opts?: { stopBuilds?: boolean }): Promise<{ ok: true } | { ok: false; problem: string; building?: string[] }>
     /** Each line an action says, as it says it. The list holds them too (`ToolkitState.action`). */
     onActionLine(cb: (line: ActionLine) => void): () => void
     /**

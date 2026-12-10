@@ -902,6 +902,55 @@
   padding-left: 18px;
 }
 
+/* A check's own steps for the person, folded as a notice's are (frame.css draws the commands). */
+.toolkit-checks li > .notice-how {
+  padding-left: 18px;
+}
+
+.toolkit-checks li > .notice-how > summary {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+/* Where a toolkit's engine runs: two choices, the one that cannot be chosen dimmed by its words alone. */
+.toolkit-engine {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+}
+
+.toolkit-engine > legend {
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.toolkit-engine-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.toolkit-engine-option > input {
+  margin-top: 2px;
+}
+
+.toolkit-engine-option > span {
+  display: grid;
+}
+
+.toolkit-engine-option[data-off] {
+  color: var(--muted);
+  cursor: default;
+}
+
+.toolkit-engine-label {
+  font-weight: 600;
+}
+
 .toolkit-how > summary {
   width: fit-content;
   color: var(--ink-2);

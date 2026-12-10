@@ -82,6 +82,8 @@ export interface ToolkitState {
   others?: Array<{ version: string; builtIn: boolean; dir: string; why: string }>
   /** Of a loaded toolkit that has run one. */
   action?: ActionState
+  /** Where a loaded toolkit's engines run on this computer, and whether it may be chosen (Since SDK 1.2). */
+  engine?: ToolkitEngine
   /** The UI module the window loads: only a loaded toolkit whose manifest names one has it. */
   uiModule?: {
     /** The manifest's `ui`, a path inside the toolkit. */
@@ -178,3 +180,15 @@ export type ToolkitDownload = { download: number; from: string; bytes: number; t
 
 /** What adding a toolkit answers with; null where the person chose nothing, or said no. */
 export type AddResult = { ok: true; id: string } | { ok: false; problem: string }
+
+/**
+ * Where a toolkit's engines run on this computer. `offers`: its manifest has an image for this platform, so the person
+ * may choose. `runtime`: the Docker or Podman found, of which none is said where nothing offers one. `megabytes`: about
+ * how much the image is to download, where the manifest says.
+ */
+export interface ToolkitEngine {
+  offers: boolean
+  where: 'native' | 'container'
+  runtime: 'docker' | 'podman' | null
+  megabytes?: number
+}

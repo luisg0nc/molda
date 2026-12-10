@@ -18,6 +18,11 @@ export type BuildSummary = Pick<BuildRecord, 'number' | 'status' | 'verdict' | '
     readsChanged?: string[]
     /** The version of the item's toolkit that made it, where the record's line says one. */
     toolkitVersion?: string
+    /**
+     * The first 12 hex of the digest of the image its engines ran in, where the record's line says a container and the
+     * item's newest good build did not run in that one.
+     */
+    container?: string
   }
 
 /** What is asked to be compared; a build left out is `defaultPair`'s. */

@@ -156,8 +156,8 @@ export const projects = {
   },
   async close(): Promise<void> {
     await inTurn(async () => {
-      await window.molda.projects.close()
-      show(null)
+      // Kept open by the person, so that a long build of it goes on: the project stays on show.
+      if (await window.molda.projects.close()) show(null)
     }, actions.notice)
   }
 }

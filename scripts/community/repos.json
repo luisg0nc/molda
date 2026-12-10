@@ -10,6 +10,7 @@
     "description": "torno for MOLDA: parts written in Python with build123d and built on your computer",
     "topics": ["molda-toolkit", "cad", "build123d", "python", "3d-printing"],
     "website": "https://molda.luisg.me/torno/",
+    "pages": "https://torno.luisg.me",
     "languages": ["javascript-typescript", "python", "actions"],
     "checks": ["Unit, typecheck, pack", "Engine", "Dependency review"]
   },
@@ -17,6 +18,7 @@
     "description": "pino for MOLDA: circuit boards written in Python and built with KiCad",
     "topics": ["molda-toolkit", "pcb", "kicad", "electronics", "python"],
     "website": "https://molda.luisg.me/pino/",
+    "pages": "https://pino.luisg.me",
     "languages": ["javascript-typescript", "python", "actions"],
     "checks": ["Unit, typecheck, pack", "Engine", "Dependency review"]
   },
@@ -24,6 +26,15 @@
     "description": "limite for MOLDA: strength checks of torno parts, meshed with gmsh and solved with CalculiX",
     "topics": ["molda-toolkit", "fea", "calculix", "gmsh", "python"],
     "website": "https://molda.luisg.me/limite/",
+    "pages": "https://limite.luisg.me",
+    "languages": ["javascript-typescript", "python", "actions"],
+    "checks": ["Unit, typecheck, pack", "Engine", "Dependency review"]
+  },
+  "tunel": {
+    "description": "tunel for MOLDA: flow studies of torno parts in a wind tunnel on your computer, solved with OpenFOAM",
+    "topics": ["molda-toolkit", "cfd", "openfoam", "gmsh", "python"],
+    "website": "https://molda.luisg.me/tunel/",
+    "pages": "https://tunel.luisg.me",
     "languages": ["javascript-typescript", "python", "actions"],
     "checks": ["Unit, typecheck, pack", "Engine", "Dependency review"]
   }

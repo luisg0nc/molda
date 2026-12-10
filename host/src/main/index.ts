@@ -13,6 +13,7 @@ import { briefPrompt } from './brief/promptLine'
 import { Questions } from './brief/questions'
 import { answerElsewhere, BriefStore } from './brief/store'
 import { Builds } from './builds'
+import { type LeaveQuestion, leaveQuestion, lostBuilds } from './builds/lost'
 import { followGoodBuilds } from './builds/followed'
 import { SessionBuilds } from './builds/hold'
 import { Carry, type StampDeps } from './carry'
@@ -47,6 +48,7 @@ import { shelfTools } from './mcp/shelfTools'
 import { LibraryDesk } from './library/desk'
 import { librariesOf } from './library/registry'
 import { forgetWhenReadinessChanges } from './previews/again'
+import { PREVIEWS, WORKING } from './previews/cache'
 import { Previews } from './previews/queue'
 import { DRAW_TIMEOUT_MS, type DrawRequest, PREVIEW_SIZE } from '../shared/preview'
 import { ShelfStore } from './shelf/store'
@@ -56,14 +58,14 @@ import { Notices, secondLaunch, tellNotOwn } from './notices'
 import { Pictures } from './pictures'
 import { type Opened, openedHolder } from './opened'
 import { renameProject } from './rename'
-import { agentConfigDir, builtInToolkitsDir, bundledUv, cacheDir,configDir, installedToolkitsDir, placeElectron, shelfDir, testCacheDir, toolkitCacheDir, userDataDir, windowIconFile } from './paths'
+import { agentConfigDir, builtInToolkitsDir, bundledUv, cacheDir,configDir, containersDir, installedToolkitsDir, placeElectron, shelfDir, testCacheDir, toolkitCacheDir, userDataDir, windowIconFile } from './paths'
 import { placerBeside } from './placeBeside'
 import { createWith } from './project'
 import { ProjectBook } from './projectFile'
 import { drawnBox } from './refCentre'
 import { unplacedLine } from '../shared/place'
 import { registerSchemes, serveProtocols } from './protocols'
-import { leaveOnce, QUIT_LIMIT_MS, quitGate } from './quit'
+import { askBeforeQuit, leaveAnswer, leaveOnce, QUIT_LIMIT_MS, quitGate } from './quit'
 import { SceneDesk } from './sceneContent'
 import { pinOnRef } from './pinRef'
 import { selectionLine, selectionOver, selectionSaid } from './selection'
@@ -75,6 +77,8 @@ import { listPrompts } from './sessions/prompts'
 import { KnownModels } from './sessions/models'
 import { makeTestProfile, removeTestProfileAfterExit } from './testProfile'
 import { ToolCalls } from './toolkits/calls'
+import { chosenContainer, type ContainerOffer, containerOf, type MountPlaces, platformOf, runtimeCommandOf } from './toolkits/container'
+import { engineChoice as choosingEngines } from './toolkits/engineChoice'
 import { Engines } from './toolkits/engine'
 import { Loader, type LoaderDeps } from './toolkits/loader'
 import { locate } from './toolkits/locate'
@@ -88,7 +92,7 @@ import { UiCalls } from './uiCalls'
 import { resolveShow } from './show'
 import { heedSandbox, programPath } from './sandbox'
 import { sceneViews } from './sceneViews'
-import { ViewDesk, windowAsker } from './window'
+import { type AskWindow, ViewDesk, watchRenderer, windowAsker } from './window'
 
 // Environment switches:
 //   MOLDA_TEST=1             the window is created hidden and never shown, the profile is a temporary folder, any
@@ -178,8 +182,24 @@ let sessions: Sessions | undefined
 let opened: Opened | undefined
 /** A line of a toolkit's, or about one, for whoever reads MOLDA's own log. */
 const toolkitLog = (id: string, message: string): void => console.error(`[${APP.name}] ${id}: ${message}`)
-/** The processes of the toolkits: none outlives the app. */
-const engines = new Engines({ bundled: () => bundledUv() })
+/** Where each toolkit's engines run, and what a container of one mounts: set once the config and the toolkits are there. */
+let engineChoice: (owner: string) => ContainerOffer | null = () => null
+let enginePlaces: (owner: string) => Omit<MountPlaces, 'toolkitDir' | 'toolkitFrom' | 'toolkitId'> = () => {
+  throw new Error('no engine runs in a container before the start')
+}
+let engineCopies: (owner: string) => string = (owner) => containersDir(owner)
+/** Under test, the stand-in for Docker or Podman that `MOLDA_CONTAINER_CMD` names, and with none no runtime at all. */
+const containerCommand = runtimeCommandOf(process.env, isTest)
+/** The processes of the toolkits: none outlives the app, nor any container it started. */
+const engines = new Engines({
+  bundled: () => bundledUv(),
+  containerFor: (owner) => engineChoice(owner),
+  placesFor: (owner) => enginePlaces(owner),
+  copiesFor: (owner) => engineCopies(owner),
+  // Set by the AppImage's `AppRun`, which is where a toolkit's folder is in a mount a daemon cannot enter.
+  ...(process.env.APPDIR ? { appDir: process.env.APPDIR } : {}),
+  ...(containerCommand ? { runtimeCommand: containerCommand } : {})
+})
 /** The long jobs of items: their signals abort with the app. */
 const jobs = new Jobs({ log: toolkitLog })
 /** The calls of toolkits' tools under way: their signals abort with a switch and with a project that closes. */
@@ -204,6 +224,47 @@ let toolkitLoader: Loader | undefined
 let builds: Builds | undefined
 /** Aborts the readiness actions under way: their signals, before the engines they may use go. */
 let cancelActions: (() => void) | undefined
+/** What main asks of the window, once MOLDA has started. */
+let askWindow: AskWindow | undefined
+
+/** How long the window's question before a long build is lost stands: then it goes, and nothing is lost. */
+const LEAVE_ASK_MS = 5 * 60_000
+/** How soon the window says it has that question: a page that does not is taken for none, and MOLDA goes. */
+const LEAVE_HEARD_MS = 3000
+/**
+ * Under test, the questions asked before a quit or a close would lose a long build, and what each is answered: yes, no,
+ * or `window`, to ask the window as for the person. The question is a spec's to see, through main's test hook.
+ */
+const leaving = { answer: true as boolean | 'window', asked: [] as LeaveQuestion[] }
+
+/**
+ * The person's yes before a long build is lost (`builds/lost.ts`). A window that cannot take the question (none, a page
+ * that is gone or does not respond, or no word in `LEAVE_HEARD_MS` that it has it) stands in nobody's way (`leaveAnswer`).
+ */
+async function askLeave(question: LeaveQuestion): Promise<boolean> {
+  if (isTest) {
+    leaving.asked.push(question)
+    if (leaving.answer !== 'window') return leaving.answer
+  }
+  if (!askWindow) return true
+  const asking = askWindow<{ yes?: unknown }>('leave', { ...question, timeoutMs: LEAVE_ASK_MS }, LEAVE_ASK_MS + 5_000, { heardMs: LEAVE_HEARD_MS })
+  return leaveAnswer(asking.then(({ yes }) => yes === true))
+}
+
+/**
+ * A quit has gone through `before-quit`: the window that closes with it asks nothing. On Linux that is every quit but the
+ * window's own close (a signal, which a logout sends too, or MOLDA's own code), and it is never held.
+ */
+let quitting = false
+
+/** Before a quit loses a long build of the open project: null when it may go through now (`quit.ts`). */
+const mayQuit = askBeforeQuit({
+  question: () => {
+    const project = opened?.project()
+    return project && builds ? leaveQuestion(lostBuilds(builds.underWay(project.id)), 'quit') : null
+  },
+  ask: askLeave
+})
 
 /** What each folder dialog asks for, and what its button says. */
 const DIALOGS = {
@@ -310,6 +371,18 @@ function createWindow(theme: Theme): BrowserWindow {
   win.webContents.on('did-finish-load', told)
   win.on('closed', () => {
     mainWindow = null
+  })
+  watchRenderer(win)
+  // Closing the window quits: one that would lose a long build asks first, and a no keeps the window. Not as the app
+  // quits, which has asked already where it asks at all.
+  win.on('close', (event) => {
+    if (quitting) return
+    const asked = mayQuit()
+    if (!asked) return
+    event.preventDefault()
+    void asked.then((yes) => {
+      if (yes && !win.isDestroyed()) win.close()
+    })
   })
 
   // The renderer is a single local page: it opens no windows and goes nowhere else. It may reload itself, which is
@@ -451,6 +524,10 @@ async function start(): Promise<void> {
     },
     log: toolkitLog
   }
+  // A toolkit whose containers a project's open or close ended: a check of its may have been under one of them.
+  const checkAgain = (owners: string[]): void => {
+    for (const id of owners) void parts.readiness.runAgain(id)
+  }
   const loader = new Loader({
     hostFor: (manifest, dir) => makeMainHost(manifest, dir, parts),
     activated: (id) => activated(id, parts),
@@ -458,6 +535,24 @@ async function start(): Promise<void> {
     log: toolkitLog
   })
   toolkitLoader = loader
+  // A toolkit's engines run in its container where the person chose that on this computer and the manifest offers one
+  // for its platform; anywhere else on this computer, as they always did.
+  engineChoice = (owner) => {
+    const manifest = loader.loaded().find((one) => one.manifest.id === owner)?.manifest
+    return manifest ? chosenContainer(config.read().engineIn, manifest, platformOf()) : null
+  }
+  engineCopies = (owner) => containersDir(owner, isTest ? testCacheDir(dataDir) : cacheDir())
+  enginePlaces = (owner) => {
+    const shelf = shelfDir(config.read().shelf)
+    return {
+      project: opened?.project()?.dir ?? null,
+      cache: parts.cacheOf(owner),
+      previews: join(isTest ? testCacheDir(dataDir) : cacheDir(), PREVIEWS, WORKING),
+      shelf
+    }
+  }
+  // What a crash or a failed exit left running, on a computer where any toolkit is set to run in a container.
+  if (Object.keys(config.read().engineIn ?? {}).length > 0) void engines.sweep().catch((e: unknown) => console.error(e))
   const { registry, readiness } = parts
   cancelActions = () => readiness.cancelAll()
   /** What the session being started is given of the toolkits that are loaded then. */
@@ -515,6 +610,11 @@ async function start(): Promise<void> {
     items,
     toolkitName: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id,
     toolkitVersion: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.version,
+    // Where its engines run, by the image's digest where in a container: a build's line says it.
+    toolkitWhere: (id) => {
+      const offer = engines.where(id) === 'container' ? engineChoice(id) : null
+      return offer ? `container:${offer.ref.slice(offer.ref.indexOf('@sha256:') + '@sha256:'.length).slice(0, 12)}` : 'native'
+    },
     log: (line) => console.error(`[${APP.name}] ${line}`),
     // Where an item stands may be another: the window lists them again, and the checks run. `checkSoon` is made below.
     placedWithChanged: () => {
@@ -742,6 +842,11 @@ async function start(): Promise<void> {
     ask: (project) => void folders.ask(project).catch((e: unknown) => console.error(e)),
     // The builds after the sessions, and waited for: their records are written before the project can be opened again.
     // While it is still the open one: the window can still draw it.
+    // First: a close that would lose a long build asks the person, and a no keeps the project open.
+    mayLeave: async (project) => {
+      const question = leaveQuestion(lostBuilds(building.underWay(project.id)), 'close')
+      return question === null || (await askLeave(question).catch((e: unknown) => (console.error(e), false)))
+    },
     beforeLeave: (project) => pictures.leaving(project.id),
     beforeClose: async (project) => {
       // First: no export that waits for a job starts as the jobs are cancelled.
@@ -761,6 +866,8 @@ async function start(): Promise<void> {
         checker.open(project.id)
         throw e
       }
+      // A container mounts the project it was started for: its engine goes with it.
+      checkAgain(await engines.projectClosed(project.dir))
     }
   }))
   // Before `registerIpc`, so that a selection is cleared before the window is told of another project.
@@ -817,6 +924,8 @@ async function start(): Promise<void> {
   // Not waited for: the builds of a project go on behind the window. Left projects were stopped as they closed.
   holder.onChange((project) => {
     if (!project) return
+    // A container's mounts are fixed when it starts: one started with no project, or another, does not see this one.
+    void engines.projectOpened(project.dir).then(checkAgain).catch((e: unknown) => console.error(e))
     // The checks once each item has been looked at: before that no build is known. Not for a project left meanwhile.
     void building.start(project).then(() => {
       if (holder.project()?.id !== project.id) return
@@ -827,6 +936,7 @@ async function start(): Promise<void> {
   })
   // What main asks of the window, and what is kept of the view it shows.
   const asker = windowAsker(() => mainWindow)
+  askWindow = asker.askWindow
   const views = new ViewDesk(asker.askWindow, selection)
   // And what a toolkit asks of the same views (`host.scene.look` and `show`), by the rules of the agent's tools.
   parts.viewing = sceneViews({
@@ -874,7 +984,45 @@ async function start(): Promise<void> {
   // The host's tools that have a file of their own.
   for (const tool of [...exportTools({ exporter, saved: savedExports, sessionMode: (id) => running.mode(id) }), ...shelfTools({ shelf, sessionToolkits: switchedOn, sessionMode: (id) => running.mode(id) }), ...libraryTool({ library: libraries, sessionToolkits: switchedOn })]) registry.add(tool)
   // A download is saved in the cache while it is added: under test in the run's profile.
+  /** The items of a toolkit whose builds run or wait in the open project, the one project that builds. */
+  const buildingWith = (toolkit: string): string[] => {
+    const project = opened?.project()
+    if (!project || !builds) return []
+    const mine = new Set(items.all(project).filter((item) => item.toolkit === toolkit).map((item) => item.id))
+    return builds.underWay(project.id).filter((one) => mine.has(one.item)).map((one) => one.item)
+  }
+  // Where each toolkit's engines run, as the person chooses in the Toolkits room (`toolkits/engineChoice.ts`).
+  const engineChoices = choosingEngines({
+    offer: (id) => {
+      const manifest = loader.loaded().find((one) => one.manifest.id === id)?.manifest
+      return manifest ? containerOf(manifest, platformOf()) : null
+    },
+    where: (id) => engines.where(id),
+    runtime: async () => {
+      const found = await engines.runtime()
+      return found ? { found: true as const, kind: found.kind, usable: true } : { found: false as const }
+    },
+    save: (id, where) => {
+      const { engineIn, ...rest } = config.read()
+      const next: Record<string, 'container'> = { ...engineIn }
+      if (where === 'container') next[id] = 'container'
+      else delete next[id]
+      return config.save({ ...rest, ...(Object.keys(next).length > 0 ? { engineIn: next } : {}) })
+    },
+    endEngines: (id) => engines.disposeOwner(id),
+    check: (id) => readiness.run(id),
+    building: buildingWith,
+    // Of any kind, running or on its way, with no record: the engines they ran on are about to end.
+    stopBuilds: (id) => {
+      const project = opened?.project()
+      if (project) building.stopToolkit(project.id, id)
+    },
+    // The checks that run again tell the window.
+    changed: () => {},
+    name: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id
+  })
   const desk = toolkitsDesk({
+    engines: engineChoices,
     loader, registry, readiness, into: installedToolkitsDir(), downloads: join(isTest ? testCacheDir(dataDir) : cacheDir(), 'downloads'),
     pickFolder: () => pickFolder('toolkit'), pickFile: pickArchive,
     notify: (id, text) => notices.notify(id, text)
@@ -943,6 +1091,7 @@ async function start(): Promise<void> {
     resolveShow: (project, asked) => resolveShow({ items, builds: building, jobs }, project, asked),
     views: {
       takeAnswer: asker.takeAnswer,
+      takeHeard: asker.takeHeard,
       tellLooking: (id, view) => {
         views.tellLooking(id, view)
         pictures.shown(id)
@@ -1019,7 +1168,7 @@ async function start(): Promise<void> {
     const mcpFor = (projectId: string): { url: string; token: string } => ({ url: http.url(`/mcp/${projectId}`), token: http.grant([`/mcp/${projectId}`]) })
     // A loader of its own, as the bundle has it, for a spec that loads the same folder twice.
     const newLoader = (deps: LoaderDeps): Loader => new Loader(deps)
-    Object.assign(globalThis, { [APP.mainHook]: { mcpFor, loader: newLoader, revealed, trashed } })
+    Object.assign(globalThis, { [APP.mainHook]: { mcpFor, loader: newLoader, revealed, trashed, leaving } })
   }
 
   // Before the window: the first session is given what they register. One that fails or hangs does not stop the start.
@@ -1050,6 +1199,17 @@ const quitWaits = quitGate(QUIT_LIMIT_MS)
 const leave = leaveOnce(() => ({ sessions, toolkits: toolkitLoader, engines }))
 
 app.on('before-quit', (event) => {
+  // Before anything ends, on a Mac, whose Cmd+Q comes here: a quit that would lose a long build asks, and a no keeps
+  // MOLDA as it was. On Linux a person quits by closing the window, which asks (`createWindow`), and what comes here
+  // is a signal (SIGTERM, SIGHUP, SIGINT, which Chromium turns into a quit before Node hears them, as at a logout) or
+  // MOLDA's own: never held.
+  const asked = isMac ? mayQuit() : null
+  if (asked) {
+    event.preventDefault()
+    void asked.then((yes) => yes && app.quit())
+    return
+  }
+  quitting = true
   // First, and at once: a build is aborted before its engine goes, so that it leaves no record.
   void builds?.stop()
   cancelActions?.()

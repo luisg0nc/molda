@@ -30,6 +30,8 @@ export interface BuildsDeps {
   toolkitName(id: string): string
   /** The version of the toolkit that is loaded under this id, for each record's line; undefined for none. */
   toolkitVersion?(id: string): string | undefined
+  /** Where the toolkit's engines run now, for each record's line: `native`, or `container:` and 12 hex of the image's digest. */
+  toolkitWhere?(id: string): string | undefined
   log?(line: string): void
   /** What reads an item's sources to see whether it needs a build, storing nothing. */
   sources?: typeof readSources
@@ -184,6 +186,19 @@ export class Builds {
     }
   }
 
+  /**
+   * Stops every build of the toolkit's items in the project that runs or is on its way, of any kind, with no record,
+   * and none builds again until a change, a new build of what it reads or a request: the person's yes to a change of
+   * where the toolkit's engines run. Nothing for a project that is not the one that builds.
+   */
+  stopToolkit(projectId: string, toolkit: string): void {
+    const running = this.running
+    if (running?.project.id !== projectId) return
+    for (const { item } of this.builders(running.project)) {
+      if (item.toolkit === toolkit) running.queues.get(item.id)?.stop()
+    }
+  }
+
   /** Told of each build the person cancels. */
   onCancel(fn: (projectId: string, item: string, number: number) => void): () => void {
     this.cancelListeners.add(fn)
@@ -236,13 +251,20 @@ export class Builds {
       const stale = Boolean(this.scene(this.running!.project.id, itemId))
       const waits = coming.waitsFor ? { waitsFor: coming.waitsFor } : {}
       const progress = coming.progress ? { progress: coming.progress } : {}
-      return { item: itemId, status: coming.startedAt === null ? 'pending' : 'building', number: coming.number, stale, ...waits, ...progress }
+      const behind = this.behindOf(itemId)
+      return { item: itemId, status: coming.startedAt === null ? 'pending' : 'building', number: coming.number, stale, ...waits, ...progress, ...behind }
     }
     const { stale, blocked } = this.state(itemId)
-    const why = blocked === undefined ? {} : { blocked }
+    const why = { ...(blocked === undefined ? {} : { blocked }), ...this.behindOf(itemId) }
     const last = ITEM_ID.test(itemId) ? this.latest(itemId)[0] : undefined
     if (!last) return { item: itemId, status: 'idle', number: null, stale: false, ...why }
     return { item: itemId, status: last.status, number: last.number, stale, counts: last.counts, ...why }
+  }
+
+  /** `{ behind }` of the item, as its state says it; nothing where none is behind. */
+  private behindOf(itemId: string): { behind?: string[] } {
+    const behind = this.queueFor(itemId)?.state().behind
+    return behind ? { behind } : {}
   }
 
   /** The items this one's kind says it reads (`Reads.items`), as last asked; none for a project that is not open. */
@@ -321,6 +343,11 @@ export class Builds {
   /** The version of the toolkit that made a recorded build of the item; undefined where its line says none. */
   versionOf(itemId: string, number: number): string | undefined {
     return ITEM_ID.test(itemId) ? this.running?.records.versionOf(itemId, number) : undefined
+  }
+
+  /** Where the engines of a recorded build ran, as its line says: `native`, or `container:` and 12 hex. */
+  whereOf(itemId: string, number: number): string | undefined {
+    return ITEM_ID.test(itemId) ? this.running?.records.whereOf(itemId, number) : undefined
   }
 
   /** The number of the item's newest good build, whether or not its folder is there; null for none. */
@@ -485,10 +512,12 @@ export class Builds {
       if (this.running !== running || queue.following !== kind) return
       const fault = faulty()
       const last = records.newest(item.id)
+      // One that waits to be asked is built for its own sources alone, and the first time.
+      const waits = reads.waits(project.id, item.id) && last !== undefined && !isHostFault(last)
       if (fault !== null) {
         if (!isRecordOf(last, fault)) queue.faulted(fault)
-      } else if (reads.blocked(project.id, item.id, (id) => this.standing(id)) !== null) queue.open(fresh ? 'open' : 'reads')
-      else if (last && (isHostFault(last) || !sameReads(last.reads ?? {}, readNumbers(this.handed(running, item.id))))) queue.open(fresh ? 'open' : 'reads')
+      } else if (!waits && reads.blocked(project.id, item.id, (id) => this.standing(id)) !== null) queue.open(fresh ? 'open' : 'reads')
+      else if (!waits && last && (isHostFault(last) || !sameReads(last.reads ?? {}, readNumbers(this.handed(running, item.id))))) queue.open(fresh ? 'open' : 'reads')
       else if (fresh) await this.look(running, queue, item, kind)
     } catch (e) {
       this.log(`whether ${item.id} needs a build could not be told: ${said(e)}`)
@@ -521,12 +550,30 @@ export class Builds {
     )
   }
 
-  /** A new good build of an item: each that reads it is built again, and a build of one that runs is cancelled. */
+  /**
+   * A new good build of an item: each that reads it is built again, and a build of one that runs is cancelled. Not one
+   * that waits to be asked (`Reads.onChange`): its build that runs ends on what it read, and it says it is behind.
+   */
   private readAgain(running: Running, itemId: string): void {
-    const readers = new Set(running.reads.readersOf(running.project.id, itemId))
+    const { reads, project } = running
+    const readers = new Set(reads.readersOf(project.id, itemId))
     for (const [id, queue] of running.queues) {
-      if (id !== itemId && (readers.has(id) || queue.reading(itemId))) queue.change(this.cause(running.project.id, 'reads'))
+      if (id === itemId || reads.waits(project.id, id)) continue
+      if (readers.has(id) || queue.reading(itemId)) queue.change(this.cause(project.id, 'reads'))
     }
+  }
+
+  /** `BuildState.behind` of an item that waits to be asked: what it reads has newer good builds than its own read. */
+  private behind({ reads, records, project }: Running, itemId: string): string[] {
+    if (!reads.waits(project.id, itemId)) return []
+    const built = records.newestOk(itemId)
+    if (!built) return []
+    const read = built.reads ?? {}
+    // What its good build read that has a newer good build, then what it reads now that its good build did not read
+    // and that has a good build.
+    const newer = Object.entries(read).flatMap(([id, number]) => ((records.newestOk(id)?.number ?? -1) > number ? [id] : []))
+    const added = reads.reads(project.id, itemId).filter((id) => !Object.hasOwn(read, id) && records.newestOk(id) !== undefined)
+    return [...newer, ...added]
   }
 
   /**
@@ -596,6 +643,7 @@ export class Builds {
       outOfStep: () => void this.follow(),
       toolkitName: (toolkit) => this.deps.toolkitName(toolkit),
       toolkitVersion: (toolkit) => this.deps.toolkitVersion?.(toolkit),
+      toolkitWhere: (toolkit) => this.deps.toolkitWhere?.(toolkit),
       turns: this.turns,
       progress: this.progress,
       cause: (by) => this.cause(running.project.id, by),
@@ -617,6 +665,7 @@ export class Builds {
         if (this.running === running) this.recheckFaults(running, item.id)
       },
       gate: (item) => this.gate(running, item.id),
+      behind: (item) => this.behind(running, item),
       handed: (item) => this.handed(running, item.id),
       // Looked at again: their folders were kept for it.
       returned: (items) => {
