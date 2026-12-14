@@ -11,10 +11,13 @@ const overlay = (page: Page) => page.getByRole('dialog', { name: 'Shelf', exact:
 
 const shelfButton = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Shelf', exact: true })
 
-/** Presses an entry's "Put into…" in the drawer and then the item in its menu. */
+/** The chosen entry's leaf, beside the drawer. */
+const leafOf = (page: Page) => overlay(page).locator('.shelf-leaf')
+
+/** Chooses an entry's row in the drawer and presses the item's button in its leaf. */
 async function putInto(page: Page, entry: string, what: string): Promise<void> {
-  await overlay(page).locator(`[data-entry="${entry}"]`).getByRole('button', { name: 'Put into…', exact: true }).click()
-  await page.getByRole('menuitem', { name: what, exact: true }).click()
+  await overlay(page).locator(`[data-entry="${entry}"] .shelf-row-choose`).click()
+  await leafOf(page).getByRole('button', { name: what, exact: true }).click()
 }
 
 test('a snippet is put, put again and used into items, and the shelf is kept in its room', async () => {
@@ -76,16 +79,24 @@ test('a snippet is put, put again and used into items, and the shelf is kept in 
     await expect(overlay(page)).toContainText('Put hello v2 into a.')
     await expect(row.locator('.shelf-row-choose')).toContainText('a has v2')
     await expect(row).not.toContainText('on the shelf, a has')
+    // The leaf stands beside the drawer, to its left: its right edge is the drawer's left edge, and it is all in the window.
+    const [leaf, drawer] = await Promise.all([leafOf(page).boundingBox(), overlay(page).boundingBox()])
+    expect(leaf!.x + leaf!.width).toBeCloseTo(drawer!.x, 0)
+    expect(leaf!.x).toBeGreaterThanOrEqual(0)
+    // The pressed button is off now, so the focus is on the leaf, not lost.
+    await expect(leafOf(page)).toBeFocused()
     expect(readFileSync(join(dir, 'a', 'shelf', 'hello', 'snippet.md'), 'utf8')).toContain('again')
     await putInto(page, 'hello', 'Put into b')
     await expect(row.locator('.shelf-row-choose')).toContainText('a has v2; b has v2')
     expect(readdirSync(join(dir, 'b', 'shelf', 'hello')).sort()).toEqual(['.shelf.json', 'snippet.md'])
+    await expect(leafOf(page)).toBeFocused()
     // An item that has this version is said, and not pressed.
-    await row.getByRole('button', { name: 'Put into…', exact: true }).click()
-    await expect(page.getByRole('menuitem', { name: 'a has v2 already' })).toBeDisabled()
-    // Escape takes one step at a time: the menu, the filter's words, then the drawer. The chat and the view hear none.
+    await expect(leafOf(page).getByRole('button', { name: 'a has v2 already', exact: true })).toBeDisabled()
+    await expect(leafOf(page).getByRole('button', { name: 'b has v2 already', exact: true })).toBeDisabled()
+    // Escape takes one step at a time: the leaf back to its row, the filter's words, then the drawer. The chat and the view hear none.
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(overlay(page)).toBeVisible()
+    await expect(row.locator('.shelf-row-choose')).toBeFocused()
     const filter = overlay(page).getByRole('searchbox', { name: 'Filter the shelf by words' })
     await filter.fill('nothing such')
     await expect(overlay(page)).toContainText('No entry matches.')
@@ -93,13 +104,26 @@ test('a snippet is put, put again and used into items, and the shelf is kept in 
     await expect(filter).toHaveValue('')
     await filter.press('Escape')
     await expect(overlay(page)).toHaveCount(0)
-    // Its key opens it and closes it, and by keys alone: Enter in the filter opens the chosen row's menu.
+    // Its key opens it and closes it, and by keys alone: Enter in the filter goes into the chosen entry's leaf, where no
+    // button can be pressed, to the leaf itself, and Escape comes back.
     await page.keyboard.press('ControlOrMeta+Shift+S')
     await expect(filter).toBeFocused()
     await filter.press('Enter')
-    await expect(page.getByRole('menu', { name: 'Put A greeting into' })).toBeVisible()
+    await expect(leafOf(page)).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(overlay(page)).toBeVisible()
+    await expect(row.locator('.shelf-row-choose')).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+Shift+S')
+    await expect(overlay(page)).toHaveCount(0)
+    // "Fold" puts the leaf away, with the focus on its row, and a press on the row brings it back.
+    await page.keyboard.press('ControlOrMeta+Shift+S')
+    await leafOf(page).getByRole('button', { name: 'Fold', exact: true }).click()
+    await expect(leafOf(page)).toHaveCount(0)
+    await expect(row.locator('.shelf-row-choose')).toBeFocused()
+    await expect(row.locator('.shelf-row-choose')).toHaveAttribute('aria-expanded', 'false')
+    await row.locator('.shelf-row-choose').click()
+    await expect(leafOf(page)).toBeVisible()
+    await expect(row.locator('.shelf-row-choose')).toHaveAttribute('aria-expanded', 'true')
     await page.keyboard.press('ControlOrMeta+Shift+S')
     await expect(overlay(page)).toHaveCount(0)
 
@@ -110,6 +134,12 @@ test('a snippet is put, put again and used into items, and the shelf is kept in 
     const copy = join(dir, 'a', 'shelf', 'hello', 'snippet.md')
     writeFileSync(copy, '# Hello\n\nMy own words.\n')
     await shelfButton(page).click()
+    // Enter in the filter puts the focus on the first button of the leaf that can be pressed; Escape brings it back.
+    await expect(leafOf(page).getByRole('button', { name: 'Update a', exact: true })).toBeEnabled()
+    await overlay(page).getByRole('searchbox', { name: 'Filter the shelf by words' }).press('Enter')
+    await expect(leafOf(page).getByRole('button', { name: 'Update a', exact: true })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(overlay(page).locator('[data-entry="hello"] .shelf-row-choose')).toBeFocused()
     await putInto(page, 'hello', 'Update a')
     const replace = page.getByRole('alertdialog', { name: 'Replace a/shelf/hello?' })
     await expect(replace).toContainText('The copy in a/shelf/hello has changes of its own. They will be lost, and the copy will become v3.')
@@ -136,7 +166,12 @@ test('a snippet is put, put again and used into items, and the shelf is kept in 
     await replace.getByRole('button', { name: 'Replace', exact: true }).click()
     await expect(overlay(page)).toContainText('Put hello v4 into a.')
     expect(readFileSync(copy, 'utf8')).toContain('a fourth time')
-    await overlay(page).getByRole('button', { name: 'Close', exact: true }).click()
+    // Its button is off now: the focus is on the leaf, so the next Escape is the leaf's, and the one after it the drawer's.
+    await expect(leafOf(page)).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(overlay(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(overlay(page)).toHaveCount(0)
 
     // A second entry, to be removed from the room.
     writeFileSync(join(big, 'data'), 'small now')
@@ -147,14 +182,14 @@ test('a snippet is put, put again and used into items, and the shelf is kept in 
     expect(await ok('shelf', {})).not.toContain('The end.')
     expect(await ok('shelf', { entry: 'other' })).toContain('The end.')
 
-    // In the drawer a row holds its line to one line, and opening it in place shows the whole.
+    // In the drawer a row holds its line to one line, and the chosen entry's leaf shows the whole.
     await shelfButton(page).click()
     const offered = overlay(page).locator('[data-entry="other"]')
     const short = offered.locator('.shelf-row-line')
     await expect(short).toBeVisible()
     expect(await short.evaluate((one) => one.scrollWidth > one.clientWidth)).toBe(true)
     await offered.locator('.shelf-row-choose').click()
-    const whole = offered.locator('.shelf-open .shelf-line')
+    const whole = leafOf(page).locator('.shelf-line')
     await expect(whole).toContainText('The end.')
     expect(await whole.evaluate((one) => one.scrollHeight > one.clientHeight + 1)).toBe(false)
     // The drawer has its own height, and its list scrolls inside it.
@@ -221,6 +256,46 @@ test('a snippet is put, put again and used into items, and the shelf is kept in 
     expect(readdirSync(chosen)).toEqual([])
     expect(readdirSync(was)).toEqual(['hello'])
     expect(existsSync(join(dir, 'a', 'shelf', 'hello', 'snippet.md'))).toBe(true)
+  } finally {
+    await app.close()
+  }
+})
+
+test('at the smallest window the leaf stands beside the drawer, keeps its head while the words scroll, and nothing goes past its edge', async () => {
+  const dir = tempProject()
+  const { app, page } = await launch({ env: { MOLDA_TOOLKITS: exampleToolkitAlone(), MOLDA_TEST_SHELF: tempFolder('shelf'), MOLDA_TEST_SIZE: '1120x700' } })
+  try {
+    await openFolder(page, dir)
+    const tool = await calls(app, page)
+    expect((await tool('item_new', { toolkit: 'example', kind: 'note', id: 'a' })).isError).toBeFalsy()
+    mkdirSync(join(dir, 'a', 'long'))
+    // A name, an id and an address with no place to break, and words enough to scroll.
+    writeFileSync(join(dir, 'a', 'long', 'snippet.md'), `# Long\n\nhttp://example.invalid/${'x'.repeat(160)} ${'and it goes on, '.repeat(110)}\n`)
+    const put = await tool('shelf_put', { item: 'a', folder: 'long', id: 'long', name: `A snippet named ${'y'.repeat(60)}` })
+    expect(put.isError, said(put)).toBeFalsy()
+
+    await shelfButton(page).click()
+    expect(await page.evaluate(() => `${window.innerWidth}x${window.innerHeight}`)).toBe('1120x700')
+    const leaf = leafOf(page)
+    await expect(leaf).toBeVisible()
+    const [box, drawer] = await Promise.all([leaf.boundingBox(), overlay(page).boundingBox()])
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeCloseTo(drawer!.x, 0)
+    const at = await leaf.evaluate((one) => {
+      const own = one.getBoundingClientRect()
+      const top = one.querySelector<HTMLElement>('.shelf-leaf-top')!
+      const before = top.getBoundingClientRect().top - own.top
+      const scrolls = one.scrollHeight > one.clientHeight
+      one.scrollTop = one.scrollHeight
+      const past = [...one.querySelectorAll('*')].filter((child) => child.getBoundingClientRect().right > own.right + 0.5).map((child) => `${child.tagName.toLowerCase()}.${child.className}`)
+      return { scrolls, before, after: top.getBoundingClientRect().top - own.top, by: one.scrollTop, past, wide: one.scrollWidth > one.clientWidth }
+    })
+    // The head stays at the leaf's top while its words go by, and nothing reaches past its right edge.
+    expect(at.scrolls).toBe(true)
+    expect(at.by).toBeGreaterThan(0)
+    expect(at.after).toBeCloseTo(at.before, 0)
+    expect(at.past).toEqual([])
+    expect(at.wide).toBe(false)
   } finally {
     await app.close()
   }

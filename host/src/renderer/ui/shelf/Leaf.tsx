@@ -3,19 +3,18 @@
 // where it is used. The Shelf room's pane is a leaf, and so is what stands beside the drawer over a project.
 
 import type { ReactNode } from 'react'
-import type { LibraryRow, LibrarySection } from '../../../shared/library'
 import type { ShelfRow, ShelfUses } from '../../../shared/shelf'
 import { shownWords } from '../../state/home'
-import { useLibraryPreview } from '../../state/libraryPreview'
 import type { Picture } from '../../state/previews'
 import { useShelfPreview } from '../../state/shelfPreview'
 import { Chip } from '../kit/Chip'
 import { ToolkitLogo } from '../ToolkitLogo'
-import { type How, LibraryHow } from './libraries'
 import type { Face } from './pictures'
 import { EntryWords, UsedIn } from './words'
 
-export function Leaf({ id, name, version, owner, picture, face, toolkitName, actions, onFold, children }: {
+export function Leaf({ domId, id, name, version, owner, picture, face, toolkitName, actions, onFold, children }: {
+  /** The `id` of its section, where something points at it (`aria-controls`). */
+  domId?: string
   id: string
   name: string
   version?: number
@@ -31,7 +30,7 @@ export function Leaf({ id, name, version, owner, picture, face, toolkitName, act
   children: ReactNode
 }) {
   return (
-    <section className="shelf-leaf" aria-label={name} data-leaf={id} tabIndex={-1}>
+    <section id={domId} className="shelf-leaf" aria-label={name} data-leaf={id} tabIndex={-1}>
       <div className="shelf-leaf-top">
         <div className="shelf-leaf-head">
           <span className="shelf-leaf-mark" {...(typeof picture === 'string' ? {} : { 'data-none': '' })}>
@@ -70,7 +69,8 @@ export function Leaf({ id, name, version, owner, picture, face, toolkitName, act
 }
 
 /** A chosen entry of the shelf. */
-export function ShelfLeaf({ entry, face, uses, actions, onFold }: {
+export function ShelfLeaf({ domId, entry, face, uses, actions, onFold }: {
+  domId?: string
   entry: ShelfRow
   face: Face | undefined
   /** Where it is used, as far as main has said. */
@@ -82,6 +82,7 @@ export function ShelfLeaf({ entry, face, uses, actions, onFold }: {
   const used = uses?.[entry.id]
   return (
     <Leaf
+      domId={domId}
       id={entry.id}
       name={entry.name}
       version={entry.version}
@@ -99,34 +100,6 @@ export function ShelfLeaf({ entry, face, uses, actions, onFold }: {
         </p>
       ))}
       {used && <UsedIn uses={used} version={entry.version} />}
-    </Leaf>
-  )
-}
-
-/** A chosen entry of a toolkit's library. */
-export function LibraryLeaf({ section, entry, face, how, actions, onFold }: {
-  section: LibrarySection
-  entry: LibraryRow
-  face: Face | undefined
-  how: How
-  actions?: ReactNode
-  onFold?: () => void
-}) {
-  const picture = useLibraryPreview(section.toolkit, section.id, entry.id, true)
-  return (
-    <Leaf
-      id={entry.id}
-      name={entry.name}
-      owner={`${section.name} of ${section.toolkitName}`}
-      picture={picture}
-      face={face}
-      toolkitName={section.toolkitName}
-      actions={actions}
-      onFold={onFold}
-    >
-      {entry.line !== '' && <p className="shelf-line selectable">{entry.line}</p>}
-      <h3 className="shelf-how">How to use it</h3>
-      <LibraryHow how={how} />
     </Leaf>
   )
 }

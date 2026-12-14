@@ -6,7 +6,7 @@ import type { ShelfRow, ShelfUses } from '../../shared/shelf'
 import { elements, find, named, words } from '../../test/drive'
 import { plainText } from '../../test/plainText'
 import { Confirm } from './Confirm'
-import { DrawerRows, PutItems, ShelfReplaceQuestion, useOrAsk } from './ShelfOverlay'
+import { DrawerRows, PutButtons, ShelfReplaceQuestion, useOrAsk } from './ShelfOverlay'
 import { ShelfEntryPane, ShelfList, type ShelfListProps } from './ShelfRoom'
 import { ShelfLeaf } from './shelf/Leaf'
 import { NO_FILTER } from './shelf/rules'
@@ -21,15 +21,15 @@ const read = (html: string): string => plainText(html.replace(/<\/(p|span|button
 const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => read(m[1]!))
 
 describe('a row of the shelf over a project', () => {
-  const draw = (entries: ShelfRow[], chosen: string | null = null): string =>
-    renderToStaticMarkup(<DrawerRows entries={entries} chosen={chosen} toolkits={[]} uses={null} menu={null} onChoose={() => {}} onPut={() => {}} />)
+  const draw = (entries: ShelfRow[], chosen: string | null = null, open = false): string =>
+    renderToStaticMarkup(<DrawerRows entries={entries} chosen={chosen} open={open} toolkits={[]} onChoose={() => {}} />)
 
-  test('is compact, with one "Put into…", and says in a line which items hold a copy', () => {
+  test('is compact, with one button to choose it, and says in a line which items hold a copy', () => {
     const html = draw([row()])
     expect(read(html)).toContain('M3 insert v2 v2 on the shelf, a has v1; c has v2')
-    expect(html.match(/Put into…/g)).toHaveLength(1)
-    expect(html).toContain('aria-haspopup="menu"')
-    // The long things are of the chosen row.
+    expect(buttons(html)).toHaveLength(1)
+    expect(html).not.toContain('Put into…')
+    expect(html).not.toContain('aria-haspopup')
     expect(html).not.toContain('shelf-open')
   })
 
@@ -37,35 +37,47 @@ describe('a row of the shelf over a project', () => {
     expect(read(draw([row({ items: [{ item: 'b', has: null }] })]))).toContain('m3_insert Four holes')
   })
 
-  test('opens in place when it is chosen, with what the entry is and its whole line', () => {
-    const html = draw([row()], 'm3_insert')
-    expect(html).toContain('shelf-open')
-    expect(read(html)).toContain('m3_insert v2 Snippet of Example Four holes')
-    expect(html).toContain('aria-expanded="true"')
+  test('says which row its leaf is open on, and no other', () => {
+    const entries = [row(), row({ id: 'zed', name: 'Zed' })]
+    const open = (html: string): string[] => [...html.matchAll(/data-row="([^"]+)"[^>]*aria-expanded="true"/g)].map((m) => m[1]!)
+    expect(open(draw(entries, 'm3_insert', true))).toEqual(['m3_insert'])
+    expect(draw(entries, 'm3_insert', true)).toContain('aria-controls="shelf-leaf"')
+    // Chosen, with its leaf folded away: the row is marked and nothing is open.
+    expect(open(draw(entries, 'm3_insert', false))).toEqual([])
+    expect(draw(entries, 'm3_insert', false)).toContain('data-chosen=""')
+    expect(open(draw(entries, null, true))).toEqual([])
   })
 })
 
-describe('"Put into…"', () => {
-  const draw = (onUse: (item: string) => void = () => {}, busy = false) => PutItems({ entry: row(), busy, onUse })
+describe('what is put into an item', () => {
+  const draw = (onUse: (item: string, button: HTMLElement) => void = () => {}, busy = false) => PutButtons({ entry: row(), busy, onUse })
+  const html = (busy = false): string => renderToStaticMarkup(<>{draw(() => {}, busy)}</>)
 
-  test('opens the items: put into one with no copy, update one behind, and one that has it is not pressed', () => {
-    const html = renderToStaticMarkup(<>{draw()}</>)
-    const menu = [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map((m) => [/aria-label="([^"]*)"/.exec(m[1]!)![1], read(m[2]!), m[1]!.includes('disabled')])
-    expect(menu).toEqual([
+  test('is a group of buttons, one for each item: put into one with no copy, update one behind, and one that has it is not pressed', () => {
+    const page = html()
+    expect(page).toContain('role="group"')
+    expect(page).toContain('aria-label="Put M3 insert into"')
+    expect(read(page)).toMatch(/^Put into /)
+    const items = [...page.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map((m) => [/aria-label="([^"]*)"/.exec(m[1]!)![1], read(m[2]!), m[1]!.includes('disabled')])
+    expect(items).toEqual([
       ['Update a', 'Update a v1 to v2', false],
       ['Put into b', 'Put into b', false],
-      ['c has v2 already', 'c has v2 already', true]
+      ['c has v2 already', 'c has v2', true]
     ])
-    expect(html.match(/role="menuitem"/g)).toHaveLength(3)
+    expect(page).not.toContain('menuitem')
+    expect(page).toContain('data-put-item="a"')
+    expect(page).toContain('data-update=""')
+    expect(page).toContain('data-has=""')
   })
 
-  test('uses the item that was pressed, and none while a change is on its way', () => {
+  test('uses the item that was pressed, with its button, and none while a change is on its way', () => {
     const onUse = vi.fn()
-    const press = (label: string): void => find(draw(onUse), (one) => one.props['aria-label'] === label).props.onClick()
+    const button = {} as HTMLElement
+    const press = (label: string): void => find(draw(onUse), (one) => one.props['aria-label'] === label).props.onClick({ currentTarget: button })
     press('Put into b')
     press('Update a')
-    expect(onUse.mock.calls).toEqual([['b'], ['a']])
-    expect(renderToStaticMarkup(<>{draw(onUse, true)}</>).match(/disabled=""/g)).toHaveLength(3)
+    expect(onUse.mock.calls).toEqual([['b', button], ['a', button]])
+    expect(html(true).match(/disabled=""/g)).toHaveLength(3)
   })
 })
 
@@ -198,6 +210,10 @@ describe('the pane of the chosen entry', () => {
     expect(read(html({ m3_insert: [] }))).toContain('Used in No copy in the projects MOLDA knows.')
     expect(read(html(null))).not.toContain('Used in')
     expect(read(html({}))).not.toContain('Used in')
+  })
+
+  test('can be given the id of its section, for what points at it', () => {
+    expect(renderToStaticMarkup(<ShelfLeaf domId="shelf-leaf" entry={row()} face={undefined} />)).toContain('<section id="shelf-leaf" class="shelf-leaf"')
   })
 
   test('says that nothing is chosen where nothing is', () => {

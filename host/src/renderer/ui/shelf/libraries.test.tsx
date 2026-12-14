@@ -117,11 +117,14 @@ describe('how to use an entry', () => {
 
 describe('the "Use in…" of a row', () => {
   const how = { ok: true as const, words: 'w', use: 'u' }
-  const draw = (over: Partial<Parameters<typeof UseItems>[0]> = {}) => UseItems({ how, items: [{ id: 'bracket' }, { id: 'lid' }], problem: null, onUse: () => {}, ...over })
+  const draw = (over: Partial<Parameters<typeof UseItems>[0]> = {}) => UseItems({ name: 'Cap screw', how, items: [{ id: 'bracket' }, { id: 'lid' }], problem: null, onUse: () => {}, ...over })
   const html = (over: Partial<Parameters<typeof UseItems>[0]> = {}): string => renderToStaticMarkup(<>{draw(over)}</>)
 
-  test('offers each item of the toolkit, and uses the one pressed', () => {
+  test('offers each item of the toolkit as a button, and uses the one pressed', () => {
     expect(buttons(html())).toEqual(['Use in bracket', 'Use in lid'])
+    expect(html()).toContain('role="group"')
+    expect(html()).toContain('aria-label="Use Cap screw in"')
+    expect(html()).not.toContain('menuitem')
     const onUse = vi.fn()
     named(draw({ onUse }), 'Use in bracket').props.onClick()
     expect(onUse).toHaveBeenCalledWith('bracket')

@@ -1,33 +1,15 @@
-// What the Shelf room and the shelf over a project both say of an entry of the shelf, and the filter over it.
+// What the Shelf room and the shelf over a project both say of an entry of the shelf (the leaf's words), and the filter over it.
 
 import { useId, useState } from 'react'
 import { hint } from '../../state/keys'
 import type { ShelfRow, ShelfUse } from '../../../shared/shelf'
-import { shownAt, shownWords } from '../../state/home'
+import { shownAt } from '../../state/home'
 import { Chip } from '../kit/Chip'
 import { Field } from '../kit/Field'
 import { ToolkitLogo } from '../ToolkitLogo'
 import type { Face } from './pictures'
 import { type Block, proseOf, proseSize } from './prose'
 import { type Facet, facets, type Filter, filtering, NO_FILTER } from './rules'
-
-/** What an entry is: its id, version, kind and toolkit, its whole line and what is wrong with it. */
-export function ShelfEntryWords({ entry }: { entry: ShelfRow }) {
-  const { id, toolkitName, kindName, version, line, problems } = entry
-  return (
-    <>
-      <p className="shelf-what">
-        <span className="num">{id}</span> <Chip className="num">v{version}</Chip> {kindName} of {toolkitName}
-      </p>
-      {line !== '' && <p className="shelf-line selectable">{line}</p>}
-      {problems.map((problem, at) => (
-        <p key={at} className="shelf-problem selectable">
-          {shownWords(problem)}
-        </p>
-      ))}
-    </>
-  )
-}
 
 function BlockOf({ block }: { block: Block }) {
   if (block.kind === 'p') return <p className="selectable">{block.text}</p>

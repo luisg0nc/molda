@@ -581,9 +581,96 @@
 }
 
 .shelf-row-drawer {
-  grid-template-columns: minmax(0, 1fr) auto;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   cursor: default;
+}
+
+/* The leaf is beside the drawer, to its left, over the page: it takes its own width, and what is in it never goes past
+   its right edge. The drawer's own edge is the one between them. */
+.shelf-drawer > .shelf-leaf {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(100% + 1px);
+  width: min(476px, calc(100vw - 452px - 16px));
+  overflow-y: auto;
+  border-left: 1px solid var(--line-2);
+  background: var(--raised);
+  box-shadow: var(--shadow-tag);
+}
+
+.shelf-drawer > .shelf-leaf:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+/* The chosen row points at its leaf, from the row's left edge. */
+.shelf-drawer[data-leaf] .shelf-row-drawer[data-chosen]::before {
+  position: absolute;
+  top: 50%;
+  left: -5px;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border-bottom: 1px solid var(--ink);
+  border-left: 1px solid var(--ink);
+  background: var(--raised);
+  content: '';
+  transform: rotate(45deg);
+}
+
+/* What the person presses to put an entry into an item, or to use it in one: a label, then a button for each item. */
+.shelf-put {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.shelf-put-label {
+  margin-right: 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.shelf-put-item {
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 28px;
+  padding-block: 3px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.shelf-put .shelf-put-item[data-update] {
+  border-color: transparent;
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.shelf-put .shelf-put-item[data-update]:hover {
+  background: var(--ink-2);
+}
+
+.shelf-put .shelf-put-item[data-update] .shelf-put-from {
+  opacity: 0.8;
+}
+
+.shelf-put .shelf-put-item[data-has] {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.shelf-leaf-act > .shelf-none,
+.shelf-leaf-act > .shelf-problem {
+  flex-basis: 100%;
 }
 
 .shelf-row-choose {
@@ -608,14 +695,6 @@
   outline-offset: 1px;
 }
 
-.shelf-open {
-  display: grid;
-  grid-column: 1 / -1;
-  gap: 9px;
-  justify-items: start;
-  padding: 6px 2px 3px;
-}
-
 .shelf-status {
   display: flex;
   justify-content: space-between;
@@ -625,25 +704,4 @@
   background: var(--raised);
   color: var(--ink-2);
   font-size: 13px;
-}
-
-.shelf-menu {
-  z-index: 40;
-  padding: 4px;
-}
-
-.shelf-menu-list {
-  display: grid;
-  gap: 1px;
-}
-
-.shelf-menu-list > p {
-  padding: 6px 10px;
-}
-
-.shelf-menu-item {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
 }
