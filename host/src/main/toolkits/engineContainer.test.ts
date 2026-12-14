@@ -215,6 +215,23 @@ describe('start in a container', () => {
     expect(read().images).toEqual({})
   })
 
+  // A toolkit says why its engine did not start by the last line of this: it has to be the runtime's error.
+  test("a run the runtime refuses ends with the runtime's error, without its hint to run --help", async () => {
+    await seed({ images: { [REF]: {} } })
+    const own = enginesWith({ env: { ...process.env, MOLDA_FAKE_CONTAINER_BOOK: book, MOLDA_FAKE_CONTAINER_UNREACHABLE: toolkit } })
+    const engine = serve('echo', {}, own)
+    expect((await engine.exited).code).toBe(125)
+    expect(engine.stderrTail()).toBe(`docker: Error response from daemon: error while creating mount source path '${toolkit}': mkdir ${toolkit}: file exists`)
+  })
+
+  test("a runtime that does not answer is quoted by what it said, not by its last line alone", async () => {
+    const own = enginesWith({ env: { ...process.env, MOLDA_FAKE_CONTAINER_BOOK: book, MOLDA_FAKE_CONTAINER_DOWN: '1' } })
+    expect(await own.runtimeState()).toMatchObject({
+      usable: false,
+      problem: 'Docker did not answer: Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?'
+    })
+  })
+
   // The guide's word: the engine never runs on another environment than its uv.lock's without the person knowing.
   test('an image made from another uv.lock than the project python named runs nothing: the engine ends, and says why as the check does', async () => {
     await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: 'b'.repeat(64) } } } })
@@ -357,6 +374,91 @@ describe('the image', () => {
   test('environment with no runtime says so', async () => {
     const own = enginesWith({ runtimeCommand: undefined, env: { PATH: join(root, "empty") } })
     expect(await own.environmentOf('kit', toolkit, 'engine')).toMatchObject({ made: false, current: false, problem: expect.stringMatching(/no Docker or Podman/i) })
+  })
+
+  // A toolkit's first check asks before anything has named its Python project: a new profile, with the image here from
+  // before.
+  test('before python or sync has named a project, an image made from a uv.lock of the toolkit is current', async () => {
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: lock } } } })
+    expect(await engines.environmentOf('kit', toolkit)).toMatchObject({ made: true, current: true })
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: 'e'.repeat(64) } } } })
+    expect(await engines.environmentOf('kit', toolkit)).toMatchObject({ made: true, current: false, problem: expect.stringMatching(/another uv\.lock/) })
+  })
+
+  test("of those uv.lock files, each of the toolkit's own counts and none of node_modules, of a hidden folder or behind a link", async () => {
+    const put = async (folder: string, text: string): Promise<string> => {
+      await mkdir(folder, { recursive: true })
+      await writeFile(join(folder, 'uv.lock'), text)
+      return createHash('sha256').update(text).digest('hex')
+    }
+    const current = async (of: string): Promise<boolean> => {
+      await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: of } } } })
+      return (await engines.environmentOf('kit', toolkit)).current
+    }
+    expect(await current(await put(join(toolkit, 'python', 'second'), 'second'))).toBe(true)
+    expect(await current(await put(join(toolkit, 'node_modules', 'other'), 'not ours'))).toBe(false)
+    expect(await current(await put(join(toolkit, '.venv', 'other'), 'hidden'))).toBe(false)
+    const outside = await put(join(root, 'outside'), 'outside')
+    symlinkSync(join(root, 'outside'), join(toolkit, 'linked'))
+    expect(await current(outside)).toBe(false)
+  })
+
+  test('once a project is named, only its uv.lock counts', async () => {
+    await mkdir(join(toolkit, 'other'))
+    await writeFile(join(toolkit, 'other', 'uv.lock'), 'other\n')
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: createHash('sha256').update('other\n').digest('hex') } } } })
+    expect(await engines.environmentOf('kit', toolkit, 'engine')).toMatchObject({ current: false })
+    engines.python('kit', toolkit, { project: 'engine', module: 'm' })
+    expect(await engines.environmentOf('kit', toolkit)).toMatchObject({ current: false })
+  })
+
+  describe('an image inspect that fails', () => {
+    const asking = async (more: Record<string, string>, askMs?: number) => {
+      await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: lock } } } })
+      const own = enginesWith({ env: { ...process.env, MOLDA_FAKE_CONTAINER_BOOK: book, ...more }, ...(askMs === undefined ? {} : { askMs }) })
+      return own.environmentOf('kit', toolkit, 'engine')
+    }
+
+    test.each([
+      ['with a reason', 'permission denied while trying to connect to the Docker daemon socket', 'permission denied while trying to connect to the Docker daemon socket'],
+      ['with no reason', '', 'it gave no reason'],
+      // Something that was not found, and not the image.
+      ['of a context that is not found', 'context "far" does not exist: not found', 'context "far" does not exist: not found']
+    ])('%s says that the runtime could not be asked', async (_what, said, quoted) => {
+      expect(await asking({ MOLDA_FAKE_CONTAINER_INSPECT_FAILS: said })).toEqual({
+        made: false,
+        current: false,
+        dir: '/opt/venv',
+        problem: `MOLDA could not ask Docker about the image: ${quoted || 'it gave no reason'}`,
+        image: { ref: REF, megabytes: 1200 }
+      })
+    })
+
+    test('for being slow says how long was waited', async () => {
+      expect(await asking({ MOLDA_FAKE_CONTAINER_INSPECT_MS: '20000' }, 1500)).toMatchObject({
+        made: false,
+        current: false,
+        problem: 'MOLDA could not ask Docker about the image: it did not answer within 1.5 s'
+      })
+    }, 15_000)
+
+    test('for an image the runtime names as not found, the image is not here', async () => {
+      expect(await asking({ MOLDA_FAKE_CONTAINER_INSPECT_FAILS: `image "${REF}": not found` })).toMatchObject({ made: false, problem: expect.stringMatching(/not here yet/) })
+    })
+
+    // Nothing was compared, so nothing is kept against the image: the next start asks again.
+    test('at a start refuses nothing and is not remembered', async () => {
+      await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: 'b'.repeat(64) } } } })
+      const env: Record<string, string | undefined> = { ...process.env, MOLDA_FAKE_CONTAINER_BOOK: book, MOLDA_FAKE_CONTAINER_INSPECT_FAILS: 'no answer' }
+      const own = enginesWith({ env })
+      const spec = own.python('kit', toolkit, { project: 'engine', module: 'm' })
+      await own.start('kit', spec, toolkit).exited
+      expect((read().calls ?? []).some((call) => call[0] === 'run')).toBe(true)
+      delete env.MOLDA_FAKE_CONTAINER_INSPECT_FAILS
+      const next = own.start('kit', spec, toolkit)
+      await next.exited
+      expect(next.stderrTail()).toMatch(/^The image was made from another uv\.lock/)
+    })
   })
 
   test('sync pulls the image with its lines, which then is current, and tells who listens', async () => {

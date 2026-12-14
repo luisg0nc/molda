@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'vitest'
 import type { ToolkitManifest } from '@molda/sdk'
-import { chosenContainer, containerName, containerOf, handedProblem, imageVerdict, LOCK_LABEL, mountsFor, NO_RUNTIME_UNDER_TEST, platformOf, RUN_LABEL, runArgs, runtimeCommandOf, runtimeOf } from './container'
+import { chosenContainer, containerName, containerOf, handedProblem, imageVerdict, LOCK_LABEL, mountsFor, NO_RUNTIME_UNDER_TEST, platformOf, RUN_LABEL, runArgs, runtimeCommandOf, runtimeOf, runtimeWords, withoutRuntimeHint } from './container'
 
 const amd = `sha256:${'a'.repeat(64)}`
 const manifest = (container?: ToolkitManifest['container']): ToolkitManifest => ({
@@ -189,30 +189,60 @@ test('runtimeOf tells Docker and Podman by what --version says, and nothing else
   expect(runtimeOf('nerdctl version 1')).toBeNull()
 })
 
+const DAEMON = "docker: Error response from daemon: error while creating mount source path '/a': mkdir /a: file exists"
+
+describe("what a runtime says around its error", () => {
+  test.each([
+    ['Docker 29', `${DAEMON}\n\nRun 'docker run --help' for more information`],
+    ['an older Docker', `${DAEMON}\nSee 'docker run --help'.`],
+    ['a Docker that waited for the container', `${DAEMON}.\nERRO[0000] error waiting for container: context canceled`],
+    ['Podman', `${DAEMON}\nSee 'podman run --help'`],
+    ['a flag it does not know', `${DAEMON}\n\nUsage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]\n\nRun 'docker run --help' for more information`]
+  ])("is left out of an engine's last lines: %s", (_what, said) => {
+    expect(withoutRuntimeHint(said).replace(/\.$/, '')).toBe(DAEMON)
+  })
+
+  test("an engine's own lines are left as they are, but for empty ones at the end", () => {
+    const own = "starting\n\nUsage: kit [--help]\nRun 'kit --help' for more information"
+    expect(withoutRuntimeHint(`${own}\n\n`)).toBe(own)
+    expect(withoutRuntimeHint('')).toBe('')
+  })
+
+  test('is quoted in one line, by the last few lines that say something', () => {
+    expect(runtimeWords(`Error: one\n\ntwo\nError: three\nfour\nerrors pretty printing info\n`)).toBe('two three four')
+    expect(runtimeWords(`${DAEMON}\n\nRun 'docker run --help' for more information\n`)).toBe(DAEMON)
+    expect(runtimeWords('\n  \n')).toBe('')
+  })
+})
+
 describe('imageVerdict', () => {
   const inspect = (labels: Record<string, string> | null, arch = 'amd64', size = 1_234_000_000) =>
     JSON.stringify([{ Os: 'linux', Architecture: arch, Size: size, Config: { Labels: labels } }])
   const lock = 'f'.repeat(64)
 
   test('present, of this platform and made from the lock: made and current, with its size', () => {
-    expect(imageVerdict(inspect({ [LOCK_LABEL]: lock }), 'linux/amd64', lock)).toEqual({ made: true, current: true, size: 1_234_000_000 })
+    expect(imageVerdict(inspect({ [LOCK_LABEL]: lock }), 'linux/amd64', [lock])).toEqual({ made: true, current: true, size: 1_234_000_000 })
   })
 
   test('absent: neither, and it says to get it', () => {
-    expect(imageVerdict(null, 'linux/amd64', lock)).toMatchObject({ made: false, current: false, problem: expect.stringMatching(/not here yet.*Get the image/) })
+    expect(imageVerdict(null, 'linux/amd64', [lock])).toMatchObject({ made: false, current: false, problem: expect.stringMatching(/not here yet.*Get the image/) })
   })
 
   test('made from another lock, or with no label: made, not current, in words', () => {
-    expect(imageVerdict(inspect({ [LOCK_LABEL]: 'e'.repeat(64) }), 'linux/amd64', lock)).toMatchObject({ made: true, current: false, problem: expect.stringMatching(/another uv\.lock/) })
-    expect(imageVerdict(inspect(null), 'linux/amd64', lock)).toMatchObject({ made: true, current: false, problem: expect.stringMatching(/another uv\.lock/) })
+    expect(imageVerdict(inspect({ [LOCK_LABEL]: 'e'.repeat(64) }), 'linux/amd64', [lock])).toMatchObject({ made: true, current: false, problem: expect.stringMatching(/another uv\.lock/) })
+    expect(imageVerdict(inspect(null), 'linux/amd64', [lock])).toMatchObject({ made: true, current: false, problem: expect.stringMatching(/another uv\.lock/) })
   })
 
   test("of another platform: not made, in its own words", () => {
-    expect(imageVerdict(inspect({ [LOCK_LABEL]: lock }, 'arm64'), 'linux/amd64', lock)).toMatchObject({ made: false, current: false, problem: expect.stringMatching(/linux\/arm64.*linux\/amd64/) })
+    expect(imageVerdict(inspect({ [LOCK_LABEL]: lock }, 'arm64'), 'linux/amd64', [lock])).toMatchObject({ made: false, current: false, problem: expect.stringMatching(/linux\/arm64.*linux\/amd64/) })
   })
 
-  test('with no lock known to compare: made, not current', () => {
-    expect(imageVerdict(inspect({ [LOCK_LABEL]: lock }), 'linux/amd64', null)).toMatchObject({ made: true, current: false })
+  test('made from one of several locks: current', () => {
+    expect(imageVerdict(inspect({ [LOCK_LABEL]: lock }), 'linux/amd64', ['e'.repeat(64), lock])).toMatchObject({ made: true, current: true })
+  })
+
+  test('with no lock to compare: made, not current', () => {
+    expect(imageVerdict(inspect({ [LOCK_LABEL]: lock }), 'linux/amd64', [])).toMatchObject({ made: true, current: false })
   })
 })
 

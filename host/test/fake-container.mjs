@@ -18,8 +18,12 @@
 // a copy of what is mounted. A source under `MOLDA_FAKE_CONTAINER_UNREACHABLE` is a folder a daemon running as root
 // cannot enter (an AppImage's mount), and the run fails as Docker's does.
 //
+// A run that the runtime refuses is said as Docker says it: the error, an empty line and then a hint to run `--help`.
+//
 // `MOLDA_FAKE_CONTAINER_AS=podman` answers as Podman; `MOLDA_FAKE_CONTAINER_DOWN=1` has `info` say the daemon does not
 // answer; `MOLDA_FAKE_CONTAINER_PULL_MS` is the time between a pull's lines (100 ms when not said).
+// `MOLDA_FAKE_CONTAINER_INSPECT_FAILS` is what `image inspect` says as it fails, whatever the book holds, and
+// `MOLDA_FAKE_CONTAINER_INSPECT_MS` how long it takes before it answers.
 
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
@@ -31,6 +35,8 @@ const AS = process.env.MOLDA_FAKE_CONTAINER_AS === 'podman' ? 'podman' : 'docker
 const PULL_MS = Number(process.env.MOLDA_FAKE_CONTAINER_PULL_MS ?? 100)
 const COPIES = process.env.MOLDA_FAKE_CONTAINER_COPIES
 const UNREACHABLE = process.env.MOLDA_FAKE_CONTAINER_UNREACHABLE
+const INSPECT_FAILS = process.env.MOLDA_FAKE_CONTAINER_INSPECT_FAILS
+const INSPECT_MS = Number(process.env.MOLDA_FAKE_CONTAINER_INSPECT_MS ?? 0)
 const RUN_LABEL = 'me.luisg.molda.run'
 const within = (folder, path) => path === folder || path.startsWith(`${folder}/`)
 const NAME = /^molda-[a-z][a-z0-9-]*-[0-9a-f]{8}$/
@@ -41,6 +47,12 @@ const fail = (words, code = 1) => {
 }
 
 if (!BOOK) fail('MOLDA_FAKE_CONTAINER_BOOK names no book', 125)
+
+/** A run the daemon refused, as Docker and Podman say it. */
+const refused = (words) => {
+  process.stderr.write(AS === 'podman' ? `Error: ${words}\n` : `docker: Error response from daemon: ${words}\n\nRun 'docker run --help' for more information\n`)
+  process.exit(125)
+}
 
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
@@ -96,12 +108,15 @@ if (verb === '--version') {
   process.stdout.write(AS === 'podman' ? 'podman version 5.2.0\n' : 'Docker version 27.3.1, build ce12230\n')
 } else if (verb === 'info') {
   if (process.env.MOLDA_FAKE_CONTAINER_DOWN === '1') {
-    fail(AS === 'podman' ? 'cannot connect to Podman socket' : 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?')
+    // Docker's `info --format` ends what it says with a line of its own that gives no reason.
+    fail(AS === 'podman' ? 'cannot connect to Podman socket' : 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\nerrors pretty printing info')
   }
   const format = rest[rest.indexOf('--format') + 1] ?? ''
   process.stdout.write(format.includes('Rootless') ? 'true\n' : AS === 'podman' ? '5.2.0\n' : '27.3.1\n')
 } else if (verb === 'image' && rest[0] === 'inspect') {
   const ref = rest[1]
+  if (INSPECT_MS > 0) pause(INSPECT_MS)
+  if (INSPECT_FAILS !== undefined) fail(INSPECT_FAILS)
   const image = withBook((book) => book.images[ref])
   if (!image) fail(AS === 'podman' ? `${ref}: image not known` : `No such image: ${ref}`)
   const [os, architecture] = (image.platform ?? 'linux/amd64').split('/')
@@ -194,7 +209,7 @@ function run(given) {
   if (AS === 'docker' && flags.userns !== undefined) wrong.push('--userns, which is for Podman')
   for (const { source, target } of flags.mounts) {
     if (UNREACHABLE && isAbsolute(source) && within(UNREACHABLE, source)) {
-      fail(`docker: Error response from daemon: error while creating mount source path '${source}': mkdir ${UNREACHABLE}: file exists`, 125)
+      refused(`error while creating mount source path '${source}': mkdir ${UNREACHABLE}: file exists`)
     }
     if (!isAbsolute(source) || !isAbsolute(target)) wrong.push(`a mount that is no whole path: ${source} at ${target}`)
     else if (source !== target && !(COPIES && within(COPIES, source))) wrong.push(`a mount at another path: ${source} at ${target}`)
@@ -206,7 +221,7 @@ function run(given) {
   if (!ref || command.length === 0) wrong.push('no image or no command')
   if (wrong.length > 0) fail(`the stand-in refuses this run: ${wrong.join('; ')}`, 125)
   const present = withBook((book) => book.images[ref])
-  if (!present) fail(AS === 'podman' ? `${ref}: image not known` : `No such image: ${ref}`, 125)
+  if (!present) refused(AS === 'podman' ? `${ref}: image not known` : `No such image: ${ref}`)
 
   const [program, ...rest] = command
   const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', ...flags.env }

@@ -1007,7 +1007,9 @@ export interface MainHost {
      *
      * In a container (SDK 1.2) it is the image: `made` while it is here for this computer's platform, `current` while it
      * was made from the `uv.lock` of the project the last `sync` or `python` named (its label `me.luisg.molda.lock`), and
-     * `dir` is `/opt/venv`, inside it. `problem` says why it is not, and `image` what it is.
+     * `dir` is `/opt/venv`, inside it. Where neither has named a project yet, as at a first check in a new profile, an
+     * image made from any `uv.lock` in the toolkit's folder is current. `problem` says why it is not, and `image` what it
+     * is. Where the runtime could not be asked, `made` and `current` are false and `problem` says that.
      */
     environment(): Promise<{
       made: boolean

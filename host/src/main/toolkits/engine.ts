@@ -13,7 +13,7 @@
 
 import { type ChildProcessWithoutNullStreams, execFile, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { type Dirent, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { PassThrough } from 'node:stream'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -35,7 +35,10 @@ import {
   RUN_LABEL,
   type Runtime,
   runArgs,
-  runtimeOf
+  runtimeOf,
+  runtimeWords,
+  saysNoImage,
+  withoutRuntimeHint
 } from './container'
 import { copyOutOfAppImage } from './containerCopy'
 
@@ -142,6 +145,8 @@ export interface EnginesOptions {
   copiesFor?: (owner: string) => string
   /** The runtime's command line, in place of looking for `docker` and then `podman` on `PATH`: the stand-in under test. */
   runtimeCommand?: string[]
+  /** How long the runtime has to answer a question of it, or to kill a container. */
+  askMs?: number
   /** This run's id, the value of the label of every container it starts. A new one when not said. */
   runId?: string
   /** The person's home folder, which no container is handed whole. */
@@ -276,7 +281,7 @@ function startEngine(
       contained?.killNow()
       signalGroup(child, 'SIGKILL')
     },
-    engine: { stdin: child.stdin, stdout: child.stdout, stderrTail: () => tail.read(), exited, dispose }
+    engine: { stdin: child.stdin, stdout: child.stdout, stderrTail: () => (contained ? withoutRuntimeHint(tail.read()) : tail.read()), exited, dispose }
   }
 }
 
@@ -287,6 +292,25 @@ const hashOf = (path: string): string | null => {
   } catch {
     return null
   }
+}
+
+/**
+ * The hash of each `uv.lock` the toolkit carries, following no link. What `node_modules` and a hidden folder hold is not
+ * its own.
+ */
+function locksIn(folder: string): string[] {
+  let entries: Dirent[]
+  try {
+    entries = readdirSync(folder, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  return entries.flatMap((entry) => {
+    const path = join(folder, entry.name)
+    if (entry.isDirectory()) return entry.name === 'node_modules' || entry.name.startsWith('.') ? [] : locksIn(path)
+    const hash = entry.isFile() && entry.name === LOCK ? hashOf(path) : null
+    return hash === null ? [] : [hash]
+  })
 }
 
 const cancelled = (what = 'making the environment'): Error => new Error(`${what} was cancelled`)
@@ -380,6 +404,15 @@ const isFolderIn = (toolkitDir: string, folder: string): boolean => {
   }
 }
 
+/** The hash of the lock of the toolkit's project `project`; null where there is no such project or lock. */
+function lockOf(toolkitDir: string, project: string): string | null {
+  try {
+    return hashOf(join(projectIn(toolkitDir, project), LOCK))
+  } catch {
+    return null
+  }
+}
+
 /** The folder of the Python project `project` of the toolkit; one that is not inside it is refused. */
 function projectIn(toolkitDir: string, project: string): string {
   const folder = resolve(toolkitDir, project)
@@ -405,6 +438,8 @@ interface Said {
   found: boolean
   stdout: string
   stderr: string
+  /** It was ended for not answering in time. */
+  timedOut?: boolean
 }
 
 /** Runs the runtime's CLI with `args`, for at most `ms`. Never rejects. */
@@ -413,7 +448,8 @@ function askRuntime(command: string[], args: string[], env: Record<string, strin
   return new Promise((resolve) => {
     const child = execFile(program!, [...before, ...args], { timeout: ms, killSignal: 'SIGKILL', env, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
       const code = (error as NodeJS.ErrnoException | null)?.code
-      resolve({ ok: !error, found: code !== 'ENOENT' && code !== 'EACCES', stdout: String(stdout ?? ''), stderr: String(stderr ?? '') })
+      const timedOut = (error as { killed?: boolean } | null)?.killed === true
+      resolve({ ok: !error, found: code !== 'ENOENT' && code !== 'EACCES', stdout: String(stdout ?? ''), stderr: String(stderr ?? ''), ...(timedOut ? { timedOut } : {}) })
     })
     child.stdin?.end()
   })
@@ -424,11 +460,12 @@ function askRuntimeNow(command: string[], args: string[], env: Record<string, st
   const [program, ...before] = command
   const done = spawnSync(program!, [...before, ...args], { timeout: ms, killSignal: 'SIGKILL', env, encoding: 'utf8' })
   const code = (done.error as NodeJS.ErrnoException | undefined)?.code
-  return { ok: !done.error && done.status === 0, found: code !== 'ENOENT' && code !== 'EACCES', stdout: done.stdout ?? '', stderr: done.stderr ?? '' }
+  const timedOut = code === 'ETIMEDOUT'
+  return { ok: !done.error && done.status === 0, found: code !== 'ENOENT' && code !== 'EACCES', stdout: done.stdout ?? '', stderr: done.stderr ?? '', ...(timedOut ? { timedOut } : {}) }
 }
 
-/** The last line a runtime said of a failure, for the person. */
-const lastLine = (said: Said): string => (said.stderr.trim() || said.stdout.trim()).split('\n').at(-1)?.replace(/^Error:\s*/, '') ?? ''
+/** What the runtime said of a question it did not answer, for the person. */
+const whyOf = (said: Said): string => runtimeWords(said.stderr.trim() || said.stdout) || 'it gave no reason'
 
 /** What `info` is asked: a word that says whether the containers run as the person. */
 const INFO_FORMAT: Record<Runtime['kind'], string> = { docker: '{{json .SecurityOptions}}', podman: '{{.Host.Security.Rootless}}' }
@@ -479,9 +516,11 @@ export class Engines {
   /** The same by the same key, for an image made from another lock: a digest's labels never change, so neither does this. */
   private readonly mismatched = new Map<string, string | null>()
   private readonly runId: string
+  private readonly askMs: number
 
   constructor(private readonly opts: EnginesOptions = {}) {
     this.runId = opts.runId ?? randomUUID()
+    this.askMs = opts.askMs ?? RUNTIME_ASK_MS
   }
 
   /** Where `owner`'s engines run now. */
@@ -615,19 +654,14 @@ export class Engines {
    */
   private staleImage(owner: string, offer: ContainerOffer, toolkitDir: string, runtime: Runtime): string | null {
     const named = this.projects.get(owner) ?? this.markedProject(owner)
-    let lock: string | null = null
-    try {
-      lock = named === undefined ? null : hashOf(join(projectIn(toolkitDir, named), LOCK))
-    } catch {
-      lock = null
-    }
+    const lock = named === undefined ? null : lockOf(toolkitDir, named)
     if (lock === null) return null
     const key = `${offer.ref}\0${lock}`
     if (this.matched.has(key)) return null
     if (this.mismatched.has(key)) return this.mismatched.get(key) ?? null
-    const said = askRuntimeNow(runtime.command, ['image', 'inspect', offer.ref], this.inherited(), RUNTIME_ASK_MS)
+    const said = askRuntimeNow(runtime.command, ['image', 'inspect', offer.ref], this.inherited(), this.askMs)
     if (!said.ok) return null
-    const verdict = imageVerdict(said.stdout, this.platform(), lock)
+    const verdict = imageVerdict(said.stdout, this.platform(), [lock])
     if (verdict.made && !verdict.current) {
       this.mismatched.set(key, verdict.problem ?? null)
       return verdict.problem ?? null
@@ -636,9 +670,9 @@ export class Engines {
     return null
   }
 
-  /** Kills a container by its name, and waits for at most `RUNTIME_ASK_MS`. */
+  /** Kills a container by its name, and waits for at most `askMs`. */
   private async killByName(runtime: Runtime, name: string): Promise<void> {
-    await askRuntime(runtime.command, ['kill', name], this.inherited(), RUNTIME_ASK_MS)
+    await askRuntime(runtime.command, ['kill', name], this.inherited(), this.askMs)
   }
 
   /** The same, for a quit that cannot wait: the kill goes on by itself, after the app too. */
@@ -688,13 +722,13 @@ export class Engines {
       if (!runtime) return
       const env = this.inherited()
       const names = async (filter: string): Promise<string[] | null> => {
-        const said = await askRuntime(runtime.command, ['ps', '-a', '--filter', `label=${filter}`, '--format', '{{.Names}}'], env, RUNTIME_ASK_MS)
+        const said = await askRuntime(runtime.command, ['ps', '-a', '--filter', `label=${filter}`, '--format', '{{.Names}}'], env, this.askMs)
         return said.ok ? said.stdout.split('\n').map((line) => line.trim()).filter(Boolean) : null
       }
       const [all, ours] = [await names(RUN_LABEL), await names(`${RUN_LABEL}=${this.runId}`)]
       if (all === null || ours === null) return
       const left = all.filter((name) => !ours.includes(name))
-      if (left.length > 0) await askRuntime(runtime.command, ['rm', '-f', ...left], env, RUNTIME_ASK_MS)
+      if (left.length > 0) await askRuntime(runtime.command, ['rm', '-f', ...left], env, this.askMs)
     }
     await within(work(), SWEEP_MS)
   }
@@ -706,7 +740,7 @@ export class Engines {
       const said = await askRuntime(command, ['--version'], this.inherited(), RUNTIME_VERSION_MS)
       const known = said.ok ? runtimeOf(said.stdout) : null
       if (!known) continue
-      const info = await askRuntime(command, ['info', '--format', INFO_FORMAT[known.kind]], this.inherited(), RUNTIME_ASK_MS)
+      const info = await askRuntime(command, ['info', '--format', INFO_FORMAT[known.kind]], this.inherited(), this.askMs)
       return this.keepRuntime(command, known, info)
     }
     return null
@@ -719,7 +753,7 @@ export class Engines {
       const said = askRuntimeNow(command, ['--version'], this.inherited(), RUNTIME_VERSION_MS)
       const known = said.ok ? runtimeOf(said.stdout) : null
       if (!known) continue
-      const info = askRuntimeNow(command, ['info', '--format', INFO_FORMAT[known.kind]], this.inherited(), RUNTIME_ASK_MS)
+      const info = askRuntimeNow(command, ['info', '--format', INFO_FORMAT[known.kind]], this.inherited(), this.askMs)
       return this.keepRuntime(command, known, info)
     }
     return null
@@ -739,34 +773,35 @@ export class Engines {
   async runtimeState(): Promise<RuntimeState> {
     const runtime = await this.runtime()
     if (!runtime) return { found: false }
-    const info = await askRuntime(runtime.command, ['info', '--format', INFO_FORMAT[runtime.kind]], this.inherited(), RUNTIME_ASK_MS)
+    const info = await askRuntime(runtime.command, ['info', '--format', INFO_FORMAT[runtime.kind]], this.inherited(), this.askMs)
     if (info.ok) this.found = { ...runtime, rootless: rootlessIn(runtime.kind, info.stdout) }
     const base = { found: true as const, kind: runtime.kind, ...(runtime.version ? { version: runtime.version } : {}) }
-    return info.ok ? { ...base, usable: true } : { ...base, usable: false, problem: `${RUNTIME_WORDS[runtime.kind]} did not answer: ${lastLine(info) || 'it gave no reason'}` }
+    if (info.ok) return { ...base, usable: true }
+    const name = RUNTIME_WORDS[runtime.kind]
+    return { ...base, usable: false, problem: info.timedOut ? `${name} did not answer within ${this.askMs / 1000} s` : `${name} did not answer: ${whyOf(info)}` }
   }
 
   /**
    * `owner`'s environment as the SDK's `environment` answers it: the image where its engine runs in a container, made
-   * when present for this platform and current when made from the lock of the project a pull or a call named.
+   * when present for this platform and current when made from the lock of the project a pull or a call named. Before
+   * any has, as at a toolkit's first check in a new profile, any lock the toolkit carries counts: a start compares with
+   * the project's own.
    */
   async environmentOf(owner: string, toolkitDir: string, project?: string): Promise<ImageEnvironment> {
     const offer = this.offerOf(owner)
     if (!offer) return this.environment(owner, toolkitDir)
     const image = { ref: offer.ref, ...(offer.megabytes ? { megabytes: offer.megabytes } : {}) }
     const named = project ?? this.projects.get(owner) ?? this.markedProject(owner)
-    let lock: string | null = null
-    try {
-      lock = named === undefined ? null : hashOf(join(projectIn(toolkitDir, named), LOCK))
-    } catch {
-      lock = null
-    }
     const runtime = await this.runtime()
     if (!runtime) return { made: false, current: false, dir: IMAGE_ENV, problem: NO_RUNTIME, image }
-    const said = await askRuntime(runtime.command, ['image', 'inspect', offer.ref], this.inherited(), RUNTIME_ASK_MS)
-    if (!said.ok && !/no such image|image not known|not found/i.test(said.stderr)) {
-      return { made: false, current: false, dir: IMAGE_ENV, problem: `${RUNTIME_WORDS[runtime.kind]} did not answer: ${lastLine(said) || 'it gave no reason'}`, image }
+    const said = await askRuntime(runtime.command, ['image', 'inspect', offer.ref], this.inherited(), this.askMs)
+    if (!said.ok && !saysNoImage(said.stderr, offer.ref)) {
+      const why = said.timedOut ? `it did not answer within ${this.askMs / 1000} s` : whyOf(said)
+      return { made: false, current: false, dir: IMAGE_ENV, problem: `MOLDA could not ask ${RUNTIME_WORDS[runtime.kind]} about the image: ${why}`, image }
     }
-    const verdict = imageVerdict(said.ok ? said.stdout : null, this.platform(), lock)
+    const lock = named === undefined ? null : lockOf(toolkitDir, named)
+    const locks = named === undefined ? locksIn(toolkitDir) : lock === null ? [] : [lock]
+    const verdict = imageVerdict(said.ok ? said.stdout : null, this.platform(), locks)
     return {
       made: verdict.made,
       current: verdict.current,
