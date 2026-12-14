@@ -200,19 +200,9 @@ export function UseItems({ name, how, items, problem, onUse }: {
   onUse: (item: string) => void
 }) {
   const described = how !== null && how !== 'asking' && how.ok
+  // Why first: the row is held to a few lines and scrolls, and a long row of buttons must not hide it.
   return (
     <>
-      <div className="shelf-put" role="group" aria-label={`Use ${name} in`}>
-        <span className="shelf-put-label" aria-hidden="true">
-          Use in
-        </span>
-        {items.map((item) => (
-          <button key={item.id} type="button" className="molda-button shelf-put-item" data-put-item={item.id} disabled={!described} onClick={() => onUse(item.id)}>
-            <b>Use in</b> {item.id}
-          </button>
-        ))}
-      </div>
-      {items.length === 0 && <p className="shelf-none">The open project has no item of this toolkit to use it in.</p>}
       {how !== null && how !== 'asking' && !how.ok && (
         <p className="shelf-problem selectable" role="alert">
           {shownWords(how.problem)}
@@ -223,6 +213,17 @@ export function UseItems({ name, how, items, problem, onUse }: {
           {shownWords(problem)}
         </p>
       )}
+      {items.length === 0 && <p className="shelf-none">The open project has no item of this toolkit to use it in.</p>}
+      <div className="shelf-put" role="group" aria-label={`Use ${name} in`}>
+        <span className="shelf-put-label" aria-hidden="true">
+          Use in
+        </span>
+        {items.map((item) => (
+          <button key={item.id} type="button" className="molda-button shelf-put-item" data-put-item={item.id} disabled={!described} onClick={() => onUse(item.id)}>
+            <b>Use in</b> {item.id}
+          </button>
+        ))}
+      </div>
     </>
   )
 }

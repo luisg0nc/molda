@@ -143,6 +143,12 @@ describe('the "Use in…" of a row', () => {
   test('says why nothing was put in the box', () => {
     expect(read(html({ problem: 'chat.insert has no box to write in' }))).toContain('has no box to write in')
   })
+
+  test('says why before the buttons, so a long row of them never hides it', () => {
+    const drawn = html({ how: { ok: false, problem: 'No such entry.' }, problem: 'No box.' })
+    expect(drawn.indexOf('No such entry.')).toBeLessThan(drawn.indexOf('role="group"'))
+    expect(drawn.indexOf('No box.')).toBeLessThan(drawn.indexOf('role="group"'))
+  })
 })
 
 describe('"Use in <item>"', () => {
