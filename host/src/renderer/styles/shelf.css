@@ -416,6 +416,9 @@
   border-bottom: 1px solid var(--line);
   background: var(--surface);
   overflow-wrap: anywhere;
+  /* Past three rows of buttons it scrolls inside itself, so that it never hides the words. */
+  max-height: min(132px, 30vh);
+  overflow-y: auto;
 }
 
 .shelf-leaf-body {

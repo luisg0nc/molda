@@ -164,7 +164,7 @@ describe('shelf', () => {
     const line = 'One\n\nTwo\n- a'
     const { call } = made({ list: async () => ({ dir: '/s', entries: [row({ line, items: [] })] }) })
     expect((await call('shelf')).text).toContain('Snippet of Example. One Two - a. No item')
-    expect((await call('shelf', { entry: 'm3_insert' })).text).toContain('Snippet of Example. One\n\nTwo\n- a. No item')
+    expect((await call('shelf', { entry: 'm3_insert' })).text).toBe('- m3_insert v3, "M3 insert": Snippet of Example.\n\nOne\n\nTwo\n- a\n\nNo item holds a copy.')
   })
 
   test('refuses an entry that is not on the shelf', async () => {

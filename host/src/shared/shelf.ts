@@ -33,6 +33,16 @@ export function cutWords(text: string, most: number): string {
   return `${(at > 0 ? head.slice(0, at) : head.slice(0, most - 1)).trimEnd()}…`
 }
 
+/** Cut to `MAX_SHELF_LINE_KEPT` at the last space of any kind, and never ending in a line that is only a dash. */
+function cutKept(text: string): string {
+  if (text.length <= MAX_SHELF_LINE_KEPT) return text
+  const head = text.slice(0, MAX_SHELF_LINE_KEPT)
+  const at = head.search(/\s\S*$/)
+  const lines = (at > 0 ? head.slice(0, at) : head.slice(0, MAX_SHELF_LINE_KEPT - 1)).trimEnd().split('\n')
+  while (lines.length > 1 && ['-', ''].includes(lines[lines.length - 1]!.trim())) lines.pop()
+  return `${lines.join('\n').trimEnd()}…`
+}
+
 /**
  * The line a shelf kind says, shaped to be kept: blank lines between paragraphs and lines that begin with `- ` are kept
  * (`\n\n` between paragraphs, `\n` between list items), any other run of whitespace is one space. Cut to
@@ -40,12 +50,12 @@ export function cutWords(text: string, most: number): string {
  */
 export function keptLine(text: string): string {
   const paragraphs = text
-    .replace(/\r\n?/g, '\n')
-    .split(/\n[ \t\f\v]*(?:\n[ \t\f\v]*)+/)
+    .replace(/\r\n?|[\u2028\u2029]/g, '\n')
+    .split(/\n[^\S\n]*(?:\n[^\S\n]*)+/)
     .map((paragraph) => {
       const lines: string[] = []
       for (const raw of paragraph.split('\n')) {
-        const one = raw.replace(/[ \t\f\v]+/g, ' ').trim()
+        const one = raw.replace(/[^\S\n]+/g, ' ').trim()
         if (one === '') continue
         if (one.startsWith('- ') || lines.length === 0) lines.push(one)
         else lines[lines.length - 1] += ` ${one}`
@@ -53,7 +63,7 @@ export function keptLine(text: string): string {
       return lines.join('\n')
     })
     .filter((paragraph) => paragraph !== '')
-  return cutWords(paragraphs.join('\n\n'), MAX_SHELF_LINE_KEPT)
+  return cutKept(paragraphs.join('\n\n'))
 }
 
 const shelfFile = z.object({

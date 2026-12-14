@@ -34,7 +34,11 @@ const problemWords = (problems: string[]): string => problems.map((one) => ` Pro
 function rowLine({ id, version, name, kindName, toolkitName, line, items, problems }: ShelfRow, whole = false): string {
   const copies = items.flatMap(({ item, has }) => (has === null ? [] : [`${item} has v${has}`]))
   const said = line === '' ? '' : ` ${sentence(whole ? line : cutWords(line.replace(/\s+/g, ' '), MAX_SHELF_LINE_LISTED))}`
-  return `- ${id} v${version}, ${JSON.stringify(name)}: ${kindName} of ${toolkitName}.${said} ${copies.length ? `Copies: ${copies.join(', ')}.` : 'No item holds a copy.'}${problemWords(problems)}`
+  const who = `- ${id} v${version}, ${JSON.stringify(name)}: ${kindName} of ${toolkitName}.`
+  const held = `${copies.length ? `Copies: ${copies.join(', ')}.` : 'No item holds a copy.'}${problemWords(problems)}`
+  // A line with breaks of its own (paragraphs, a list) is set apart, so that its items run into neither the entry nor the copies.
+  if (whole && line.includes('\n')) return `${who}\n\n${line}\n\n${held}`
+  return `${who}${said} ${held}`
 }
 
 /** The words of a query, or of what it is matched against: letters and digits, in small letters. */

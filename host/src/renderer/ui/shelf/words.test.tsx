@@ -16,14 +16,33 @@ describe('the words of an entry', () => {
   })
 
   test('are a lede, the rest folded and a "Read all" with the size, where there is more', () => {
-    const html = draw('First.\n\nSecond.\n\nUse:\n- a\n- b')
+    const html = draw(`First.\n\nSecond ${'x'.repeat(150)}.\n\nUse:\n- a\n- b`)
     expect(html).toMatch(/<p class="shelf-lede selectable">First\.<\/p>/)
-    expect(html).toMatch(/<div id="[^"]+" class="shelf-rest shelf-fade">/)
+    expect(html).toMatch(/<div id="[^"]+" class="shelf-rest shelf-fade"[^>]*>/)
     expect(html).toContain('<ul class="selectable"><li>a</li><li>b</li></ul>')
     expect(html).toMatch(/<button type="button"[^>]*aria-expanded="false"[^>]*>Read all/)
     expect(html).toMatch(/aria-controls="([^"]+)"/)
     expect(html.match(/aria-controls="([^"]+)"/)![1]).toBe(html.match(/<div id="([^"]+)" class="shelf-rest/)![1])
-    expect(read(html)).toContain('Read all 29 characters, 3 paragraphs and a list')
+    expect(read(html)).toContain('Read all 180 characters, 3 paragraphs and a list')
+  })
+
+  test('fold the rest out of reach while it is folded', () => {
+    const long = `First.\n\n${'More words. '.repeat(20).trim()}`
+    const html = draw(long)
+    expect(html).toMatch(/<div id="[^"]+" class="shelf-rest shelf-fade" aria-hidden="true" inert="">/)
+    expect(html).toContain('Read all')
+  })
+
+  test('have no fold where what is left is 160 characters or fewer', () => {
+    const rest = 'x'.repeat(160)
+    const html = draw(`First.\n\n${rest}`)
+    expect(html).not.toContain('Read all')
+    expect(html).not.toContain('shelf-fade')
+    expect(html).not.toContain('aria-hidden')
+    expect(html).toContain(rest)
+    expect(draw(`First.\n\n${rest}x`)).toContain('Read all')
+    const listed = draw(`First.\n\n- ${'a'.repeat(80)}\n- ${'b'.repeat(80)}`)
+    expect(listed).not.toContain('Read all')
   })
 
   test('draw markup as text', () => {

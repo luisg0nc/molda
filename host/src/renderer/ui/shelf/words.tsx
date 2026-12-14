@@ -22,6 +22,10 @@ function BlockOf({ block }: { block: Block }) {
   )
 }
 
+/** What is left behind the first paragraph is folded only where it is longer than this many characters. */
+const FOLD_OVER = 160
+const restLength = (rest: Block[]): number => rest.reduce((sum, block) => sum + (block.kind === 'p' ? block.text.length : block.items.join('').length), 0)
+
 /** The words of an entry's line: the first paragraph, and the rest behind "Read all". The caller keys it by entry, so a new one starts folded. */
 export function EntryWords({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
@@ -29,19 +33,24 @@ export function EntryWords({ text }: { text: string }) {
   const blocks = proseOf(text)
   const [first, ...rest] = blocks
   if (!first) return null
+  // A short rest is not worth a fold: all of it shows.
+  const folding = restLength(rest) > FOLD_OVER
+  const shut = folding && !open
   return (
     <div className="shelf-line">
       {first.kind === 'p' ? <p className="shelf-lede selectable">{first.text}</p> : <BlockOf block={first} />}
       {rest.length > 0 && (
         <>
-          <div id={restId} className={open ? 'shelf-rest' : 'shelf-rest shelf-fade'}>
+          <div id={restId} className={shut ? 'shelf-rest shelf-fade' : 'shelf-rest'} aria-hidden={shut || undefined} inert={shut || undefined}>
             {rest.map((block, at) => (
               <BlockOf key={at} block={block} />
             ))}
           </div>
-          <button type="button" className="molda-button molda-button-quiet" aria-expanded={open} aria-controls={restId} onClick={() => setOpen(!open)}>
-            {open ? 'Show less' : 'Read all'} <span className="shelf-none">{proseSize(text, blocks)}</span>
-          </button>
+          {folding && (
+            <button type="button" className="molda-button molda-button-quiet" aria-expanded={open} aria-controls={restId} onClick={() => setOpen(!open)}>
+              {open ? 'Show less' : 'Read all'} <span className="shelf-none">{proseSize(text, blocks)}</span>
+            </button>
+          )}
         </>
       )}
     </div>

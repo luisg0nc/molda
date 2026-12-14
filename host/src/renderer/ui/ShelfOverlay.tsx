@@ -203,6 +203,7 @@ export function ShelfOverlay({ projectId, anchor, onClose }: { projectId: string
   const goTo = (to: string): void => {
     setPlace(to)
     setSaid(null)
+    setUseProblem(null)
   }
   const choose = (id: string): void => {
     if (id !== chosen) setUseProblem(null)
@@ -218,7 +219,8 @@ export function ShelfOverlay({ projectId, anchor, onClose }: { projectId: string
   }
   const put = (entry: string, version: number, item: string, button: HTMLElement | null, replaced?: number): void => {
     setSaid(null)
-    button?.focus({ preventScroll: true })
+    // Busy, every button is off, the pressed one too: the leaf holds the focus until the button can be pressed again.
+    leaf()?.focus({ preventScroll: true })
     kept.current = button
     ask(async () => {
       const question = await useOrAsk((...args) => window.molda.shelf.use(projectId, ...args), entry, item, button, replaced)
@@ -243,7 +245,7 @@ export function ShelfOverlay({ projectId, anchor, onClose }: { projectId: string
     const active = document.activeElement
     const off = button instanceof HTMLButtonElement && button.disabled
     if (button.isConnected && !off) {
-      if (active === null || active === document.body) button.focus({ preventScroll: true })
+      if (active === null || active === document.body || active === leaf()) button.focus({ preventScroll: true })
       else if (active !== button) kept.current = null
       return
     }
