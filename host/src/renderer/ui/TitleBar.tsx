@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import mark from '../../assets/molda-16.svg'
 import { APP_TITLE } from '../../shared/app'
 import { hint } from '../state/keys'
-import { asksForProjectPanel, PANEL, projectPanelActions, useProjectPanel } from '../state/projectPanel'
+import { asksForProjectPanel, OTHER_DIALOG, projectPanelActions, useProjectPanel } from '../state/projectPanel'
 import { useBrief } from '../state/brief'
 import { useBuilds } from '../state/builds'
 import { shownAt } from '../state/home'
@@ -65,8 +65,7 @@ function ProjectName({ name, dir }: { name: string; dir: string }) {
   const open = useProjectPanel((s) => s.button !== null)
   useEffect(() => {
     const keyed = (e: KeyboardEvent): void => {
-      const dialog = document.querySelector(`:is([role="dialog"], [role="alertdialog"], [aria-modal="true"]):not(${PANEL})`)
-      if (!asksForProjectPanel(e, dialog)) return
+      if (!asksForProjectPanel(e, document.querySelector(OTHER_DIALOG))) return
       e.preventDefault()
       projectPanelActions.toggle(button.current)
     }

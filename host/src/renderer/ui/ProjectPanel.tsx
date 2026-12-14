@@ -91,7 +91,7 @@ export function ProjectPanel({ anchor, name, dir, rename, onReveal, toolkits, zo
           <div className="project-panel-row">
             <span className="project-panel-percent">{`${percent} %`}</span>
             <span className="project-panel-note">The zoom the Map opens at</span>
-            <Button disabled={percent === 100} onClick={onFullZoom}>
+            <Button disabled={zoom === 1} onClick={onFullZoom}>
               Back to 100 %
             </Button>
           </div>

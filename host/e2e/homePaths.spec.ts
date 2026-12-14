@@ -19,7 +19,7 @@ test('the rooms and the bar show the home as ~', async () => {
   try {
     await openFolder(page, dir)
     const bar = page.getByRole('banner')
-    await expect(bar.locator('.title-project')).toHaveAttribute('title', '~/work/lamp')
+    await expect(bar.locator('.title-project')).toHaveAttribute('title', /^~\/work\/lamp \((Ctrl|Cmd)\+Shift\+P\)$/)
     expect(await shown(page)).not.toContain(home)
 
     await closeProject(page)

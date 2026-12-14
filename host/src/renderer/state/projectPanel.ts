@@ -33,6 +33,8 @@ export const projectPanelActions = {
 
 /** The panel's own element, by its class. */
 export const PANEL = '.project-panel'
+/** A dialog that is up and is not the panel. A native one that is open says no role of its own. */
+export const OTHER_DIALOG = `:is(dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]):not(${PANEL})`
 
 /**
  * Whether a key press asks for the panel, or puts it away: not while something is typed or chosen from a list, but

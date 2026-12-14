@@ -17,7 +17,9 @@ export function useDismiss(shown: boolean, card: RefObject<Element | null>, butt
     const away = (e: PointerEvent): void => {
       const at = e.target as Element
       const from = latest.current.button()
-      if (card.current?.contains(at) || from?.contains(at)) return
+      // All of the card: its padding, border and stem are round what the ref holds.
+      const whole = card.current?.closest('.popover') ?? card.current
+      if (whole?.contains(at) || from?.contains(at)) return
       latest.current.close()
       if (latest.current.back) window.addEventListener('pointerup', () => document.activeElement === document.body && from?.focus({ preventScroll: true }), { capture: true, once: true })
     }

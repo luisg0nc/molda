@@ -57,6 +57,12 @@ describe("the project's panel", () => {
     expect(button(full, 'Back to 100 %')).toContain('disabled')
   })
 
+  test('offers 100 % at a zoom that only reads as 100 %, as a pinch may leave one', () => {
+    const near = draw({ zoom: 0.996 })
+    expect(plainText(near)).toContain('100 %')
+    expect(button(near, 'Back to 100 %')).not.toContain('disabled')
+  })
+
   test('sends each press where it goes', () => {
     const onReveal = vi.fn()
     const onFullZoom = vi.fn()

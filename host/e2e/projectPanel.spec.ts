@@ -45,6 +45,9 @@ test('the name opens the panel under it, with the focus in the name; Escape and 
     const [button, card] = [(await name.boundingBox())!, (await panelOf(page).boundingBox())!]
     expect(card.y).toBeGreaterThan(button.y + button.height)
     expect(Math.abs(card.x - button.x)).toBeLessThanOrEqual(1)
+    // Its stem, between it and the name, is of the panel: a press there leaves it up.
+    await panelOf(page).locator('.popover-stem').click()
+    await expect(panelOf(page)).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(panelOf(page)).toHaveCount(0)
     await expect(name).toBeFocused()
@@ -102,6 +105,17 @@ test('its key opens it and puts it away, but not while something is typed or ove
     await expect(page.getByRole('dialog', { name: 'Shelf', exact: true })).toBeVisible()
     await key()
     await expect(panelOf(page)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Shelf', exact: true })).toHaveCount(0)
+
+    // A native modal dialog, as a chat's picture shown large is: it says no role of its own.
+    await page.evaluate(() => {
+      const large = document.body.appendChild(document.createElement('dialog'))
+      large.append(document.createElement('button'))
+      large.showModal()
+    })
+    await key()
+    await expect(barName(page)).toHaveAttribute('aria-expanded', 'false')
   } finally {
     await app.close()
   }
