@@ -71,6 +71,13 @@ describe('"What are you making?"', () => {
     expect(plainText(draw())).toContain('About kit-a')
   })
 
+  test('one whose manifest says startsOff is off at first, waits for no check, and a press switches it on', () => {
+    const quiet = props({ toolkits: [toolkit('kit-a'), toolkit('kit-c', { startsOff: true, readiness: { state: 'checking', checks: [] } })] })
+    expect(toggles(draw(quiet))).toEqual([['kit-a', true], ['kit-c', false]])
+    expect(startButton(drive(StartProject, quiet, [type('A lamp')]))).not.toContain('disabled')
+    expect(toggles(drive(StartProject, quiet, [press('kit-c')]))).toEqual([['kit-a', true], ['kit-c', true]])
+  })
+
   test('a press switches one, and what the person switched stays so whatever becomes ready', () => {
     const html = drive(StartProject, props(), [press('kit-a'), press('example')])
     expect(toggles(html)).toEqual([['kit-a', false], ['kit-b', false], ['added', false], ['example', true]])

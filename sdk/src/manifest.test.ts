@@ -58,6 +58,14 @@ test.each([
   expect(problemsOf(value).join(' ')).toMatch(why)
 })
 
+test.each([true, false])('a manifest may say startsOff %s, which is kept and warned of by nothing (1.4)', (startsOff) => {
+  expect(parseManifest({ ...good, startsOff })).toStrictEqual({ ok: true, manifest: { ...good, views: [], panels: [], startsOff } })
+})
+
+test.each(['yes', 'true', 1, null, {}])('refuses a startsOff of %j', (startsOff) => {
+  expect(problemsOf({ ...good, startsOff })).toEqual(['startsOff must be true or false'])
+})
+
 describe('the edges of each field', () => {
   test.each([
     { id: 'ab' }, { id: `a${'b'.repeat(30)}` }, { id: 'a-1' },

@@ -66,6 +66,7 @@ const stateOf = (dir: string, builtIn: boolean, from: Pick<ToolkitState, 'id' | 
 const candidate = async ({ manifest, dir, builtIn, warnings = [] }: Readable): Promise<Candidate> => {
   const { id, name, version, description, items, dependsOn } = manifest
   const state = stateOf(dir, builtIn, { id, name, version, description, items, dependsOn })
+  if (manifest.startsOff) state.startsOff = true
   const checked = await checkIcon(dir, manifest.icon)
   if (checked.icon) state.icon = { ...checked.icon, id, stamp: iconStamp() }
   const wrong = [...warnings, ...checked.warnings]

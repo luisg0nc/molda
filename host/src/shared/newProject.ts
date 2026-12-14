@@ -16,12 +16,16 @@ export interface NewProjectSpec {
 
 /**
  * The toolkits that come with the app for whoever writes toolkits, and are in no package of it: a new project starts
- * with them off. The app's own setting, since a manifest says nothing of it.
+ * with them off. The app's own setting: a toolkit that is in a package says it in its manifest, `startsOff`.
  */
 export const DEVELOPMENT_TOOLKITS: readonly string[] = ['example']
 
-/** Whether a new project starts with this toolkit on if it is ready: one that comes with the app and is not for development. */
-export const mayStartOn = ({ id, builtIn, status }: ToolkitState): boolean => builtIn && status === 'loaded' && !DEVELOPMENT_TOOLKITS.includes(id)
+/**
+ * Whether a new project starts with this toolkit on if it is ready: one that comes with the app, is not for development
+ * and does not say that it starts off.
+ */
+export const mayStartOn = ({ id, builtIn, status, startsOff }: ToolkitState): boolean =>
+  builtIn && status === 'loaded' && !startsOff && !DEVELOPMENT_TOOLKITS.includes(id)
 
 /** Whether it starts on, as it stands now. */
 export const startsOn = (toolkit: ToolkitState): boolean => mayStartOn(toolkit) && toolkit.readiness.state === 'ready'
