@@ -18,7 +18,9 @@ const DOMAIN = [
   // What the solver toolkit works with, and its name.
   'gmsh', 'calculix', 'ccx', 'von mises', 'limite',
   // What the flow toolkit works with, and its name. Stems: aerodynamic, aerodynamics; turbulent, turbulence.
-  'tunel', 'openfoam', 'snappyhexmesh', 'blockmesh', 'simplefoam', 'cfd', 'aerodynamic\\w*', 'reynolds', 'turbulen\\w*'
+  'tunel', 'openfoam', 'snappyhexmesh', 'blockmesh', 'simplefoam', 'cfd', 'aerodynamic\\w*', 'reynolds', 'turbulen\\w*',
+  // The words of toolkits that are not MOLDA's own to name.
+  'guia', 'booklet'
 ]
 // The apps MOLDA comes from, named only where their env prefixes are listed (SIBLING_PREFIXES).
 const SIBLINGS = ['torno', 'pino']
