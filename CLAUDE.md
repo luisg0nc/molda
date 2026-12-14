@@ -209,7 +209,7 @@ there or names none of those missing, those specs and the site's build fail with
   that they choose "Replace all" for, after a question that lists each. MOLDA never runs git.
 - MOLDA deletes no project's folder. "Move to Trash…" of a card's menu in the Projects room moves a known project's
   folder to the system Trash (`shell.trashItem`, `main/trash.ts`) after the person's yes, and never for the open project,
-  a link or a folder not on the list; where the Trash refuses it, nothing is removed. Under test it moves nothing.
+  one whose long build goes on after it was closed (the refusal names the item), a link or a folder not on the list; where the Trash refuses it, nothing is removed. Under test it moves nothing.
 - `molda.json` is written only through the open project's `ProjectBook` (`host/src/main/projectFile.ts`; the write
   is `writeProjectFile` of `own.ts`), but for "Rename" of a project that is not open, which writes the name alone
   through a book made for that (`closedBook` of `main/rename.ts`). Either writes only over the bytes it read last, and
@@ -601,8 +601,15 @@ or ended: `ok`, `failed`, or `stopped` with why) for the Projects room's card (`
 leaves no mark. A kind no longer registered (`kindOf`, a toolkit unloaded) stops it. Of a left project, `stillBuilds`
 asks `kindOf`, and shared files are read with the item folders last listed (`Running.dirs`). A container that mounts such
 a project is ended neither at its close nor at another's open (`projectOpened`'s `keep`), but once its last such build
-ends while it is not open. What a toolkit asks of the project meanwhile is refused as for any project not open, in
-words that say its long build goes on (`HostParts.away`). A job is no build: jobs end at a close.
+ends while it is not open. A build's run carries a mark of its project (`inBuild` and `buildMark` of `toolkits/asker.ts`, which the
+queue sets): from within it, what a toolkit only reads of such a project is answered from `Builds.awayView` (the items
+and their frames as it was left, the records as they are), and so is `storage.dir` of its own folder; what starts or
+writes is refused as for any project not open, in words that say its long build goes on (`HostParts.away`), and the
+refusal is noted on the mark, so that a failure after it is a cancel with no record. An engine started within the run is
+mounted with that project (`EnginesOptions.goesOn`), and refused in words where the project is neither open nor going
+on. A record written while it is away prunes no folder until it is opened again and the carry has run (`owed`). Once
+nothing of it goes on and its records are written, nothing is held of it (`letAwayGo`); `onAwayOver` then ends its
+containers, after a Cancel too. A job is no build: jobs end at a close.
 
 **Before a long build is lost** (`builds/lost.ts`, pure). While one runs, of the open project or one that goes on in a
 project that was left (`awayLost`), a quit (the window's `close`, and on a Mac `before-quit` too, through

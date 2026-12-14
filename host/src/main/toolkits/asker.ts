@@ -53,3 +53,25 @@ export const pressedIn = (toolkit: string): boolean => {
   const who = asker()
   return who?.by === 'person' && who.toolkit === toolkit && who.pressed === true
 }
+
+/**
+ * A kind's `build` that runs, as the queue marks it (`builds/queue.ts`): its project, and why the host refused what it
+ * asked of that project, once it did. Apart from who asks: a build's run is nobody's call. What it calls, another
+ * toolkit's provided API and the engines it starts among them, past an `await` or a timer too, carries it.
+ */
+export interface BuildMark {
+  project: { id: string; dir: string }
+  /** Set by the host when it refuses the build what it asks of its project, as of one that is closed: why. */
+  refused?: string
+}
+
+const builds = new AsyncLocalStorage<BuildMark>()
+
+/** Runs a build's `fn` under its mark. The mark is the caller's, to be read after. */
+export const inBuild = <T>(project: { id: string; dir: string }, fn: (mark: BuildMark) => T): T => {
+  const mark: BuildMark = { project: { id: project.id, dir: project.dir } }
+  return builds.run(mark, () => fn(mark))
+}
+
+/** The build whose run this is; null outside one. */
+export const buildMark = (): BuildMark | null => builds.getStore() ?? null

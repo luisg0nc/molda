@@ -1090,10 +1090,15 @@ returns, as always, so a file changed meanwhile cancels the build and leaves no 
 build runs finds that build, with its progress, and never starts it a second time.
 
 Such a build may use what its `build` was handed (`out`, `progress`, `signal`, `reads`), `host.engine` and
-`host.cache`. What asks of a project that isn't open throws or only logs, as before, and its words say the project was
-closed while its long build goes on: `host.items`, `host.builds`, `host.brief`, `host.jobs` and `host.storage`. So ask
-what you need of the project before the long part of the work. A container's engine that the build started stays until
-the build ends, though the project was closed or another was opened.
+`host.cache`. From within its own run, and from what it calls (another toolkit's provided API too), what only reads is
+answered as if the project were still open: `items.get`, `items.list` and `items.frame` as the project was left, and
+`builds.latest`, `builds.state`, `builds.current` and `builds.out` from its records as they are now, with
+`storage.dir` of your own folder in it. What starts or writes something is refused, in words that say the project was
+closed while its long build goes on: `builds.request` (logged, not thrown), `builds.hold`, `jobs.run`, `items.place`,
+`items.readSource`, `brief` and `scene`. Outside the build's run, a timer it left behind or an engine's event, nothing
+of the project is read. A build that fails after such a refusal is cancelled, with no record, as the close would have
+cancelled any other: the card says why. An engine the build starts is mounted with its own project, whichever is open,
+and stays until the build ends, though the project was closed or another was opened.
 
 While a long build runs, of the open project or of one that was closed, quitting MOLDA asks the person first, in the
 window, naming each such item with its progress line: "solve is still building (solving, 50%). Quit and lose it?",
@@ -2314,8 +2319,9 @@ Name anything else at the call. `python` and `start` take `reads` and `writes`, 
 mounted read-only and read-write. MOLDA refuses a path with a colon or with a link anywhere on the way, the home folder
 and a folder that holds it.
 Natively the two lists do nothing. For the engine, a path outside the mounts isn't there. An engine started while a
-project is open is mounted with that project, and MOLDA ends it when the project closes, or once a long build of the
-project that goes on after the close has ended. One started with no project open, or for another project, ends when a
+project is open is mounted with that project, and one started from within a build's run with that build's project
+(where that project is neither open nor has a long build going on, the start throws). MOLDA ends it when the project
+closes, or once a long build of the project that goes on after the close has ended. One started with no project open, or for another project, ends when a
 project opens, unless a long build of its project goes on, so start it again when you next need it. The engine has no
 display and no GPU, and no network unless the manifest says `network`.
 

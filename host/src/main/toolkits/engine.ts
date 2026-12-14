@@ -23,6 +23,7 @@ import { APP, APP_TITLE } from '../../shared/app'
 import { environmentsDir } from '../paths'
 import { withoutSession } from '../sessions/agentEnv'
 import { said, within } from '../../shared/within'
+import { buildMark } from './asker'
 import {
   type ContainerOffer,
   containerName,
@@ -136,6 +137,11 @@ export interface EnginesOptions {
   containerFor?: (owner: string) => ContainerOffer | null
   /** What `owner`'s container mounts, beside its folder and what a call names. */
   placesFor?: (owner: string) => Omit<MountPlaces, 'toolkitDir' | 'toolkitFrom' | 'toolkitId'>
+  /**
+   * Whether a long build of the project in this folder goes on after it was closed (`Builds.awayDirs`): an engine its
+   * build starts is mounted with it, though another is open.
+   */
+  goesOn?: (dir: string) => boolean
   /** The AppImage's mount (`APPDIR`), where the app runs from one: a toolkit's folder in it is mounted from a copy. */
   appDir?: string
   /** The folder of `owner`'s copies of its folder, in MOLDA's cache: `<cache>/containers/<id>`. */
@@ -527,8 +533,15 @@ export class Engines {
     const home = this.opts.home ?? homedir()
     const why = handedProblem(spec.reads, 'reads', home) ?? handedProblem(spec.writes, 'writes', home)
     if (why) throw new Error(why)
-    const places = this.opts.placesFor?.(owner)
-    if (!places) throw new Error('no engine runs in a container here')
+    const given = this.opts.placesFor?.(owner)
+    if (!given) throw new Error('no engine runs in a container here')
+    // Started from within a build's run: mounted with that build's project, which is no longer the open one where it
+    // was closed while its long build goes on. Where it is neither, there is no project to mount, and none is guessed.
+    const build = buildMark()?.project.dir
+    if (build !== undefined && build !== given.project && !this.opts.goesOn?.(build)) {
+      throw new Error('This engine is for a build of a project that is not open, and no build of it goes on: it is not started.')
+    }
+    const places = build === undefined ? given : { ...given, project: build }
     const runtime = this.runtimeNow()
     if (!runtime) {
       const failed = failedEngine(`${NO_RUNTIME} Install one, or run this toolkit's engine on this computer in the Toolkits room.`)

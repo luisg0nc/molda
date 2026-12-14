@@ -410,6 +410,13 @@ describe("a known project's card menu", () => {
     expect(config).not.toHaveProperty('last')
   })
 
+  it('refuses to move a project whose long build goes on to the Trash, naming the item', async () => {
+    builds.awayBuilds.mockReturnValue([{ projectId: 'p', dir: lamp.dir, project: 'lamp', item: 'solve', number: 1, startedAt: '2026-12-14T10:00:00.000Z' }])
+    expect(await ask('projects:trash', lamp.dir)).toEqual({ ok: false, problem: expect.stringMatching(/^solve is still building in lamp\./) })
+    expect(trashed).not.toHaveBeenCalled()
+    expect(config.projects).toContainEqual(lamp)
+  })
+
   it('keeps last while the project it names is still listed', async () => {
     expect(await ask('projects:trash', box.dir)).toEqual({ ok: true })
     expect(config).toMatchObject({ projects: [lamp], last: lamp.dir })

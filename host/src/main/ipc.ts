@@ -355,6 +355,7 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
       const done = await trashProject(dir, {
         known: () => config.read().projects.map((one) => one.dir),
         open: () => opened.project(),
+        goingOn: () => builds.awayBuilds().filter((one) => !one.ended),
         trash
       })
       if (!done.ok) return done

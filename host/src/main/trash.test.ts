@@ -39,6 +39,20 @@ describe('moving a project to the Trash', () => {
     expect(trashed).toEqual([dir])
   })
 
+  test('refuses a project whose long build goes on after it was closed, naming the item, and one that holds it', async () => {
+    const outer = folder('desk')
+    const dir = join(outer, 'lamp')
+    mkdirSync(dir)
+    known.push(dir)
+    deps.goingOn = () => [{ dir, project: 'lamp', item: 'solve' }]
+    const problem = (asked: string) => `solve is still building in lamp. Cancel it in the Projects room, or wait for it to end, before moving ${asked} to the Trash.`
+    expect(await trashProject(dir, deps)).toEqual({ ok: false, problem: problem(dir) })
+    expect(await trashProject(outer, deps)).toEqual({ ok: false, problem: problem(outer) })
+    expect(trashed).toEqual([])
+    deps.goingOn = () => []
+    expect(await trashProject(dir, deps)).toEqual({ ok: true })
+  })
+
   test('refuses a folder that is not on the list, and touches nothing', async () => {
     const dir = join(root, 'other')
     mkdirSync(dir)

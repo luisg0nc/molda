@@ -393,9 +393,10 @@ export interface KindDef {
    * person's Cancel leaves no record and no number, and the item is not built again until one of its sources changes,
    * an item it reads lands a good build, `builds.request` or the project is opened again. A build has 10 minutes, unless
    * `limitMinutes` says otherwise. One that runs when its project is closed, or another is opened, goes on to its end
-   * and is recorded as any other; nothing else of that project starts meanwhile, and what asks of a project that is not
-   * open (`items`, `builds`, `brief`, `jobs`, `storage`) throws or only logs, so a build asks what it needs of the
-   * project before its long work. A quit still ends it, after the person's yes.
+   * and is recorded as any other; nothing else of that project starts meanwhile. From within its run what only reads
+   * (`items.get`, `list`, `frame`, `builds.latest`, `state`, `current`, `out`, `storage.dir`) is answered as if the
+   * project were open; what starts or writes throws or only logs, and a failure after such a refusal is a cancel, with
+   * no record. A quit still ends it, after the person's yes.
    */
   long?: true
   /**

@@ -5,10 +5,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { BuildAnswer, BuildRecord, ItemInfo, KindDef, SceneContent } from '@molda/sdk'
+import type { BuildAnswer, BuildRecord, Frame, ItemInfo, KindDef, SceneContent } from '@molda/sdk'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { BuildState } from '../../shared/builds'
 import type { ProjectInfo } from '../../shared/project'
+import { type BuildMark, buildMark } from '../toolkits/asker'
 import { BUILD_TIMEOUT_MS, Builds, type BuildsDeps, FORGET_TIMEOUT_MS, SETTLE_MS, TURN_HOLD_MS } from './index'
 import { isHeld } from './outs'
 import type { SourceFolder } from './watch'
@@ -3792,17 +3793,20 @@ describe('a long build that runs when its project is left', () => {
   let say: (line: string, fraction?: number) => void
   let told: Array<[string, string]>
   let heard: BuildRecord[]
+  let marks: Array<BuildMark | null>
 
   beforeEach(() => {
     const plain = fakeKind()
     told = []
     heard = []
+    marks = []
     kind = {
       ...plain,
       long: true,
       forget: (item, why) => void told.push([item.id, why]),
       build: (item, ctx) => {
         say = ctx.progress
+        marks.push(buildMark())
         return plain.build!(item, ctx)
       }
     }
@@ -4033,5 +4037,134 @@ describe('a long build that runs when its project is left', () => {
     await builds.leave()
     expect(builds.awayDirs()).toEqual([project.dir])
     expect(builds.awayLost()).toEqual([expect.objectContaining({ item: 'todo', number: 2, progress: expect.objectContaining({ line: 'solving' }) })])
+  })
+
+  test('what it reads of its project is the project as it was left, its records as they are now; nothing once none goes on', async () => {
+    const frame = { position: [1, 2, 3], rotation: [0, 0, 0] } as Frame
+    builds = makeBuilds({ frameOf: (_project, itemId) => (itemId === 'todo' ? frame : null), kindOf: () => kind })
+    const call = await running()
+    expect(builds.awayView(project.id)).toBeUndefined()
+    await builds.leave()
+    const view = builds.awayView(project.id)!
+    expect(view.project).toEqual(project)
+    expect(view.items.map((one) => one.id)).toEqual(['todo'])
+    expect(view.frame('todo')).toEqual(frame)
+    expect(view.latest('todo').map((one) => one.number)).toEqual([1])
+    expect(view.out('todo', 1)).toBe(folderOf(1))
+    expect(view.standing('todo')).toEqual(expect.objectContaining({ status: 'building', number: 2, stale: false, progress: expect.objectContaining({ line: 'solving' }) }))
+    expect(await view.current('todo', view.latest('todo')[0])).toBe(false)
+    await call.end(good())
+    expect(builds.awayView(project.id)).toBeUndefined()
+  })
+
+  test("its run carries its project's mark, which what it calls reads", async () => {
+    await running()
+    expect(marks.at(-1)).toEqual({ project: { id: project.id, dir: project.dir } })
+  })
+
+  test('a failure after the host refused it what it asked of its closed project is a cancel: no record, and the mark says why', async () => {
+    const call = await running()
+    await builds.leave()
+    marks.at(-1)!.refused = 'no project "p0" is open'
+    await call.end({ ok: false, verdict: 'No items to read.' })
+    expect(await onDisk()).toEqual([1])
+    expect(builds.awayBuilds()).toEqual([
+      expect.objectContaining({ item: 'todo', number: 2, ended: expect.objectContaining({ status: 'stopped', why: 'it asked of the project what is given only while it is open (no project "p0" is open)' }) })
+    ])
+  })
+
+  test('opened again before it returns, the item is built again after such a cancel', async () => {
+    const call = await running()
+    await builds.leave()
+    marks.at(-1)!.refused = 'no project "p0" is open'
+    await builds.start(project)
+    await call.end({ ok: false, verdict: 'No items to read.' })
+    await flush()
+    expect(await onDisk()).toEqual([1])
+    expect(calls.map((one) => one.number)).toEqual([2])
+  })
+
+  test('so is one that threw; one that failed with nothing refused is recorded as failed', async () => {
+    let call = await running()
+    await builds.leave()
+    marks.at(-1)!.refused = 'no project "p0" is open'
+    await call.fail(new Error('no items'))
+    expect(await onDisk()).toEqual([1])
+    await builds.start(project)
+    await flush()
+    call = calls.shift()!
+    await builds.leave()
+    await call.end({ ok: false, verdict: 'It did not converge.' })
+    expect(await onDisk()).toEqual([1, 2])
+  })
+
+  test('the project is told to be over once its last build that went on has ended, by its end or a Cancel, and not when it is opened again', async () => {
+    const over: string[] = []
+    builds.onAwayOver((dir) => void over.push(dir))
+    let call = await running()
+    await builds.leave()
+    builds.cancel(project.id, 'todo')
+    await call.end()
+    expect(over).toEqual([project.dir])
+    // Its sources are not as its last record had them: the open builds it.
+    await builds.start(project)
+    await flush()
+    call = calls.shift()!
+    await builds.leave()
+    await call.end(good())
+    expect(over).toEqual([project.dir, project.dir])
+    await builds.start(project)
+    await save('todo')
+    await flush(SETTLE_MS)
+    call = calls.shift()!
+    await builds.leave()
+    await builds.start(project)
+    await call.end(good())
+    expect(over).toEqual([project.dir, project.dir])
+  })
+
+  test('what was held of the project is let go once nothing of it goes on and its records are written, and its mark stays', async () => {
+    const held = (): number => (builds as unknown as { away: Map<string, unknown> }).away.size
+    const call = await running()
+    await builds.leave()
+    expect(held()).toBe(1)
+    await call.end(good({ verdict: 'solved' }))
+    await builds.writing()
+    await flush()
+    expect(held()).toBe(0)
+    expect(builds.awayBuilds()).toEqual([expect.objectContaining({ item: 'todo', number: 2, ended: expect.objectContaining({ status: 'ok' }) })])
+    // Opened again, its records are read again, the new one with them, and the mark has been seen.
+    await builds.start(project)
+    expect(numbers()).toEqual([1, 2])
+    expect(builds.awayBuilds()).toEqual([])
+  })
+
+  test("a record written while the project is away prunes no folder of the item's: that waits for the open and the carry", async () => {
+    const carried: Array<[string, number]> = []
+    builds = makeBuilds({ carry: async (_project, item, to) => void carried.push([item, to]) })
+    await opened('todo')
+    for (let i = 0; i < 5; i++) {
+      await save('todo')
+      await flush(SETTLE_MS)
+      await calls.shift()!.end(good())
+      await flush()
+    }
+    await builds.writing()
+    expect(await folders()).toEqual([2, 3, 4, 5, 6])
+    await save('todo')
+    await flush(SETTLE_MS)
+    const call = calls.shift()!
+    await builds.leave()
+    carried.length = 0
+    await call.end(good())
+    await builds.writing()
+    await flush()
+    expect(await folders()).toEqual([2, 3, 4, 5, 6, 7])
+    expect(carried).toEqual([])
+    await builds.start(project)
+    await flush()
+    await builds.writing()
+    expect(carried).toContainEqual(['todo', 7])
+    expect(await folders()).toEqual([3, 4, 5, 6, 7])
   })
 })

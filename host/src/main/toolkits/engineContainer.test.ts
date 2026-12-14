@@ -8,6 +8,7 @@ import { basename, join, resolve } from 'node:path'
 import type { Engine } from '@molda/sdk'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { alive } from '../../test/processes'
+import { inBuild } from './asker'
 import { type ContainerOffer, LOCK_LABEL } from './container'
 import { Engines, type EnginesOptions } from './engine'
 
@@ -318,6 +319,34 @@ describe('ending a container', () => {
     await hello(serve('echo', {}, blind))
     expect(await Promise.all([engines.projectOpened(project), blind.projectOpened(project)])).toEqual([[], ['kit']])
     expect(containers()).toHaveLength(1)
+    expect(containers()[0]!.mounts.map((m) => m.source)).toContain(project)
+  })
+
+  test('an engine a build starts is mounted with that build\'s project: one whose long build goes on, while another is open', async () => {
+    await seed({ images: { [REF]: {} } })
+    const left = join(root, 'left')
+    await mkdir(left)
+    const own = enginesWith({ goesOn: (dir) => dir === left })
+    await inBuild({ id: 'p1', dir: left }, () => hello(serve('echo', {}, own)))
+    const sources = containers()[0]!.mounts.map((m) => m.source)
+    expect(sources).toContain(left)
+    expect(sources).not.toContain(project)
+    expect(existsSync(join(left, '.molda', 'kit'))).toBe(true)
+    // It is that project's: its close ends it, another's open does not while the build goes on.
+    expect(await own.projectOpened(project, [left])).toEqual([])
+    expect(await own.projectClosed(left)).toEqual(['kit'])
+  })
+
+  test("where a build's project is neither open nor building on, its engine is refused in words, and nothing runs", async () => {
+    await seed({ images: { [REF]: {} } })
+    const gone = join(root, 'gone')
+    await mkdir(gone)
+    expect(() => inBuild({ id: 'p2', dir: gone }, () => serve())).toThrow(
+      "This engine is for a build of a project that is not open, and no build of it goes on: it is not started."
+    )
+    expect(containers()).toHaveLength(0)
+    // The open project's own build is mounted with it, as any engine is.
+    await inBuild({ id: 'p0', dir: project }, () => hello(serve()))
     expect(containers()[0]!.mounts.map((m) => m.source)).toContain(project)
   })
 

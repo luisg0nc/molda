@@ -10,7 +10,7 @@ import { APP_TITLE } from '../../shared/app'
 import type { BuildState } from '../../shared/builds'
 import type { ProjectInfo } from '../../shared/project'
 import { said } from '../../shared/within'
-import { unmarked } from '../toolkits/asker'
+import { type BuildMark, inBuild, unmarked } from '../toolkits/asker'
 import { alternatesRefusal, countsOf, legendRefusal,oneLine, readAnswer, readData, readPlaces } from './answer'
 import { causeWith, changedBetween, changedFrom } from './cause'
 import type { keepSources } from './history'
@@ -110,6 +110,8 @@ interface Run {
   fault?: string
   /** What led to it: of the changes it gathered, the newest's. */
   cause: BuildCause
+  /** Its run's mark, once the kind is called: what the host refused it of its project, if anything. */
+  mark?: BuildMark
   /** What the build is handed of the items its item reads. */
   reads: Record<string, CheckBuild>
   /** The folders it keeps from being pruned until it returns: of what it was handed, and of what was kept while it was due. */
@@ -127,6 +129,10 @@ interface Held {
  * that was never to reach it.
  */
 type Outcome = { answer: unknown } | { error: unknown } | { none: true } | { fault: string }
+
+/** Whether the kind threw, or answered a failure; not of one out of time. */
+const failedOutcome = (outcome: Outcome | null): boolean =>
+  outcome !== null && ('error' in outcome || ('answer' in outcome && (outcome.answer as { ok?: unknown } | null)?.ok !== true))
 
 /** A build that runs, or one that is on its way: its changes settle, or it waits for a cancelled one to end. */
 export interface UnderWay {
@@ -703,11 +709,15 @@ export class ItemQueue {
     // A change nothing has told of yet: it is heard now, and cancels the run as one that was told of does.
     const moved = ran && !run.controller.signal.aborted ? await this.moved(run) : null
     if (moved) this.change(this.deps.filesCause(moved))
+    // A failure after the host refused the build something of its project, which it does only while that is not open,
+    // is the close's doing, not the build's: it is cancelled, as the close cancels any other, though it was opened since.
+    const refused = !run.controller.signal.aborted && run.mark?.refused !== undefined && failedOutcome(outcome)
+    if (refused) this.lost = `it asked of the project what is given only while it is open (${run.mark!.refused})`
     // Looked at before the signal of one out of time is aborted: that one is not cancelled.
-    const cancelled = run.controller.signal.aborted
+    const cancelled = run.controller.signal.aborted || refused
     if (outcome === null) run.controller.abort()
     // A cancelled one's was forgotten as it was aborted, and what is held now may be a newer queue's.
-    if (!cancelled) this.deps.progress.clear(this.deps.project.id, this.id)
+    if (!cancelled || refused) this.deps.progress.clear(this.deps.project.id, this.id)
     this.run = null
     let recorded = false
     try {
@@ -723,6 +733,8 @@ export class ItemQueue {
     // Gives the turn up: to a build of this item that is due, or to another that waited longer.
     if (run.fault === undefined) this.deps.turns.ended(turnKey(run.item))
     else this.deps.turns.pass()
+    // Of a project opened again since: nothing else would build it, as the open found this one running.
+    if (refused && !this.away && this.kind) this.open('open')
   }
 
   /**
@@ -796,7 +808,13 @@ export class ItemQueue {
           if (this.live() === run) this.deps.progress.note(this.deps.project.id, this.id, number, line, fraction)
         }
       }
-      return { answer: await kind.build!({ ...item }, ctx) }
+      // Marked: what it asks of the host is asked of its own project, which may be closed by the time it does.
+      return {
+        answer: await inBuild(this.deps.project, (mark) => {
+          run.mark = mark
+          return kind.build!({ ...item }, ctx)
+        })
+      }
     } catch (error) {
       return { error }
     }

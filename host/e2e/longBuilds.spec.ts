@@ -199,6 +199,32 @@ test('a long build that ends while its project is closed writes its record, and 
   }
 })
 
+test('a long build that asks for another item and the folder of its build after the close is answered, and ends well', async () => {
+  test.setTimeout(90_000)
+  const { dir, toolkits } = slowProject()
+  mkdirSync(join(dir, 'part'))
+  writeFileSync(join(dir, 'part', 'reads.txt'), '')
+  writeFileSync(join(dir, 'solve', 'asks.txt'), 'part')
+  const items = [
+    { id: 'solve', toolkit: 'reader', kind: 'slow', folder: 'solve' },
+    { id: 'part', toolkit: 'reader', kind: 'note', folder: 'part' }
+  ]
+  writeFileSync(join(dir, 'molda.json'), JSON.stringify({ format: 1, name: 'lamp', toolkits: ['reader'], items, links: [] }))
+  const { app, page } = await launch({ project: dir, env: { MOLDA_TOOLKITS: toolkits } })
+  try {
+    await expect(page.locator('[data-region="status"]')).toContainText('solving (50%)')
+    await expect.poll(() => lines(dir, 'part')).toEqual([expect.objectContaining({ number: 1, status: 'ok' })])
+    await page.getByRole('button', { name: 'Close project' }).click()
+    const lamp = card(page, 'lamp')
+    await expect(lamp.locator('.project-away')).toHaveText('solve #1 is still building: solving (50%)')
+    writeFileSync(join(dir, 'solve', 'finish'), '')
+    await expect(lamp.locator('.project-away')).toHaveText('solve #1 built: Solved with part #1.')
+    await expect.poll(() => lines(dir)).toEqual([expect.objectContaining({ number: 1, status: 'ok', verdict: 'Solved with part #1.' })])
+  } finally {
+    await app.close()
+  }
+})
+
 test("Cancel on the card stops the build that goes on, with no record", async () => {
   test.setTimeout(60_000)
   const { dir, toolkits } = slowProject()

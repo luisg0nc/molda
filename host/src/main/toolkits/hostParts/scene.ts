@@ -14,7 +14,7 @@ export function scenePart(part: PartContext): Pick<MainHost['scene'], 'look' | '
 
   const openFor = (project: ProjectRef): ProjectInfo => {
     const open = part.parts.project(project?.id as string)
-    if (!open) throw new Error(`${APP_TITLE} has no view to give: no project ${JSON.stringify(project?.id)} is open.`)
+    if (!open) throw new Error(`${APP_TITLE} has no view to give: ${part.notOpen(project)}.`)
     return open
   }
 

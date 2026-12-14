@@ -198,6 +198,7 @@ const engines = new Engines({
   bundled: () => bundledUv(),
   containerFor: (owner) => engineChoice(owner),
   placesFor: (owner) => enginePlaces(owner),
+  goesOn: (dir) => builds?.awayDirs().includes(dir) ?? false,
   copiesFor: (owner) => engineCopies(owner),
   // Set by the AppImage's `AppRun`, which is where a toolkit's folder is in a mount a daemon cannot enter.
   ...(process.env.APPDIR ? { appDir: process.env.APPDIR } : {}),
@@ -507,6 +508,7 @@ async function start(): Promise<void> {
     calls,
     project: openProject,
     away: (id) => builds?.awayBuilds().some((one) => one.projectId === id && !one.ended) ?? false,
+    awayView: (id) => builds?.awayView(id),
     items: (project) => items.all(project),
     switchedOn: (project, toolkit) => items.switchedOn(project).includes(toolkit),
     // The exports are made below.
@@ -638,14 +640,15 @@ async function start(): Promise<void> {
     turnNow: (projectId) => running.turnNow(projectId)?.prompt,
     namedBy: (projectId, path) => running.namedBy(projectId, path),
     // What a build that goes on in a project that was left is held to: its kind as the loaded toolkit registered it.
-    kindOf: (toolkit, kind) => (loader.loaded().some((one) => one.manifest.id === toolkit) ? kindsOf(toolkit, parts).get(kind) : undefined)
+    kindOf: (toolkit, kind) => (loader.loaded().some((one) => one.manifest.id === toolkit) ? kindsOf(toolkit, parts).get(kind) : undefined),
+    frameOf: (project, itemId) => items.frame(project, itemId)
   }))
-  // A long build that went on after its project was left has ended: the person is told, and what the containers of the
-  // project held for it goes once nothing of it goes on and it is not the open one.
-  building.onAwayEnded((build) => {
-    notices.notify(`away:${build.projectId}:${build.item}:${build.number}`, awayEndedWords(build))
-    if (opened?.project()?.id === build.projectId || building.awayDirs().includes(build.dir)) return
-    void engines.projectClosed(build.dir).then(checkAgain).catch((e: unknown) => console.error(e))
+  // A long build that went on after its project was left has ended: the person is told. The person's Cancel tells nothing.
+  building.onAwayEnded((build) => notices.notify(`away:${build.projectId}:${build.item}:${build.number}`, awayEndedWords(build)))
+  // Nothing of such a project goes on, however it ended, a Cancel too: its containers go, as at a close.
+  building.onAwayOver((dir) => {
+    if (opened?.project()?.dir === dir) return
+    void engines.projectClosed(dir).then(checkAgain).catch((e: unknown) => console.error(e))
   })
   const heard = new SessionBuilds(building)
   /** Two builds of an item of the open project: for the window, and for a session, with what it was given. */
