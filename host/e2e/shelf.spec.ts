@@ -261,6 +261,34 @@ test('a snippet is put, put again and used into items, and the shelf is kept in 
   }
 })
 
+test("a snippet's paragraphs and list reach the leaf: the first paragraph, the rest behind Read all, and the agent's tool says them with their breaks", async () => {
+  const dir = tempProject()
+  const { app, page } = await launch({ env: { MOLDA_TOOLKITS: exampleToolkitAlone(), MOLDA_TEST_SHELF: tempFolder('shelf') } })
+  try {
+    await openFolder(page, dir)
+    const tool = await calls(app, page)
+    expect((await tool('item_new', { toolkit: 'example', kind: 'note', id: 'a' })).isError).toBeFalsy()
+    mkdirSync(join(dir, 'a', 'words'))
+    writeFileSync(join(dir, 'a', 'words', 'snippet.md'), '# Words\n\nFirst words.\n\nMore words.\n\nIt sets:\n- one\n- two\n')
+    const put = await tool('shelf_put', { item: 'a', folder: 'words', id: 'words', name: 'Words' })
+    expect(put.isError, said(put)).toBeFalsy()
+    expect(said(await tool('shelf', { entry: 'words' }))).toContain('First words.\n\nMore words.\n\nIt sets:\n- one\n- two')
+
+    await shelfButton(page).click()
+    await overlay(page).locator('[data-entry="words"] .shelf-row-choose').click()
+    const leaf = leafOf(page)
+    await expect(leaf.locator('.shelf-lede')).toHaveText('First words.')
+    const more = leaf.getByRole('button', { name: /^Read all/ })
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await more.click()
+    await expect(leaf.getByRole('button', { name: /^Show less/ })).toHaveAttribute('aria-expanded', 'true')
+    await expect(leaf.locator('.shelf-rest ul > li')).toHaveText(['one', 'two'])
+    await expect(leaf.locator('.shelf-rest p')).toHaveText(['More words.', 'It sets:'])
+  } finally {
+    await app.close()
+  }
+})
+
 test('at the smallest window the leaf stands beside the drawer, keeps its head while the words scroll, and nothing goes past its edge', async () => {
   const dir = tempProject()
   const { app, page } = await launch({ env: { MOLDA_TOOLKITS: exampleToolkitAlone(), MOLDA_TEST_SHELF: tempFolder('shelf'), MOLDA_TEST_SIZE: '1120x700' } })

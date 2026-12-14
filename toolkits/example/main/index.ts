@@ -170,8 +170,8 @@ const pause = (ms: number, signal: AbortSignal): Promise<void> =>
 const textOf = (path: string, signal: AbortSignal): Promise<string | null> => readFile(path, { encoding: 'utf8', signal }).catch(() => null)
 
 /**
- * A kind of shelf entry, a snippet: a folder with a `snippet.md`, whose first `# ` line names it and whose first line of
- * other words says what it is. A copy of one goes into a note's `shelf/` folder, one folder to an entry.
+ * A kind of shelf entry, a snippet: a folder with a `snippet.md`, whose first `# ` line names it and whose words under the
+ * title say what it is. A copy of one goes into a note's `shelf/` folder, one folder to an entry.
  */
 function registerShelf(host: MainHost): void {
   host.shelf.registerKind({
@@ -182,8 +182,11 @@ function registerShelf(host: MainHost): void {
       const text = await textOf(join(dir, 'snippet.md'), signal)
       if (text === null) return null
       const name = /^# +(.*\S)/m.exec(text)?.[1] ?? 'A snippet'
-      const line = text.split('\n').map((one) => one.trim()).find((one) => one !== '' && !one.startsWith('#'))
-      return { name, line: line ?? name, problems: line ? [] : ['It says nothing under its title.'] }
+      // Every word under the title, as written: its blank lines and `- ` lines are left for the host to shape.
+      const lines = text.split('\n').map((one) => one.trim())
+      const title = lines.findIndex((one) => /^# +\S/.test(one))
+      const line = lines.slice(title + 1).filter((one) => !one.startsWith('#')).join('\n').trim()
+      return { name, line: line || name, problems: line ? [] : ['It says nothing under its title.'] }
     },
     place: (entry) => `shelf/${entry.id}`,
     // A snippet with a `snippet.svg` shows it; any other shows the toolkit's own `.glb`, which MOLDA draws.

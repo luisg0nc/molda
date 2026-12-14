@@ -647,6 +647,11 @@
   overflow-wrap: anywhere;
 }
 
+/* The verb is bold; the item's id, in mono, is not. */
+.shelf-put-item .num {
+  font-weight: 400;
+}
+
 .shelf-put .shelf-put-item[data-update] {
   border-color: transparent;
   background: var(--ink);
@@ -666,6 +671,11 @@
   background: transparent;
   color: var(--ink-2);
   opacity: 1;
+}
+
+.shelf-leaf-act .shelf-remove {
+  margin-left: auto;
+  border-color: var(--line-2);
 }
 
 .shelf-leaf-act > .shelf-none,
