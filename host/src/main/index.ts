@@ -17,6 +17,7 @@ import { type LeaveQuestion, leaveQuestion, lostBuilds } from './builds/lost'
 import { followGoodBuilds } from './builds/followed'
 import { SessionBuilds } from './builds/hold'
 import { sharedRead } from './builds/sources'
+import { CardLines } from './cardLines'
 import { Carry, type StampDeps } from './carry'
 import { compareBuilds } from './compare'
 import { openConfig } from './configStore'
@@ -228,6 +229,8 @@ let builds: Builds | undefined
 /** Aborts the readiness actions under way: their signals, before the engines they may use go. */
 let cancelActions: (() => void) | undefined
 /** What main asks of the window, once MOLDA has started. */
+/** The lines of the cards, which `items` asks before it is made. */
+let cardLinesDesk: CardLines | undefined
 let askWindow: AskWindow | undefined
 
 /** How long the window's question before a long build is lost stands: then it goes, and nothing is lost. */
@@ -595,6 +598,8 @@ async function start(): Promise<void> {
     // What each kind that builds says its items read, which the builds ask (`builds`, below).
     placedWith: (projectId, itemId) => builds?.placedWith(projectId, itemId) ?? null,
     reads: (projectId, itemId) => builds?.reads(projectId, itemId) ?? [],
+    // The line of its card, asked of its kind (`cardLines`, below).
+    cardLine: (projectId, itemId) => cardLinesDesk?.of(projectId, itemId),
     log: toolkitLog
   })
   loader.onChange(() => items.changed())
@@ -832,6 +837,51 @@ async function start(): Promise<void> {
     log: (id, line) => toolkitLog(id, line)
   })
   parts.needs = needs
+  // The line of an item's card on the Map, asked of its kind at set moments (below), kept in memory and told when another.
+  const cardLines = (cardLinesDesk = new CardLines({
+    find: async (projectId, itemId) => {
+      const project = openProject(projectId)
+      if (!project) return null
+      const found = await items.find(project, itemId)
+      return 'problem' in found ? null : { project, ...found }
+    },
+    log: (id, line) => toolkitLog(id, line)
+  }))
+  parts.cardLines = cardLines
+  cardLines.onChange(() => items.changed())
+  /** Asks the kinds of the open project's items, those of one toolkit or all; a kind with no `cardLine` is passed over. */
+  const askCardLines = (toolkit?: string, only?: string): void => {
+    const project = opened?.project()
+    if (!project) return
+    for (const { item, kind } of items.withKinds(project)) {
+      if ((toolkit !== undefined && item.toolkit !== toolkit) || (only !== undefined && item.id !== only)) continue
+      if (typeof kind.cardLine === 'function') cardLines.ask(project.id, item.id)
+    }
+  }
+  // An item that left `molda.json`, or whose toolkit is switched off there, loses its line; a toolkit switched on in the
+  // open project is asked for its items' lines. The first change heard of a project only notes what is on.
+  let cardsOn: { project: string; on: Set<string> } | null = null
+  items.onChange(() => {
+    const project = opened?.project()
+    if (!project) return
+    const listed = new Map(items.all(project).map((one) => [one.id, one.toolkit]))
+    const on = new Set(items.switchedOn(project))
+    cardLines.keep(project.id, (id, toolkit) => listed.get(id) === toolkit && on.has(toolkit))
+    const before = cardsOn?.project === project.id ? cardsOn.on : null
+    cardsOn = { project: project.id, on }
+    if (before) for (const toolkit of on) if (!before.has(toolkit)) askCardLines(toolkit)
+  })
+  // A toolkit that is loaded while a project is open, and a build of an item that ends: any status, a cancel too.
+  loader.onStarted((toolkit) => askCardLines(toolkit))
+  building.onRecord((projectId, { item }) => {
+    if (openProject(projectId)) askCardLines(undefined, item)
+  })
+  // A cancelled build leaves no record: its state leaves `building` for `cancelled` or `idle` with none.
+  const wasBuilding = new Set<string>()
+  building.onChange(({ item, status }) => {
+    if (status === 'building') return void wasBuilding.add(item)
+    if (wasBuilding.delete(item) && (status === 'cancelled' || status === 'idle')) askCardLines(undefined, item)
+  })
   // The sections are another when a toolkit loads or unloads, and when what a library needs is found otherwise.
   loader.onChange(() => libraries.changed())
   readiness.onChange(() => libraries.changed())
@@ -880,6 +930,7 @@ async function start(): Promise<void> {
       // First: no export that waits for a job starts as the jobs are cancelled.
       savedExports.close(project.id)
       needs.closed(project.id)
+      cardLines.closed(project.id)
       // Not waited for: one that does not heed its signal is given up on by itself.
       jobs.cancelProject(project.id)
       // Before the sessions are asked to go, so that a tool that heeds its signal does not hold one up.
@@ -893,6 +944,8 @@ async function start(): Promise<void> {
         // The project stays open (`opened.ts`), and is checked again.
         savedExports.open(project.id)
         checker.open(project.id)
+        // The lines were dropped as the close began, and the project is still open.
+        askCardLines()
         throw e
       }
       // A container mounts the project it was started for: its engine goes with it.
@@ -941,6 +994,8 @@ async function start(): Promise<void> {
   building.onRecord((projectId, { item, status }) => {
     if (status === 'ok') pictures.after(projectId, item)
   })
+  // A new project is a new baseline for the toolkits that are on, and for the builds that run.
+  holder.onChange(() => ((cardsOn = null), wasBuilding.clear()))
   holder.onChange((project) => marks.keepOnly(project?.id ?? null))
   holder.onChange((project) => brief.keepOnly(project?.id ?? null))
   holder.onChange((project) => folders.keepOnly(project?.id ?? null))
@@ -960,6 +1015,7 @@ async function start(): Promise<void> {
       if (holder.project()?.id !== project.id) return
       // What a run before this one left uncarried, as when the app quit or a toolkit did not load.
       carryAll()
+      askCardLines()
       checker.soon(project)
     })
   })

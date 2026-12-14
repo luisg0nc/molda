@@ -25,6 +25,7 @@ import { registerLibrary, releaseLibraries } from '../library/registry'
 import { fullName, type ToolRegistry } from '../mcp/registry'
 import { refused, type Reply, text } from '../mcp/reply'
 import { ownFolder } from '../own'
+import type { CardLines } from '../cardLines'
 import type { NeedsDesk } from '../needs'
 import type { SceneViews } from '../sceneViews'
 import type { UiCalls } from '../uiCalls'
@@ -85,6 +86,8 @@ export interface HostParts {
   libraries?: { release(id: string): void }
   /** What an item needs, asked of its kind (`needs.ts`): a toolkit that is released has its calls under way stopped and its answers dropped. */
   needs?: Pick<NeedsDesk, 'ask' | 'release'>
+  /** The lines of items' cards, asked of their kinds (`cardLines.ts`): a toolkit that is released has its asks stopped and its lines dropped. */
+  cardLines?: Pick<CardLines, 'ask' | 'release'>
   /**
    * A source of a toolkit's own item, read, and changed for the person (`sourceEdit.ts`). The host has asked first who
    * calls, and that the item and its kind are the toolkit's. Without it, neither is there yet.
@@ -442,6 +445,18 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
         return parts.items(openFor('items', project))
       },
       ...itemsPart(part),
+      cardChanged: (project, itemId) => {
+        check()
+        isItemId(itemId)
+        const open = parts.project(project?.id as string)
+        if (!open) throw new Error(`${APP_TITLE} has no items to give: no project ${JSON.stringify(project?.id)} is open.`)
+        const item = parts.items(open).find((one) => one.id === itemId)
+        if (!item) throw new Error(`The project ${open.name} has no item ${JSON.stringify(itemId)}.`)
+        if (item.toolkit !== id) throw new Error(`${itemId} is ${name}'s: a toolkit has the line of its own items asked again.`)
+        if (typeof mine.kinds.get(item.kind)?.cardLine !== 'function') throw new Error(`${itemId} has no card line: ${name} registered no cardLine for its kind ${JSON.stringify(item.kind)}.`)
+        if (!parts.cardLines) throw new Error(`${APP_TITLE} answers no card lines yet.`)
+        parts.cardLines.ask(open.id, itemId)
+      },
       readSource: async (project, itemId, path) => {
         check()
         const { item, kind, sources } = ownSource(project, itemId)
@@ -708,6 +723,7 @@ export function release(id: string, parts: HostParts): void {
   parts.previews?.release(id)
   parts.libraries?.release(id)
   parts.needs?.release(id)
+  parts.cardLines?.release(id)
   releaseRecognizer(id, parts)
   parts.jobs.cancelOwner(id)
   parts.calls.cancelOwner(id)

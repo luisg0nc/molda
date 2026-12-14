@@ -18,6 +18,8 @@ export interface ItemState {
   reference?: true
   /** The items of the project its build reads, as its kind says; absent when it reads none. */
   reads?: string[]
+  /** The line its kind says for its card (`KindDef.cardLine`), one line of at most 60 characters; absent when there is none. */
+  cardLine?: string
   state: 'ready' | 'toolkit-missing' | 'toolkit-failed' | 'toolkit-off' | 'folder-missing'
   /** Its toolkit, as the window draws it; main always says it. One that is not here goes by its id. */
   owner?: ToolkitFace

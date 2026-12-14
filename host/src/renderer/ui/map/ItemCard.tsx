@@ -106,6 +106,11 @@ export function ItemCard({ projectId, item, at, picture, build, count, questions
               {count}
             </button>
           </p>
+          {item.cardLine !== undefined && (
+            <p className="map-fact map-card-line">
+              <Chip>{item.cardLine}</Chip>
+            </p>
+          )}
           {build && <BuildList projectId={projectId} toolkit={item.owner?.name ?? item.toolkit} state={build} load={loadBuilds} onCompare={onCompare} />}
         </div>
         <div className="map-item-stands">

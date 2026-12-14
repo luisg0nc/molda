@@ -46,6 +46,14 @@ describe('the Map: the items of a project', () => {
     expect(html).toContain('data-item="todo"')
   })
 
+  test('an item whose kind gave a line has it as a chip after its facts, and one with none has no chip', () => {
+    const html = draw({ items: [item('box', { cardLine: '3 things' }), item('lamp')] })
+    const [box, lamp] = tagsOf(html, 'box', 'lamp')
+    expect(box).toMatch(/<p class="map-fact map-card-line"><span class="molda-chip">3 things<\/span><\/p>/)
+    expect(box!.indexOf('map-card-line')).toBeGreaterThan(box!.indexOf('map-fact-entries'))
+    expect(lamp).not.toContain('map-card-line')
+  })
+
   test('one that stands on another is listed right after it, whatever the order main lists them in', () => {
     const html = draw({ items: [item('bracket'), item('lid'), item('s1', { placedWith: 'bracket', reads: ['bracket'] })] })
     expect([...html.matchAll(/data-item="([^"]*)"/g)].map((m) => m[1])).toEqual(['bracket', 's1', 'lid'])

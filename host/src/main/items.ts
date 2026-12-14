@@ -44,6 +44,8 @@ export interface ItemsDeps {
   placedWith?(projectId: string, itemId: string): string | null
   /** The items this one's kind says it reads, as last asked, under the same rule as `placedWith`. */
   reads?(projectId: string, itemId: string): string[]
+  /** The line this item's kind said for its card, as last asked (`CardLines`); undefined for none. Told only for a listed, ready item. */
+  cardLine?(projectId: string, itemId: string): string | undefined
   log?(id: string, message: string): void
 }
 
@@ -555,8 +557,9 @@ export class Items {
     const kindName = found?.items.find((one) => one.kind === kind)?.name
     // The views are the manifest's, so there are none to name of a toolkit that is not loaded.
     const manifest = found?.status === 'loaded' ? this.deps.toolkits.loaded().find((one) => one.manifest.id === toolkit)?.manifest : undefined
-    const stands = (state: ItemState['state'], problem?: string): ItemState => ({
+    const stands = (state: ItemState['state'], problem?: string, cardLine?: string): ItemState => ({
       id, toolkit, kind, kindName: kindName ?? kind, frame, placedWith, state,
+      ...(cardLine === undefined ? {} : { cardLine }),
       ...(entry.reference ? { reference: true as const } : {}),
       ...(reads.length > 0 ? { reads } : {}),
       owner: this.faceOf(toolkit),
@@ -572,7 +575,8 @@ export class Items {
     if (name && !name.exact && name.other !== null) return stands('folder-missing', spelledWords(entry.folder, name.other))
     const folder = name?.exact ? await standing(join(project.dir, entry.folder)).catch(() => null) : null
     if (!folder?.isDirectory()) return stands('folder-missing', `The folder ${entry.folder} is not there.`)
-    return stands('ready')
+    const cardLine = this.deps.cardLine?.(project.id, id)
+    return stands('ready', undefined, cardLine)
   }
 
   private viewsOf(kind: string, manifest: ToolkitManifest | undefined): ItemState['views'] {

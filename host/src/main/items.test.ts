@@ -22,6 +22,8 @@ let items: Items
 /** By item: the one its kind's `reads` says it is placed with, as the host would be told. */
 let standsWith: Record<string, string>
 let readsOf: Record<string, string[]>
+/** By item: the line its kind said for its card, as the host would keep it. */
+let cardLines: Record<string, string>
 
 const manifest = (id: string, name: string): ToolkitManifest => ({
   id, name, version: '1.0.0', sdk: '^1.0.0', description: 'A fixture',
@@ -57,9 +59,11 @@ beforeEach(async () => {
   standsWith = {}
   await open()
   readsOf = {}
+  cardLines = {}
   items = new Items({
     placedWith: (_projectId, id) => standsWith[id] ?? null,
     reads: (_projectId, id) => readsOf[id] ?? [],
+    cardLine: (_projectId, id) => cardLines[id],
     book: (p) => (p.id === project.id ? book : null),
     toolkits: { states: () => states, loaded: () => manifests.map((m) => ({ manifest: m, dir: '/kits/' + m.id })) },
     kinds: (id) => kinds.get(id) ?? new Map(),
@@ -83,6 +87,18 @@ test('an item is listed with the items it reads, those that are in the project; 
   const listed = await items.list(project)
   expect(listed.find((one) => one.id === 's1')!.reads).toEqual(['bracket'])
   expect(listed.find((one) => one.id === 'bracket')).not.toHaveProperty('reads')
+})
+
+test('an item says the line its kind gave for its card; one with none, and one that is not listed, say nothing', async () => {
+  await make('bracket')
+  await make('s1')
+  cardLines = { bracket: '3 things', gone: 'not listed' }
+  const listed = await items.list(project)
+  expect(listed.find((one) => one.id === 'bracket')!.cardLine).toBe('3 things')
+  expect(listed.find((one) => one.id === 's1')).not.toHaveProperty('cardLine')
+  expect(listed.map((one) => one.id)).toEqual(['bracket', 's1'])
+  await book!.change((file) => ({ ...file, toolkits: [] }))
+  expect((await items.list(project))[0]).not.toHaveProperty('cardLine')
 })
 
 test('each item says whose it is: its toolkit’s name and icon, of one that did not load too', async () => {

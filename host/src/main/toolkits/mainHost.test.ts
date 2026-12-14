@@ -303,6 +303,50 @@ describe('the host a toolkit is handed', () => {
     })
   })
 
+  describe('items.cardChanged', () => {
+    const asked: string[] = []
+    let withLines: MainHost
+    beforeEach(() => {
+      asked.length = 0
+      const own = { ...parts, cardLines: { ask: (projectId: string, itemId: string) => void asked.push(`${projectId} ${itemId}`), release: () => undefined } }
+      withLines = makeMainHost(manifest, dir, own)
+    })
+
+    test("asks the desk again for one of the toolkit's own items whose kind has a cardLine", () => {
+      withLines.items.registerKind({ kind: 'note', name: 'Note', cardLine: () => 'x' })
+      withLines.items.cardChanged!(project, 'todo')
+      expect(asked).toEqual([`${project.id} todo`])
+    })
+
+    test('refuses a project that is not open, an item that is not there, another toolkit\'s item and a kind with no cardLine', () => {
+      withLines.items.registerKind({ kind: 'note', name: 'Note', cardLine: () => 'x' })
+      expect(() => withLines.items.cardChanged!({ ...project, id: 'p999' }, 'todo')).toThrow('no project "p999" is open')
+      expect(() => withLines.items.cardChanged!(project, 'nothing')).toThrow('has no item "nothing"')
+      expect(() => withLines.items.cardChanged!(project, 'desk')).toThrow("desk is Example's: a toolkit has the line of its own items asked again.")
+      const plain = makeMainHost(manifest, dir, { ...parts, cardLines: { ask: () => undefined, release: () => undefined } })
+      plain.items.registerKind({ kind: 'note', name: 'Note' })
+      expect(() => plain.items.cardChanged!(project, 'todo')).toThrow('has no card line')
+      expect(asked).toEqual([])
+    })
+
+    test('says that the app answers none yet without a desk, and a released host says it is released', () => {
+      host.items.registerKind({ kind: 'note', name: 'Note', cardLine: () => 'x' })
+      expect(() => host.items.cardChanged!(project, 'todo')).toThrow('answers no card lines yet.')
+      const own = { ...parts, cardLines: { ask: () => undefined, release: () => undefined } }
+      const released = makeMainHost(manifest, dir, own)
+      release('example', own)
+      expect(() => released.items.cardChanged!(project, 'todo')).toThrow('has released the toolkit example')
+    })
+
+    test("a toolkit's release is told to the desk", () => {
+      const gone: string[] = []
+      const own = { ...parts, cardLines: { ask: () => undefined, release: (id: string) => void gone.push(id) } }
+      makeMainHost(manifest, dir, own)
+      release('example', own)
+      expect(gone).toEqual(['example'])
+    })
+  })
+
   describe('registerKind and a createPick', () => {
     const pick = { key: 'source', title: 'A file', extensions: ['txt'] }
     const kind = (over: Record<string, unknown>) => ({ kind: 'note', name: 'Note', ...over }) as never
