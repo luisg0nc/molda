@@ -48,8 +48,8 @@ test('a clip is made from the Map: the file, then the question with its name alo
   const { app, page } = await launch({ project: dir, env: { MOLDA_TOOLKITS: exampleToolkitAlone(), MOLDA_TEST_FILE: source } })
   try {
     const { it, kinds, kind, id, press } = await form(page)
-    await expect(kinds.getByRole('radio')).toHaveCount(3)
-    await expect(kinds.locator('.item-new-kind b')).toHaveText(['Note', 'Clip', 'Fixture'])
+    await expect(kinds.getByRole('radio')).toHaveCount(4)
+    await expect(kinds.locator('.item-new-kind b')).toHaveText(['Note', 'Clip', 'Fixture', 'Tally'])
     // The keys are on the kind first chosen, and the arrows choose another.
     await expect(kind('Note (Example)')).toBeFocused()
     await page.keyboard.press('ArrowDown')

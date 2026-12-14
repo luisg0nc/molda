@@ -14,6 +14,7 @@ import { unmarked } from '../toolkits/asker'
 import { alternatesRefusal, countsOf, legendRefusal,oneLine, readAnswer, readData, readPlaces } from './answer'
 import { causeWith, changedBetween, changedFrom } from './cause'
 import type { keepSources } from './history'
+import { cardProblem } from './card'
 import { holdOut, insideOut, makeOut } from './outs'
 import type { BuildProgress } from './progress'
 import type { BuildRecords, WentBack } from './records'
@@ -121,6 +122,8 @@ interface Held {
  * What came of the kind: its answer, what it threw, or nothing, for a build that never reached it. `fault` is of one
  * that was never to reach it.
  */
+/** What `cardProblem` said of an answer's card. */
+type CardLook = Awaited<ReturnType<typeof cardProblem>>
 type Outcome = { answer: unknown } | { error: unknown } | { none: true } | { fault: string }
 
 /** A build that runs, or one that is on its way: its changes settle, or it waits for a cancelled one to end. */
@@ -628,6 +631,7 @@ export class ItemQueue {
     // A change nothing has told of yet: it is heard now, and cancels the run as one that was told of does.
     const moved = ran && !run.controller.signal.aborted ? await this.moved(run) : null
     if (moved) this.change(this.deps.filesCause(moved))
+    const card = ran && !run.controller.signal.aborted ? await this.cardOf(run, outcome) : undefined
     // Looked at before the signal of one out of time is aborted: that one is not cancelled.
     const cancelled = run.controller.signal.aborted
     if (outcome === null) run.controller.abort()
@@ -636,7 +640,7 @@ export class ItemQueue {
     this.run = null
     let recorded = false
     try {
-      if (!cancelled && !(outcome && 'none' in outcome)) recorded = this.keep(run, outcome)
+      if (!cancelled && !(outcome && 'none' in outcome)) recorded = this.keep(run, outcome, card)
     } catch (e) {
       console.error(e)
     }
@@ -731,12 +735,17 @@ export class ItemQueue {
    * What is recorded of a kind's answer: itself, held to the contract, with the counts of all its problems, or why it
    * cannot be taken, which has no counts of its own.
    */
-  private answerOf(run: Run, value: unknown): { answer: BuildAnswer; counts?: BuildRecord['counts'] } {
+  private answerOf(run: Run, value: unknown, card?: CardLook): { answer: BuildAnswer; counts?: BuildRecord['counts'] } {
     const name = this.deps.toolkitName(run.item.toolkit)
     const read = readAnswer(value)
     if (!read) return { answer: { ok: false, verdict: `${name} gave no answer ${APP_TITLE} could read.` } }
     const { output } = read.answer
     const refused = (verdict: string): { answer: BuildAnswer } => ({ answer: { ok: false, verdict, ...(output === undefined ? {} : { output }) } })
+    // A kind that draws nothing has no scene to keep: a good build that answers one, or alternates of one, is not taken.
+    const { scene: sceneAnswered, alternates: alternatesAnswered } = read.answer
+    if (run.kind.drawsNothing && read.answer.ok && (sceneAnswered || (alternatesAnswered?.length ?? 0) > 0)) {
+      return refused(`${name} draws nothing for ${run.kind.kind}, and its build answered a scene.`)
+    }
     const legend = legendRefusal(read.answer) ?? alternatesRefusal(read.answer, name)
     if (legend !== null) return refused(legend)
     const { data: answered, ...answer } = read.answer
@@ -749,14 +758,23 @@ export class ItemQueue {
     if (!files.every(inside)) return refused(`${name} named a scene file outside the build's folder.`)
     const outside = answer.alternates?.find((one) => !inside(one.content.glb))
     if (outside) return refused(`${name} named a file of the alternate "${outside.name}" outside the build's folder.`)
-    return { answer: { ...answer, ...places, ...data }, counts: read.counts }
+    const { card: _named, ...rest } = answer
+    if (answer.ok && card !== undefined && 'problem' in card) return refused(card.problem)
+    return { answer: { ...rest, ...places, ...data, ...(answer.ok && card !== undefined && 'card' in card ? { card: card.card } : {}) }, counts: read.counts }
+  }
+
+  /** What the card picture a good answer names comes to, now that the build has ended; undefined where it names none. It does not reject. */
+  private async cardOf(run: Run, outcome: Outcome | null): Promise<CardLook | undefined> {
+    const answer = outcome !== null && 'answer' in outcome ? (outcome.answer as { ok?: unknown; card?: unknown } | null) : null
+    if (answer === null || typeof answer !== 'object' || answer.ok !== true || typeof answer.card !== 'string') return undefined
+    return cardProblem(run.out ?? '', answer.card, this.deps.toolkitName(run.item.toolkit))
   }
 
   /**
    * Records a build that ran to its end; `outcome` is null for one that did not end in time. False when no record is
    * made of it.
    */
-  private keep(run: Run, outcome: Exclude<Outcome, { none: true }> | null): boolean {
+  private keep(run: Run, outcome: Exclude<Outcome, { none: true }> | null, card?: CardLook): boolean {
     if (!this.deps.stillBuilds(this.id, run.kind)) {
       this.deps.outOfStep()
       return false
@@ -768,7 +786,7 @@ export class ItemQueue {
       const verdict = oneLine(outcome.fault)
       taken = { answer: { ...failure(verdict), problems: [{ message: verdict, severity: 'error', code: READS_CODE }] } }
     } else if ('error' in outcome) taken = { answer: failure(oneLine(said(outcome.error))) }
-    else taken = this.answerOf(run, outcome.answer)
+    else taken = this.answerOf(run, outcome.answer, card)
     const { answer, counts = countsOf(answer.problems ?? []) } = taken
     const { sources = {}, shared = {}, skipped = [] } = run.read ?? {}
     this.printed = answer.output
@@ -797,6 +815,7 @@ export class ItemQueue {
       ...(answer.scene === undefined ? {} : { scene: answer.scene }),
       ...(answer.alternates === undefined ? {} : { alternates: answer.alternates }),
       ...(answer.data === undefined ? {} : { data: answer.data }),
+      ...(typeof answer.card === 'string' ? { card: answer.card } : {}),
       ...(backTo === undefined ? {} : { backTo }),
       cause: causeOfRun(run, theirs),
       ...changed,

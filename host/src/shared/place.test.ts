@@ -1,7 +1,7 @@
 import { ORIGIN } from '@molda/sdk'
 import { describe, expect, test } from 'vitest'
 import type { ItemState } from './items'
-import { assemblyEmptyLine, assemblyOf, besidePlaced, type Box, boxAt, drawnInAssembly, PLACE_GAP, unplacedLine } from './place'
+import { assemblyEmptyLine, assemblyOf, awaitsPlace, besidePlaced, type Box, boxAt, drawnInAssembly, PLACE_GAP, unplacedLine } from './place'
 
 const box = (min: number, max: number): Box => ({ min: [min, -5, 0], max: [max, 5, 10] })
 
@@ -92,5 +92,24 @@ describe('whether the Assembly draws a reference', () => {
     expect(assemblyOf(items).unplaced.map((one) => one.id)).toEqual(['rig'])
     expect(assemblyOf(items, new Map([['rig', true]])).unplaced.map((one) => one.id)).toEqual(['rig'])
     expect(assemblyOf(items).placed.map((one) => one.id)).toEqual(['lid'])
+  })
+})
+
+describe('an item whose kind draws nothing', () => {
+  const sum = stands('sum', { frame: null, drawsNothing: true })
+
+  test('never awaits a place, and an item with none that draws something does', () => {
+    expect(awaitsPlace(sum)).toBe(false)
+    expect(awaitsPlace(stands('lid', { frame: null }))).toBe(true)
+    expect(awaitsPlace(stands('lid'))).toBe(false)
+    expect(awaitsPlace(stands('s1', { frame: null, placedWith: 'lid' }))).toBe(false)
+  })
+
+  test('is neither drawn in the Assembly nor listed as not placed, whatever the switches or its frame say', () => {
+    const items = [sum, stands('lid', { frame: null })]
+    expect(assemblyOf(items).unplaced.map((one) => one.id)).toEqual(['lid'])
+    expect(assemblyOf(items).placed).toEqual([])
+    const odd = stands('odd', { drawsNothing: true })
+    expect(assemblyOf([odd], new Map([['odd', true]])).placed).toEqual([])
   })
 })

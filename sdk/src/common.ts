@@ -368,6 +368,8 @@ export interface BuildRecord {
   skipped?: Array<{ path: string; why: string; shared?: true }>
   /** The scene the build answered. The host draws the one of the newest `ok` record when the project opens. */
   scene?: SceneContent | null
+  /** The card picture the build answered (`BuildAnswer.card`): its path inside the build's folder, written with `/`. Since 1.4. */
+  card?: string
   /** The other contents the build answered (`BuildAnswer.alternates`). Their files are in the build's folder, as long as it is `kept`. */
   alternates?: Alternate[]
   /** What the toolkit keeps of this build (`BuildAnswer.data`). Only the toolkit reads it: JSON, at most 64 KB. */

@@ -44,6 +44,8 @@ export interface ItemsDeps {
   placedWith?(projectId: string, itemId: string): string | null
   /** The items this one's kind says it reads, as last asked, under the same rule as `placedWith`. */
   reads?(projectId: string, itemId: string): string[]
+  /** The line this item's kind said for its card, as last asked (`CardLines`); undefined for none. Told only for a listed, ready item. */
+  cardLine?(projectId: string, itemId: string): string | undefined
   log?(id: string, message: string): void
 }
 
@@ -166,6 +168,7 @@ const MOST_FOLDERS_PASSED = 1000
  */
 export class Items {
   private readonly listeners = new Set<() => void>()
+  private readonly shownListeners = new Set<() => void>()
   /** One create at a time, so that two never share a folder. */
   private turn: Promise<unknown> = Promise.resolve()
 
@@ -189,11 +192,11 @@ export class Items {
 
   /**
    * The ids of the items that are not placed; none for a project that is not open. One that stands on another is never
-   * among them, since it is not placed by itself: the one it stands on is.
+   * among them, since it is not placed by itself: the one it stands on is. Nor is one whose kind draws nothing.
    */
   unplaced(project: ProjectInfo): string[] {
     return (
-      this.deps.book(project)?.get().items.flatMap(({ id }) => (standingFrame(this, project.id, id) || standsOn(this, project.id, id) ? [] : [id])) ?? []
+      this.deps.book(project)?.get().items.flatMap((entry) => (this.drawsNothing(entry) || standingFrame(this, project.id, entry.id) || standsOn(this, project.id, entry.id) ? [] : [entry.id])) ?? []
     )
   }
 
@@ -334,7 +337,10 @@ export class Items {
 
   /** Where an item stands (`standingFrame`), as a copy; null for one that is not placed, or not there. */
   frame(project: ProjectInfo, id: string): Frame | null {
-    this.bookOf(project)
+    const file = this.bookOf(project).get()
+    const entry = file.items.find((item) => item.id === id)
+    // A kind that draws nothing has no place, whatever `molda.json` still says of one.
+    if (entry && this.drawsNothing(entry)) return null
     return standingFrame(this, project.id, id)
   }
 
@@ -351,7 +357,17 @@ export class Items {
   placedWithOf(projectId: string, id: string): string | null {
     const other = this.deps.placedWith?.(projectId, id) ?? null
     if (other === null) return null
-    return this.deps.book({ id: projectId })?.get().items.some((item) => item.id === other) ? other : null
+    const listed = this.deps.book({ id: projectId })?.get().items
+    const mine = listed?.find((item) => item.id === id)
+    const theirs = listed?.find((item) => item.id === other)
+    // Nothing is placed with an item that draws nothing, and such an item is placed with nothing.
+    if (!theirs || (mine && this.drawsNothing(mine)) || this.drawsNothing(theirs)) return null
+    return other
+  }
+
+  /** Whether the item's kind draws nothing (`KindDef.drawsNothing`): it has no 3D view and no place in the Assembly. */
+  private drawsNothing({ toolkit, kind }: Pick<ItemEntry, 'toolkit' | 'kind'>): boolean {
+    return this.deps.kinds(toolkit).get(kind)?.drawsNothing === true
   }
 
   /**
@@ -364,8 +380,9 @@ export class Items {
     // A file fixed since it was refused may be the one that lists the item.
     await book.readAgain()
     const check = (file: ProjectFile): void => {
-      const { toolkit } = this.entryOf(file, id)
-      if (of !== undefined && toolkit !== of) throw new Error(`${id} is not an item of ${of}`)
+      const entry = this.entryOf(file, id)
+      if (of !== undefined && entry.toolkit !== of) throw new Error(`${id} is not an item of ${of}`)
+      if (this.drawsNothing(entry)) throw new Error(`${id} draws nothing, so it has no place in the Assembly.`)
       const other = standsOn(this, project.id, id)
       if (other !== null) throw new Error(`${id} stands on ${other} and moves with it: move ${other} instead.`)
     }
@@ -472,6 +489,26 @@ export class Items {
     return () => void this.listeners.delete(fn)
   }
 
+  /**
+   * Told when what the window shows of the items may be another though the list and how an item stands are not (a
+   * card's line): the window lists them again, and nothing else follows.
+   */
+  onShown(fn: () => void): () => void {
+    this.shownListeners.add(fn)
+    return () => void this.shownListeners.delete(fn)
+  }
+
+  /** What the window shows of the items may be another, and the list is not. */
+  shown(): void {
+    for (const listener of this.shownListeners) {
+      try {
+        listener()
+      } catch (e) {
+        console.error(e)
+      }
+    }
+  }
+
   /** The list may be another: `molda.json` or the toolkits have changed. */
   changed(): void {
     for (const listener of this.listeners) {
@@ -547,21 +584,25 @@ export class Items {
 
   private async stateOf(project: ProjectInfo, file: ProjectFile, entry: ItemEntry): Promise<ItemState> {
     const { id, toolkit, kind } = entry
-    const frame = standingFrame(this, project.id, id)
+    // One whose kind draws nothing has no place in the Assembly, whatever `molda.json` holds.
+    const drawsNothing = this.drawsNothing(entry)
+    const frame = drawsNothing ? null : standingFrame(this, project.id, id)
     // What it is placed with, which the window lists it under; none for one that stands by itself.
-    const placedWith = standsOn(this, project.id, id) === null ? null : this.placedWithOf(project.id, id)
+    const placedWith = drawsNothing || standsOn(this, project.id, id) === null ? null : this.placedWithOf(project.id, id)
     const reads = (this.deps.reads?.(project.id, id) ?? []).filter((read) => file.items.some((one) => one.id === read))
     const found = this.deps.toolkits.states().find((one) => one.id === toolkit)
     const kindName = found?.items.find((one) => one.kind === kind)?.name
     // The views are the manifest's, so there are none to name of a toolkit that is not loaded.
     const manifest = found?.status === 'loaded' ? this.deps.toolkits.loaded().find((one) => one.manifest.id === toolkit)?.manifest : undefined
-    const stands = (state: ItemState['state'], problem?: string): ItemState => ({
+    const stands = (state: ItemState['state'], problem?: string, cardLine?: string): ItemState => ({
       id, toolkit, kind, kindName: kindName ?? kind, frame, placedWith, state,
+      ...(drawsNothing ? { drawsNothing: true as const } : {}),
+      ...(cardLine === undefined ? {} : { cardLine }),
       ...(entry.reference ? { reference: true as const } : {}),
       ...(reads.length > 0 ? { reads } : {}),
       owner: this.faceOf(toolkit),
       ...(problem === undefined ? {} : { problem }),
-      views: this.viewsOf(kind, manifest),
+      views: this.viewsOf(kind, manifest, drawsNothing),
       ...this.panelsOf(kind, manifest)
     })
     if (!found) return stands('toolkit-missing', `The toolkit ${JSON.stringify(toolkit)} is not here.`)
@@ -572,14 +613,15 @@ export class Items {
     if (name && !name.exact && name.other !== null) return stands('folder-missing', spelledWords(entry.folder, name.other))
     const folder = name?.exact ? await standing(join(project.dir, entry.folder)).catch(() => null) : null
     if (!folder?.isDirectory()) return stands('folder-missing', `The folder ${entry.folder} is not there.`)
-    return stands('ready')
+    const cardLine = this.deps.cardLine?.(project.id, id)
+    return stands('ready', undefined, cardLine)
   }
 
-  private viewsOf(kind: string, manifest: ToolkitManifest | undefined): ItemState['views'] {
+  private viewsOf(kind: string, manifest: ToolkitManifest | undefined, drawsNothing: boolean): ItemState['views'] {
     if (!manifest?.items.some((one) => one.kind === kind)) return []
     const def = this.deps.kinds(manifest.id).get(kind)
     // A kind that builds is drawn by what its builds answer.
-    const scene = def?.scene || def?.build ? [{ id: 'scene', name: '3D' }] : []
+    const scene = !drawsNothing && (def?.scene || def?.build) ? [{ id: 'scene', name: '3D' }] : []
     return [...scene, ...manifest.views.filter((view) => view.kind === kind).map(({ id, name }) => ({ id, name }))]
   }
 

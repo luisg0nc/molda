@@ -27,6 +27,13 @@ requirement of a note can use the check `says-words`, with `words` the note's te
 - See a view yourself with `mcp__molda__look`, which does not move the person's. `todo/text` takes one option, `lines`
   (1 to 40), to picture only that many lines from the top.
 
+## Needs and tallies
+
+A line of a note that reads `need: 2 M3 bolt` says the note needs two of those, to buy. A tally is the other kind of
+item: it draws nothing and has no place in the Assembly, only its view `sum`. Its `tally.json` has `reads`, the ids of
+up to 16 items, and its build adds up what they need, by the word they share. Make one with `mcp__molda__item_new`,
+`kind` `tally`, then put the ids in its `tally.json`. Its card on the Map says how many things it holds.
+
 ## The rest
 
 - `mcp__molda__example_echo` says a text back. The text may be 2000 characters at most.

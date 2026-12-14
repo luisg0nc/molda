@@ -15,6 +15,7 @@ import { said } from '../../shared/within'
 import { ITEM_ID } from '../../shared/ref'
 import { FOLDER, ownFolder, writeOwn } from '../own'
 import { countsOf } from './answer'
+import { isCardPath } from './card'
 import { causeOf, changedOf } from './cause'
 import { deleteOut, isHeld, NEWEST_FOLDERS_KEPT, outPath, standingOuts } from './outs'
 
@@ -62,14 +63,14 @@ export function recordOf(line: string, item: string): Line | null {
     r.sources !== null
   if (!whole) return null
   // A line written before SDK 0.4.0 has neither: its build had no folder of its own.
-  const { folder, version, where, backTo, reads, cause, changed, changedMore, changedShared, alternates, shared, ...read } = r as Line
+  const { folder, version, where, backTo, reads, cause, changed, changedMore, changedShared, alternates, shared, card, ...read } = r as Line
   // Held to the rules a build's answer is, whole: what the window is told of them is read from here.
   const others = alternates !== undefined && alternatesProblem(alternates) === null && alternates.length > 0 ? { alternates } : {}
   const named = typeof folder === 'string' && FOLDER_NAME.test(folder) ? { folder } : {}
   const by = typeof version === 'string' && VERSION.test(version) ? { version } : {}
   const ran = typeof where === 'string' && WHERE.test(where) ? { where } : {}
   const back = isNumber(backTo) ? { backTo } : {}
-  return { ...read, kept: false, counts: read.counts ?? countsOf(read.problems), ...others, ...back,...readOf(reads), ...causeOf(cause), ...changedOf(changed, changedMore, changedShared), ...sharedOf(shared), ...named, ...by, ...ran }
+  return { ...read, kept: false, counts: read.counts ?? countsOf(read.problems), ...others, ...back,...readOf(reads), ...causeOf(cause), ...changedOf(changed, changedMore, changedShared), ...sharedOf(shared), ...(isCardPath(card) ? { card } : {}), ...named, ...by, ...ran }
 }
 
 /** The shared files a line says its build was made of, when it says them as paths with their hashes. */

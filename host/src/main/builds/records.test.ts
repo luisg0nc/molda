@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { BuildRecord } from '@molda/sdk'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { holdOut, makeOut, NEWEST_FOLDERS_KEPT } from './outs'
-import { BuildRecords, MOST_RECORDS } from './records'
+import { BuildRecords, MOST_RECORDS, recordOf } from './records'
 
 let temp: string
 let dir: string
@@ -500,5 +500,19 @@ describe("a build's folder", () => {
     mkdirSync(join(dir, '.molda', 'kit', 'builds', 'todo', '.gone-abc', 'in'), { recursive: true })
     makeOut(dir, 'kit', 'todo', 1)
     await expect.poll(() => readdirSync(join(dir, '.molda', 'kit', 'builds', 'todo'))).toEqual(['1'])
+  })
+})
+
+describe("a line's card", () => {
+  const line = (card: unknown): string =>
+    JSON.stringify({ item: 'a', number: 1, status: 'ok', startedAt: 't', endedAt: 't', verdict: 'v', problems: [], sources: {}, card })
+
+  test('is kept when it is a path of a PNG or an SVG inside the folder', () => {
+    expect(recordOf(line('pics/card.svg'), 'a')).toMatchObject({ card: 'pics/card.svg' })
+    expect(recordOf(line('card.png'), 'a')).toMatchObject({ card: 'card.png' })
+  })
+
+  test.each([['/abs/card.svg'], ['../card.svg'], ['a//card.svg'], ['card.gif'], ['a\\card.svg'], [3], ['']])('is left off when it is %j', (card) => {
+    expect(recordOf(line(card), 'a')).not.toHaveProperty('card')
   })
 })

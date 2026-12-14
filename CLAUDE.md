@@ -485,6 +485,14 @@ and `changedMore` counts what is past the first 50 of both lists. **Go back writ
 (`GoBackPlan.shared`) lists the ones that differ from the build's and says they stay, and `WentBack.shared` makes the
 build after it say no `backTo` while they are not as that build had them. A 1.y may offer to restore them.
 
+**A build's card** (`BuildAnswer.card`, `BuildRecord.card`, `builds/card.ts`). A picture a build answers for its item's
+card on the Map: the whole path of a `.png` or `.svg` file (lower case) inside the build's folder, checked as a scene's
+path is, after the build returns and before the record is kept (`cardProblem`; an `ok` answer only). Outside the folder
+(a linked folder on the way too), not a plain file, a link, over `MAX_PREVIEW_IMAGE_BYTES` (1 MiB) or bytes that are not
+the type the extension says (`pictureType`) fail the build, in words. The record keeps the path inside the folder, with
+`/` (`isCardPath`: relative, no `..`, no empty part, `.png` or `.svg`). A card is no part of what a build reads: a
+record's line with a bad one is read without it. "The Map" says where it is drawn.
+
 **The toolkit's version** (`version` on a record's line, beside `folder`; no field of `BuildRecord`) is the loaded
 manifest's as the build began. Only a source builds an item again, never a newer toolkit. Where the newest good
 record's line says another version than the loaded one, `BuildState.builtWith` names it, and the item's card on the Map
@@ -961,6 +969,27 @@ project has opened. A project made by "What are you making?" is not.
   (`ItemState.frame` is null) and lists it with Place (`shared/place.ts`, `main/placeBeside.ts`). Its own views and
   pictures of it alone draw it at the origin. The prompt and the `project` tool name the items not placed.
 - An item placed with another stands where that one does and has no place of its own: "Placed with" under "Builds".
+- **A kind that draws nothing** (`KindDef.drawsNothing: true`, SDK 1.4). `registerKind` (`checkNewMembers` of
+  `mainHost.ts`) throws for any other value, for one with `scene`, and for a kind with no view of its own in
+  `manifest.views`. Its items have no `scene` view (`viewsOf`), `frame` and `placedWith` null and `ItemState.drawsNothing`
+  in the state whatever `molda.json` holds, are never listed as not placed (`awaitsPlace` of `shared/place.ts`, which
+  the prompt, the `project` tool and `show` use), and are refused by `Items.place` (so `item_place`, `host.items.place`
+  and the Assembly's Place): "<id> draws nothing, so it has no place in the Assembly." A `Reads.placedWith` that names
+  one, or that such a kind answers, is none. A link check on one is not checked, in those words. A build of the kind that
+  answers a scene or alternates fails (`answerOf`), the window's `BuildState` is never `empty` for it, and
+  `main/pictures.ts` takes no picture of it. The Assembly's page does not count it as built.
+- **What an item needs** (`KindDef.needs`, `host.items.needs`, SDK 1.4). Lines of what to buy, order made or make, from
+  one good build of the item (`shared/needs.ts`: `readNeeds`, `MOST_NEEDS` 500, `NEEDS_TIMEOUT_MS` 5 s). The host reads
+  no meaning into a line and never takes one at its word: it drops a line (counted in `ItemNeeds.leftOut`) for a bad or
+  repeated `key`, a `group` it doesn't know, a `count` outside 0 to 1e9 or an empty `name`, and drops a `same` (a word for
+  the thing itself, `<namespace>:<id>`, that means the same in any item of any toolkit, which a gatherer adds up by and
+  the host never reads), a `ref` that the kind's `lasting` doesn't keep, a supplier's `url` that is not http(s) or is over
+  2000, from a line it keeps. `main/needs.ts`'s `NeedsDesk` answers `host.items.needs`: `null` for a kind with no
+  `needs`, a rejection in words for the rest (the project, the item, no good build, a named build that is not good and
+  kept, a throw, a slow or no-list answer); only answers are kept, by project, item, build and the toolkit's version
+  (`MOST_NEEDS_KEPT` 500, the oldest goes), two asks of one key share one call, a toolkit's go at its release and a
+  project's at its close, and the signal aborts at 5 s, at the release and at the close. The window and the agent are
+  told nothing of needs: a toolkit gathers them.
 - **A reference** is an item that exists and is not made here (a rig, a room, a bought machine): `reference: true` of its
   entry in `molda.json`, a plain optional key in format 1 (`ItemEntry.reference`, `ItemInfo.reference`,
   `ItemState.reference`). It is written only as true and taken out to clear; any other value is an unknown key, kept as
@@ -1241,6 +1270,18 @@ board is in `ui/map/`, and items and links are made on it.
   `board.*` keys, which are heard with the focus on the board or on what is on it; a scroll and a drag on the ground
   pan. It is never scrolled: a scroll the page makes of it, to show what took the focus, is made a pan. Anything drawn
   outside its card, as "Go back" is, is a portal: the board is transformed and clips.
+- **A card's line and picture** (SDK 1.4). A kind's `cardLine` is pulled, never pushed (`main/cardLines.ts`,
+  `CARD_LINE_LIMIT` 60, `CARD_LINE_TIMEOUT_MS` 2 s): asked for each item of such a kind when the project opens, when its
+  toolkit is loaded or switched on in the open project (`main/cardAsks.ts` holds those moments), after each build of the item ends (a cancel or a stop too) and at
+  `host.items.cardChanged`, which a toolkit calls when what its line shows changes outside a build and which throws for
+  a project not open, no such item, another toolkit's item and a kind with no `cardLine`. Asks of one item never
+  overlap, and one waits at most. A throw, a slow answer or what is no string or null is no line, logged once for the
+  toolkit and kind, no notice. The line is one line, cut to 60 with `…`, kept in memory by project and item, told to
+  the window (`ItemState.cardLine`, `items.shown()`, which lists the items again and follows no build) only when it differs, and dropped at the toolkit's release, its
+  switch off, the project's close and when the item leaves `molda.json`. The card draws it as a chip under its facts
+  (`ui/map/ItemCard.tsx`), wrapping where it must; it sits with the facts, so far out it is not drawn. The card's picture is `BuildState.card`, the card of the
+  newest good build (its path under `.molda/`), loaded over `molda-project://` by `ItemPicture`, before the kept scene
+  picture and the toolkit's logo, each in turn where one fails to load.
 - **Far out**, under `FAR_UNDER` (10/12), a card keeps its name, kind, light and picture and a tag its words and
   light, sized by `--zoom` so that no word is under 10 px. No box moves or changes size, so no wire does. The smallest
   word of a full card is 12 px (`SMALLEST_TEXT`): a smaller one on a card breaks the 10 px rule
@@ -1283,7 +1324,9 @@ board is in `ui/map/`, and items and links are made on it.
   `opened.ts`, while it is still open, 3 s at most). The limit delays and loses nothing: every item built sooner is held
   and taken when the minute is over, or as the project is left, after the Assembly, in what is left of the 3 s. Only
   once the window says which view of the project it shows: a request sent before that is lost. A build that lands
-  sooner waits for it. An item's picture is of `<item>/scene`, the 3D view every kind with `scene` or `build` has. No item is called `project` (`RESERVED_IDS`),
+  sooner waits for it. An item's picture is of `<item>/scene`, the 3D view every kind with `scene` or `build` has, but a
+  kind that draws nothing (`PicturesDeps.draws`): no picture of its items, and no Assembly picture taken for one's build.
+  Its card has the picture its build answers ("A build's card"). No item is called `project` (`RESERVED_IDS`),
   so `project.png` is no item's.
 
 ## The project's panel

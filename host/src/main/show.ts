@@ -46,12 +46,13 @@ export async function refProblem(ref: string, viewItem: string | null, named: Na
 }
 
 /**
- * Why a ref cannot be framed in the Assembly, which draws no item that is not placed; null when its item is. `done`
- * says what to do in the item's own view instead.
+ * Why a ref cannot be framed in the Assembly, which draws no item that is not placed, nor one whose kind draws
+ * nothing; null when its item is. `done` says what to do in the item's own view instead.
  */
 export function unplacedProblem(ref: string, items: ItemState[], done: 'show' | 'look at'): string | null {
   const item = items.find((one) => one.id === parseRef(ref)?.item)
   if (!item || item.frame) return null
+  if (item.drawsNothing) return `${item.id} draws nothing, so it is not in the Assembly: ${done} ${item.id} instead.`
   return `${placedFor(items, item).id} is not placed in the Assembly yet: place it with ${toolName('item_place')}, or ${done} ${item.id}/scene.`
 }
 

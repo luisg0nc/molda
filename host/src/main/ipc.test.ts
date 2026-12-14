@@ -64,6 +64,7 @@ let uiCalls: { call: ReturnType<typeof vi.fn>; onSend: ReturnType<typeof vi.fn>;
 let projectToolkits: Record<string, ReturnType<typeof vi.fn>>
 let items: Record<string, ReturnType<typeof vi.fn>>
 let itemsChanged: () => void
+let itemsShown: () => void
 /** What the desk was given to tell the window by. */
 let desk: { change?: () => void; ask?: (question: unknown) => void; line?: (line: unknown) => void; download?: (now: unknown) => void }
 let compare: ReturnType<typeof vi.fn>
@@ -140,7 +141,8 @@ beforeEach(async () => {
     list: vi.fn(async () => [{ id: 'todo' }]),
     makeable: vi.fn(() => [{ kind: 'note' }]),
     create: vi.fn(async () => ({ id: 'todo' })),
-    onChange: vi.fn((cb: () => void) => ((itemsChanged = cb), () => {}))
+    onChange: vi.fn((cb: () => void) => ((itemsChanged = cb), () => {})),
+    onShown: vi.fn((cb: () => void) => ((itemsShown = cb), () => {}))
   }
   marks = {
     list: vi.fn(() => [{ id: '1' }]),
@@ -971,6 +973,10 @@ describe('items', () => {
     expect(newItem).toHaveBeenCalledTimes(1)
     sent.length = 0
     itemsChanged()
+    expect(sent).toEqual([['items:change', null]])
+    // What a card shows is another: the window lists the items again.
+    sent.length = 0
+    itemsShown()
     expect(sent).toEqual([['items:change', null]])
   })
 })
