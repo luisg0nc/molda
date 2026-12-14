@@ -127,6 +127,61 @@ export const NO_CONTROLS: Readonly<SceneControls> = Object.freeze({
 })
 
 /**
+ * A word set over a ref in a staged scene (`Stage.labels`). The host draws it, as a chip over the view or in a picture,
+ * at the ref's place; a toolkit draws no label itself. `text` is 1 to 60 characters, on one line, with no control
+ * character. The host refuses a stage with a label that is not so, or whose `ref` is not an item of `Stage.items` or a
+ * ref of one.
+ *
+ * Since 1.4.
+ */
+export interface StageLabel {
+  /** What the label stands at: an item, or a ref below one, as the item's ref map names it. */
+  ref: Ref
+  text: string
+}
+
+/**
+ * Which items of the project a staged scene draws, and how: the Assembly as a toolkit wants it shown, with no part of
+ * the person's own view of it (the switches, the explode, the selection, the marks and the scene controls are neither
+ * read nor changed). It is plain JSON. The host draws the newest good build of each item named, and no other.
+ *
+ * Every number is millimetres in the project's frame, finite and within 1e9 mm of zero. The host refuses a stage in
+ * words, whole, unless `items` names at most 200 items of the project, none twice, and every ref in the other fields is
+ * one of those items or one below it (`hidden` takes refs below an item only, never the item itself). `hidden`,
+ * `moves` and `emphasis` name at most 500 refs each, `labels` at most 50, and there is no other field.
+ *
+ * Since 1.4.
+ */
+export interface Stage {
+  /** The ids of the items drawn, in this order. One that is not placed, not built or gone is left out and said so. */
+  items: string[]
+  /** Nodes not drawn, as `SceneControls.hidden` has them: refs below an item of `items`. */
+  hidden?: Ref[]
+  /**
+   * Things drawn moved, by how far, in the project's frame. A key that is an item moves it, and what is placed with it
+   * (`Reads.placedWith`) moves with it; a key that is a ref below an item moves that node, as `SceneControls.offsets`
+   * does, turned into the item's frame by the host.
+   */
+  moves?: Record<Ref, Vec3>
+  /** Items and refs drawn in the host's highlight. */
+  emphasis?: Ref[]
+  /** Words over refs. */
+  labels?: StageLabel[]
+}
+
+/**
+ * Where a staged scene is looked at from: millimetres in the project's frame, Z up, with the host's field of view.
+ * `position` and `target` are not one point, and every number is finite and within 1e9 mm of zero. The host refuses a
+ * camera that is not so, in words.
+ *
+ * Since 1.4.
+ */
+export interface StageCamera {
+  position: Vec3
+  target: Vec3
+}
+
+/**
  * What the shared scene draws of an item, as two files. The host draws them if both are under the toolkit's storage in
  * the project, each at most 256 MB, with no link that leads out of it. Content that breaks a rule here, or whose files
  * are not what they should be, is not drawn: the item says why and the others are drawn as ever.
