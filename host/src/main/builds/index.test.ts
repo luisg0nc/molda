@@ -2284,7 +2284,24 @@ describe('how an item stands, as a toolkit asks', () => {
     await save('todo')
     await flush(300)
     await calls[0].end({ ok: false, verdict: 'no', problems: [{ message: 'broken' }] })
-    expect(builds.standing('todo')).toEqual({ item: 'todo', status: 'failed', number: 2, stale: true, counts: { ...counts, error: 1 } })
+    expect(builds.standing('todo')).toEqual({ item: 'todo', status: 'failed', number: 2, stale: true, counts: { ...counts, error: 1 }, failed: { number: 2, verdict: 'no' } })
+  })
+
+  test('says the newest record that failed while the next build is on its way, until a good one', async () => {
+    await opened('todo')
+    expect(builds.standing('todo')).not.toHaveProperty('failed')
+    await save('todo')
+    await flush(300)
+    await calls[0].end({ ok: false, verdict: 'no hole fits' })
+    const failed = { number: 2, verdict: 'no hole fits' }
+    await save('todo')
+    expect(builds.standing('todo')).toMatchObject({ status: 'pending', number: 3, failed })
+    await flush(300)
+    expect(builds.standing('todo')).toMatchObject({ status: 'building', number: 3, failed })
+    expect(states.at(-1)!.standing).toMatchObject({ status: 'building', failed })
+    await calls[1].end()
+    expect(builds.standing('todo')).toEqual({ item: 'todo', status: 'ok', number: 3, stale: false, counts })
+    expect(states.at(-1)!.standing).not.toHaveProperty('failed')
   })
 
   test('is pending while a save settles, and building once the build runs', async () => {
@@ -4209,6 +4226,19 @@ describe('a long build that runs when its project is left', () => {
     expect(await view.current('todo', view.latest('todo')[0])).toBe(false)
     await call.end(good())
     expect(builds.awayView(project.id)).toBeUndefined()
+  })
+
+  test('how an item stands as it was left says its newest record that failed, while the next build goes on (SDK 1.4)', async () => {
+    builds = makeBuilds({ kindOf: () => kind })
+    const first = await running()
+    await first.end({ ok: false, verdict: 'did not converge' })
+    await save('todo')
+    await flush(SETTLE_MS)
+    const call = calls.shift()!
+    await builds.leave()
+    const failed = { number: 2, verdict: 'did not converge' }
+    expect(builds.awayView(project.id)!.standing('todo')).toMatchObject({ status: 'building', number: 3, failed })
+    await call.end(good())
   })
 
   test('the frames it reads were read while the project was open, as they stood after its last change, not at the leave', async () => {

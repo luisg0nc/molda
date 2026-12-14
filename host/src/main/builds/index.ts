@@ -120,6 +120,10 @@ export interface AwayView extends Pick<Builds, 'latest' | 'standing' | 'current'
   frame(itemId: string): Frame | null
 }
 
+/** `failed` of an item's standing, by its newest record; nothing where that one is good or there is none. */
+const failedBy = (last: BuildRecord | undefined): { failed?: NonNullable<ItemStanding['failed']> } =>
+  last?.status === 'failed' ? { failed: { number: last.number, verdict: last.verdict } } : {}
+
 export class Builds {
   private running: Running | null = null
   /** The records of the projects left, which may still be being written: each is let go at the next `stop` after it is. */
@@ -403,11 +407,11 @@ export class Builds {
       const waits = coming.waitsFor ? { waitsFor: coming.waitsFor } : {}
       const progress = coming.progress ? { progress: coming.progress } : {}
       const behind = this.behindOf(itemId)
-      return { item: itemId, status: coming.startedAt === null ? 'pending' : 'building', number: coming.number, stale, ...waits, ...progress, ...behind }
+      return { item: itemId, status: coming.startedAt === null ? 'pending' : 'building', number: coming.number, stale, ...waits, ...progress, ...behind, ...failedBy(this.latest(itemId)[0]) }
     }
     const { stale, blocked } = this.state(itemId)
-    const why = { ...(blocked === undefined ? {} : { blocked }), ...this.behindOf(itemId) }
     const last = ITEM_ID.test(itemId) ? this.latest(itemId)[0] : undefined
+    const why = { ...(blocked === undefined ? {} : { blocked }), ...this.behindOf(itemId), ...failedBy(last) }
     if (!last) return { item: itemId, status: 'idle', number: null, stale: false, ...why }
     return { item: itemId, status: last.status, number: last.number, stale, counts: last.counts, ...why }
   }
@@ -986,13 +990,13 @@ export class Builds {
    */
   private awayStanding(gone: Running, itemId: string): ItemStanding {
     const coming = this.goingOn(gone.project.id, itemId) ? gone.queues.get(itemId)?.underWay() : null
+    const last = ITEM_ID.test(itemId) ? gone.records.latest(itemId)[0] : undefined
     if (coming) {
       const progress = coming.progress ? { progress: coming.progress } : {}
-      return { item: itemId, status: 'building', number: coming.number, stale: false, ...progress }
+      return { item: itemId, status: 'building', number: coming.number, stale: false, ...progress, ...failedBy(last) }
     }
-    const last = ITEM_ID.test(itemId) ? gone.records.latest(itemId)[0] : undefined
     if (!last) return { item: itemId, status: 'idle', number: null, stale: false }
-    return { item: itemId, status: last.status, number: last.number, stale: false, counts: last.counts }
+    return { item: itemId, status: last.status, number: last.number, stale: false, counts: last.counts, ...failedBy(last) }
   }
 
   /** `current` of a project that was left: its sources as the record had them, and what it read still the newest good. */

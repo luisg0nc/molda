@@ -224,6 +224,7 @@ test("how an item's builds stand, and how a job ends", () => {
     waitsFor?: string[]
     blocked?: string
     behind?: string[]
+    failed?: { number: number; verdict: string }
   }>()
   expectTypeOf<JobEnd>().toEqualTypeOf<{ verdict: string; problems?: BuildProblem[] }>()
 })

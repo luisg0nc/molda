@@ -465,6 +465,11 @@ export interface BuildState {
    * the one its newest good build read. Absent when none is, and for any other item. Since 1.1.
    */
   behind?: string[]
+  /**
+   * The item's newest record, when that build failed: its number and its verdict. What is drawn is then of an older good
+   * build, or of none. It stays while the next build is pending or building, and is absent once a build is good. Since 1.4.
+   */
+  failed?: { number: number; verdict: string }
 }
 
 /** How a long job of an item ended (`MainHost.jobs`). */

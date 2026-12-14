@@ -88,6 +88,11 @@ const TALLY_CSS = `
   color: var(--ink-2);
   font-family: var(--font-ui);
 }
+.example-tally-failed {
+  margin: 8px 0 0;
+  color: var(--fail);
+  font-family: var(--font-ui);
+}
 `
 // The stage view's: its element is filled by the staged Assembly, and the button and the camera's words lie over its
 // corner. The class names begin with the toolkit's id, as the others do.
@@ -309,7 +314,10 @@ export function activate(host: UiHost): void {
       said.className = 'example-tally-empty'
       const list = doc.createElement('ul')
       list.className = 'example-tally'
-      el.replaceChildren(styleOf(el, TALLY_CSS), said, list)
+      const failed = doc.createElement('p')
+      failed.className = 'example-tally-failed'
+      failed.hidden = true
+      el.replaceChildren(styleOf(el, TALLY_CSS), said, list, failed)
 
       let mounted = true
       const draw = (lines: Array<{ count: number; name: string; for: string[] }>): void => {
@@ -341,6 +349,9 @@ export function activate(host: UiHost): void {
       // Asked again when a new good build lands. The first word is how the builds stand now, which `load` has read.
       let seen: number | null | undefined
       const off = host.builds.on(ctx.item.id, (state: BuildState) => {
+        // While the newest build has failed (SDK 1.4), the sum is an older build's, or there is none.
+        failed.hidden = !state.failed
+        failed.textContent = state.failed ? `Build ${state.failed.number} failed: ${state.failed.verdict}` : ''
         const first = seen === undefined
         if (state.status !== 'ok' || state.number === seen) return
         seen = state.number

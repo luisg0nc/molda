@@ -25,7 +25,8 @@ export type { Picture } from './common'
  * - `--line` and `--line-2` are borders and rules, the second the stronger.
  * - `--accent` is for what needs the person, `--accent-soft` a wash of it: both are fills, never text or a thin line.
  *   `--on-accent` reads on `--accent`; on `--accent-soft`, text is `--ink` or `--ink-2`.
- * - `--font-ui` is the face of the interface and `--font-mono` that of refs and code.
+ * - `--font-ui` is the face of the interface and `--font-mono` that of refs and code. `--font-name` is the condensed
+ *   face of names and headings, promised since 1.4.
  * - `--radius` is the corners of a card, `--radius-control` those of a field or another control.
  *
  * Nothing else of the window's styles is promised but `KIT_CLASSES`. A toolkit sets none of these, on `:root` or on an
@@ -51,7 +52,8 @@ export const THEME_TOKENS = [
   '--ok',
   '--warn',
   '--fail',
-  // Faces: the interface, and code.
+  // Faces: names and headings, the interface, and code.
+  '--font-name',
   '--font-ui',
   '--font-mono',
   // Corners, of a card and of a field.
