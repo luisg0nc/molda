@@ -230,7 +230,56 @@ export function runArgs(spec: RunSpec): string[] {
   ]
 }
 
-/** What the image is to this toolkit: made where it is present for this platform, current where it was made from `lock`. */
+/**
+ * Lines a runtime writes around its error that say nothing of it: its hint to run `--help` and the usage line before it,
+ * an old Docker's word that it stopped waiting for the container (that reason alone: any other may be the error), and
+ * the line `info --format` ends a failure with.
+ */
+const RUNTIME_NOISE = [
+  /^(Run|See) '(docker|podman) [^']*--help'( for more information)?\.?$/,
+  /^Usage:\s+(docker|podman) /,
+  /^(ERRO\[\d+\] |time=\S+ level=error msg=")error waiting for container: context canceled"?$/,
+  /^errors pretty printing info$/
+]
+
+const isNoise = (line: string): boolean => RUNTIME_NOISE.some((noise) => noise.test(line.trim()))
+
+/** How many of the lines a runtime said are quoted to the person. */
+const QUOTED_LINES = 3
+
+/** What is said where the runtime gave no line that says why. */
+export const NO_REASON = 'it gave no reason'
+
+/**
+ * The last lines of a container's run without what the runtime adds around its error, and without empty lines at the
+ * end: a toolkit says why its engine did not start by the last line, which has to be the error. Where all that was said
+ * is left out, that no reason was given. Where nothing was said, nothing: a toolkit then says how the engine ended.
+ */
+export function withoutRuntimeHint(tail: string): string {
+  const all = tail.split('\n')
+  const lines = all.filter((line) => !isNoise(line))
+  while (lines.length > 0 && lines.at(-1)!.trim() === '') lines.pop()
+  return lines.length === 0 && all.some(isNoise) ? NO_REASON : lines.join('\n')
+}
+
+/** What a runtime said of a failure, for the person: its last few lines that say something, in one. */
+export function runtimeWords(said: string): string {
+  return said
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => !isNoise(line))
+    .map((line) => line.replace(/^Error:\s*/, ''))
+    .filter(Boolean)
+    .slice(-QUOTED_LINES)
+    .join(' ')
+}
+
+/** Whether a failed `image inspect` said that the image `ref` is not here: anything else is a question not answered. */
+export function saysNoImage(said: string, ref: string): boolean {
+  return /no such image|image not known/i.test(said) || said.split('\n').some((line) => line.includes(ref) && /not found/i.test(line))
+}
+
+/** What the image is to this toolkit: made where it is present for this platform, current where it was made from one of `locks`. */
 export interface ImageVerdict {
   made: boolean
   current: boolean
@@ -240,8 +289,11 @@ export interface ImageVerdict {
   problem?: string
 }
 
-/** The answer of `image inspect` (null where the image is absent) against this platform and the hash of the lock. */
-export function imageVerdict(inspected: string | null, platform: ContainerPlatform | null, lock: string | null): ImageVerdict {
+/**
+ * The answer of `image inspect` (null where the image is absent) against this platform and the hashes of the `uv.lock`
+ * files the image may be made from.
+ */
+export function imageVerdict(inspected: string | null, platform: ContainerPlatform | null, locks: readonly string[]): ImageVerdict {
   if (inspected === null) return { made: false, current: false, problem: 'The image is not here yet: press Get the image.' }
   let image: { Os?: unknown; Architecture?: unknown; Size?: unknown; Config?: { Labels?: Record<string, unknown> | null } } | undefined
   try {
@@ -255,7 +307,8 @@ export function imageVerdict(inspected: string | null, platform: ContainerPlatfo
   if (platform !== null && its !== platform) {
     return { made: false, current: false, ...size, problem: `The image here is for ${its}, not this computer's ${platform}: press Get the image.` }
   }
-  if (lock === null || image.Config?.Labels?.[LOCK_LABEL] !== lock) {
+  const made = image.Config?.Labels?.[LOCK_LABEL]
+  if (typeof made !== 'string' || !locks.includes(made)) {
     return { made: true, current: false, ...size, problem: "The image was made from another uv.lock than the toolkit's: update the toolkit, or get its image again." }
   }
   return { made: true, current: true, ...size }

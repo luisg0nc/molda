@@ -2254,10 +2254,15 @@ In a container:
 - `start` runs its command in the image, whatever the command is: one container for each engine process. The pipes are
   the same, so your protocol doesn't change. Where the image here was made from another `uv.lock` than that of the
   project your last `python` or `sync` named, nothing runs: the engine ends at once, with the words of the failed check in
-  its `stderrTail()`, so a build that answers them says why.
+  its `stderrTail()`, so a build that answers them says why. Where the runtime refuses the run, `stderrTail()` ends with
+  its error: MOLDA leaves out the hint to run `--help` that the runtime adds after it. Where the runtime can't be asked
+  about the image before a start, nothing runs either, and `stderrTail()` says that.
 - `environment()` is about the image. `made` means it is here for this computer's platform, and `current` means its
-  label says it was made from your project's `uv.lock`. `problem` says why not, in words for the person, and `image`
-  gives its address, the manifest's `megabytes` and, once it is here, its size in `bytes`.
+  label says it was made from your project's `uv.lock`. Your project is the one your last `python` or `sync` named.
+  Before either has, as at a first check in a new profile, an image made from a `uv.lock` in your toolkit's folder, or in
+  one up to three folders below it, is current. `problem` says why not, in words for the person, and `image` gives its address, the manifest's `megabytes`
+  and, once it is here, its size in `bytes`. Where Docker or Podman could not be asked, `made` and `current` are false
+  and `problem` says so.
 - `sync` pulls the image by its digest, passing the runtime's lines to `say`, and rejects if the image that came was
   made from another `uv.lock`. Nothing else pulls an image, not a start and not a build.
 - `dispose()` closes the input and sends SIGTERM as natively, and the runtime passes it on to the engine. In place of
