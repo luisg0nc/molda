@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { RuntimeState } from './engine'
-import { type EngineChoiceDeps, engineChoice } from './engineChoice'
+import { type EngineChoiceDeps, engineChoice, reachesContainer } from './engineChoice'
 
 const REF = `ghcr.io/someone/kit-engine@sha256:${'a'.repeat(64)}`
 
@@ -80,5 +80,19 @@ describe('the person chooses where an engine runs', () => {
     expect(done).toEqual([])
     expect(await choice.set('kit', 'container', { stopBuilds: true })).toEqual({ ok: true })
     expect(done).toEqual(['stop kit', 'save kit container', 'end kit', 'changed', 'check kit'])
+  })
+})
+
+describe('whether a toolkit reaches an engine in a container', () => {
+  const dependsOn: Record<string, string[]> = { flow: ['part'], check: ['part'], part: [], loop: ['loop'] }
+  const reach = (id: string, contained: string[]): boolean =>
+    reachesContainer(id, (one) => dependsOn[one] ?? [], (one) => contained.includes(one))
+
+  test('its own engine, or one of a toolkit it uses through host.use, all the way down; none in a circle', () => {
+    expect(reach('flow', ['flow'])).toBe(true)
+    expect(reach('flow', ['part'])).toBe(true)
+    expect(reach('part', ['flow'])).toBe(false)
+    expect(reach('check', [])).toBe(false)
+    expect(reach('loop', [])).toBe(false)
   })
 })

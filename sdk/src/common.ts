@@ -336,8 +336,8 @@ export interface BuildProblem {
 
 /**
  * One build of an item that was not cancelled. A build the host cancels (newer changes made it stale, a source changed
- * while it ran, its item was deleted, its toolkit was switched off, the project was closed, the app quit or, for a
- * long build, the person pressed Cancel) leaves no record and takes no number: the next build of the item has the same
+ * while it ran, its item was deleted, its toolkit was switched off, the project was closed (but for a long build, which
+ * goes on), the app quit or, for a long build, the person pressed Cancel) leaves no record and takes no number: the next build of the item has the same
  * one. The refs in `problems` and in the content of `scene` are this build's: see `SceneContent`. The host keeps an
  * item's newest 500 records, and its newest `ok` one beside them when that is older.
  */

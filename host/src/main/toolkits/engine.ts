@@ -23,6 +23,7 @@ import { APP, APP_TITLE } from '../../shared/app'
 import { environmentsDir } from '../paths'
 import { withoutSession } from '../sessions/agentEnv'
 import { said, within } from '../../shared/within'
+import { type BuildMark, buildMark } from './asker'
 import {
   type ContainerOffer,
   containerName,
@@ -143,6 +144,11 @@ export interface EnginesOptions {
   containerFor?: (owner: string) => ContainerOffer | null
   /** What `owner`'s container mounts, beside its folder and what a call names. */
   placesFor?: (owner: string) => Omit<MountPlaces, 'toolkitDir' | 'toolkitFrom' | 'toolkitId'>
+  /**
+   * Whether a long build of the project in this folder goes on after it was closed (`Builds.awayDirs`): an engine its
+   * build starts is mounted with it, though another is open.
+   */
+  goesOn?: (dir: string) => boolean
   /** The AppImage's mount (`APPDIR`), where the app runs from one: a toolkit's folder in it is mounted from a copy. */
   appDir?: string
   /** The folder of `owner`'s copies of its folder, in MOLDA's cache: `<cache>/containers/<id>`. */
@@ -522,8 +528,11 @@ export class Engines {
   private readonly syncedListeners = new Set<(owner: string) => void>()
   /** The runtime found, kept for the run once there is one. */
   private found?: Runtime
-  /** The project of each owner's container that a mount names, for a project's close. */
-  private readonly mounting = new Map<Running, string | null>()
+  /**
+   * The project of each owner's container that a mount names, for a project's close, and the mark of the build whose run
+   * started it, if one did: a long build that goes on after its project was left keeps its own containers alone.
+   */
+  private readonly mounting = new Map<Running, { project: string | null; mark?: BuildMark }>()
   /** The Python project of each owner's engine, as a call named it last. */
   private readonly projects = new Map<string, string>()
   /** Each image and lock hash found to match at a start: an image by its digest never changes, so it is asked once a run. */
@@ -581,8 +590,16 @@ export class Engines {
     const home = this.opts.home ?? homedir()
     const why = handedProblem(spec.reads, 'reads', home) ?? handedProblem(spec.writes, 'writes', home)
     if (why) throw new Error(why)
-    const places = this.opts.placesFor?.(owner)
-    if (!places) throw new Error('no engine runs in a container here')
+    const given = this.opts.placesFor?.(owner)
+    if (!given) throw new Error('no engine runs in a container here')
+    // Started from within a build's run: mounted with that build's project, which is no longer the open one where it
+    // was closed while its long build goes on. Where it is neither, there is no project to mount, and none is guessed.
+    const mark = buildMark() ?? undefined
+    const build = mark?.project.dir
+    if (build !== undefined && build !== given.project && !this.opts.goesOn?.(build)) {
+      throw new Error('This engine is for a build of a project that is not open, and no build of it goes on: it is not started.')
+    }
+    const places = build === undefined ? given : { ...given, project: build }
     const runtime = this.runtimeNow()
     if (!runtime) {
       const failed = failedEngine(`${NO_RUNTIME} Install one, or run this toolkit's engine on this computer in the Toolkits room.`)
@@ -655,7 +672,7 @@ export class Engines {
       killNow: () => this.killByNameDetached(runtime, name)
     })
     this.keep(owner, started)
-    this.mounting.set(started, places.project)
+    this.mounting.set(started, { project: places.project, ...(mark ? { mark } : {}) })
     void started.closed.then(() => this.mounting.delete(started))
     return started.engine
   }
@@ -713,19 +730,23 @@ export class Engines {
    * Ends the containers that mount no project or another than the one in `dir`, which has just opened: a container's
    * mounts are fixed when it starts, so such an engine would not see it. The toolkit starts a new one when it next asks.
    * It answers whose they were, as `projectClosed` does: one may have been under a readiness check, which is then run
-   * again, since the host cannot tell such an engine from one that is kept.
+   * again, since the host cannot tell such an engine from one that is kept. Those started under the mark of a build that
+   * `goesOn` says goes on after its project was left stay; every other one, a toolkit's shared engine too, ends.
    */
-  projectOpened(dir: string): Promise<string[]> {
-    return this.endMounting((project) => project !== dir)
+  projectOpened(dir: string, goesOn: (mark: BuildMark) => boolean = () => false): Promise<string[]> {
+    return this.endMounting(({ project, mark }) => project !== dir && !(mark !== undefined && project === mark.project.dir && goesOn(mark)))
   }
 
-  /** Ends the containers that mount the project in `dir`: one is started for the project that is open. */
-  projectClosed(dir: string): Promise<string[]> {
-    return this.endMounting((project) => project === dir)
+  /**
+   * Ends the containers that mount the project in `dir`: one is started for the project that is open. Those started
+   * under the mark of a build of it that goes on (`goesOn`) stay, as at another's open.
+   */
+  projectClosed(dir: string, goesOn: (mark: BuildMark) => boolean = () => false): Promise<string[]> {
+    return this.endMounting(({ project, mark }) => project === dir && !(mark !== undefined && mark.project.dir === dir && goesOn(mark)))
   }
 
-  private async endMounting(which: (project: string | null) => boolean): Promise<string[]> {
-    const ended = [...this.mounting].filter(([, project]) => which(project)).map(([running]) => running)
+  private async endMounting(which: (mounted: { project: string | null; mark?: BuildMark }) => boolean): Promise<string[]> {
+    const ended = [...this.mounting].filter(([, mounted]) => which(mounted)).map(([running]) => running)
     const owners: string[] = []
     for (const [owner, owned] of this.running) {
       for (const running of ended) if (owned.delete(running) && !owners.includes(owner)) owners.push(owner)

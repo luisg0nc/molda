@@ -12,6 +12,8 @@ export interface TrashDeps {
   known(): readonly string[]
   /** The open project, with its folder. */
   open(): Pick<ProjectInfo, 'name' | 'dir'> | null
+  /** The long builds that go on in projects that were closed (`Builds.awayBuilds`), with their projects' folders. */
+  goingOn?(): ReadonlyArray<{ dir: string; project: string; item: string }>
   /** Moves a folder to the system's Trash (`shell.trashItem`). It rejects where the Trash cannot take it. */
   trash(path: string): Promise<void>
 }
@@ -25,7 +27,7 @@ const within = (inner: string, outer: string): boolean => inner === outer || inn
 /**
  * Moves the folder of a known project to the Trash. It answers why not, in words for the person, and changes nothing
  * for a folder that is not on the list as it is named, is a link or no folder, holds the open project or is held by it,
- * or holds another known project.
+ * holds or is held by a project whose long build goes on after it was closed, or holds another known project.
  */
 export async function trashProject(dir: string, deps: TrashDeps): Promise<TrashResult> {
   const refuse = (problem: string): TrashResult => ({ ok: false, problem })
@@ -40,6 +42,12 @@ export async function trashProject(dir: string, deps: TrashDeps): Promise<TrashR
   if (open !== null) {
     const openAt = await real(open.dir)
     if (openAt !== null && (within(openAt, itself) || within(itself, openAt))) return refuse(`Close ${open.name} before moving ${dir} to the Trash.`)
+  }
+  for (const build of deps.goingOn?.() ?? []) {
+    const at = await real(build.dir)
+    if (at !== null && (within(at, itself) || within(itself, at))) {
+      return refuse(`${build.item} is still building in ${build.project}. Cancel it in the Projects room, or wait for it to end, before moving ${dir} to the Trash.`)
+    }
   }
   for (const other of deps.known()) {
     if (other === dir) continue

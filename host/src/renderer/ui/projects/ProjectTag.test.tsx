@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Entry } from '../../../shared/brief'
+import type { AwayBuild } from '../../../shared/builds'
 import type { KnownProject } from '../../../shared/project'
 import type { ProjectSummary } from '../../../shared/projectSummary'
 import type { ToolkitState } from '../../../shared/toolkits'
@@ -186,5 +187,40 @@ describe("a project's menu", () => {
     const gone = drive(ProjectTag, props({ onTrash }), [...ask, (tree) => find(tree, (one) => one.type === Confirm).props.onAccept()])
     expect(onTrash).toHaveBeenCalledWith('/x/lamp')
     expect(gone).not.toContain('alertdialog')
+  })
+})
+
+describe('a long build that goes on after its project was closed', () => {
+  const going: AwayBuild = { projectId: 'p1', dir: lamp.dir, project: 'lamp', item: 'solve', number: 2, startedAt: '2026-03-10T11:00:00.000Z', progress: { line: 'solving', fraction: 0.5, since: '2026-03-10T11:00:00.000Z' } }
+  const line = (html: string): string => plainText(html.match(/<p class="project-away"[^>]*>(.*?)<\/p>/)?.[1] ?? '').trim().replace(/\s+/g, ' ')
+
+  test('is said on the card with its progress, and has a Cancel of its own', () => {
+    const html = draw({ away: [going] })
+    expect(line(html)).toBe('solve #2 is still building: solving (50%)')
+    expect(html).toContain('aria-label="Cancel the build of solve"')
+    expect(html).toContain('data-away="building"')
+  })
+
+  test("Cancel is the person's press, and opens nothing", () => {
+    const asked: string[] = []
+    drive(ProjectTag, props({ away: [going], onCancelAway: (projectId, item) => void asked.push(`${projectId} ${item}`), onOpen: () => void asked.push('open') }), [
+      (tree) => find(tree, (one) => one.props['aria-label'] === 'Cancel the build of solve').props.onClick()
+    ])
+    expect(asked).toEqual(['p1 solve'])
+  })
+
+  test.each([
+    ['ok', { at: 'now', status: 'ok', verdict: 'Solved.' }, 'solve #2 built: Solved.', 'ok'],
+    ['failed', { at: 'now', status: 'failed', verdict: 'did not converge' }, 'solve #2 failed: did not converge', 'failed'],
+    ['stopped', { at: 'now', status: 'stopped', why: 'a source changed while it built' }, 'solve stopped with no record: a source changed while it built', 'stopped']
+  ] as const)('one that has ended since is said: %s, with no Cancel', (_what, ended, words, mark) => {
+    const html = draw({ away: [{ ...going, progress: undefined, ended: { ...ended } }] })
+    expect(line(html)).toBe(words)
+    expect(html).toContain(`data-away="${mark}"`)
+    expect(html).not.toContain('Cancel the build')
+  })
+
+  test('none says nothing', () => {
+    expect(draw()).not.toContain('project-away')
   })
 })

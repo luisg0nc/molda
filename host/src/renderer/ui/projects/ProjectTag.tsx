@@ -1,8 +1,10 @@
 // A known project in the Projects room: its picture, or the logos of its toolkits, its name, what it holds, and at its
-// foot how it stands, in words.
+// foot how it stands, in words. Under it, a long build that goes on after the project was closed, with its Cancel, or one
+// that has ended since.
 
 import { type KeyboardEvent, type MouseEvent, useRef, useState } from 'react'
 import type { RenameResult } from '../../../shared/bridge'
+import { type AwayBuild, awayWords } from '../../../shared/builds'
 import type { KnownProject } from '../../../shared/project'
 import { folderName } from '../../../shared/projectName'
 import type { ProjectSummary } from '../../../shared/projectSummary'
@@ -37,6 +39,10 @@ export interface ProjectTagProps {
   onReveal: (dir: string) => void
   /** Moves its folder to the Trash, which the card has asked the person about. */
   onTrash: (dir: string) => void
+  /** Its long builds that go on after it was closed, and those that have ended since; none when absent. */
+  away?: readonly AwayBuild[]
+  /** "Cancel" of one of those that go on. */
+  onCancelAway?: (projectId: string, itemId: string) => void
   /** For tests: the time that "ago" is said from. */
   now?: number
 }
@@ -68,7 +74,7 @@ function when({ missing, openedAt }: KnownProject, summary: ProjectSummary | und
 /** What stands from the card: its menu, or what one of its choices asks. */
 type Standing = 'menu' | 'rename' | 'trash'
 
-export function ProjectTag({ project, summary, toolkits, busy, onOpen, onForget, onRename, onArchive, onReveal, onTrash, now = Date.now() }: ProjectTagProps) {
+export function ProjectTag({ project, summary, toolkits, busy, onOpen, onForget, onRename, onArchive, onReveal, onTrash, away = [], onCancelAway, now = Date.now() }: ProjectTagProps) {
   const { dir, name, missing, archived } = project
   const [standing, setStanding] = useState<Standing | null>(null)
   const dots = useRef<HTMLButtonElement>(null)
@@ -129,6 +135,18 @@ export function ProjectTag({ project, summary, toolkits, busy, onOpen, onForget,
           <small className="project-when">{numbered(said)}</small>
         </span>
       </button>
+      {away.map((build) => (
+        <div key={`${build.item}#${build.number}`} className="project-away-row" data-away={build.ended?.status ?? 'building'}>
+          <p className="project-away" role="status">
+            {numbered(awayWords(build))}
+          </p>
+          {!build.ended && (
+            <Button variant="quiet" className="project-away-cancel" aria-label={`Cancel the build of ${build.item}`} onClick={() => onCancelAway?.(build.projectId, build.item)}>
+              Cancel
+            </Button>
+          )}
+        </div>
+      ))}
       {!missing && (
         <>
           <button

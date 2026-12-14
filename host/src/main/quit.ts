@@ -104,6 +104,19 @@ export function askBeforeQuit(deps: { question(): LeaveQuestion | null; ask(ques
  * it (`NotHeard`: none, closed, a page that is gone or does not respond, or no word that it had it in time), since there
  * is nobody to ask and MOLDA must still go; a no where it took it and no answer came, or anything else went wrong.
  */
+/**
+ * What the question before an open of another project ends long builds comes to (`builds/openAsk.ts`): the person's
+ * answer, and a no for anything else, a window that could not take it among them, since nothing has to go.
+ */
+export async function openAnswer(asking: Promise<boolean>): Promise<boolean> {
+  try {
+    return await asking
+  } catch (e) {
+    console.error(e)
+    return false
+  }
+}
+
 export async function leaveAnswer(asking: Promise<boolean>): Promise<boolean> {
   try {
     return await asking
