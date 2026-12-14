@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
-import { calls, goToRoom, needsToolkits, openFolder, type ToolResult } from './helpers'
+import { calls, goToRoom, needsToolkits, openFolder, type ToolResult, closeProject } from './helpers'
 import { launch, tempFolder, tempProject } from './launch'
 
 needsToolkits('torno', 'pino')
@@ -33,7 +33,7 @@ async function shelved(page: Page, app: Parameters<typeof calls>[0]): Promise<vo
   writeFileSync(join(dir, 'a', 'long', 'snippet.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000"><rect width="1600" height="1000" fill="#c00"/></svg>')
   const put = await tool('shelf_put', { item: 'a', folder: 'long', id: 'long', name: `A snippet named ${'y'.repeat(60)}` })
   expect(put.isError, said(put)).toBeFalsy()
-  await page.getByRole('button', { name: 'Close project', exact: true }).click()
+  await closeProject(page)
   await goToRoom(page, 'Shelf')
 }
 

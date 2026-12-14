@@ -43,4 +43,11 @@ describe('placePopover', () => {
     const at = placePopover({ x: 990, y: 100, w: 4, h: 26 }, size, view, 'below')
     expect(at.stem).toBeLessThanOrEqual(size.w - 26)
   })
+
+  it('hangs from the anchor\'s left edge when asked to, with its stem still on the anchor', () => {
+    const at = placePopover({ x: 200, y: 20, w: 100, h: 34 }, size, view, 'below', 'start')
+    expect([at.x, at.y, at.stem]).toEqual([200, 64, 50])
+    // Still all in the window.
+    expect(placePopover({ x: 900, y: 20, w: 100, h: 34 }, size, view, 'below', 'start').x).toBe(1000 - 8 - 290)
+  })
 })

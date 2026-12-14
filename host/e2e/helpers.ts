@@ -41,8 +41,19 @@ export const screen = (page: Page): Locator => page.locator('[data-region="sessi
 export const composer = (page: Page): Locator => page.locator('[data-chat-composer]')
 /** How the status line says the session stands. */
 export const status = (page: Page): Locator => page.locator('.status-session')
-/** The name of the open project, in the window's bar. */
+/** The name of the open project, in the window's bar: a press opens its panel. */
 export const barName = (page: Page): Locator => page.locator('.title-project')
+/** The panel of the open project, opened from its name where it is not. A press outside it puts it away. */
+export async function projectPanel(page: Page): Promise<Locator> {
+  const panel = page.getByRole('dialog', { name: /^Settings of / })
+  if ((await barName(page).getAttribute('aria-expanded')) !== 'true') await barName(page).click()
+  await expect(panel).toBeVisible()
+  return panel
+}
+/** "Close project", as the person asks for it: in the project's panel. */
+export async function closeProject(page: Page): Promise<void> {
+  await (await projectPanel(page)).getByRole('button', { name: 'Close project', exact: true }).click()
+}
 /** The rooms' links in the bar, which are there while no project is open. */
 export const rooms = (page: Page): Locator => page.getByRole('navigation', { name: 'Rooms' }).getByRole('link')
 /** Goes to a room, by its link in the bar. */

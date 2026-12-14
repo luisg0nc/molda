@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { FAR_UNDER, fitZoom, hold, LEAST_TEXT, MAX_ZOOM, MIN_ZOOM, pan, place, pitchAt, reveal, SMALLEST_TEXT, zoomAt, type View } from './view'
+import { FAR_UNDER, fitZoom, hold, LEAST_TEXT, MAX_ZOOM, MIN_ZOOM, pan, place, pitchAt, reveal, SMALLEST_TEXT, zoomAt, type View, zoomedElsewhere } from './view'
 
 const room = { width: 800, height: 600 }
 const small = { x: 0, y: 0, width: 400, height: 300 }
@@ -72,5 +72,23 @@ describe('the zoom of the Map', () => {
     expect(pitchAt(1)).toBe(24)
     expect(pitchAt(0.5)).toBe(12)
     expect(pitchAt(0.2)).toBeCloseTo(19.2)
+  })
+})
+
+describe('a zoom set from outside the board, as by the project\'s panel', () => {
+  test('is taken where the kept one changed and is not the one on show', () => {
+    expect(zoomedElsewhere(0.8, 1, 0.8)).toBe(1)
+  })
+
+  test('is not taken for the board\'s own change, which is on show as it is kept', () => {
+    expect(zoomedElsewhere(0.8, 0.7, 0.7)).toBeNull()
+  })
+
+  test('is not taken at the first read, which places a board nobody has moved and leaves one that was', () => {
+    expect(zoomedElsewhere(undefined, 0.6, 1)).toBeNull()
+  })
+
+  test('is not taken where the kept one did not change, as after a fit', () => {
+    expect(zoomedElsewhere(0.8, 0.8, 0.5)).toBeNull()
   })
 })

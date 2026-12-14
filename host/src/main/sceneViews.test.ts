@@ -6,7 +6,7 @@ import type { ProjectInfo } from '../shared/project'
 import type { ShowRequest } from '../shared/views'
 import { pngOf } from '../test/png'
 import { type SceneViewsDeps, sceneViews } from './sceneViews'
-import { NoAnswer } from './window'
+import { NoAnswer, NotHeard } from './window'
 
 const project: ProjectInfo = { id: 'p1', dir: '/projects/lamp', name: 'lamp' }
 const item = (id: string): ItemState => ({
@@ -84,6 +84,101 @@ describe('a picture a toolkit asks for', () => {
     const failed = expect(slow).rejects.toThrow('assembly did not give a picture in 15 s.')
     await vi.advanceTimersByTimeAsync(LOOK_TIMEOUT_MS)
     await failed
+  })
+})
+
+describe('a staged picture a toolkit asks for', () => {
+  const stage = { items: ['a', 'b'], hidden: ['a/one'], moves: { b: [10, 0, 0] as [number, number, number] }, emphasis: ['b'], labels: [{ ref: 'a', text: 'front' }] }
+  const camera = { position: [100, 100, 100] as [number, number, number], target: [0, 0, 0] as [number, number, number] }
+  const size = { width: 800, height: 500 }
+
+  test('asks the window for the stage, the camera and the size, and answers a picture of that size', async () => {
+    const views = sceneViews(deps({ look: async (request) => (looked.push(request), { picture: { data: pngOf(800, 500), mimeType: 'image/png', width: 800, height: 500 } }) }))
+    const taken = await views.look(project, { view: 'assembly', stage, camera, size })
+    expect(taken).toMatchObject({ mimeType: 'image/png', width: 800, height: 500 })
+    expect(looked).toEqual([expect.objectContaining({ view: 'assembly', ref: null, camera, size, stage })])
+    expect(looked[0]).not.toHaveProperty('controls')
+  })
+
+  test('hands the window a copy of the stage, so that a later change of the toolkit\'s own is not heard', async () => {
+    const mine = { items: ['a'] }
+    let seen: unknown
+    const views = sceneViews(deps({ look: async (request) => ((seen = request.stage), { picture: { data: pngOf(1280, 800), mimeType: 'image/png', width: 1280, height: 800 } }) }))
+    await views.look(project, { view: 'assembly', stage: mine })
+    expect(seen).toEqual(mine)
+    expect(seen).not.toBe(mine)
+  })
+
+  test('with neither a camera nor a size asks the usual size, with no camera', async () => {
+    await sceneViews(deps()).look(project, { view: 'assembly', stage })
+    expect(looked[0]).toMatchObject({ camera: null, size: { width: 1280, height: 800 } })
+  })
+
+  test.each<[object, string]>([
+    [{ view: 'a/scene', stage }, 'A stage is of the Assembly: give the view assembly.'],
+    [{ view: 'todo/scene', stage }, 'A stage is of the Assembly: give the view assembly.'],
+    [{ view: 'assembly', stage, controls: { a: cut } }, 'Give a stage or controls, not both.'],
+    [{ view: 'assembly', stage, controls: {} }, 'Give a stage or controls, not both.'],
+    [{ view: 'assembly', stage: { items: ['c'] } }, 'stage.items[0] is no item of the project'],
+    [{ view: 'assembly', stage: { items: ['a'], hidden: ['b/one'] } }, 'stage.hidden[0] is not a ref within an item of stage.items'],
+    [{ view: 'assembly', stage: 5 }, 'a stage is an object'],
+    [{ view: 'assembly', stage, camera: { position: [1, 1, 1], target: [1, 1, 1] } }, 'camera.position and camera.target are one point'],
+    [{ view: 'assembly', stage, camera: { position: [1, 1] , target: [0, 0, 0] } }, 'camera.position'],
+    [{ view: 'assembly', stage, size: { width: 100, height: 500 } }, 'size.width is a whole number from 400 to 2000'],
+    [{ view: 'assembly', stage, size: { width: 800, height: 500, depth: 1 } }, '"depth" is no field of a size'],
+    [{ view: 'assembly', stage, size: 800 }, 'a size is an object with width and height']
+  ])('is refused for %j, and the window is not asked', async (spec, words) => {
+    await expect(sceneViews(deps()).look(project, spec as never)).rejects.toThrow(words)
+    expect(looked).toEqual([])
+  })
+
+  test('is refused when nothing of the stage can be drawn, and not when some of it can', async () => {
+    const unplaced = { ...item('b'), frame: null }
+    const views = sceneViews(deps({ items: { list: async () => [item('a'), unplaced], knows: async () => true } }))
+    await expect(views.look(project, { view: 'assembly', stage: { items: ['b'] } })).rejects.toThrow('Nothing in the stage can be drawn. Not drawn: b (not placed).')
+    await expect(views.look(project, { view: 'assembly', stage: { items: [] } })).rejects.toThrow('The stage names no item.')
+    expect(looked).toEqual([])
+    await expect(views.look(project, { view: 'assembly', stage: { items: ['a', 'b'] } })).resolves.toMatchObject({ width: 1280 })
+    expect(looked).toHaveLength(1)
+  })
+
+  test('is refused when the window left out everything it was to draw', async () => {
+    const views = sceneViews(deps({ look: async () => ({ picture: { data: pngOf(1280, 800), mimeType: 'image/png', width: 1280, height: 800 }, notDrawn: [{ id: 'a', problem: 'no scene' }, { id: 'b', problem: 'no scene' }] }) }))
+    await expect(views.look(project, { view: 'assembly', stage })).rejects.toThrow('Nothing in the stage can be drawn. Not drawn: a (no scene), b (no scene).')
+  })
+
+  test("says the window's words when there is none, and holds the picture to the size asked", async () => {
+    await expect(sceneViews(deps({ look: async () => Promise.reject(new NotHeard('there is no window')) })).look(project, { view: 'assembly', stage })).rejects.toThrow(
+      'assembly was not pictured: there is no window.'
+    )
+    // The default size comes back where 800 by 500 was asked: not a picture of this size.
+    await expect(sceneViews(deps()).look(project, { view: 'assembly', stage, size })).rejects.toThrow('it is 1280x800, not 800x500')
+  })
+
+  test('takes a camera and a size of a look with no stage too, and asks the usual ones of none', async () => {
+    const views = sceneViews(deps({ look: async (request) => (looked.push(request), { picture: { data: pngOf(800, 500), mimeType: 'image/png', width: 800, height: 500 } }) }))
+    await views.look(project, { view: 'assembly', camera, size })
+    expect(looked[0]).toMatchObject({ camera, size })
+    expect(looked[0]).not.toHaveProperty('stage')
+  })
+
+  test('takes a size of a 3D view or the Assembly alone, as it takes a camera', async () => {
+    const views = sceneViews(deps({ look: async (request) => (looked.push(request), { picture: { data: pngOf(800, 500), mimeType: 'image/png', width: 800, height: 500 } }) }))
+    await views.look(project, { view: 'a/scene', size })
+    expect(looked[0]).toMatchObject({ view: 'a/scene', size })
+    await expect(views.look(project, { view: 'a/text', size })).rejects.toThrow('a/text is not a 3D view: it takes no size.')
+    await expect(views.look(project, { view: 'a/text', camera })).rejects.toThrow('a/text is not a 3D view: it takes no ref and no camera.')
+    expect(looked).toHaveLength(1)
+  })
+
+  test('is of the items as the window draws them, whatever the chat was started with', async () => {
+    // A chat started before `example` was switched on is given no toolkit: it sees no item. The window draws by `molda.json`.
+    const list = vi.fn(async (_project: ProjectInfo, on?: ReadonlySet<string>) => (on ? [] : [item('a'), item('b')]))
+    const views = sceneViews(deps({ items: { list, knows: async () => true }, sessionToolkits: () => new Set(['other']) }))
+    await expect(views.look(project, { view: 'assembly', stage })).resolves.toMatchObject({ width: 1280 })
+    expect(looked).toEqual([expect.objectContaining({ stage })])
+    // A look with no stage keeps what it was given.
+    await expect(views.look(project, { view: 'a/scene' })).rejects.toThrow('There is no item "a"')
   })
 })
 

@@ -7,6 +7,7 @@ import { controlsAlone } from '../../shared/controls'
 import type { ItemState } from '../../shared/items'
 import { LEGEND_BOX, legendFigure, legendTitle, markPlaces, type SceneLegends } from '../../shared/legend'
 import { type LookRequest, type NotDrawn, type PictureSize, tooSlow } from '../../shared/look'
+import { stagedScene } from '../../shared/stage'
 import { assemblyOf } from '../../shared/place'
 import { alternates } from '../state/alternates'
 import { assemblyExplode, explodedItems } from '../state/assemblyExplode'
@@ -150,13 +151,49 @@ export function drawLegends(pen: Pen, { shown, more }: SceneLegends, width: numb
   pen.restore()
 }
 
+/** The room round the text of a label, and the least a card is from the picture's edge. */
+const LABEL_PAD_X = 6
+const LABEL_PAD_Y = 4
+const LABEL_EDGE = 2
+
+/**
+ * Paints the labels of a staged picture, each a card centred on its point and kept inside the picture, on a picture of
+ * `pixels` pixels to one of the view. With the view's size they are kept in it; with none, they stand where they are put.
+ */
+export function drawLabels(pen: Pen, labels: Array<{ text: string; x: number; y: number }>, pixels = 1, view?: PictureSize): void {
+  if (labels.length === 0) return
+  const surface = token('--raised', '#F8F9F9')
+  const ink = token('--ink', '#1E2427')
+  const line = token('--line-2', 'rgba(30, 36, 39, 0.26)')
+  pen.save()
+  pen.scale(pixels, pixels)
+  pen.font = `${TEXT}px ${token('--font-ui', 'sans-serif')}`
+  pen.textBaseline = 'middle'
+  const tall = TEXT + 2 * LABEL_PAD_Y
+  for (const { text, x, y } of labels) {
+    const wide = pen.measureText(text).width + 2 * LABEL_PAD_X
+    const within = (at: number, size: number, room: number | undefined): number =>
+      room === undefined ? at - size / 2 : Math.max(LABEL_EDGE, Math.min(at - size / 2, room - size - LABEL_EDGE))
+    const left = within(x, wide, view?.width)
+    const top = within(y, tall, view?.height)
+    pen.fillStyle = surface
+    pen.fillRect(left, top, wide, tall)
+    pen.strokeStyle = line
+    pen.lineWidth = 1
+    pen.strokeRect(left, top, wide, tall)
+    pen.fillStyle = ink
+    pen.fillText(text, left + LABEL_PAD_X, top + tall / 2)
+  }
+  pen.restore()
+}
+
 /**
  * The picture `look` asks of a 3D view: `assembly`, which draws every item, or `<item>/scene`. It rejects with why
  * there is none, in a sentence; when the signal says the time is up, the scene is let go. With the picture it says
  * which items are left out of it.
  */
 export async function scenePicture(
-  { projectId, view, ref, camera, size, bare, controls, alternate }: LookRequest,
+  { projectId, view, ref, camera, size, bare, controls, stage, alternate }: LookRequest,
   items: ItemState[],
   signal: AbortSignal,
   { load, read = (scene, _size, over) => scene.png(over) }: PictureDeps = {}
@@ -165,15 +202,17 @@ export async function scenePicture(
   if (!project) throw new Error(`${view} cannot be pictured: no project is open.`)
   const { id, dir, name } = project
   const itemId = view === 'assembly' ? null : view.split('/')[0]
+  // A stage is the Assembly of what the toolkit says alone: none of what the person switched, exploded, selected or marked.
+  const staged = stage && itemId === null ? stagedScene(items, stage) : null
   // The Assembly is of what it draws on screen, but a picture MOLDA takes for itself (`bare`) is as the Assembly
   // begins, whatever the person switched there. An item's own view is of it, placed or not.
-  const switched = bare ? new Map<string, boolean>() : assemblySwitches.of(id)
+  const switched = bare || staged ? new Map<string, boolean>() : assemblySwitches.of(id)
   // Exploded as the person has it on screen, never in a picture MOLDA takes for itself or of one item.
-  const explode = itemId === null && !bare ? assemblyExplode.of(id) : null
+  const explode = itemId === null && !bare && !staged ? assemblyExplode.of(id) : null
   const exploded = explode !== null && explode.on && explode.amount > 0
-  const drawn = itemId === null ? assemblyOf(explode ? explodedItems(items, explode) : items, switched).placed : items.filter((item) => item.id === itemId)
+  const drawn = staged ? staged.drawn : itemId === null ? assemblyOf(explode ? explodedItems(items, explode) : items, switched).placed : items.filter((item) => item.id === itemId)
   /** The placed items the person switched off, which whoever asked is told of. Those that begin off are none. */
-  const hidden = itemId === null ? items.filter((item) => item.frame && !item.placedWith && switched.get(item.id) === false).map((item) => item.id) : []
+  const hidden = itemId === null && !staged ? items.filter((item) => item.frame && !item.placedWith && switched.get(item.id) === false).map((item) => item.id) : []
 
   // With no `subscribe`, each layer keeps the build it is attached with.
   const scene = new Scene(null, { project: { id, dir, name }, load, builds: { of: goodBuild } })
@@ -192,12 +231,15 @@ export async function scenePicture(
     scene.resize(size.width, size.height)
     scene.setLayerKinds(layersNow())
     // Those the picture was asked with, and never the window's: what the person has cut or moved is their view's.
-    if (controls) scene.setControls(controlsAlone(controls))
+    if (staged) scene.setControls(staged.controls)
+    else if (controls) scene.setControls(controlsAlone(controls))
     feed = new SceneFeed(projectId, window.molda.scene, (next) => scene.setItems(next))
     // The main content, whatever the person's own view is switched to, unless one is asked for by name.
     if (alternate !== undefined && itemId !== null) feed.show({ [itemId]: alternate })
     feed.set(drawn)
-    if (!bare) {
+    if (staged) {
+      scene.select(staged.emphasis)
+    } else if (!bare) {
       scene.select(selectionActions.get().refs)
       scene.setMarks(markActions.all())
     }
@@ -207,7 +249,8 @@ export async function scenePicture(
     const { drawn: there, problems } = scene.status()
     if (there.length === 0) {
       const why =
-        itemId !== null && problems.length > 0 ? notDrawn(problems[0]).replace(`${itemId}: `, '')
+        staged ? 'nothing in its stage can be drawn'
+        : itemId !== null && problems.length > 0 ? notDrawn(problems[0]).replace(`${itemId}: `, '')
         : hidden.length > 0 && drawn.length === 0 ? 'every item in it is switched off'
         : 'nothing in it can be drawn'
       throw new Error(`${view} cannot be pictured: ${why}.`)
@@ -222,12 +265,21 @@ export async function scenePicture(
     } else if (camera !== null) {
       scene.setCamera({ ...camera, fov: FOV })
     }
+    // Where each label is in the view, now that the camera is: a ref of which nothing is drawn has no place, so no label.
+    const labels = (staged?.labels ?? []).flatMap(({ ref: at, text }) => {
+      const point = scene.screenPoint(at)
+      return point ? [{ text, ...point }] : []
+    })
     // The specs read what a `look` drew: a picture the app takes for itself is none.
-    if (!bare) notePicture(view, scene)
-    // A picture the app takes for itself is small and of the items alone.
-    const legends = bare ? { shown: [], more: 0 } : scene.legends()
-    const data = await read(scene, size, (on, width) => drawLegends(on, legends, size.width, size.height, width / size.width))
+    if (!bare) notePicture(view, scene, staged ? labels.map(({ text }) => text) : undefined)
+    // A picture the app takes for itself is small and of the items alone, and a staged one has no legends.
+    const legends = bare || staged ? { shown: [], more: 0 } : scene.legends()
+    const data = await read(scene, size, (on, width) => {
+      drawLegends(on, legends, size.width, size.height, width / size.width)
+      drawLabels(on, labels, width / size.width, size)
+    })
     inTime()
+    if (staged) return { data, mimeType: 'image/png', ...size, notDrawn: [...staged.notDrawn, ...problems.map(({ id, problem }) => ({ id, problem }))] }
     const followers = itemId === null ? drawn.flatMap((one) => (one.placedWith ? [one.id] : [])) : []
     /** The references the Assembly drew, which begin off: a picture the app takes for itself has none. */
     const references = itemId === null ? drawn.flatMap((one) => (one.reference && !one.placedWith ? [one.id] : [])) : []

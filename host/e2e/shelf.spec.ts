@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
-import { calls, goToRoom, openFolder, type ToolResult } from './helpers'
+import { calls, goToRoom, openFolder, type ToolResult, closeProject } from './helpers'
 import { exampleToolkitAlone, launch, tempFolder, tempProject } from './launch'
 
 const said = (result: ToolResult): string => result.content.map((one) => one.text ?? '').join('')
@@ -195,7 +195,7 @@ test('a snippet is put, put again and used into items, and the shelf is kept in 
     // The drawer has its own height, and its list scrolls inside it.
     expect(await overlay(page).locator('.shelf-scroll').evaluate((one) => [getComputedStyle(one).overflowY, one.getBoundingClientRect().bottom <= window.innerHeight])).toEqual(['auto', true])
     await overlay(page).getByRole('button', { name: 'Close', exact: true }).click()
-    await page.getByRole('button', { name: 'Close project', exact: true }).click()
+    await closeProject(page)
     await goToRoom(page, 'Shelf')
     const room = page.getByRole('main', { name: 'Shelf' })
     await expect(room.locator('[data-entry]')).toHaveCount(2)

@@ -17,7 +17,7 @@
 import type { ZodRawShape, z } from 'zod'
 import type {
   Alternate, BriefEntry, BuildProblem, BuildRecord, BuildState, CheckBuild, Feature, Frame, ItemInfo, JobEnd, MarkAnchor, Picture,
-  Preview, ProjectRef, Ref, SceneContent, SceneControls, ShelfEntry
+  Preview, ProjectRef, Ref, SceneContent, SceneControls, ShelfEntry, Stage, StageCamera
 } from './common'
 
 export type { ItemInfo, ProjectRef } from './common'
@@ -766,8 +766,29 @@ export interface MainHost {
      * one it does not name with none, and only a 3D view takes any. They are for that picture only: the person's view
      * and its controls are left alone. It draws the main content, never an alternate (`Alternate`). It rejects, in
      * words, where the tool would refuse, and when there is no picture within 15 s.
+     *
+     * With a `stage` (since 1.4) it pictures the Assembly as the stage says (`Stage`): the items it names, moved,
+     * hidden, emphasised and labelled as it asks. `view` is then `assembly`, and `controls` is not given; `ref` and
+     * `camera` are not both given, as ever. A staged look follows none of the person's switches, Explode, selection or
+     * marks and changes none of them. An item that cannot be drawn (not placed, not built, gone) is left out; it
+     * rejects only where nothing in the stage can be drawn. It may be called from an export's `make`, from a job and
+     * from a tool's run.
+     *
+     * `stage` is of the Assembly alone. `camera` and `size` (both since 1.4) are of a 3D view, which is the Assembly or
+     * an item's `scene` view, with a stage or without one; a view that is not one rejects with either. `camera` is
+     * where the view is looked at from, in millimetres in the project's frame, Z up; with none the picture is framed
+     * as the Assembly is at first. `size` is the picture's width and height in pixels, whole numbers from 400 to 2000
+     * each, 1280 by 800 where none is given, and the picture has it exactly. Each is refused, in words, where it is
+     * not so.
+     *
+     * It needs the window to have the project on show, and rejects in words otherwise ("there is no window", "that
+     * project is not on show"). An older MOLDA ignores `stage`, `camera` and `size` in `look` and pictures the view as it
+     * has always, so a toolkit that passes any of them says `^1.4.0` in the `sdk` range of its manifest.
      */
-    look(project: ProjectRef, spec: { view: string; ref?: Ref; controls?: Record<string, Partial<SceneControls>> }): Promise<Picture>
+    look(
+      project: ProjectRef,
+      spec: { view: string; ref?: Ref; controls?: Record<string, Partial<SceneControls>>; stage?: Stage; camera?: StageCamera; size?: { width: number; height: number } }
+    ): Promise<Picture>
     /**
      * Takes the person to a view as the agent's `show` does (saying that the agent is showing it; one who is busy is
      * offered it instead, and the call resolves either way), with these controls set in the window, as `look` reads

@@ -3,7 +3,7 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { type ElectronApplication, expect, test } from '@playwright/test'
-import { holds, newSession, screen, turn } from './helpers'
+import { holds, newSession, screen, turn, barName, closeProject } from './helpers'
 import { launch, tempFolder, tempProject } from './launch'
 
 const FIXTURE = resolve(__dirname, '../test/fixtures/toolkits/reader')
@@ -96,16 +96,15 @@ test('a quit or a close that would lose a long build asks first: a no keeps it b
   const { dir, toolkits } = slowProject()
   const { app, page } = await launch({ project: dir, env: { MOLDA_TOOLKITS: toolkits } })
   const status = page.locator('[data-region="status"]')
-  const closeProject = page.getByRole('button', { name: 'Close project' })
   const QUIT = 'solve is still building (solving, 50%). Quit and lose it?'
   const CLOSE = 'solve is still building (solving, 50%). Close and lose it?'
   await expect(status).toContainText('solving (50%)')
 
   // The test hook says no: the project stays open, and MOLDA with it, and the build runs on.
   await answerLeaving(app, false)
-  await closeProject.click()
+  await closeProject(page)
   await expect.poll(() => leavingAsked(app)).toEqual([CLOSE])
-  await expect(closeProject).toBeVisible()
+  await expect(barName(page)).toBeVisible()
   await quitAsAPerson(app)
   await expect.poll(() => leavingAsked(app)).toEqual([CLOSE, QUIT])
   await expect(status).toContainText('Building solve #1')
@@ -122,7 +121,7 @@ test('a quit or a close that would lose a long build asks first: a no keeps it b
   await expect(status).toContainText('solving (50%)')
 
   // "Close" closes the project, and the build is lost with no record.
-  await closeProject.click()
+  await closeProject(page)
   const closing = page.getByRole('alertdialog', { name: CLOSE })
   await closing.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.getByRole('main', { name: 'Projects' })).toBeVisible()

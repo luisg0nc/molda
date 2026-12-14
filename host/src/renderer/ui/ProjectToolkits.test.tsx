@@ -112,3 +112,26 @@ test('each switch has the toolkit’s small logo before its name, or its initial
   expect(rows[0]).toContain('width="16"')
   expect(rows[1]).toMatch(/<span class="toolkit-logo toolkit-logo-neutral" data-initial="G" [^>]*><\/span><span>gone<\/span>/)
 })
+
+describe('the list in the project’s panel, which says in words how each stands', () => {
+  const alpha = { id: 'alpha', name: 'Alpha', on: true, state: 'ready', light: 'ok' } as const
+  const beta = { id: 'beta', name: 'Beta', on: true, state: 'ready', light: 'warn' } as const
+  const gamma = { id: 'gamma', name: 'Gamma', on: false, state: 'did not load', light: 'fail' } as const
+
+  test('has each light’s words beside it, for the eye alone, and counts those switched on at its head', () => {
+    const html = draw({ toolkits: [alpha, beta, gamma], said: true })
+    expect(html).toContain('<h2>Toolkits <small>2 switched on</small></h2>')
+    expect([...html.matchAll(/<span class="project-toolkit-said" data-light="(\w+)" aria-hidden="true">([^<]*)<\/span>/g)].map((m) => [m[1], m[2]])).toEqual([
+      ['ok', 'ready'],
+      ['warn', 'ready, an optional check failed'],
+      ['fail', 'did not load']
+    ])
+    expect(draw({ toolkits: [gamma], said: true })).toContain('<small>none switched on</small>')
+  })
+
+  test('is the same list without them at the head of the chat', () => {
+    const html = draw({ toolkits: [alpha, gamma] })
+    expect(html).toContain('<h2>Toolkits</h2>')
+    expect(html).not.toContain('project-toolkit-said')
+  })
+})

@@ -65,7 +65,11 @@ export class SceneFeed {
     })
   }
 
-  set(items: ItemState[]): void {
+  /**
+   * The items to draw. Main is asked for each that is ready, unless `again` is false, which asks only for those it has
+   * not been asked of: for items that only stand somewhere else.
+   */
+  set(items: ItemState[], again = true): void {
     this.items = items
     for (const id of [...this.asked.keys()]) {
       if (items.some((item) => item.id === id && item.state === 'ready')) continue
@@ -73,7 +77,7 @@ export class SceneFeed {
       this.answers.delete(id)
     }
     this.send()
-    for (const item of items) if (item.state === 'ready') this.ask(item.id)
+    for (const item of items) if (item.state === 'ready' && (again || !this.asked.has(item.id))) this.ask(item.id)
   }
 
   /**

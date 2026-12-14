@@ -3,8 +3,8 @@
 import { expectTypeOf, test } from 'vitest'
 import type { ZodRawShape } from 'zod'
 import type { Object3D } from 'three'
-import type { BriefEntry, BuildProblem, BuildState, ItemInfo, Mark, MainHost, Picture as RootPicture, ProjectRef, Ref, SceneControls, Vec3 } from './index'
-import { KIT_CLASSES, THEME_TOKENS, type KitClass, type Layer, type LayerContext, type LayerPointer, type LayerRay, type Picture, type SceneToolDef, type SceneToolOffer, type SceneToolState, type ThemeToken,type ToolkitUi, type UiHost, type ViewContext, type ViewDef } from './ui'
+import type { BriefEntry, BuildProblem, BuildState, ItemInfo, Mark, MainHost, Picture as RootPicture, ProjectRef, Ref, SceneControls, Stage, StageCamera, Vec3 } from './index'
+import { KIT_CLASSES, THEME_TOKENS, type KitClass, type Layer, type LayerContext, type LayerPointer, type LayerRay, type Picture, type SceneToolDef, type SceneToolOffer, type SceneToolState, type StagedView, type ThemeToken,type ToolkitUi, type UiHost, type ViewContext, type ViewDef } from './ui'
 
 // Exported, so that the only error on the line is the one the cut makes.
 // @ts-expect-error cut at 1.0
@@ -232,4 +232,15 @@ test("a UI lists the project's items and asks for a new one, which may be refuse
   expectTypeOf<UiHost['items']['create']>().toEqualTypeOf<
     (spec: { kind: string; id?: string; reference?: boolean; input?: Record<string, unknown>; pick?: { key: string; title: string; extensions: string[] } }) => Promise<{ id: string } | null>
   >()
+})
+
+test('a UI may draw the Assembly staged in an element of its own, where the host has it, and moves its camera', () => {
+  expectTypeOf<UiHost['scene']['stage']>().toEqualTypeOf<((el: HTMLElement, stage: Stage, options?: { camera?: StageCamera }) => StagedView) | undefined>()
+  expectTypeOf<StagedView['set']>().toEqualTypeOf<(stage: Stage) => void>()
+  expectTypeOf<StagedView['camera']['get']>().toEqualTypeOf<() => StageCamera>()
+  expectTypeOf<StagedView['camera']['set']>().toEqualTypeOf<(camera: StageCamera) => void>()
+  expectTypeOf<StagedView['camera']['on']>().toEqualTypeOf<(fn: (camera: StageCamera) => void) => () => void>()
+  expectTypeOf<StagedView['dispose']>().toEqualTypeOf<() => void>()
+  const draw = (host: UiHost, el: HTMLElement) => host.scene.stage?.(el, { items: ['box'], moves: { box: [0, 0, 10] } }, { camera: { position: [0, -300, 100], target: [0, 0, 0] } })
+  expectTypeOf(draw).returns.toEqualTypeOf<StagedView | undefined>()
 })

@@ -1,16 +1,17 @@
 // MOLDA's own tools, which the agent has whatever toolkits are loaded.
 
-import type { BuildRecord, Frame, Mark } from '@molda/sdk'
+import type { BuildRecord, Frame, Mark, Stage } from '@molda/sdk'
 import { z, type ZodRawShape } from 'zod'
 import { alternateNames, type AlternateName } from '../../shared/alternates'
 import { APP_TITLE, toolName } from '../../shared/app'
 import { blockedLine, LONGEST_WAIT_S, longRanLine, outcomeWords, problemLines, progressWords, readWords, waitsWords } from '../../shared/builds'
 import type { CompareAnswer, CompareAsk } from '../../shared/compare'
 import type { ItemState, KindInput } from '../../shared/items'
-import { type Camera, DEFAULT_SIZE, leftOut, LOOK_TIMEOUT_MS, type LookRequest, MAX_SIZE, MIN_SIZE, notDrawnLine, notPassedOn, pictureProblem, pictureSize, type StaleDrawn, staleLine, tooSlow } from '../../shared/look'
+import { type Camera, DEFAULT_SIZE, leftOut, LOOK_TIMEOUT_MS, type LookRequest, MAX_SIZE, MIN_SIZE, type NotDrawn, notDrawnLine, notPassedOn, pictureProblem, type PictureSize, pictureSize, type StaleDrawn, staleLine, tooSlow } from '../../shared/look'
 import { markWhere, MAX_NOTE } from '../../shared/marks'
 import type { ProjectInfo } from '../../shared/project'
 import { MAX_REF } from '../../shared/ref'
+import { stagedScene } from '../../shared/stage'
 import { parseView, type ShowAnswer, type ShowRequest } from '../../shared/views'
 import { said, within } from '../../shared/within'
 import type { Builds, UnderWay } from '../builds'
@@ -149,6 +150,10 @@ interface LookInput {
   options?: Record<string, unknown>
   /** The tool's alone: a toolkit's `host.scene.look` pictures the main content. */
   alternate?: string
+  /** A toolkit's (`host.scene.look`): the picture's size, in place of `pictureSize(size)`. The tool gives `size` alone. */
+  box?: PictureSize
+  /** A toolkit's: the Assembly as it stages it, checked by whoever hands it. The tool has none. */
+  stage?: Stage
 }
 
 /** The alternates of the build of an item that is drawn: its newest good one, while that one's folder is there. */
@@ -181,12 +186,13 @@ export type LookDeps = Pick<HostToolDeps, 'look' | 'captureOptions' | 'sessionTo
 export async function picture(
   deps: LookDeps,
   project: ProjectInfo,
-  { view: asked, ref, camera, size: long, options = {}, alternate }: LookInput,
+  { view: asked, ref, camera, size: long, options = {}, alternate, box, stage }: LookInput,
   deadline: number,
   resolved: (view: string) => void,
   controls?: LookRequest['controls']
 ): Promise<Reply> {
-  const given = deps.sessionToolkits?.(project.id)
+  // A staged look is of the items as the window draws them, by `molda.json`'s switches: the chat's start does not limit it.
+  const given = stage ? undefined : deps.sessionToolkits?.(project.id)
   const items = await deps.items.list(project, given)
   const named = items.map((item) => ({ id: item.id, views: item.views.map((one) => one.id) }))
   // An item that is not ready may have no views to name: why it is not ready is what there is to say.
@@ -206,6 +212,7 @@ export async function picture(
   if (alternate !== undefined && ofItem === null) return refused(`${view} is not an item's 3D view: only that draws an alternate.`)
   if (alternate !== undefined && ref !== undefined) return refused('An alternate has no refs: give no ref.')
   if (!is3d && (ref !== undefined || camera !== undefined)) return refused(`${view} is not a 3D view: it takes no ref and no camera.`)
+  if (!is3d && box !== undefined) return refused(`${view} is not a 3D view: it takes no size.`)
   if (!is3d && controls) return refused(`${view} is not a 3D view: it takes no controls.`)
   if (ref !== undefined && camera !== undefined) return refused('Give a ref to frame or a camera, not both.')
   if (camera && camera.position.every((at, i) => at === camera.target[i])) return refused("The camera's position and its target are the same point.")
@@ -226,7 +233,10 @@ export async function picture(
   const checked = await z.strictObject(shape).safeParseAsync(options)
   if (!checked.success) return refused(`The options of ${view} are wrong:\n${z.prettifyError(checked.error)}`)
 
-  const size = pictureSize(long)
+  // Of what the stage can draw, as the items stand: nothing drawn is a refusal, some left out is said.
+  const staged = stage ? stagedScene(items, stage) : null
+  if (stage && staged!.drawn.length === 0) return refused(nothingStaged(staged!.notDrawn))
+  const size = box ?? pictureSize(long)
   let answer: unknown
   try {
     answer = await deps.look({
@@ -237,6 +247,7 @@ export async function picture(
       size,
       options: checked.data,
       ...(controls ? { controls } : {}),
+      ...(stage ? { stage } : {}),
       ...(alternate === undefined ? {} : { alternate }),
       timeoutMs: Math.max(deadline - Date.now(), 0)
     })
@@ -247,6 +258,14 @@ export async function picture(
   const { picture: taken, notDrawn, followers, hidden, references, looking, exploded } = (answer ?? {}) as { picture?: unknown; notDrawn?: unknown; followers?: unknown; hidden?: unknown; references?: unknown; looking?: unknown; exploded?: unknown }
   const problem = pictureProblem(taken, size)
   if (problem !== null) return refused(notPassedOn(view, problem))
+  if (staged) {
+    // What the window could not draw, with what the host left out first.
+    const all = [...staged.notDrawn, ...(Array.isArray(notDrawn) ? (notDrawn as NotDrawn[]).filter((one) => !staged.notDrawn.some((own) => own.id === one?.id)) : [])]
+    if (staged.drawn.every((one) => leftOut(all).has(one.id))) return refused(nothingStaged(all))
+    const reply = text([`assembly, staged, ${size.width}x${size.height}.`, notDrawnLine(all)].filter(Boolean).join('\n'))
+    reply.content.push({ type: 'image', data: Buffer.from((taken as { data: Uint8Array }).data).toString('base64'), mimeType: 'image/png' })
+    return reply
+  }
   const left = view === 'assembly' ? notDrawnLine(notDrawn) : ''
   const out = leftOut(view === 'assembly' ? notDrawn : [])
   // Of those that stand on another, the Assembly draws what the person has switched on there, which only the window knows.
@@ -276,6 +295,10 @@ export async function picture(
   reply.content.push({ type: 'image', data: Buffer.from(data).toString('base64'), mimeType: 'image/png' })
   return reply
 }
+
+/** Why a stage draws nothing, in a sentence, with the items it named that were left out. */
+const nothingStaged = (notDrawn: NotDrawn[]): string =>
+  notDrawn.length === 0 ? 'The stage names no item.' : `Nothing in the stage can be drawn. ${notDrawnLine(notDrawn)}`
 
 /** What the Assembly's picture says when the person has it exploded. */
 const EXPLODED_LINE =
