@@ -696,6 +696,15 @@ describe('a kind that draws nothing', () => {
     expect(await listedAs('sum')).toMatchObject({ views: [{ id: 'text', name: 'Text' }], drawsNothing: true, frame: null, placedWith: null })
   })
 
+  test('has no frame to a toolkit that asks for it, whatever molda.json still says of one', async () => {
+    kinds.get('kit')!.set('bare', { kind: 'bare', name: 'Bare thing', create: () => ({ 'bare.md': '' }) })
+    await make('sum')
+    await make('lid', { kind: 'bare' })
+    await book!.change((file) => ({ ...file, items: file.items.map((one) => ({ ...one, frame })) }))
+    expect(items.frame(project, 'sum')).toBeNull()
+    expect(items.frame(project, 'lid')).toEqual(frame)
+  })
+
   test('an item of any other kind says nothing of it, and keeps its 3D view', async () => {
     note({ build: async () => ({ ok: true, verdict: 'x' }), sources: ['*.md'], create: () => ({ 'note.md': '' }) })
     await make('sum')
@@ -1061,6 +1070,21 @@ test('onChange is told when a change is made, and when someone says so, until it
   off()
   items.changed()
   expect(told).toBe(3)
+})
+
+test('onShown is told when what the window shows of the items may be another, and the list is not changed', () => {
+  let told = 0
+  let listed = 0
+  const off = items.onShown(() => void (told += 1))
+  items.onChange(() => void (listed += 1))
+  items.shown()
+  expect(told).toBe(1)
+  expect(listed).toBe(0)
+  items.changed()
+  expect(told).toBe(1)
+  off()
+  items.shown()
+  expect(told).toBe(1)
 })
 
 describe('builders', () => {

@@ -168,6 +168,7 @@ const MOST_FOLDERS_PASSED = 1000
  */
 export class Items {
   private readonly listeners = new Set<() => void>()
+  private readonly shownListeners = new Set<() => void>()
   /** One create at a time, so that two never share a folder. */
   private turn: Promise<unknown> = Promise.resolve()
 
@@ -336,7 +337,10 @@ export class Items {
 
   /** Where an item stands (`standingFrame`), as a copy; null for one that is not placed, or not there. */
   frame(project: ProjectInfo, id: string): Frame | null {
-    this.bookOf(project)
+    const file = this.bookOf(project).get()
+    const entry = file.items.find((item) => item.id === id)
+    // A kind that draws nothing has no place, whatever `molda.json` still says of one.
+    if (entry && this.drawsNothing(entry)) return null
     return standingFrame(this, project.id, id)
   }
 
@@ -483,6 +487,26 @@ export class Items {
   onChange(fn: () => void): () => void {
     this.listeners.add(fn)
     return () => void this.listeners.delete(fn)
+  }
+
+  /**
+   * Told when what the window shows of the items may be another though the list and how an item stands are not (a
+   * card's line): the window lists them again, and nothing else follows.
+   */
+  onShown(fn: () => void): () => void {
+    this.shownListeners.add(fn)
+    return () => void this.shownListeners.delete(fn)
+  }
+
+  /** What the window shows of the items may be another, and the list is not. */
+  shown(): void {
+    for (const listener of this.shownListeners) {
+      try {
+        listener()
+      } catch (e) {
+        console.error(e)
+      }
+    }
   }
 
   /** The list may be another: `molda.json` or the toolkits have changed. */
