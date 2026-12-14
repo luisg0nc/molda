@@ -6,7 +6,7 @@ import { type FocusEvent, type KeyboardEvent, type PointerEvent, type RefObject,
 import { pressed, which } from '../../state/keys'
 import { isMac } from '../../state/platform'
 import type { Point, Rect } from './geometry'
-import { fitZoom, hold, pan, PAN_STEP, place, reveal, type Size, type View, ZOOM_STEP, zoomAt } from './view'
+import { fitZoom, hold, pan, PAN_STEP, place, reveal, type Size, type View, ZOOM_STEP, zoomAt, zoomedElsewhere } from './view'
 
 /** How much one unit of a scroll with Ctrl, which a pinch on a touchpad comes as, zooms; and the most one event does. */
 const PINCH = 0.0032
@@ -74,6 +74,21 @@ export function useSurface({ board, view, setView, bounds, head, kept, onZoom }:
     now.current.view = next
     setView(next)
   }, [room, bounds.x, bounds.y, bounds.width, bounds.height, head?.x, head?.y, kept])
+
+  // Set from outside the board, about the middle of what is on show.
+  const keptBefore = useRef(kept)
+  useLayoutEffect(() => {
+    const was = keptBefore.current
+    keptBefore.current = kept
+    const held = now.current.view
+    if (!room || !held) return
+    const to = zoomedElsewhere(was, kept, held.zoom)
+    if (to === null) return
+    const next = zoomAt(held, to, { x: room.width / 2, y: room.height / 2 }, bounds, room)
+    now.current.view = next
+    setView(next)
+    setFitted(false)
+  }, [kept])
 
   /** Makes the person's own change of the view, from what it is now. */
   const change = (how: (view: View, bounds: Rect, room: Size) => View, fit = false): void => {

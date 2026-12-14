@@ -95,3 +95,12 @@ export function pitchAt(zoom: number): number {
   while (pitch < GRID / 2) pitch *= 2
   return pitch
 }
+
+/**
+ * The zoom a board on show has to take because the one kept for its project was set elsewhere, as by the project's
+ * panel; null where nothing is to be done. `was` and `kept` are the kept one before and now, `shown` the board's. The
+ * board's own changes are on show as they are kept, and the first read (`was` undefined) places a board that nobody
+ * has moved, and leaves one that somebody has.
+ */
+export const zoomedElsewhere = (was: number | undefined, kept: number | undefined, shown: number): number | null =>
+  was === undefined || kept === undefined || kept === was || kept === shown ? null : kept
