@@ -11,7 +11,16 @@ import { buildActions } from '../../state/builds'
 import { itemActions, itemsStore } from '../../state/items'
 import { selectionActions, selectionStore } from '../../state/selection'
 import { actions } from '../../state/store'
+import { StagedScene } from '../../scene/staged'
+import { registerStaged } from '../../state/testHooks'
 import { makeUiHost } from '../uiHost'
+
+// The reports of the views made, as the specs read them.
+const registered: Array<Parameters<typeof registerStaged>[0]> = []
+vi.mock('../../state/testHooks', async (original) => {
+  const real = await original<typeof import('../../state/testHooks')>()
+  return { ...real, registerStaged: (view: Parameters<typeof registerStaged>[0]) => (registered.push(view), real.registerStaged(view)) }
+})
 
 const project = { id: 'p1', dir: '/projects/lamp', name: 'lamp' }
 const toolkit: ToolkitState = {
@@ -27,6 +36,7 @@ const make = () => makeUiHost(toolkit, () => {})
 const here = (): HTMLElement => new FakeElement().asElement
 
 beforeEach(() => {
+  registered.length = 0
   actions.reset()
   itemActions.reset()
   buildActions.reset()
@@ -123,12 +133,31 @@ describe('host.scene.stage in a toolkit’s UI', () => {
     off()
     view.camera.set({ position: [0, -500, 100], target: [0, 0, 0] })
     expect(heard).toHaveLength(1)
-    // An item leaves the project: nothing throws, and the view goes on.
+    // An item leaves the project: nothing throws, the view says it is gone, and the view goes on.
+    expect(registered.at(-1)!.report().notDrawn).toEqual([])
     expect(() => itemsStore.setState({ list: [item('ideas', 60)] })).not.toThrow()
+    expect(registered.at(-1)!.report().notDrawn).toEqual([{ id: 'todo', problem: 'gone' }])
     expect(() => view.set(stage({ items: ['ideas'] }))).not.toThrow()
     // And one that was named and is gone is a stage that is refused as it is given.
     expect(() => view.set(stage({ items: ['todo'] }))).toThrow('scene.stage: stage.items[0] is no item of the project')
     view.dispose()
+  })
+
+  test('is told of the items when the list is another, and not when something else of the items changes', () => {
+    const told = vi.spyOn(StagedScene.prototype, 'items')
+    const { host } = make()
+    const view = host.scene.stage!(here(), stage())
+    expect(told).toHaveBeenCalledTimes(1)
+    // The form making an item, or its problem, is no change of the list.
+    itemsStore.setState({ making: true })
+    itemsStore.setState({ problem: 'It could not be made.' })
+    expect(told).toHaveBeenCalledTimes(1)
+    itemsStore.setState({ list: [item('todo'), item('ideas', 90)] })
+    expect(told).toHaveBeenCalledTimes(2)
+    view.dispose()
+    itemsStore.setState({ list: [] })
+    expect(told).toHaveBeenCalledTimes(2)
+    told.mockRestore()
   })
 
   test('changes none of the person’s own: the switches, the explode, the controls and the selection read the same', () => {

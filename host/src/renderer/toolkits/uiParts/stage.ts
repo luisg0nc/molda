@@ -36,7 +36,8 @@ export function stagePart(part: UiPartContext): NonNullable<UiHost['scene']['sta
     if (live.size >= MOST_STAGED_VIEWS) throw new Error(`scene.stage: a toolkit has at most ${MOST_STAGED_VIEWS} staged views at once`)
 
     const scene = new StagedScene(el, project, first, camera)
-    scene.items(projectItems())
+    let seen = itemsStore.getState().list
+    scene.items(seen ?? [])
     let disposed = false
     const offs: Array<() => void> = []
     /** Lets go of everything, once, whoever asks. */
@@ -53,7 +54,12 @@ export function stagePart(part: UiPartContext): NonNullable<UiHost['scene']['sta
     offs.push(
       released,
       registerStaged({ toolkit: part.toolkit.id, report: () => scene.report() }),
-      itemsStore.subscribe(({ list }) => scene.items(list ?? [])),
+      // Each setState of the store calls this, the form's too: the view is told of a list that is another one alone.
+      itemsStore.subscribe(({ list }) => {
+        if (list === seen) return
+        seen = list
+        scene.items(list ?? [])
+      }),
       // A view of a project that is no longer open has nothing to draw.
       store.subscribe((state) => {
         if (state.project?.id !== project.id) finish()
