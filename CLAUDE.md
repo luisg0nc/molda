@@ -647,13 +647,17 @@ newest good ones as they change, a side of Compare its side's, a picture's the n
   root daemon cannot enter (`containerCopy.ts`, `APPDIR`), the open project ro, its `.molda/<id>/` rw, its cache rw with the container's `HOME` in
   `_home`, the previews' working folder rw, the shelf ro, then `reads` ro and `writes` rw). `python` gives
   `/opt/venv/bin/python -m`, `environment()` is the image (`image inspect`: here for this platform, and its label
-  `me.luisg.molda.lock` the SHA-256 of the project's `uv.lock`), and `sync` is the one pull, after which
+  `me.luisg.molda.lock` the SHA-256 of the project's `uv.lock`; before any call has named the project, of any `uv.lock`
+  in the toolkit's folder or up to three folders below it (2000 entries at most), since a toolkit's first check asks before
+  that; an inspect that fails or is slow says that the runtime could not be asked, and a start then runs nothing), and `sync` is the one pull, after which
   `<envs>/<id>/molda-container.json` names the project. `dispose` kills by name in place of the SIGKILL, `killAll` fires
   a kill by name for each, a project's close ends the containers that mount it (`projectClosed`) and an open those that
   mount none or another (`projectOpened`); both answer whose they ended, and those toolkits are checked again
   (`ReadinessBook.runAgain`), since an open can end the probe of a check under way and leave it failed. The shelf's
   folder is made before it is mounted, and a start where any
-  `engineIn` is set removes the containers of another run's label (`sweep`, 10 s). A build's record line says `where`
+  `engineIn` is set removes the containers of another run's label (`sweep`, 10 s). What the runtime adds around the
+  error of a run it refused is left out of a contained engine's `stderrTail()` (`withoutRuntimeHint`), since a toolkit
+  quotes its last line. A build's record line says `where`
   (`native` or `container:<12 hex>`), and its row says "in a container" where it differs from the newest good build.
   A container is no sandbox, and the docs say so.
 - `host.provide` is taken before `activate` returns, and `host.use` answers only for a toolkit in `dependsOn`.
@@ -926,7 +930,22 @@ project has opened. A project made by "What are you making?" is not.
   heard by its layer alone, and each ends with one `up` or `cancel`.
 - Scene controls (`SceneControls`: a clip plane, node offsets, hidden refs) change what is drawn and nothing else. Their
   rules are `shared/controls.ts`; `main/sceneViews.ts` is `host.scene.look` and `show`. A `show` is heard only while a
-  tool of that toolkit runs.
+  tool of that toolkit runs. `look` also takes a `stage`, a `camera` and a `size` (SDK 1.4, below), and is called from an
+  export's `make`, a job and a tool's run alike.
+- **A staged Assembly** (SDK 1.4, `Stage`): the Assembly as a toolkit stages it, which the toolkit asks for as plain
+  JSON, a `stage` of items, moves, hidden refs, emphasis and labels, and never as a three.js object. Its rules and
+  limits are `shared/stage.ts` (`stagedScene` works out what is drawn; 200 items, 500 refs for each of `hidden`,
+  `moves` and `emphasis`, 50 labels of 60 characters), the window's scene `renderer/scene/staged.ts`, and a toolkit's
+  view of it `renderer/toolkits/uiParts/stage.ts` (`host.scene.stage`), at most 4 live at once for a toolkit (one more
+  throws). A view is a second `Scene` with its own canvas in the toolkit's element; a `look` with a stage draws the
+  same into a picture (`renderer/scene/picture.ts`, `view` `assembly`, no `controls`, `size` 400 to 2000). It reads and
+  writes none of the person's state: not `assemblySwitches`, `assemblyExplode`, the selection, the marks or
+  `sceneControls`; it has no legends, picks nothing and has no scene tools. Moves are millimetres in the project's frame,
+  a ref's turned into the item's frame, and what is placed with an item moves with it. Only the items named are drawn
+  (the newest good build of each); one not placed, gone, not ready or of a kind that draws nothing is said as not drawn, and a
+  look rejects only where nothing can be drawn. An older host ignores `stage`, `camera` and `size` in `look`, so a toolkit that passes any
+  of them says `^1.4.0`; `host.scene.stage` is found by its presence. `e2e/staged.spec.ts` holds it, with the example's `stage`
+  view and `staged` export.
 - A ref below an item that its kind's `lasting` doesn't keep is of one build, which the host notes beside it: in the
   selection, a mark's anchor and a requirement's check (`main/carry.ts`). For a pick in the window (the selection and a
   pin) that is the build the window says it drew; an older one than the newest good is carried at once, and the

@@ -1,7 +1,7 @@
 // A picture of a 3D view, with no WebGL, as in a test: what the scene off the screen draws and from where. The reading
 // of its pixels, which needs WebGL, is left to the e2e spec.
 
-import { type Legend, type Mark, ORIGIN } from '@molda/sdk'
+import { type Legend, type Mark, ORIGIN, type Stage } from '@molda/sdk'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ContentAnswer } from '../../shared/bridge'
 import type { ItemState } from '../../shared/items'
@@ -13,7 +13,7 @@ import { alternates } from '../state/alternates'
 import { pngOf } from '../../test/png'
 import { buildActions, buildsStore } from '../state/builds'
 import { markActions, marksStore } from '../state/marks'
-import { selectionStore } from '../state/selection'
+import { selectionActions, selectionStore } from '../state/selection'
 import { actions } from '../state/store'
 import { uiViews } from '../toolkits/views'
 import { parseGlb } from './content'
@@ -21,7 +21,7 @@ import { sceneControls } from './controls'
 import { assemblyExplode } from '../state/assemblyExplode'
 import { assemblySwitches } from '../state/assemblySwitches'
 import { uiLayers } from './layers'
-import { drawLegends, type Pen, type PictureDeps, scenePicture } from './picture'
+import { drawLabels, drawLegends, type Pen, type PictureDeps, scenePicture } from './picture'
 import { FOV, type Scene } from './Scene'
 
 const refs: RefMap = { format: 1, nodes: { body: 'body', title: 'title' }, ranges: [] }
@@ -528,5 +528,212 @@ describe('a picture of a 3D view', () => {
 
   test('says why where this computer gives no WebGL', async () => {
     await expect(scenePicture(request(), items, new AbortController().signal, { load: async () => parseGlb(glb()) })).rejects.toThrow('WebGL')
+  })
+})
+
+describe('a staged picture of the Assembly', () => {
+  const list = [
+    item('todo'),
+    item('ideas', 60),
+    item('loose', 0, { frame: null }),
+    item('s1', 20, { placedWith: 'todo' }),
+    item('rig', 80, { reference: true }),
+    item('gone', 0, { state: 'folder-missing', problem: 'The folder gone is not there.' })
+  ]
+  const staged = (stage: Stage, over: Partial<LookRequest> = {}): LookRequest => request({ stage, ...over })
+  /** Takes it, reading what the scene drew where there would be pixels. */
+  async function taken(asked: LookRequest, look: (scene: Scene) => void = () => {}, pen?: Pen) {
+    return scenePicture(asked, list, new AbortController().signal, {
+      load: async () => parseGlb(glb()),
+      read: async (scene, size, over) => (look(scene), pen && over(pen, size.width, size.height), PNG)
+    })
+  }
+
+  test('draws only the items of the stage, at the frames the stage puts them at', async () => {
+    const picture = await taken(staged({ items: ['ideas', 'todo', 's1'], moves: { ideas: [0, 10, 0], todo: [0, 0, 5] } }), (scene) => {
+      expect(scene.status().drawn).toEqual(['ideas', 'todo', 's1'])
+      // A move is the item's and goes to what stands on it.
+      expect(scene.framesDrawn()).toEqual({ ideas: [60, 10, 0], todo: [0, 0, 5], s1: [20, 0, 5] })
+    })
+    expect(picture.notDrawn).toEqual([])
+  })
+
+  test('draws a reference it names, with no switch of the Assembly read', async () => {
+    await taken(staged({ items: ['rig'] }), (scene) => expect(scene.status().drawn).toEqual(['rig']))
+  })
+
+  test('hides the refs it hides and highlights its emphasis alone', async () => {
+    selectionStore.setState({ selection: { refs: ['ideas/body'], from: 'person' } })
+    await taken(staged({ items: ['todo', 'ideas'], hidden: ['todo/title'], emphasis: ['ideas/title'] }), (scene) => {
+      expect(scene.draws('todo/title')).toBe(false)
+      expect(scene.draws('todo/body')).toBe(true)
+      expect(scene.highlighted()).toEqual(['ideas/title'])
+    })
+  })
+
+  test("hands its layers the stage's controls, with a ref's move turned into the item's frame", async () => {
+    const read = new Map<string, () => unknown>()
+    uiLayers.reset()
+    uiLayers.add('example', 'note', (_layer, { item, controls }) => (read.set(item.id, controls.get), () => {}))
+    sceneControls.set('p1', 'todo', { hidden: ['todo/body'] })
+    await taken(staged({ items: ['todo', 'ideas'], hidden: ['ideas/body'], moves: { 'todo/title': [0, 0, 5] } }), () => {
+      expect(read.get('todo')!()).toEqual({ clip: null, offsets: { 'todo/title': [0, 0, 5] }, hidden: [] })
+      expect(read.get('ideas')!()).toEqual({ clip: null, offsets: {}, hidden: ['ideas/body'] })
+    })
+  })
+
+  test("reads none of the person's switches, Explode, selection, marks or controls, and changes none", async () => {
+    selectionStore.setState({ selection: { refs: ['todo/title'], from: 'agent' } })
+    marksStore.setState({ list: [{ id: '1', item: 'todo', kind: 'pin', note: '', status: 'sent', by: 'agent', madeAt: '', anchor: { in: 'scene', ref: null, point: [1, 2, 3] } }] })
+    assemblyExplode.set('p1', { on: true, amount: 1 })
+    assemblySwitches.set('p1', 'ideas', false)
+    assemblySwitches.set('p1', 's1', true)
+    sceneControls.set('p1', 'todo', { hidden: ['todo/body'] })
+    const kept = {
+      explode: assemblyExplode.of('p1'),
+      switches: [...assemblySwitches.of('p1')],
+      selection: selectionActions.get(),
+      marks: markActions.all(),
+      controls: sceneControls.of('p1')
+    }
+    const picture = await taken(staged({ items: ['todo', 'ideas'] }), (scene) => {
+      expect(scene.framesDrawn()).toEqual({ todo: [0, 0, 0], ideas: [60, 0, 0] })
+      expect(scene.highlighted()).toEqual([])
+      expect(scene.pins()).toEqual([])
+      expect(scene.draws('todo/body')).toBe(true)
+    })
+    expect(picture).toEqual({ data: PNG, mimeType: 'image/png', width: 1000, height: 625, notDrawn: [] })
+    expect({
+      explode: assemblyExplode.of('p1'),
+      switches: [...assemblySwitches.of('p1')],
+      selection: selectionActions.get(),
+      marks: markActions.all(),
+      controls: sceneControls.of('p1')
+    }).toEqual(kept)
+  })
+
+  test('says which items it left out, and why, in the order named', async () => {
+    const picture = await taken(staged({ items: ['loose', 'todo', 'gone'] }), (scene) => expect(scene.status().drawn).toEqual(['todo']))
+    expect(picture.notDrawn).toEqual([
+      { id: 'loose', problem: 'not placed' },
+      { id: 'gone', problem: 'The folder gone is not there.' }
+    ])
+  })
+
+  test("adds those the scene could not read to those the stage left out", async () => {
+    content = async (id) => (id === 'ideas' ? { ok: false, problem: 'it is too large.' } : { ok: true, glb: id, refs, version: '1' })
+    const picture = await taken(staged({ items: ['loose', 'todo', 'ideas'] }))
+    expect(picture.notDrawn).toEqual([
+      { id: 'loose', problem: 'not placed' },
+      { id: 'ideas', problem: 'it is too large' }
+    ])
+  })
+
+  test('is refused, in its own words, where nothing in it can be drawn', async () => {
+    await expect(taken(staged({ items: ['loose', 'gone'] }))).rejects.toThrow(new Error('assembly cannot be pictured: nothing in its stage can be drawn.'))
+    await expect(taken(staged({ items: [] }))).rejects.toThrow(new Error('assembly cannot be pictured: nothing in its stage can be drawn.'))
+    content = async () => ({ ok: false, problem: 'the .glb is not a glTF binary' })
+    await expect(taken(staged({ items: ['todo'] }))).rejects.toThrow(new Error('assembly cannot be pictured: nothing in its stage can be drawn.'))
+  })
+
+  test('answers none of what an Assembly of the person says: followers, hidden, references, exploded', async () => {
+    assemblyExplode.set('p1', { on: true, amount: 1 })
+    assemblySwitches.set('p1', 'todo', false)
+    const picture = await taken(staged({ items: ['todo', 's1', 'rig'] }))
+    for (const key of ['followers', 'hidden', 'references', 'exploded', 'looking']) expect(picture).not.toHaveProperty(key)
+  })
+
+  test('is of the size asked, and looks from the camera asked, with the field of view of every scene', async () => {
+    await taken(staged({ items: ['todo', 'ideas'] }, { size: { width: 800, height: 500 }, camera: { position: [0, -300, 100], target: [10, 20, 0] } }), (scene) =>
+      expect(scene.camera()).toEqual({ position: [0, -300, 100], target: [10, 20, 0], fov: FOV })
+    )
+  })
+
+  test('is framed on what it draws where it has no camera, as an unstaged picture is', async () => {
+    let unstaged = 0
+    await taken(request(), (scene) => (unstaged = scene.camera().target[0]!))
+    await taken(staged({ items: ['todo', 'ideas'] }), (scene) => {
+      expect(scene.camera().target[0]).toBeCloseTo(unstaged)
+      expect(scene.camera().target[0]).toBeCloseTo(30)
+    })
+    // What is not in the stage is not framed: the middle of the one drawn.
+    await taken(staged({ items: ['ideas'] }), (scene) => expect(scene.camera().target[0]).toBeCloseTo(60))
+  })
+
+  test('frames a ref, when it is asked to', async () => {
+    await taken(staged({ items: ['todo', 'ideas'] }, { ref: 'ideas/title' }), (scene) => {
+      const at = scene.screenPoint('ideas/title')!
+      expect(at.x).toBeCloseTo(500, 0)
+    })
+  })
+
+  describe('and labels', () => {
+    test('paints the text of each label of a ref that is drawn, and of none that is not', async () => {
+      const pen = recorder()
+      await taken(
+        staged({
+          items: ['todo', 'ideas', 'loose'],
+          hidden: ['ideas/title', 'ideas/body'],
+          labels: [{ ref: 'todo/title', text: 'Lid' }, { ref: 'ideas', text: 'Hidden whole' }, { ref: 'loose', text: 'Not placed' }, { ref: 's1', text: 'Not in it' }]
+        }),
+        () => {},
+        pen
+      )
+      expect(pen.words()).toEqual(['Lid'])
+    })
+
+    test('paints a label on a ref the item names none of, over the item', async () => {
+      const pen = recorder()
+      await taken(staged({ items: ['todo'], labels: [{ ref: 'todo/unnamed', text: 'X' }] }), () => {}, pen)
+      expect(pen.words()).toEqual(['X'])
+    })
+
+    test('paints none into an unstaged picture', async () => {
+      const pen = recorder()
+      await taken(request(), () => {}, pen)
+      expect(pen.words()).toEqual([])
+    })
+
+    test("paints at the picture's scale", async () => {
+      const pen = recorder()
+      await scenePicture(staged({ items: ['todo'], labels: [{ ref: 'todo', text: 'Lid' }] }), list, new AbortController().signal, {
+        load: async () => parseGlb(glb()),
+        read: async (_scene, _size, over) => (over(pen, 2000, 1250), PNG)
+      })
+      expect(pen.scales).toEqual([2])
+    })
+  })
+})
+
+describe('labels over a picture', () => {
+  test('are a card in the raised colour with the ink on it, centred on the point', () => {
+    const pen = recorder()
+    drawLabels(pen, [{ text: 'Lid', x: 300, y: 200 }], 1, { width: 1000, height: 625 })
+    expect(pen.words()).toEqual(['Lid'])
+    const [card] = pen.fills
+    expect(card!.x + card!.w / 2).toBeCloseTo(300)
+    expect(card!.y + card!.h / 2).toBeCloseTo(200)
+    // The card is the raised colour, and the words are written in the ink.
+    expect(card!.style).toBe('#F8F9F9')
+    expect(pen.fillStyle).toBe('#1E2427')
+  })
+
+  test('are kept inside the picture, whatever the point', () => {
+    const pen = recorder()
+    const view = { width: 1000, height: 625 }
+    drawLabels(pen, [{ text: 'Left', x: -40, y: -40 }, { text: 'Right and further down', x: 5000, y: 5000 }], 2, view)
+    expect(pen.scales).toEqual([2])
+    for (const { x, y, w, h } of pen.fills) {
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(y).toBeGreaterThanOrEqual(0)
+      expect(x + w).toBeLessThanOrEqual(view.width)
+      expect(y + h).toBeLessThanOrEqual(view.height)
+    }
+  })
+
+  test('paint nothing when there are none', () => {
+    const pen = recorder()
+    drawLabels(pen, [], 1, { width: 1000, height: 625 })
+    expect(pen.fills).toEqual([])
   })
 })

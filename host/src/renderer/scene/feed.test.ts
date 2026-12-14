@@ -44,6 +44,20 @@ describe('what a scene is fed', () => {
     expect(last()).toEqual([['todo', '1', undefined], ['box', null, 'the .glb is not a glTF binary']])
   })
 
+  test('with `again` false, an item that only stands somewhere else is not asked for again, and a new one is', async () => {
+    const { one, asked, tick, last } = feed()
+    one.set([item('todo')])
+    asked[0].answer(content('1'))
+    await tick()
+    const moved = { position: [5, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number] }
+    one.set([item('todo', { frame: moved }), item('box')], false)
+    // Only the new one was asked for, and the first one is drawn with the answer it has.
+    expect(asked.map(({ id }) => id)).toEqual(['todo', 'box'])
+    expect(last()).toEqual([['todo', '1', undefined], ['box', null, undefined]])
+    one.set([item('todo', { frame: moved }), item('box')])
+    expect(asked.map(({ id }) => id)).toEqual(['todo', 'box', 'todo', 'box'])
+  })
+
   test('draws an item that is not placed at the origin, as its own page does', () => {
     const { one, pushed } = feed()
     one.set([item('lid', { frame: null })])

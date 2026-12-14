@@ -136,3 +136,22 @@ test('an engine in a container: chosen in the room, its image got there, built i
     await again.app.close()
   }
 })
+
+// A toolkit's check asks about its image before anything has named its Python project: the image from before, in a new
+// profile, is not out of date.
+test('an image that is here from before is found current in a new profile, with nothing pulled', async () => {
+  const { book, env } = setUp()
+  const seeded = read(book)
+  seeded.images = seeded.registry
+  writeFileSync(book, JSON.stringify(seeded))
+  const { app, page } = await launch({ env })
+  try {
+    await goToRoom(page, 'Toolkits')
+    await row(page).getByRole('radio', { name: 'In a container' }).click()
+    await expect(row(page).locator('.toolkit-status')).toHaveText('Ready')
+    await expect(row(page).locator('.toolkit-checks > li .toolkit-check-label')).toContainText(["✓ The engine's image is here"])
+    expect(read(book).calls.filter((call) => call[0] === 'pull')).toEqual([])
+  } finally {
+    await app.close()
+  }
+})

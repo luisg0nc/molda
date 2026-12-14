@@ -1,7 +1,9 @@
 // Only under test (`?test=1`, which main sets under MOLDA_TEST=1): what the e2e specs read, and the ways to open a
 // folder and to add a toolkit that need no dialog.
 
+import type { StageCamera, Vec3 } from '@molda/sdk'
 import { APP } from '../../shared/app'
+import type { NotDrawn } from '../../shared/look'
 import type { SceneStatus } from '../scene/content'
 import type { Scene } from '../scene/Scene'
 import { pacedFrames } from './pacedFrames'
@@ -11,8 +13,44 @@ import { toolkitActions } from './toolkits'
 import { underTest } from './underTest'
 
 /** What a scene draws, as the specs read it. */
-export type SceneReport = SceneStatus & { problem: string | null; layers: Record<string, number>; highlighted: string[]; pins: number; covered: string[]; faded: Record<string, number>; alternates: string[] }
-export type PicturedScene = SceneReport & { view: string }
+export type SceneReport = SceneStatus & {
+  problem: string | null
+  layers: Record<string, number>
+  highlighted: string[]
+  pins: number
+  covered: string[]
+  faded: Record<string, number>
+  alternates: string[]
+  /** Where each item drawn stands: the position of its frame. */
+  frames: Record<string, Vec3>
+}
+/** A picture of a stage says so, and the texts of the labels it painted. */
+export type PicturedScene = SceneReport & { view: string; staged?: true; labels?: string[] }
+
+/** What a staged view of a toolkit's draws, as the specs read it. */
+export interface StagedReport {
+  toolkit: string
+  /** The items drawn, and where each stands. */
+  drawn: string[]
+  frames: Record<string, Vec3>
+  /** The refs hidden, by item drawn. */
+  hidden: Record<string, string[]>
+  highlighted: string[]
+  /** Each label of the stage whose item is drawn, and whether the view has it over a point now. */
+  labels: Array<{ ref: string; text: string; shown: boolean }>
+  notDrawn: NotDrawn[]
+  camera: StageCamera
+  problem: string | null
+}
+
+/** The staged views a toolkit's UI has made and has not let go of. */
+const stagedViews = new Set<{ toolkit: string; report(): Omit<StagedReport, 'toolkit'> }>()
+
+/** A staged view that is alive from now on. Returns what says it is no more. */
+export function registerStaged(view: { toolkit: string; report(): Omit<StagedReport, 'toolkit'> }): () => void {
+  stagedViews.add(view)
+  return () => void stagedViews.delete(view)
+}
 
 /** The scene on show, with its canvas. */
 let onShow: { scene: Scene; canvas: HTMLCanvasElement } | null = null
@@ -40,9 +78,9 @@ export function registerScene(scene: Scene, canvas: HTMLCanvasElement, side?: 'f
 /** What the last picture of a 3D view drew, as it stood when it was read. */
 let pictured: PicturedScene | null = null
 
-/** A scene off the screen is about to be read as a picture. Kept only under test. */
-export function notePicture(view: string, scene: Scene): void {
-  if (underTest()) pictured = { view, ...whatItDraws(scene) }
+/** A scene off the screen is about to be read as a picture; of a stage, with the texts of its labels. Kept only under test. */
+export function notePicture(view: string, scene: Scene, labels?: string[]): void {
+  if (underTest()) pictured = { view, ...whatItDraws(scene), ...(labels ? { staged: true as const, labels } : {}) }
 }
 
 function whatItDraws(scene: Scene): SceneReport {
@@ -55,7 +93,8 @@ function whatItDraws(scene: Scene): SceneReport {
     pins: scene.pins().length,
     covered: scene.covered(),
     faded: scene.faded(),
-    alternates: scene.alternates().map(({ item, name }) => `${item} ${name}`)
+    alternates: scene.alternates().map(({ item, name }) => `${item} ${name}`),
+    frames: scene.framesDrawn()
   }
 }
 
@@ -90,6 +129,7 @@ if (underTest()) {
     },
     scene: () => (onShow ? whatItDraws(onShow.scene) : null),
     pictured: () => pictured,
+    staged: () => [...stagedViews].map((view) => ({ toolkit: view.toolkit, ...view.report() })),
     compared: () => [...sides].map(([side, one]) => ({ side, ...whatItDraws(one.scene), painted: painted(one) })),
     painted: () => (onShow ? painted(onShow) : 0),
     point: (ref) => onShow?.scene.screenPoint(ref) ?? null,

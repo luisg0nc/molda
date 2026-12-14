@@ -1141,6 +1141,73 @@
   pointer-events: none;
 }
 
+/* A staged scene in an element of a toolkit's (`UiHost.scene.stage`): it fills the element and has no ground of its own. */
+.molda-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.molda-stage-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* The labels are over the view and take no pointer: the view under them is the person's to turn. */
+.molda-stage-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.molda-stage-label {
+  position: absolute;
+  padding: 4px 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  color: var(--ink);
+  font: 12px/1 var(--font-ui);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.molda-stage-label[hidden] {
+  display: none;
+}
+
+/* What is not drawn, and why, in one quiet line at the foot. */
+.molda-stage-line {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  left: 8px;
+  margin: 0;
+  color: var(--muted);
+  font: 12px/1.3 var(--font-ui);
+  pointer-events: none;
+}
+
+.molda-stage-line[hidden],
+.molda-stage-problem[hidden] {
+  display: none;
+}
+
+.molda-stage-problem {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  margin: 0;
+  color: var(--warn);
+  font: 12px/1.3 var(--font-ui);
+}
+
 /* What the scene controls do to an item here, each with its way off. Over the line of an empty scene too. */
 .scene-controls {
   position: absolute;
