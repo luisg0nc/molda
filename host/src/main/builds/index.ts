@@ -2,20 +2,23 @@
 // when one of its items goes. Each item's own queue is `queue.ts`, what is kept of a build `records.ts`, and the watcher
 // `watch.ts`.
 
-import type { Alternate, BuildCause,BuildRecord, BuildState as ItemStanding, CheckBuild, ItemInfo, KindDef, SceneContent } from '@molda/sdk'
+import { join, relative, sep } from 'node:path'
+import type { Alternate, BuildCause,BuildRecord, BuildState as ItemStanding, CheckBuild, Frame, ItemInfo, KindDef, SceneContent } from '@molda/sdk'
 import { alternateNames } from '../../shared/alternates'
-import type { BlockedItem, BuildState } from '../../shared/builds'
+import type { AwayBuild, BlockedItem, BuildState } from '../../shared/builds'
 import type { ProjectInfo } from '../../shared/project'
 import { ITEM_ID } from '../../shared/ref'
 import { said, within } from '../../shared/within'
 import type { Items } from '../items'
+import { FOLDER } from '../own'
 import { sceneProblem } from '../sceneContent'
-import { unmarked } from '../toolkits/asker'
+import { type BuildMark, unmarked } from '../toolkits/asker'
 import { oneLine } from './answer'
 import { causeWith, filesCause, noteOf } from './cause'
 import { keepSources } from './history'
 import { BuildProgress } from './progress'
 import { type Gate, ItemQueue, READS_CODE, readNumbers, recorded, Turns, type UnderWay } from './queue'
+import { type LostBuild, lostBuilds } from './lost'
 import { ReadsGraph } from './reads'
 import { BuildRecords, MOST_RECORDS } from './records'
 import { readSources, sameSources, type SharedRead, sharedRead } from './sources'
@@ -50,6 +53,18 @@ export interface BuildsDeps {
   turnNow?(projectId: string): string | undefined
   /** Whether a write or an edit of Claude's named this file for the save just heard (`Sessions.namedBy`). */
   namedBy?(projectId: string, path: string): { turn?: { prompt: string } } | undefined
+  /**
+   * The kind registered now for a kind of a loaded toolkit; undefined for none, as of a toolkit that is not loaded. What
+   * a build that goes on in a project that was left is held to: the list of its items is not read once it is closed.
+   */
+  kindOf?(toolkit: string, kind: string): KindDef | undefined
+  /** Where an item of the open project stands (`Items.frame`), as it is kept for a build that goes on once it is left. */
+  frameOf?(project: ProjectInfo, itemId: string): Frame | null
+  /**
+   * Whether the project is still the open one, and not being left. From the moment a close begins until `leave`, the
+   * items can no longer be listed: a change heard then changes nothing of what was followed. Taken as yes where absent.
+   */
+  isOpen?(project: ProjectInfo): boolean
 }
 
 type WithKind = ReturnType<Items['withKinds']>[number]
@@ -76,15 +91,62 @@ interface Running {
   tidying: Map<string, Promise<void>>
   /** What each item that builds reads of the others. */
   reads: ReadsGraph
+  /** The folders of the project's items, as they were last listed: where its shared files are not, once it is closed. */
+  dirs: string[]
+  /** The project's items, as they were last listed: what a build that goes on once it is left reads of them. */
+  items: ItemInfo[]
+  /** Where each of those stood, as last read while it was open, for such a build. */
+  frames?: Map<string, Frame | null>
+  /** Set while the project has been left and long builds of it go on, or have ended since (`leave`). */
+  away?: Away
 }
+
+/** What is held of a project that was left while long builds of it ran. */
+interface Away {
+  /** Each leave's own: a build that ends after the project was opened again, or left again, is told of once. */
+  token: object
+  /** By item: each build that goes on, or has ended since. */
+  builds: Map<string, AwayBuild>
+  /** The items whose build the person cancelled, or stopped with the engines of its toolkit: no mark is kept. */
+  cancelled: Set<string>
+  /** Why the host stopped a build, where its queue cannot say. */
+  stoppedWhy: Map<string, string>
+}
+
+/** What a build that goes on in a project that was left reads of it (`Builds.awayView`). */
+export interface AwayView extends Pick<Builds, 'latest' | 'standing' | 'current' | 'out'> {
+  project: ProjectInfo
+  items: ItemInfo[]
+  frame(itemId: string): Frame | null
+}
+
+/** `failed` of an item's standing, by its newest record; nothing where that one is good or there is none. */
+const failedBy = (last: BuildRecord | undefined): { failed?: NonNullable<ItemStanding['failed']> } =>
+  last?.status === 'failed' ? { failed: { number: last.number, verdict: last.verdict } } : {}
 
 export class Builds {
   private running: Running | null = null
   /** The records of the projects left, which may still be being written: each is let go at the next `stop` after it is. */
   private readonly left = new Set<BuildRecords>()
+  /**
+   * By project id: the projects left while long builds of them ran, which go on (`leave`). Each is held until it is
+   * opened again, so that its records have one writer in a run, or until a quit.
+   */
+  private readonly away = new Map<string, Running>()
+  private readonly awayListeners = new Set<() => void>()
+  private readonly awayEndedListeners = new Set<(build: AwayBuild) => void>()
+  private readonly awayOverListeners = new Set<(dir: string) => void>()
+  /** By project id, then item: the builds that went on and have ended since, until the project is opened again. */
+  private readonly endedAway = new Map<string, Map<string, AwayBuild>>()
+  /**
+   * By project id: the records written while the project was away, whose item's older folders are not pruned until it is
+   * opened again and its refs have been carried (`tidy`).
+   */
+  private readonly owed = new Map<string, BuildRecord[]>()
   private readonly turns = new Turns()
   private readonly progress = new BuildProgress((projectId, item) => {
     if (this.running?.project.id === projectId) this.running.queues.get(item)?.retell()
+    else if (this.away.get(projectId)?.away?.builds.has(item)) this.tellAway()
   })
   private readonly claims = new Map<string, object>()
   private readonly cancelListeners = new Set<(projectId: string, item: string, number: number) => void>()
@@ -93,7 +155,10 @@ export class Builds {
 
   constructor(private readonly deps: BuildsDeps) {
     // An item made or deleted, a toolkit switched, loaded or unloaded.
-    deps.items.onChange(() => void this.follow())
+    deps.items.onChange(() => {
+      void this.follow()
+      this.checkAway()
+    })
   }
 
   /**
@@ -102,7 +167,24 @@ export class Builds {
    */
   start(project: ProjectInfo): Promise<void> {
     if (this.running?.project.id === project.id) return Promise.resolve()
-    void this.stop()
+    void this.leave()
+    // Opened: what ended while it was away has been seen, and what its records owe is paid once it is followed.
+    const seen = this.endedAway.delete(project.id)
+    const owed = this.owed.get(project.id) ?? []
+    this.owed.delete(project.id)
+    // Left while a long build of it ran: what was held of it is the project's again, the build that goes on with it.
+    const back = this.away.get(project.id)
+    if (back) {
+      this.away.delete(project.id)
+      back.away = undefined
+      Object.assign(back.project, project)
+      back.watch = this.watchOf(back.project)
+      for (const queue of back.queues.values()) queue.comeBack()
+      this.running = back
+      this.tellAway()
+      return this.follow().then(() => this.payOwed(back, owed))
+    }
+    if (seen) this.tellAway()
     const records = new BuildRecords(project.dir, (line) => this.log(line))
     const reads: ReadsGraph = new ReadsGraph({
       standing: (_projectId, itemId) => this.deps.items.standingOf({ ...project }, itemId),
@@ -123,18 +205,80 @@ export class Builds {
       queues: new Map(),
       had: new Map(),
       tidying: new Map(),
-      watch: (this.deps.watch ?? watchSources)(project.dir, (item, path) => this.queueFor(item)?.change(this.filesCause(project.id, [path])), (line) => this.log(line))
+      dirs: [],
+      items: [],
+      watch: this.watchOf(project)
     }
-    return this.follow()
+    const running = this.running
+    return this.follow().then(() => this.payOwed(running, owed))
+  }
+
+  /** Of a project opened again: each item that landed a record while it was away is tidied as after a record now. */
+  private payOwed(running: Running, owed: BuildRecord[]): void {
+    if (this.running !== running) return
+    for (const record of owed) this.tidy(running, record)
+  }
+
+  private watchOf(project: ProjectInfo): SourceWatch {
+    return (this.deps.watch ?? watchSources)(project.dir, (item, path) => this.queueFor(item)?.change(this.filesCause(project.id, [path])), (line) => this.log(line))
   }
 
   /**
-   * Aborts what runs, which leaves no record, and starts nothing further. Resolves once the records are written: each
-   * kind is told its items are let go once their builds have ended, which this does not wait for.
+   * The project is left, by a close or the open of another. A long build that runs goes on to its end, and its record is
+   * written as any other's; nothing else of the project starts, and what else runs is aborted, as `stop` does. Resolves
+   * once the records are written, but for those of the builds that go on.
+   */
+  async leave(): Promise<void> {
+    const leaving = this.running
+    if (!leaving) {
+      await this.writing()
+      return
+    }
+    // First: nothing of it is told to the window from here on.
+    this.running = null
+    const kept = [...leaving.queues].filter(([, queue]) => queue.goAway())
+    if (kept.length === 0) return this.stopOpen(leaving)
+    const goesOn = new Set(kept.map(([id]) => id))
+    for (const [id, had] of leaving.had) if (!goesOn.has(id)) this.letGo(leaving, had, 'closed')
+    for (const [id] of leaving.queues) if (!goesOn.has(id)) leaving.reads.forget(leaving.project.id, id)
+    const token = {}
+    const builds = leaving.away?.builds ?? new Map<string, AwayBuild>()
+    leaving.away = { token, builds, cancelled: new Set(), stoppedWhy: new Map() }
+    const { project } = leaving
+    for (const [id, queue] of kept) {
+      const { number, startedAt } = queue.underWay()!
+      builds.set(id, { projectId: project.id, dir: project.dir, project: project.name, item: id, number, startedAt: startedAt! })
+      void queue.ended().then(() => this.awayEnded(leaving, token, id))
+    }
+    this.away.set(project.id, leaving)
+    this.tellAway()
+    await Promise.all([this.writing(), leaving.watch.close().catch((e: unknown) => this.log(said(e)))])
+  }
+
+  /**
+   * Aborts what runs, which leaves no record, and starts nothing further: of the open project, and the builds that go on
+   * in those that were left, as at a quit. Resolves once the records are written: each kind is told its items are let go
+   * once their builds have ended, which this does not wait for.
    */
   async stop(): Promise<void> {
-    const leaving = this.running
-    this.running = null
+    for (const [id, gone] of this.away) {
+      this.away.delete(id)
+      const builds = gone.away?.builds
+      gone.away = undefined
+      for (const [item, build] of builds ?? []) {
+        const had = gone.had.get(item)
+        if (!build.ended && had) this.letGo(gone, had, 'closed')
+      }
+      for (const queue of gone.queues.values()) queue.drop()
+      this.left.add(gone.records)
+      this.tellAway()
+    }
+    return this.stopOpen(this.running)
+  }
+
+  /** Of `stop`, what is done to the project that was open. */
+  private async stopOpen(leaving: Running | null): Promise<void> {
+    if (this.running === leaving) this.running = null
     if (leaving) {
       for (const had of leaving.had.values()) this.letGo(leaving, had, 'closed')
       for (const [id, queue] of leaving.queues) {
@@ -175,9 +319,11 @@ export class Builds {
    * it runs or the one that does is not long.
    */
   cancel(projectId: string, itemId: string): void {
-    const queue = this.running?.project.id === projectId ? this.queueFor(itemId) : undefined
+    const away = this.goingOn(projectId, itemId)
+    const queue = this.running?.project.id === projectId ? this.queueFor(itemId) : away?.queues.get(itemId)
     if (!queue) throw new Error(`No build of ${itemId} is running.`)
     const number = queue.cancel()
+    away?.away?.cancelled.add(itemId)
     for (const listener of this.cancelListeners) {
       try {
         listener(projectId, itemId, number)
@@ -193,6 +339,14 @@ export class Builds {
    * where the toolkit's engines run. Nothing for a project that is not the one that builds.
    */
   stopToolkit(projectId: string, toolkit: string): void {
+    // Wherever it goes on: its engines are about to end.
+    for (const gone of this.away.values()) {
+      for (const [id] of gone.away?.builds ?? []) {
+        if (gone.had.get(id)?.item.toolkit !== toolkit || !this.goingOn(gone.project.id, id)) continue
+        gone.away!.cancelled.add(id)
+        gone.queues.get(id)!.stop()
+      }
+    }
     const running = this.running
     if (running?.project.id !== projectId) return
     for (const { item } of this.builders(running.project)) {
@@ -253,11 +407,11 @@ export class Builds {
       const waits = coming.waitsFor ? { waitsFor: coming.waitsFor } : {}
       const progress = coming.progress ? { progress: coming.progress } : {}
       const behind = this.behindOf(itemId)
-      return { item: itemId, status: coming.startedAt === null ? 'pending' : 'building', number: coming.number, stale, ...waits, ...progress, ...behind }
+      return { item: itemId, status: coming.startedAt === null ? 'pending' : 'building', number: coming.number, stale, ...waits, ...progress, ...behind, ...failedBy(this.latest(itemId)[0]) }
     }
     const { stale, blocked } = this.state(itemId)
-    const why = { ...(blocked === undefined ? {} : { blocked }), ...this.behindOf(itemId) }
     const last = ITEM_ID.test(itemId) ? this.latest(itemId)[0] : undefined
+    const why = { ...(blocked === undefined ? {} : { blocked }), ...this.behindOf(itemId), ...failedBy(last) }
     if (!last) return { item: itemId, status: 'idle', number: null, stale: false, ...why }
     return { item: itemId, status: last.status, number: last.number, stale, counts: last.counts, ...why }
   }
@@ -417,7 +571,7 @@ export class Builds {
     const globs = kind?.sources
     if (!queue || !kind || !globs) return null
     try {
-      const read = await (this.deps.sources ?? readSources)(queue.dir, globs, undefined, this.sharedOf(kind))
+      const read = await (this.deps.sources ?? readSources)(queue.dir, globs, undefined, this.sharedOf(this.running!, kind))
       // A folder that is not there has none of the sources of any build.
       return read !== null && sameSources(record.sources, read.sources) && sameSources(record.shared ?? {}, read.shared)
     } catch (e) {
@@ -433,14 +587,26 @@ export class Builds {
   private forWindow(state: BuildState): BuildState {
     const good = this.running?.records.newestOk(state.item)
     const others = good?.kept ? alternateNames(good) : []
+    const card = good?.kept && good.card ? this.cardPath(state.item, good.number, good.card) : null
     const told = {
       ...state,
       standing: this.standing(state.item),
       ...(good?.kept ? { good: good.number } : {}),
-      ...(others.length > 0 ? { alternates: others } : {})
+      ...(others.length > 0 ? { alternates: others } : {}),
+      ...(card === null ? {} : { card })
     }
     // An `ok` state's build is the newest ok one.
-    return state.status === 'ok' && good && !good.scene ? { ...told, empty: true } : told
+    // A kind that draws nothing has no scene to be empty of.
+    const draws = this.running?.queues.get(state.item)?.following?.drawsNothing !== true
+    return state.status === 'ok' && good && !good.scene && draws ? { ...told, empty: true } : told
+  }
+
+  /** The card picture of a kept build, by its path under the project's `.molda/`; null where its folder is gone. */
+  private cardPath(itemId: string, number: number, card: string): string | null {
+    const running = this.running
+    const out = running?.records.out(itemId, number)
+    if (!running || !out) return null
+    return [...relative(join(running.project.dir, FOLDER), out).split(sep), ...card.split('/')].join('/')
   }
 
   private queueFor(itemId: string): ItemQueue | undefined {
@@ -453,7 +619,7 @@ export class Builds {
 
   /** What is still being written of the records, or null. */
   writing(): Promise<unknown> | null {
-    const under = [this.running?.records, ...this.left].map((records) => records?.writing()).filter(Boolean)
+    const under = [this.running?.records, ...this.left, ...[...this.away.values()].map((one) => one.records)].map((records) => records?.writing()).filter(Boolean)
     return under.length > 0 ? Promise.all(under) : null
   }
 
@@ -461,6 +627,9 @@ export class Builds {
   private async follow(): Promise<void> {
     const running = this.running
     if (!running) return
+    // A close has begun: its items would be listed as none, which would drop every queue, the long build's too, and the
+    // items and frames it is to be answered with. What was followed last stands until the leave.
+    if (this.deps.isOpen && !this.deps.isOpen(running.project)) return
     // First: a folder whose item goes is held back before any build could start in it again.
     this.seeWhoWent(running)
     const wanted = this.builders(running.project)
@@ -470,7 +639,12 @@ export class Builds {
       queue.drop()
       running.reads.forget(running.project.id, id)
     }
-    running.watch.set(wanted.map(({ item, kind }) => ({ item: item.id, dir: item.dir, globs: kind.sources!, ...(kind.shared?.length ? { shared: kind.shared } : {}) })), this.itemDirs(running.project))
+    running.items = this.listed(running.project)
+    running.dirs = running.items.map((item) => item.dir)
+    // Read while it is open, at each change of the items, a place among them: by the time it is left, it can no longer
+    // be. What a build that goes on after the leave is told of where things stand.
+    running.frames = new Map(running.items.map((item) => [item.id, this.frameOf(running.project, item.id)]))
+    running.watch.set(wanted.map(({ item, kind }) => ({ item: item.id, dir: item.dir, globs: kind.sources!, ...(kind.shared?.length ? { shared: kind.shared } : {}) })), running.dirs)
     const queues = wanted.map(({ item, kind }) => {
       let queue = running.queues.get(item.id)
       if (!queue) running.queues.set(item.id, (queue = this.queueOf(running, item.id)))
@@ -641,9 +815,10 @@ export class Builds {
       records: running.records,
       keep: this.deps.keep ?? keepSources,
       sources: this.deps.sources ?? readSources,
-      shared: (kind) => this.sharedOf(kind),
+      shared: (kind) => this.sharedOf(running, kind),
       claims: this.claims,
-      stillBuilds: (item, kind) => this.builders(running.project).some((one) => one.item.id === item && one.kind === kind),
+      // Of a project that was left, the list of its items is not read: the kind is still the one registered.
+      stillBuilds: (item, kind) => (running.away ? this.stillRegistered(running, item, kind) : this.builders(running.project).some((one) => one.item.id === item && one.kind === kind)),
       outOfStep: () => void this.follow(),
       toolkitName: (toolkit) => this.deps.toolkitName(toolkit),
       toolkitVersion: (toolkit) => this.deps.toolkitVersion?.(toolkit),
@@ -679,7 +854,8 @@ export class Builds {
       moved: (item) => {
         if (this.running !== running) return
         for (const reader of running.reads.readersOf(running.project.id, item)) running.queues.get(reader)?.retell()
-      }
+      },
+      awayTurn: (item) => this.awayTurn(item)
     })
   }
 
@@ -687,7 +863,14 @@ export class Builds {
    * After a record, in this order: it has been told, the refs held of a good one's item are carried to it, and then the
    * older folders go. While a carry of the item is under way, none of its folders does. A quit waits for none of it.
    */
-  private tidy(running: Running, { item, number, status }: BuildRecord): void {
+  private tidy(running: Running, record: BuildRecord): void {
+    const { item, number, status } = record
+    // Of a project that is away: no carry runs, so nothing is pruned before it is opened again.
+    if (this.running !== running && running.away) {
+      const owed = this.owed.get(running.project.id) ?? []
+      this.owed.set(running.project.id, [...owed.filter((one) => one.item !== item), record])
+      return
+    }
     const carry = status === 'ok' && this.running === running ? this.deps.carry : undefined
     const before = running.tidying.get(item)
     if (!carry && !before) return running.records.prune(item)
@@ -706,18 +889,26 @@ export class Builds {
 
   /** The folders of every item the project lists, whether or not its kind builds: what is inside one is that item's. */
   private itemDirs(project: ProjectInfo): string[] {
+    return this.listed(project).map((item) => item.dir)
+  }
+
+  /** The items the project lists; none where they cannot be listed. */
+  private listed(project: ProjectInfo): ItemInfo[] {
     try {
-      return this.deps.items.all(project).map((item) => item.dir)
+      return this.deps.items.all(project).map((item) => ({ ...item }))
     } catch (e) {
       this.log(`the items of the project could not be listed: ${said(e)}`)
       return []
     }
   }
 
-  /** Where the shared files of the kind are looked for in the open project; undefined for a kind that shares none. */
-  private sharedOf(kind: KindDef): SharedRead | undefined {
-    const project = this.running?.project
-    return project ? sharedRead(project.dir, kind, this.itemDirs(project).map((dir) => ({ dir }))) : undefined
+  /**
+   * Where the shared files of the kind are looked for in the project; undefined for a kind that shares none. Of one that
+   * was left, its items' folders are as they were last listed.
+   */
+  private sharedOf(running: Running, kind: KindDef): SharedRead | undefined {
+    const dirs = this.running === running ? this.itemDirs(running.project) : running.dirs
+    return sharedRead(running.project.dir, kind, dirs.map((dir) => ({ dir })))
   }
 
   private builders(project: ProjectInfo): ReturnType<Items['builders']> {
@@ -742,8 +933,9 @@ export class Builds {
     }
   }
 
-  private async needsBuild({ project, records }: Running, item: ItemInfo, kind: KindDef): Promise<boolean> {
-    const read = await (this.deps.sources ?? readSources)(item.dir, kind.sources!, undefined, this.sharedOf(kind))
+  private async needsBuild(running: Running, item: ItemInfo, kind: KindDef): Promise<boolean> {
+    const { project, records } = running
+    const read = await (this.deps.sources ?? readSources)(item.dir, kind.sources!, undefined, this.sharedOf(running, kind))
     // A folder that is not there has nothing to build. A source made in it later starts one.
     if (!read) return false
     const last = records.newest(item.id)
@@ -754,6 +946,264 @@ export class Builds {
     if (!good.kept) return true
     // An ok build with no scene draws nothing, so no file of one can be refused.
     return Boolean(good.scene) && (await (this.deps.sceneProblem ?? sceneProblem)(project, item, good.scene!)) !== null
+  }
+
+  /**
+   * The long builds that go on in the projects that were left, and, until each project is opened again, those that have
+   * ended since; in the order their projects were left.
+   */
+  awayBuilds(): AwayBuild[] {
+    const going = [...this.away.values()].flatMap(({ away }) =>
+      [...(away?.builds.values() ?? [])].map((build) => {
+        const progress = this.progress.of(build.projectId, build.item)
+        return { ...build, ...(progress ? { progress } : {}) }
+      })
+    )
+    const ended = [...this.endedAway.values()].flatMap((builds) => [...builds.values()])
+    return structuredClone([...going, ...ended])
+  }
+
+  /**
+   * What a build that goes on in a project that was left reads of it (`host.items` and `host.builds`, from within its own
+   * run): the project, its items as last listed and where they stood as last read while it was open, and its records as
+   * they are now. Undefined
+   * for a project of which no build goes on.
+   */
+  awayView(projectId: string): AwayView | undefined {
+    const gone = this.away.get(projectId)
+    if (!gone?.away || gone.away.builds.size === 0) return undefined
+    const { records } = gone
+    return {
+      project: { ...gone.project },
+      items: gone.items.map((item) => ({ ...item })),
+      frame: (itemId) => structuredClone(gone.frames?.get(itemId) ?? null),
+      latest: (itemId, most = 1) => (ITEM_ID.test(itemId) ? records.latest(itemId, most) : []),
+      out: (itemId, number) => (ITEM_ID.test(itemId) ? records.out(itemId, number) : null),
+      standing: (itemId) => this.awayStanding(gone, itemId),
+      current: (itemId, record) => this.awayCurrent(gone, itemId, record)
+    }
+  }
+
+  /**
+   * How an item of a project that was left stands: its build that goes on, else its last record. Nothing is watched of
+   * such a project, so none is said to be stale.
+   */
+  private awayStanding(gone: Running, itemId: string): ItemStanding {
+    const coming = this.goingOn(gone.project.id, itemId) ? gone.queues.get(itemId)?.underWay() : null
+    const last = ITEM_ID.test(itemId) ? gone.records.latest(itemId)[0] : undefined
+    if (coming) {
+      const progress = coming.progress ? { progress: coming.progress } : {}
+      return { item: itemId, status: 'building', number: coming.number, stale: false, ...progress, ...failedBy(last) }
+    }
+    if (!last) return { item: itemId, status: 'idle', number: null, stale: false }
+    return { item: itemId, status: last.status, number: last.number, stale: false, counts: last.counts, ...failedBy(last) }
+  }
+
+  /** `current` of a project that was left: its sources as the record had them, and what it read still the newest good. */
+  private async awayCurrent(gone: Running, itemId: string, record: BuildRecord): Promise<boolean> {
+    const item = gone.items.find((one) => one.id === itemId)
+    const kind = item ? this.deps.kindOf?.(item.toolkit, item.kind) : undefined
+    if (!item || !kind?.sources) return false
+    try {
+      const read = await (this.deps.sources ?? readSources)(item.dir, kind.sources, undefined, this.sharedOf(gone, kind))
+      if (read === null || !sameSources(record.sources, read.sources) || !sameSources(record.shared ?? {}, read.shared)) return false
+    } catch (e) {
+      this.log(`whether ${itemId} has changed could not be told: ${said(e)}`)
+      return false
+    }
+    return Object.entries(record.reads ?? {}).every(([read, number]) => ITEM_ID.test(read) && gone.records.newestOk(read)?.number === number)
+  }
+
+  /** Where an item stands, as the project is left; null where that cannot be had. */
+  private frameOf(project: ProjectInfo, itemId: string): Frame | null {
+    try {
+      return this.deps.frameOf?.(project, itemId) ?? null
+    } catch (e) {
+      this.log(`where ${itemId} stands could not be read: ${said(e)}`)
+      return null
+    }
+  }
+
+  /**
+   * The long builds that run and would go on if the project of this id were opened in the place of the open one: the
+   * open one's, and those that go on in projects that were left, but that project's own, which the open takes back.
+   */
+  goingOnWith(projectId: string): Array<LostBuild & { projectId: string; toolkit: string }> {
+    const open = this.running
+    const here =
+      open && open.project.id !== projectId
+        ? lostBuilds(this.underWay(open.project.id)).flatMap((lost) => {
+            const toolkit = open.had.get(lost.item)?.item.toolkit
+            return toolkit === undefined ? [] : [{ ...lost, projectId: open.project.id, toolkit }]
+          })
+        : []
+    const away = [...this.away.values()]
+      .filter((gone) => gone.project.id !== projectId)
+      .flatMap((gone) =>
+        this.awayLostOf(gone).flatMap((lost) => {
+          const toolkit = gone.had.get(lost.item)?.item.toolkit
+          return toolkit === undefined ? [] : [{ ...lost, projectId: gone.project.id, toolkit }]
+        })
+      )
+    return [...here, ...away]
+  }
+
+  /** Of a project that was left, its builds that go on, as a quit would lose them. */
+  private awayLostOf(gone: Running): LostBuild[] {
+    return [...(gone.away?.builds.values() ?? [])].flatMap(({ item, number }) => {
+      if (!this.goingOn(gone.project.id, item)) return []
+      const progress = this.progress.of(gone.project.id, item)
+      return [{ item, number, ...(progress ? { progress } : {}) }]
+    })
+  }
+
+  /** Whether the build whose run has this mark goes on in a project that was left: what it started is kept for it. */
+  goesOnUnder(mark: BuildMark): boolean {
+    const gone = this.away.get(mark.project.id)
+    return [...(gone?.away?.builds.keys() ?? [])].some((id) => this.goingOn(gone!.project.id, id) && gone!.queues.get(id)?.liveMark === mark)
+  }
+
+  /** The folders of the projects that were left while a long build of them goes on. */
+  awayDirs(): string[] {
+    return [...this.away.values()].filter((one) => [...(one.away?.builds.keys() ?? [])].some((id) => this.goingOn(one.project.id, id))).map((one) => one.project.dir)
+  }
+
+  /** The items of a toolkit whose long builds go on in projects that were left. */
+  awayOf(toolkit: string): string[] {
+    return [...this.away.values()].flatMap((gone) => [...(gone.away?.builds.keys() ?? [])].filter((id) => gone.had.get(id)?.item.toolkit === toolkit && this.goingOn(gone.project.id, id)))
+  }
+
+  /** The builds that go on in the projects that were left, as a quit would lose them. */
+  awayLost(): LostBuild[] {
+    return this.awayBuilds().flatMap(({ item, number, progress, ended }) => (ended ? [] : [{ item, number, ...(progress ? { progress } : {}) }]))
+  }
+
+  /** Told of each change of `awayBuilds`: one that goes on or ends, what it says it does, a project opened again. */
+  onAway(fn: () => void): () => void {
+    this.awayListeners.add(fn)
+    return () => void this.awayListeners.delete(fn)
+  }
+
+  /** Told of each build that went on as it ends, while its project is not open, but for one the person cancelled. */
+  onAwayEnded(fn: (build: AwayBuild) => void): () => void {
+    this.awayEndedListeners.add(fn)
+    return () => void this.awayEndedListeners.delete(fn)
+  }
+
+  /**
+   * Told with the folder of a project that was left once its last build that went on has ended, however it ended (a
+   * Cancel too), while it is still away: what was kept for those builds, as its containers, may go.
+   */
+  onAwayOver(fn: (dir: string) => void): () => void {
+    this.awayOverListeners.add(fn)
+    return () => void this.awayOverListeners.delete(fn)
+  }
+
+  /** The project left, when the item's build goes on in it; undefined otherwise. */
+  private goingOn(projectId: string, itemId: string): Running | undefined {
+    const gone = this.away.get(projectId)
+    const build = gone?.away?.builds.get(itemId)
+    return build && !build.ended && gone!.queues.get(itemId)?.goesOn ? gone : undefined
+  }
+
+  /** Whether the kind registered for the item's toolkit and kind is still `kind`, as it is asked of a project that was left. */
+  private stillRegistered(running: Running, itemId: string, kind: KindDef): boolean {
+    const toolkit = running.had.get(itemId)?.item.toolkit
+    return !this.deps.kindOf || (toolkit !== undefined && this.deps.kindOf(toolkit, kind.kind) === kind)
+  }
+
+  /** A build that goes on whose kind is no longer the one registered, as of a toolkit unloaded, is stopped. */
+  private checkAway(): void {
+    for (const gone of this.away.values()) {
+      for (const [id] of gone.away?.builds ?? []) {
+        const queue = gone.queues.get(id)
+        const kind = queue?.following
+        if (!kind || !this.goingOn(gone.project.id, id) || this.stillRegistered(gone, id, kind)) continue
+        gone.away!.stoppedWhy.set(id, 'its toolkit was unloaded')
+        queue.drop()
+      }
+    }
+  }
+
+  /** The build of an item that holds a turn of its kind and goes on in a project that was left, if one does. */
+  private awayTurn({ toolkit, kind }: ItemInfo): { item: string; project: string } | undefined {
+    for (const gone of this.away.values()) {
+      for (const [id] of gone.away?.builds ?? []) {
+        const item = gone.had.get(id)?.item
+        if (item?.toolkit === toolkit && item.kind === kind && this.goingOn(gone.project.id, id)) return { item: id, project: gone.project.name }
+      }
+    }
+    return undefined
+  }
+
+  /** A build that went on has ended: its kind lets the item go, and what came of it is kept and told. */
+  private awayEnded(running: Running, token: object, itemId: string): void {
+    const away = running.away
+    // Opened again, or left again, since: that is told of by its own.
+    if (away?.token !== token) return
+    const build = away.builds.get(itemId)
+    const queue = running.queues.get(itemId)
+    if (!build || build.ended) return
+    const had = running.had.get(itemId)
+    if (had) this.letGo(running, had, 'closed')
+    const why = away.stoppedWhy.get(itemId) ?? queue?.lostWhy
+    // Nothing of it goes on: the next open looks at it, as at any other.
+    queue?.drop()
+    running.reads.forget(running.project.id, itemId)
+    away.builds.delete(itemId)
+    if (!away.cancelled.has(itemId)) {
+      const record = running.records.newest(itemId)
+      build.ended =
+        record?.number === build.number
+          ? { at: record.endedAt, status: record.status, verdict: record.verdict }
+          : { at: new Date().toISOString(), status: 'stopped', why: why ?? 'it was stopped' }
+      const marks = this.endedAway.get(running.project.id) ?? new Map<string, AwayBuild>()
+      this.endedAway.set(running.project.id, marks.set(itemId, build))
+      for (const listener of this.awayEndedListeners) {
+        try {
+          listener(structuredClone(build))
+        } catch (e) {
+          console.error(e)
+        }
+      }
+    }
+    if (away.builds.size === 0) {
+      for (const listener of this.awayOverListeners) {
+        try {
+          listener(running.project.dir)
+        } catch (e) {
+          console.error(e)
+        }
+      }
+      this.letAwayGo(running, token)
+    }
+    // What waited for its turn may say otherwise now.
+    for (const one of this.running?.queues.values() ?? []) one.retell()
+    this.tellAway()
+  }
+
+  /**
+   * Nothing of a project that was left goes on: once its records are written, nothing is held of it, unless it has been
+   * opened or left again since. Opened later, it is read anew.
+   */
+  private letAwayGo(running: Running, token: object): void {
+    void Promise.resolve(running.records.writing()).then(() => {
+      if (running.away?.token !== token || running.away.builds.size > 0 || this.away.get(running.project.id) !== running) return
+      this.away.delete(running.project.id)
+      running.away = undefined
+      for (const queue of running.queues.values()) queue.drop()
+      this.left.add(running.records)
+    })
+  }
+
+  private tellAway(): void {
+    for (const listener of this.awayListeners) {
+      try {
+        listener()
+      } catch (e) {
+        console.error(e)
+      }
+    }
   }
 
   private tell(state: BuildState): void {

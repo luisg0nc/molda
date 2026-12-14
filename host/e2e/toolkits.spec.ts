@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { goToRoom, mcpFor, newSession, openFolder, post, say, screen, status } from './helpers'
+import { goToRoom, mcpFor, newSession, openFolder, post, say, screen, status, closeProject } from './helpers'
 import { launch, tempFolder, tempProject } from './launch'
 
 const EXAMPLE = resolve(__dirname, '../../toolkits/example')
@@ -97,7 +97,7 @@ test('a toolkit added from a folder is there at once, its tool answers, and remo
     await expect(card).toContainText('You said: hi')
     await expect(status(page)).toHaveText('Idle')
 
-    await page.getByRole('button', { name: 'Close project', exact: true }).click()
+    await closeProject(page)
     await toolkitsRoom(page)
     // Remove asks first, and Cancel keeps it.
     const remove = row(page, 'second').getByRole('button', { name: 'Remove', exact: true })

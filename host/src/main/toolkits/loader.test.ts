@@ -131,6 +131,16 @@ test('states are by name, and a copy of what the loader holds', async () => {
   expect(loader.states()[0]).toMatchObject({ tools: [], readiness: { checks: [] } })
 })
 
+test('a state says startsOff where its manifest does, and nothing otherwise', async () => {
+  await write('quiet', { manifest: { startsOff: true } })
+  await write('usual', { manifest: { startsOff: false } })
+  await write('plain')
+  await loadAll()
+  expect(state('quiet').startsOff).toBe(true)
+  expect(state('usual')).not.toHaveProperty('startsOff')
+  expect(state('plain')).not.toHaveProperty('startsOff')
+})
+
 test('a toolkit with no main is loaded with no code', async () => {
   await write('words', { manifest: { main: undefined, skill: 'skill' }, main: null })
   await loadAll()
@@ -310,10 +320,10 @@ test('what a main module cannot import is said by paths inside the toolkit', asy
   expect(state('torn').problem).not.toContain('?load=')
 })
 
-test('an SDK range the host does not satisfy is failed: "needs SDK ^9.0.0; this MOLDA has 1.3.0"', async () => {
+test('an SDK range the host does not satisfy is failed: "needs SDK ^9.0.0; this MOLDA has 1.4.0"', async () => {
   await write('future', { manifest: { sdk: '^9.0.0' } })
   await loadAll()
-  expect(state('future')).toMatchObject({ status: 'failed', problem: 'needs SDK ^9.0.0; this MOLDA has 1.3.0' })
+  expect(state('future')).toMatchObject({ status: 'failed', problem: 'needs SDK ^9.0.0; this MOLDA has 1.4.0' })
   expect(fixture().said).toEqual([])
 })
 
@@ -504,7 +514,7 @@ test('when none of an id can be loaded, one is listed with its problem and the r
   await write('kit', { manifest: { version: '2.0.0', sdk: '^2.0.0' } })
   await loadAll()
   expect(listed()).toEqual([['kit', '1.0.0', true, [['2.0.0', false]]]])
-  expect(state('kit')).toMatchObject({ status: 'failed', problem: 'needs SDK ^9.0.0; this MOLDA has 1.3.0' })
+  expect(state('kit')).toMatchObject({ status: 'failed', problem: 'needs SDK ^9.0.0; this MOLDA has 1.4.0' })
 })
 
 test('unloading the added one loads the built-in one in its place', async () => {

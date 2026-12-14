@@ -64,6 +64,7 @@ let uiCalls: { call: ReturnType<typeof vi.fn>; onSend: ReturnType<typeof vi.fn>;
 let projectToolkits: Record<string, ReturnType<typeof vi.fn>>
 let items: Record<string, ReturnType<typeof vi.fn>>
 let itemsChanged: () => void
+let itemsShown: () => void
 /** What the desk was given to tell the window by. */
 let desk: { change?: () => void; ask?: (question: unknown) => void; line?: (line: unknown) => void; download?: (now: unknown) => void }
 let compare: ReturnType<typeof vi.fn>
@@ -73,7 +74,7 @@ let placeBeside: Mock<IpcDeps['placeBeside']>
 let itemRemoval: { removal: Mock<(project: unknown, id: string) => unknown>; remove: Mock<(project: unknown, id: string, who: unknown) => Promise<void>> }
 let createForItem: Mock<IpcDeps['createFor']>
 let newItem: Mock<IpcDeps['newItem']>
-let builds: { latest: ReturnType<typeof vi.fn>; versionOf: ReturnType<typeof vi.fn>; whereOf: ReturnType<typeof vi.fn>; states: ReturnType<typeof vi.fn>; request: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; onChange: ReturnType<typeof vi.fn>; changed?: (state: unknown) => void }
+let builds: { latest: ReturnType<typeof vi.fn>; versionOf: ReturnType<typeof vi.fn>; whereOf: ReturnType<typeof vi.fn>; states: ReturnType<typeof vi.fn>; request: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; onChange: ReturnType<typeof vi.fn>; changed?: (state: unknown) => void; awayBuilds: ReturnType<typeof vi.fn>; onAway: ReturnType<typeof vi.fn>; awayChanged?: () => void }
 
 let jobs: { running: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; onChange: ReturnType<typeof vi.fn> }
 let jobsChanged: (projectId: string) => void
@@ -140,7 +141,8 @@ beforeEach(async () => {
     list: vi.fn(async () => [{ id: 'todo' }]),
     makeable: vi.fn(() => [{ kind: 'note' }]),
     create: vi.fn(async () => ({ id: 'todo' })),
-    onChange: vi.fn((cb: () => void) => ((itemsChanged = cb), () => {}))
+    onChange: vi.fn((cb: () => void) => ((itemsChanged = cb), () => {})),
+    onShown: vi.fn((cb: () => void) => ((itemsShown = cb), () => {}))
   }
   marks = {
     list: vi.fn(() => [{ id: '1' }]),
@@ -162,7 +164,9 @@ beforeEach(async () => {
     whereOf: vi.fn(),
     request: vi.fn(),
     cancel: vi.fn(),
-    onChange: vi.fn((cb: (state: unknown) => void) => void (builds.changed = cb))
+    onChange: vi.fn((cb: (state: unknown) => void) => void (builds.changed = cb)),
+    awayBuilds: vi.fn(() => []),
+    onAway: vi.fn((cb: () => void) => void (builds.awayChanged = cb))
   }
   compare = vi.fn(async () => ({ ok: false, problem: 'none' }))
   jobs = {
@@ -406,6 +410,13 @@ describe("a known project's card menu", () => {
     expect(trashed).toHaveBeenCalledWith(lamp.dir)
     expect(config.projects).toEqual([box])
     expect(config).not.toHaveProperty('last')
+  })
+
+  it('refuses to move a project whose long build goes on to the Trash, naming the item', async () => {
+    builds.awayBuilds.mockReturnValue([{ projectId: 'p', dir: lamp.dir, project: 'lamp', item: 'solve', number: 1, startedAt: '2026-12-14T10:00:00.000Z' }])
+    expect(await ask('projects:trash', lamp.dir)).toEqual({ ok: false, problem: expect.stringMatching(/^solve is still building in lamp\./) })
+    expect(trashed).not.toHaveBeenCalled()
+    expect(config.projects).toContainEqual(lamp)
   })
 
   it('keeps last while the project it names is still listed', async () => {
@@ -762,6 +773,21 @@ describe('what the window shows', () => {
     expect(builds.cancel).toHaveBeenCalledTimes(2)
   })
 
+  it('lists the long builds that go on in projects that were closed, tells each change, and cancels only one of them', async () => {
+    const away = [{ projectId: 'p000', dir: '/x', project: 'x', item: 'solve', number: 2, startedAt: 'then' }, { projectId: 'p000', dir: '/x', project: 'x', item: 'done', number: 1, startedAt: 'then', ended: { at: 'now', status: 'ok' } }]
+    builds.awayBuilds.mockReturnValue(away)
+    expect(await ask('builds:away')).toEqual(away)
+    sent.length = 0
+    builds.awayChanged!()
+    expect(sent).toEqual([['builds:awayChange', away]])
+    await ask('builds:cancelAway', 'p000', 'solve')
+    expect(builds.cancel).toHaveBeenCalledWith('p000', 'solve')
+    for (const [id, item] of [['p000', 'done'], ['p000', 'other'], ['p111', 'solve']]) {
+      await expect(ask('builds:cancelAway', id, item)).rejects.toThrow(`No build of ${item} is running.`)
+    }
+    expect(builds.cancel).toHaveBeenCalledTimes(1)
+  })
+
   it('hears nothing of a project that is not open', async () => {
     await expect(ask('view:resolveShow', 'p000', { view: 'map' })).rejects.toThrow('That project is not open')
     tell('view:looking', 'p000', 'map')
@@ -971,6 +997,10 @@ describe('items', () => {
     expect(newItem).toHaveBeenCalledTimes(1)
     sent.length = 0
     itemsChanged()
+    expect(sent).toEqual([['items:change', null]])
+    // What a card shows is another: the window lists the items again.
+    sent.length = 0
+    itemsShown()
     expect(sent).toEqual([['items:change', null]])
   })
 })

@@ -62,7 +62,7 @@ test("show takes the person to an item's view, says so, and Back to my view retu
     await expect(screen(page).locator('.chat-added-text').last()).toContainText('Looking at: map')
 
     await sayShow(page, { view: 'todo/plan' })
-    await expect(await result(page, 2, 'error')).toContainText('todo has no view "plan". Its views are scene, text.')
+    await expect(await result(page, 2, 'error')).toContainText('todo has no view "plan". Its views are scene, text, stage.')
     await sayShow(page, { view: 'assembly', ref: 'todo/nothing' })
     await expect(await result(page, 3, 'error')).toContainText("todo/nothing is not one of todo's.")
     await expect(items(page)).toBeVisible()

@@ -5,8 +5,8 @@ import { z, type ZodRawShape } from 'zod'
 import type {
   Adopted, Alternate, BriefEntry,BuildAnswer, BuildContext, BuildProblem, BuildRecord, BuildState, CheckBuild, CheckResult, Engine,
   EntryCheck, EntryKind, EntryScope, ExportDef, Feature, FolderOffer, Frame, ItemInfo, JobEnd, KindDef, Legend,
-  LibraryDef, LibraryEntry, MainHost, Mark, MarkAnchor, Picture, Plane, Preview, ProjectRef, ReadinessCheck, Reads, Ref, RequirementCheckDef, SceneContent,
-  SceneControls, SessionPart, ShelfEntry, ShelfKindDef, ToolDef, Vec3, Verdict
+  ItemNeeds, LibraryDef, LibraryEntry, MainHost, Mark, MarkAnchor, Need, Picture, Plane, Preview, ProjectRef, ReadinessCheck, Reads, Ref, RequirementCheckDef, SceneContent,
+  SceneControls, SessionPart, ShelfEntry, ShelfKindDef, Stage, StageCamera, ToolDef, Vec3, Verdict
 } from './index'
 import type { containerChecks } from './index'
 
@@ -64,6 +64,7 @@ test("a build's record, and the problems in it", () => {
     skipped?: Array<{ path: string; why: string; shared?: true }>
     scene?: SceneContent | null
     alternates?: Alternate[]
+    card?: string
     data?: unknown
     kept: boolean
     counts: { error: number; warning: number; info: number }
@@ -127,6 +128,7 @@ test('what a build answers', () => {
     problems?: BuildProblem[]
     scene?: SceneContent | null
     alternates?: Alternate[]
+    card?: string | null
     output?: string
     data?: unknown
   }>()
@@ -222,6 +224,7 @@ test("how an item's builds stand, and how a job ends", () => {
     waitsFor?: string[]
     blocked?: string
     behind?: string[]
+    failed?: { number: number; verdict: string }
   }>()
   expectTypeOf<JobEnd>().toEqualTypeOf<{ verdict: string; problems?: BuildProblem[] }>()
 })
@@ -242,7 +245,7 @@ test("a Python module may be asked for with no sync, and the toolkit's environme
   expectTypeOf<MainHost['engine']['python']>().parameters.toEqualTypeOf<[spec: { project: string; module: string; args?: string[]; sync?: boolean; reads?: string[]; writes?: string[] }]>()
   expectTypeOf<MainHost['engine']['python']>().returns.toEqualTypeOf<{ command: string[]; env: Record<string, string>; reads?: string[]; writes?: string[] }>()
   expectTypeOf<MainHost['engine']['environment']>().toEqualTypeOf<
-    () => Promise<{ made: boolean; current: boolean; dir: string; problem?: string; image?: { ref: string; megabytes?: number; bytes?: number } }>
+    () => Promise<{ made: boolean; current: boolean; dir: string; asked?: false; problem?: string; image?: { ref: string; megabytes?: number; bytes?: number } }>
   >()
 })
 
@@ -470,7 +473,15 @@ test('a toolkit places its own items, asks where one stands, pictures a view and
   expectTypeOf<MainHost['items']['place']>().toEqualTypeOf<(project: ProjectRef, itemId: string, frame: Frame) => Promise<void>>()
   expectTypeOf<MainHost['items']['frame']>().toEqualTypeOf<(project: ProjectRef, itemId: string) => Frame | null>()
   type Spec = { view: string; ref?: Ref; controls?: Record<string, Partial<SceneControls>> }
-  expectTypeOf<MainHost['scene']['look']>().toEqualTypeOf<(project: ProjectRef, spec: Spec) => Promise<Picture>>()
+  type LookSpec = {
+    view: string
+    ref?: Ref
+    controls?: Record<string, Partial<SceneControls>>
+    stage?: Stage
+    camera?: StageCamera
+    size?: { width: number; height: number }
+  }
+  expectTypeOf<MainHost['scene']['look']>().toEqualTypeOf<(project: ProjectRef, spec: LookSpec) => Promise<Picture>>()
   expectTypeOf<MainHost['scene']['show']>().toEqualTypeOf<(project: ProjectRef, spec: Spec) => Promise<void>>()
   expectTypeOf<Plane>().toEqualTypeOf<{ at: Vec3; normal: Vec3 }>()
   expectTypeOf<SceneControls>().toEqualTypeOf<{ clip: Plane | null; offsets: Record<Ref, Vec3>; hidden: Ref[] }>()
@@ -532,4 +543,55 @@ test("a toolkit's library is searched for entries and describes one; it may make
   // @ts-expect-error a library has a search and a describe
   const noDescribe: LibraryDef = { id: 'a', name: 'A', search: async () => ({ entries: [] }) }
   expectTypeOf(noDescribe).toExtend<LibraryDef>()
+})
+
+test('a kind may say what an item needs, and the host answers it by item', () => {
+  expectTypeOf<Need['group']>().toEqualTypeOf<'buy' | 'order' | 'make'>()
+  expectTypeOf<Need['count']>().toEqualTypeOf<number>()
+  expectTypeOf<Need['supplier']>().toEqualTypeOf<{ name: string; id?: string; url?: string } | undefined>()
+  expectTypeOf<ItemNeeds>().toEqualTypeOf<{ build: number; needs: Need[]; leftOut?: number }>()
+  expectTypeOf<NonNullable<KindDef['needs']>>().parameters.toEqualTypeOf<[item: ItemInfo, ctx: { project: ProjectRef; build: CheckBuild; signal: AbortSignal }]>()
+  expectTypeOf<NonNullable<KindDef['needs']>>().returns.toEqualTypeOf<Promise<Need[]>>()
+  expectTypeOf<MainHost['items']['needs']>().toEqualTypeOf<((project: ProjectRef, itemId: string, build?: number) => Promise<ItemNeeds | null>) | undefined>()
+  const line: Need = { key: 'a', same: 'b', ref: 'r', group: 'buy', count: 2, unit: 'pcs', name: 'A', words: 'w', supplier: { name: 'S', url: 'https://example.com' } }
+  expectTypeOf(line).toExtend<Need>()
+  // @ts-expect-error the groups are buy, order and make
+  const rent: Need = { key: 'a', group: 'rent', count: 1, name: 'A' }
+  expectTypeOf(rent).toExtend<Need>()
+})
+
+test('a kind may draw nothing, and say so only as true', () => {
+  expectTypeOf<KindDef['drawsNothing']>().toEqualTypeOf<true | undefined>()
+  const quiet: KindDef = { kind: 'list', name: 'List', drawsNothing: true }
+  expectTypeOf(quiet).toExtend<KindDef>()
+  // @ts-expect-error only true says it, as `long` does
+  const no: KindDef = { kind: 'list', name: 'List', drawsNothing: false }
+  expectTypeOf(no).toExtend<KindDef>()
+})
+
+test('the Map card has a line the host asks of a kind and a picture a build answers', () => {
+  expectTypeOf<NonNullable<KindDef['cardLine']>>().parameters.toEqualTypeOf<[item: ItemInfo, ctx: { project: ProjectRef; signal: AbortSignal }]>()
+  expectTypeOf<NonNullable<KindDef['cardLine']>>().returns.toEqualTypeOf<string | null | Promise<string | null>>()
+  const none: KindDef = { kind: 'a', name: 'A', cardLine: () => null }
+  const later: KindDef = { kind: 'a', name: 'A', cardLine: async () => 'three parts' }
+  expectTypeOf(none).toExtend<KindDef>()
+  expectTypeOf(later).toExtend<KindDef>()
+  // @ts-expect-error a line is a string or null
+  const number: KindDef = { kind: 'a', name: 'A', cardLine: async () => 3 }
+  expectTypeOf(number).toExtend<KindDef>()
+  expectTypeOf<MainHost['items']['cardChanged']>().toEqualTypeOf<((project: ProjectRef, itemId: string) => void) | undefined>()
+  expectTypeOf<BuildAnswer['card']>().toEqualTypeOf<string | null | undefined>()
+  expectTypeOf<BuildRecord['card']>().toEqualTypeOf<string | undefined>()
+  const answer: BuildAnswer = { ok: true, verdict: 'made', card: '/x/card.svg' }
+  expectTypeOf(answer).toExtend<BuildAnswer>()
+})
+
+test('a look may be staged, with a camera and a size, and a show may not', () => {
+  type Look = Parameters<MainHost['scene']['look']>[1]
+  expectTypeOf<{ view: 'assembly'; stage: { items: string[]; moves: Record<string, Vec3> }; camera: StageCamera; size: { width: number; height: number } }>().toExtend<Look>()
+  expectTypeOf<{ view: 'assembly'; stage: { items: number } }>().not.toExtend<Look>()
+  expectTypeOf<{ view: 'assembly'; size: { width: number } }>().not.toExtend<Look>()
+  expectTypeOf<Look['stage']>().toEqualTypeOf<Stage | undefined>()
+  expectTypeOf<Look['camera']>().toEqualTypeOf<StageCamera | undefined>()
+  expectTypeOf<Parameters<MainHost['scene']['show']>[1]>().not.toHaveProperty('stage')
 })

@@ -186,6 +186,8 @@ export function ItemPage({ item, view: asked, onView, onMap, exportButton }: Ite
         ) : (
           // The toolkit's tools are for the app's own scene, and not for a view the toolkit draws itself.
           <ViewStage
+            // Nothing of an item that draws nothing can be picked or pinned.
+            bare={item.drawsNothing}
             toolkitTools={view.id === 'scene' && <SceneToolBar of={item.id} item={item} />}
             cards={view.id === 'scene' && <SceneToolCards of={item.id} item={item} />}
           >

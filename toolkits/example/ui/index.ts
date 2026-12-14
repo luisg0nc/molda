@@ -1,7 +1,7 @@
-// The example toolkit's side in the app's window: its one view, in plain DOM, with the marks on its lines, its one panel, three scene tools, and a layer over its notes in the scene. A toolkit may bring any framework,
+// The example toolkit's side in the app's window: its views in plain DOM (a note's text, with the marks on its lines, a note's staged Assembly and a tally's sum), its one panel, three scene tools, and a layer over its notes in the scene. A toolkit may bring any framework,
 // bundled in. It imports the SDK's types only: all it reaches the app through is the host `activate` is handed.
 
-import type { Mark, SceneControls } from '@molda/sdk'
+import type { BuildState, Mark, SceneControls, Stage, StageCamera } from '@molda/sdk'
 import type { SceneToolOffer, SceneToolState, UiHost } from '@molda/sdk/ui'
 // three.js is not bundled (`build.mjs`): in the app's window these bare names are the app's own copy of it.
 import * as THREE from 'three'
@@ -76,6 +76,53 @@ const PANEL_CSS = `
   margin-bottom: 6px;
 }
 `
+const TALLY_CSS = `
+.example-tally {
+  margin: 8px 0 0;
+  padding: 0 0 0 20px;
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+.example-tally-empty {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+}
+.example-tally-failed {
+  margin: 8px 0 0;
+  color: var(--fail);
+  font-family: var(--font-ui);
+}
+`
+// The stage view's: its element is filled by the staged Assembly, and the button and the camera's words lie over its
+// corner. The class names begin with the toolkit's id, as the others do.
+const STAGE_CSS = `
+.example-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+}
+.example-stage-view {
+  position: absolute;
+  inset: 0;
+}
+.example-stage-bar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+}
+.example-stage-words {
+  margin: 0;
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+}
+`
 const CARD_CSS = `
 .example-card {
   margin: 0;
@@ -113,6 +160,22 @@ async function pictureOfNote(text: string, lines: number | undefined, { width, h
   const blob = await canvas.convertToBlob({ type: 'image/png' })
   return { data: new Uint8Array(await blob.arrayBuffer()), mimeType: 'image/png' as const, width, height }
 }
+
+/**
+ * The stage this toolkit's note stands in: the Assembly with all of the project's items, and this note lifted 30 mm,
+ * drawn in the host's highlight, with its `hole` node not drawn and its name over it. A stage is plain JSON: the host
+ * draws it, and the toolkit is handed no three.js object of the scene. The export on the main side stages the same.
+ */
+const stageOf = (note: string, items: string[]): Stage => ({
+  items,
+  moves: { [note]: [0, 0, 30] },
+  emphasis: [note],
+  hidden: [`${note}/hole`],
+  labels: [{ ref: note, text: note }]
+})
+
+/** Where "From above" puts the camera: over the lifted note, looking straight down at it. Millimetres, Z up. */
+const FROM_ABOVE: StageCamera = { position: [30, 0, 400], target: [30, 0, 0] }
 
 export function activate(host: UiHost): void {
   // For MOLDA's own tests, and no part of a toolkit of yours: only a window under test has this hook. It hands them
@@ -185,6 +248,120 @@ export function activate(host: UiHost): void {
       const note = await host.call<{ text: string }>('read', { item: ctx.item.id })
       const marks = host.marks.list(ctx.item.id)
       return pictureOfNote(note.text, options.lines as number | undefined, size, (line) => pinsOn(marks, `${ctx.item.id}/text`, line))
+    }
+  })
+
+  // The second view the manifest lists: a note's `stage`, the Assembly drawn by the app in this view's element, with
+  // the note lifted. `host.scene.stage` is there from SDK 1.4: a toolkit that also runs on an older MOLDA checks that
+  // it is, as this does. (The example itself comes with the MOLDA it runs in.)
+  host.views.register('note', 'stage', {
+    mount(el, ctx) {
+      if (typeof host.scene.stage !== 'function') {
+        const words = el.ownerDocument.createElement('p')
+        words.className = 'example-stage-words'
+        words.textContent = 'This MOLDA cannot stage the Assembly.'
+        el.replaceChildren(words)
+        return () => el.replaceChildren()
+      }
+
+      // The app draws into an element of the toolkit's own, which it sizes: the staged view fills it.
+      const root = el.ownerDocument.createElement('div')
+      root.className = 'example-stage'
+      const drawn = el.ownerDocument.createElement('div')
+      drawn.className = 'example-stage-view'
+
+      // The project's items are read as the view is mounted: a stage names the items it draws.
+      const view = host.scene.stage(
+        drawn,
+        stageOf(
+          ctx.item.id,
+          host.items.list().map((item) => item.id)
+        )
+      )
+
+      // `camera.set` moves the camera as the person's turn does, and `camera.on` hears both. Both are plain JSON.
+      const above = el.ownerDocument.createElement('button')
+      above.type = 'button'
+      above.textContent = 'From above'
+      above.className = 'molda-button example-from-above'
+      above.onclick = () => view.camera.set(FROM_ABOVE)
+      const where = el.ownerDocument.createElement('output')
+      where.className = 'example-camera'
+      const offCamera = view.camera.on(({ position }) => {
+        where.textContent = position.map((mm) => Math.round(mm)).join(', ')
+      })
+      const bar = el.ownerDocument.createElement('div')
+      bar.className = 'example-stage-bar'
+      bar.append(above, where)
+      root.append(drawn, bar)
+      el.replaceChildren(styleOf(el, STAGE_CSS), root)
+
+      // The view is the toolkit's to dispose (the host allows 4 live ones to a toolkit).
+      return () => {
+        offCamera()
+        view.dispose()
+        el.replaceChildren()
+      }
+    }
+  })
+
+  // A tally's `sum`: what the items it reads need, added up as its last good build made them (SDK 1.4). A tally draws
+  // nothing in 3D, so this is its one view.
+  host.views.register('tally', 'sum', {
+    mount(el, ctx) {
+      const doc = el.ownerDocument
+      const said = doc.createElement('p')
+      said.className = 'example-tally-empty'
+      const list = doc.createElement('ul')
+      list.className = 'example-tally'
+      const failed = doc.createElement('p')
+      failed.className = 'example-tally-failed'
+      failed.hidden = true
+      el.replaceChildren(styleOf(el, TALLY_CSS), said, list, failed)
+
+      let mounted = true
+      const draw = (lines: Array<{ count: number; name: string; for: string[] }>): void => {
+        said.hidden = lines.length > 0
+        said.textContent = lines.length > 0 ? '' : 'Nothing is needed yet.'
+        list.replaceChildren(
+          ...lines.map((one) => {
+            const row = doc.createElement('li')
+            row.textContent = `${one.count} ${one.name} (for ${one.for.join(', ')})`
+            return row
+          })
+        )
+      }
+      const load = (): void => {
+        host.call<{ lines: Array<{ count: number; name: string; for: string[] }> }>('tally', { item: ctx.item.id }).then(
+          (answer) => {
+            if (mounted) draw(answer.lines)
+          },
+          (e: unknown) => {
+            if (!mounted) return
+            list.replaceChildren()
+            said.hidden = false
+            said.textContent = e instanceof Error ? e.message : String(e)
+          }
+        )
+      }
+      load()
+
+      // Asked again when a new good build lands. The first word is how the builds stand now, which `load` has read.
+      let seen: number | null | undefined
+      const off = host.builds.on(ctx.item.id, (state: BuildState) => {
+        // While the newest build has failed (SDK 1.4), the sum is an older build's, or there is none.
+        failed.hidden = !state.failed
+        failed.textContent = state.failed ? `Build ${state.failed.number} failed: ${state.failed.verdict}` : ''
+        const first = seen === undefined
+        if (state.status !== 'ok' || state.number === seen) return
+        seen = state.number
+        if (!first) load()
+      })
+      return () => {
+        mounted = false
+        off()
+        el.replaceChildren()
+      }
     }
   })
 

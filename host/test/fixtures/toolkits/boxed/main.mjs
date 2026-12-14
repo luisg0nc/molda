@@ -12,6 +12,7 @@ async function checks(host) {
   const container = runtime.found && runtime.usable ? { id: 'container', label: `${NAMES[runtime.kind]} is here`, ok: true } : { id: 'container', label: 'No Docker or Podman was found', ok: false }
   const environment = await host.engine.environment()
   if (environment.made && environment.current) return [container, { id: 'image', label: "The engine's image is here", ok: true }]
+  if (environment.asked === false) return [container, { id: 'image', label: "MOLDA could not ask about the engine's image", ok: false, fix: environment.problem, waitsFor: 'container' }]
   const megabytes = environment.image?.megabytes
   const label = megabytes === undefined ? 'Get the image' : `Get the image, about ${megabytes.toLocaleString('en-US')} MB`
   const image = { id: 'image', label: "The engine's image is not here yet", ok: false, fix: environment.problem, action: { id: 'get-image', label }, setup: true, waitsFor: 'container' }

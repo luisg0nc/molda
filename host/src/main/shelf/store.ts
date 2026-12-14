@@ -19,8 +19,8 @@ import {
   type CopyFile,
   innerFolder,
   cutWords,
+  keptLine,
   MAX_SHELF_LINE,
-  MAX_SHELF_LINE_KEPT,
   MAX_SHELF_NAME,
   MOST_SHELF_ENTRIES,
   readCopyFile,
@@ -438,7 +438,7 @@ export class ShelfStore {
       if (!isRead(answer)) return failed('gave an answer that is not { name, line, problems }')
       return {
         name: oneLine(answer.name, MAX_SHELF_NAME),
-        line: cutWords(answer.line.replace(/\s+/g, ' ').trim(), MAX_SHELF_LINE_KEPT),
+        line: keptLine(answer.line),
         problems: answer.problems.slice(0, 10).map((one) => oneLine(one, MAX_SHELF_LINE))
       }
     } catch (e) {

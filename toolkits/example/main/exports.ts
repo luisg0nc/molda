@@ -3,7 +3,7 @@
 
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { CheckBuild, MainHost } from '@molda/sdk'
+import type { CheckBuild, MainHost, Stage } from '@molda/sdk'
 import { z } from 'zod'
 
 const noteOf = (build: CheckBuild, signal: AbortSignal): Promise<string> => readFile(join(build.out, 'note.md'), { encoding: 'utf8', signal })
@@ -19,6 +19,18 @@ function sectionsOf(note: string): Array<{ id: string; name: string; text: strin
       return id === '' ? [] : [{ id, name: heading.trim(), text: `${heading.trim()}\n${body.join('\n')}\n` }]
     })
 }
+
+/**
+ * The stage a note stands in, as the view on the window's side stages it: every item of the project, this note lifted
+ * 30 mm, drawn in the host's highlight, with its `hole` node not drawn and its name over it.
+ */
+const stageOf = (note: string, items: string[]): Stage => ({
+  items,
+  moves: { [note]: [0, 0, 30] },
+  emphasis: [note],
+  hidden: [`${note}/hole`],
+  labels: [{ ref: note, text: note }]
+})
 
 export function registerExports(host: MainHost): void {
   // One file, with an option, and advice that suggests saving it.
@@ -48,6 +60,27 @@ export function registerExports(host: MainHost): void {
       const wanted = sectionsOf(await noteOf(build, signal)).filter((one) => pieces.includes(one.id))
       for (const one of wanted) await writeFile(join(out, `${one.id}.txt`), one.text, { signal })
       return { verdict: `Wrote ${wanted.length} ${wanted.length === 1 ? 'section' : 'sections'}.`, files: wanted.map((one) => `${one.id}.txt`) }
+    }
+  })
+  // A picture, from the app's own scene: the Assembly staged, with this note lifted, looked at from a camera of ours,
+  // at the size asked. No option, and no `advice`: it reads nothing of the build, so it is the same for any of them.
+  // A staged `look` needs SDK ^1.4.0, which the manifest says: an older MOLDA ignores `stage`, `camera` and `size` and
+  // pictures the whole Assembly. An item the stage names that cannot be drawn, a tally among them, is left out.
+  host.exports.register({
+    id: 'staged',
+    kind: 'note',
+    name: 'Staged picture',
+    line: 'A picture of the Assembly with this note lifted',
+    options: {},
+    make: async (item, _options, { project, out, signal }) => {
+      const picture = await host.scene.look(project, {
+        view: 'assembly',
+        stage: stageOf(item.id, host.items.list(project).map((one) => one.id)),
+        camera: { position: [180, -240, 180], target: [30, 0, 0] },
+        size: { width: 800, height: 500 }
+      })
+      await writeFile(join(out, 'staged.png'), picture.data, { signal })
+      return { verdict: 'Took a staged picture.', files: ['staged.png'] }
     }
   })
 }

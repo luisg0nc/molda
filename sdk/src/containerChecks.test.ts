@@ -70,6 +70,12 @@ test('here and current, it passes, and found is how big it is', async () => {
   expect(check).toEqual({ id: 'image', label: "The engine's image is here", ok: true, found: '1,235 MB' })
 })
 
+test('since 1.4, a runtime that was not asked about the image says nothing of it being missing, and no pull is offered', async () => {
+  const problem = 'MOLDA could not ask Docker about the image: it did not answer within 5 s'
+  const [, check] = await containerChecks(withImage({ made: false, current: false, dir: '/opt/venv', asked: false, problem, image: { ref: REF, megabytes: 1200 } }), { imageAction: 'get-image' })
+  expect(check).toEqual({ id: 'image', label: "MOLDA could not ask about the engine's image", ok: false, fix: problem, waitsFor: 'container' })
+})
+
 test('natively there is no image check, nor without the action', async () => {
   const native = hostWith('native') as unknown as { engine: Record<string, unknown> }
   native.engine.environment = async () => ({ made: true, current: true, dir: '/x' })

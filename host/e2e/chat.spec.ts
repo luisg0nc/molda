@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { agentsIn, barName, newSession, openFolder, say, screen, status, tree, turn } from './helpers'
+import { agentsIn, barName, newSession, openFolder, say, screen, status, tree, turn, closeProject } from './helpers'
 import { launch, tempFolder, tempProject } from './launch'
 
 test('a prompt is answered in the chat, and all that is written in the folder is under .molda', async () => {
@@ -30,7 +30,7 @@ test('a prompt is answered in the chat, and all that is written in the folder is
     expect(tree(join(profile, 'agent'))).toEqual([expect.stringMatching(/\.mcp\.json$/)])
 
     // Closing the project ends its session.
-    await page.getByRole('button', { name: 'Close project', exact: true }).click()
+    await closeProject(page)
     await expect(barName(page)).toHaveCount(0)
     expect(agentsIn(dir)).toEqual([])
     await expect.poll(() => tree(join(profile, 'agent'))).toEqual([])

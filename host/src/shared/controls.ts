@@ -13,12 +13,12 @@ const FURTHEST = 1e9
 const FIELDS = ['clip', 'offsets', 'hidden']
 const SHAPE = 'controls are an object with clip, offsets and hidden'
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const isVec3 = (value: unknown): value is Vec3 =>
+export const isVec3 = (value: unknown): value is Vec3 =>
   Array.isArray(value) && value.length === 3 && [0, 1, 2].every((i) => Number.isFinite(value[i]) && Math.abs(value[i] as number) <= FURTHEST)
 
-const numbers = (what: string): string => `${what} is three finite numbers, none past 1e9 mm`
+export const numbers = (what: string): string => `${what} is three finite numbers, none past 1e9 mm`
 
 /**
  * Why `value` is not controls of the item, or a change to them, in words; null when it is. A field that is left out, or

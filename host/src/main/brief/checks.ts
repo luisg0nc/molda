@@ -262,7 +262,7 @@ export class Checker {
     for (const state of states) this.usable(project, state, state.toolkit)
     const builds = states.map((state) => this.goodBuild(project, looked, state.id))
     states.forEach((state, side) => this.carriedTo(project, entry, state.id, builds[side].number))
-    const frames = states.map(({ id, frame }): Frame => frame ?? not(`${id} is not placed in the Assembly yet`))
+    const frames = states.map(({ id, frame, drawsNothing }): Frame => frame ?? not(drawsNothing ? `${id} draws nothing, so it has no place in the Assembly` : `${id} is not placed in the Assembly yet`))
     const placed = async (side: number) => {
       const ref = refs[side]
       let asked = looked.features.get(ref)

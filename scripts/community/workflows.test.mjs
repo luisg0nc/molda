@@ -85,11 +85,21 @@ const ON_THE_MAC = {
   ]
 }
 
+/**
+ * A toolkit with no engine: TypeScript alone, so it has no engine's tests, no image of one and nothing to install on a
+ * Mac. The repository says so by having no engine/pyproject.toml, which apply.mjs goes by too. MOLDA and the toolkits
+ * named above keep their own rules, whatever their folders hold.
+ */
+function hasNoEngine(root, repo) {
+  const named = Object.hasOwn(ON_THE_MAC, repo) || LINUX_ONLY.has(repo)
+  return !named && !existsSync(join(root, 'engine', 'pyproject.toml'))
+}
+
 function targets() {
   const named = process.argv[2] ?? process.env.COMMUNITY_TARGET
   if (named) return [resolve(named)]
   // A toolkit that `pnpm install` fetched from the lock is no repository of ours to check: it holds no workflow.
-  return ['torno', 'pino', 'limite', 'tunel']
+  return ['torno', 'pino', 'limite', 'tunel', 'guia']
     .map((id) => fileURLToPath(new URL(`../../toolkits/${id}/`, import.meta.url)))
     .filter((dir) => existsSync(join(dir, '.github')))
 }
@@ -221,6 +231,15 @@ function packageFaults(found) {
     if (writesPackages && JSON.stringify(block(text, 'on')) !== JSON.stringify(['  workflow_dispatch:'])) faults.push(`${name}: it may only start by hand`)
   }
   return faults
+}
+
+/** What a toolkit with no engine has no use for: the two workflows of one, and a step that sets up or runs one. */
+function engineFaults(found) {
+  return found.flatMap(({ name, text }) => {
+    if (name === IMAGE || name === MACOS) return [`${name}: there is no engine to run it for`]
+    const steps = [...commands(text), ...(text.match(/^\s*(?:- )?uses: .+$/gm) ?? [])]
+    return steps.filter((line) => /(^|[\s/;&|(-])(uv|pytest)\b/.test(line)).map((line) => `${name}: there is no engine: ${line.trim()}`)
+  })
 }
 
 /** What settings.sh asks of a repository's protected branches, read from what its dry run would send. */
@@ -579,7 +598,7 @@ describe('templates/pages', () => {
 
   test("repos.json names each toolkit's site at a name of its own, and MOLDA's none", async () => {
     const repos = await REPOS()
-    for (const id of ['torno', 'pino', 'limite', 'tunel']) assert.equal(repos[id].pages, `https://${id}.luisg.me`, id)
+    for (const id of ['torno', 'pino', 'limite', 'tunel', 'guia']) assert.equal(repos[id].pages, `https://${id}.luisg.me`, id)
     assert.equal(repos.molda.pages, undefined)
   })
 })
@@ -695,6 +714,33 @@ test('a write of any kind is found however permissions are written, but for the 
   for (const [name, text] of bad) assert.ok(packageFaults([{ name, text }]).length > 0, `${name}\n${text}`)
 })
 
+test('a toolkit with no engine is one with no engine/pyproject.toml, and none of those named', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'molda-engine-'))
+  try {
+    assert.equal(hasNoEngine(root, 'guia'), true)
+    for (const named of ['molda', 'torno', 'pino', 'limite', 'tunel']) assert.equal(hasNoEngine(root, named), false, named)
+    await mkdir(join(root, 'engine'))
+    await writeFile(join(root, 'engine', 'pyproject.toml'), '')
+    assert.equal(hasNoEngine(root, 'guia'), false)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('what only an engine would need is found in a toolkit that has none', () => {
+  const job = (steps) => `on:\n  pull_request:\njobs:\n  one:\n    steps:\n${steps}\n`
+  assert.deepEqual(engineFaults([{ name: 'ci.yml', text: job('      # no uv and no pytest\n      - run: pnpm test') }]), [])
+  for (const [name, text] of [
+    ['image.yml', job('      - run: pnpm test')],
+    ['macos.yml', job('      - run: pnpm test')],
+    ['ci.yml', job('      - run: uv sync --frozen')],
+    ['ci.yml', job('      - run: |\n          cd engine\n          pytest -q')],
+    ['ci.yml', job('      - uses: astral-sh/setup-uv@0000000000000000000000000000000000000000 # v1.0.0')]
+  ]) {
+    assert.equal(engineFaults([{ name, text }]).length, 1, `${name}\n${text}`)
+  }
+})
+
 for (const root of here) {
   const label = relative(process.cwd(), root) || '.'
   const packageName = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).name
@@ -793,9 +839,15 @@ for (const root of here) {
       assert.deepEqual(contexts.sort(), names.sort())
     })
 
+    const noEngine = hasNoEngine(root, repo)
+
     if (LINUX_ONLY.has(repo)) {
       test('there is no macos.yml, since it runs OpenFOAM, which is Linux only here', async () => {
         assert.equal((await workflows(root)).find((w) => w.name === MACOS), undefined)
+      })
+    } else if (noEngine) {
+      test('a toolkit with no engine has no image.yml, no macos.yml and no step for an engine', async () => {
+        assert.deepEqual(engineFaults(await workflows(root)), [])
       })
     } else {
       macRules(repo, async () => {
@@ -805,7 +857,7 @@ for (const root of here) {
       })
     }
 
-    if (repo !== 'molda' && !LINUX_ONLY.has(repo)) {
+    if (repo !== 'molda' && !LINUX_ONLY.has(repo) && !noEngine) {
       test("macos.yml runs the engine's tests as ci.yml does", async () => {
         const found = await workflows(root)
         const of = (name) => commands(found.find((w) => w.name === name)?.text ?? '').filter((line) => line.includes('pytest'))

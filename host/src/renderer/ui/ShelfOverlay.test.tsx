@@ -6,8 +6,9 @@ import type { ShelfRow, ShelfUses } from '../../shared/shelf'
 import { elements, find, named, words } from '../../test/drive'
 import { plainText } from '../../test/plainText'
 import { Confirm } from './Confirm'
-import { DrawerRows, PutItems, ShelfReplaceQuestion, useOrAsk } from './ShelfOverlay'
+import { DrawerRows, PutButtons, ShelfReplaceQuestion, useOrAsk } from './ShelfOverlay'
 import { ShelfEntryPane, ShelfList, type ShelfListProps } from './ShelfRoom'
+import { ShelfLeaf } from './shelf/Leaf'
 import { NO_FILTER } from './shelf/rules'
 
 const row = (over: Partial<ShelfRow> = {}): ShelfRow => ({
@@ -20,15 +21,15 @@ const read = (html: string): string => plainText(html.replace(/<\/(p|span|button
 const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => read(m[1]!))
 
 describe('a row of the shelf over a project', () => {
-  const draw = (entries: ShelfRow[], chosen: string | null = null): string =>
-    renderToStaticMarkup(<DrawerRows entries={entries} chosen={chosen} toolkits={[]} uses={null} menu={null} onChoose={() => {}} onPut={() => {}} />)
+  const draw = (entries: ShelfRow[], chosen: string | null = null, open = false): string =>
+    renderToStaticMarkup(<DrawerRows entries={entries} chosen={chosen} open={open} toolkits={[]} onChoose={() => {}} />)
 
-  test('is compact, with one "Put into…", and says in a line which items hold a copy', () => {
+  test('is compact, with one button to choose it, and says in a line which items hold a copy', () => {
     const html = draw([row()])
     expect(read(html)).toContain('M3 insert v2 v2 on the shelf, a has v1; c has v2')
-    expect(html.match(/Put into…/g)).toHaveLength(1)
-    expect(html).toContain('aria-haspopup="menu"')
-    // The long things are of the chosen row.
+    expect(buttons(html)).toHaveLength(1)
+    expect(html).not.toContain('Put into…')
+    expect(html).not.toContain('aria-haspopup')
     expect(html).not.toContain('shelf-open')
   })
 
@@ -36,35 +37,47 @@ describe('a row of the shelf over a project', () => {
     expect(read(draw([row({ items: [{ item: 'b', has: null }] })]))).toContain('m3_insert Four holes')
   })
 
-  test('opens in place when it is chosen, with what the entry is and its whole line', () => {
-    const html = draw([row()], 'm3_insert')
-    expect(html).toContain('shelf-open')
-    expect(read(html)).toContain('m3_insert v2 Snippet of Example Four holes')
-    expect(html).toContain('aria-expanded="true"')
+  test('says which row its leaf is open on, and no other', () => {
+    const entries = [row(), row({ id: 'zed', name: 'Zed' })]
+    const open = (html: string): string[] => [...html.matchAll(/data-row="([^"]+)"[^>]*aria-expanded="true"/g)].map((m) => m[1]!)
+    expect(open(draw(entries, 'm3_insert', true))).toEqual(['m3_insert'])
+    expect(draw(entries, 'm3_insert', true)).toContain('aria-controls="shelf-leaf"')
+    // Chosen, with its leaf folded away: the row is marked and nothing is open.
+    expect(open(draw(entries, 'm3_insert', false))).toEqual([])
+    expect(draw(entries, 'm3_insert', false)).toContain('data-chosen=""')
+    expect(open(draw(entries, null, true))).toEqual([])
   })
 })
 
-describe('"Put into…"', () => {
-  const draw = (onUse: (item: string) => void = () => {}, busy = false) => PutItems({ entry: row(), busy, onUse })
+describe('what is put into an item', () => {
+  const draw = (onUse: (item: string, button: HTMLElement) => void = () => {}, busy = false) => PutButtons({ entry: row(), busy, onUse })
+  const html = (busy = false): string => renderToStaticMarkup(<>{draw(() => {}, busy)}</>)
 
-  test('opens the items: put into one with no copy, update one behind, and one that has it is not pressed', () => {
-    const html = renderToStaticMarkup(<>{draw()}</>)
-    const menu = [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map((m) => [/aria-label="([^"]*)"/.exec(m[1]!)![1], read(m[2]!), m[1]!.includes('disabled')])
-    expect(menu).toEqual([
+  test('is a group of buttons, one for each item: put into one with no copy, update one behind, and one that has it is not pressed', () => {
+    const page = html()
+    expect(page).toContain('role="group"')
+    expect(page).toContain('aria-label="Put M3 insert into"')
+    expect(read(page)).toMatch(/^Put into /)
+    const items = [...page.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map((m) => [/aria-label="([^"]*)"/.exec(m[1]!)![1], read(m[2]!), m[1]!.includes('disabled')])
+    expect(items).toEqual([
       ['Update a', 'Update a v1 to v2', false],
       ['Put into b', 'Put into b', false],
-      ['c has v2 already', 'c has v2 already', true]
+      ['c has v2 already', 'c has v2', true]
     ])
-    expect(html.match(/role="menuitem"/g)).toHaveLength(3)
+    expect(page).not.toContain('menuitem')
+    expect(page).toContain('data-put-item="a"')
+    expect(page).toContain('data-update=""')
+    expect(page).toContain('data-has=""')
   })
 
-  test('uses the item that was pressed, and none while a change is on its way', () => {
+  test('uses the item that was pressed, with its button, and none while a change is on its way', () => {
     const onUse = vi.fn()
-    const press = (label: string): void => find(draw(onUse), (one) => one.props['aria-label'] === label).props.onClick()
+    const button = {} as HTMLElement
+    const press = (label: string): void => find(draw(onUse), (one) => one.props['aria-label'] === label).props.onClick({ currentTarget: button })
     press('Put into b')
     press('Update a')
-    expect(onUse.mock.calls).toEqual([['b'], ['a']])
-    expect(renderToStaticMarkup(<>{draw(onUse, true)}</>).match(/disabled=""/g)).toHaveLength(3)
+    expect(onUse.mock.calls).toEqual([['b', button], ['a', button]])
+    expect(html(true).match(/disabled=""/g)).toHaveLength(3)
   })
 })
 
@@ -152,10 +165,31 @@ describe('the Shelf room', () => {
 
 describe('the pane of the chosen entry', () => {
   const props = (over: Partial<Parameters<typeof ShelfEntryPane>[0]> = {}) => ({ entry: row({ problems: ['It has no title.'] }), uses: null, toolkits: [], asking: false, onAsk: () => {}, onRemove: () => {}, ...over })
-  const html = (uses: ShelfUses | null = null): string => renderToStaticMarkup(<>{ShelfEntryPane(props({ uses }))}</>)
+  const html = (uses: ShelfUses | null = null): string => renderToStaticMarkup(<ShelfEntryPane {...props({ uses })} />)
+  /** What is said, with the row of actions left out. */
+  const said = (page: string): string => read(page.replace(/<div class="shelf-leaf-act">.*?<\/div>/, ''))
+  /** The leaf the pane draws, and what it was given to do. */
+  const leafOf = (tree: ReturnType<typeof ShelfEntryPane>) => find(tree, (one) => one.type === ShelfLeaf)
 
-  test('says what the entry is, its whole line and its problems', () => {
-    for (const said of ['M3 insert', 'm3_insert', 'v2', 'Snippet of Example', 'Four holes', 'It has no title.']) expect(read(html())).toContain(said)
+  test('is a leaf: the entry named, what it is, its whole line and its problems', () => {
+    const page = html()
+    expect(page).toContain('<section class="shelf-leaf" aria-label="M3 insert"')
+    expect(said(page)).toContain('M3 insert v2 m3_insert Snippet of Example Four holes It has no title.')
+  })
+
+  test('has no box for a picture where there is none, and its mark is dashed', () => {
+    const page = html()
+    expect(page).not.toContain('<img')
+    expect(page).not.toContain('shelf-leaf-picture')
+    expect(page).toMatch(/<span class="shelf-leaf-mark" data-none=""/)
+  })
+
+  test('has its one action in the row under the head, before the words', () => {
+    const page = html()
+    const act = /<div class="shelf-leaf-act">(.*?)<\/div>/.exec(page)![1]!
+    expect(buttons(act)).toEqual(['Remove from the shelf'])
+    expect(page.indexOf('shelf-leaf-act')).toBeLessThan(page.indexOf('shelf-leaf-body'))
+    expect(page.indexOf('shelf-leaf-top')).toBeLessThan(page.indexOf('shelf-leaf-act'))
   })
 
   test('lists where it is used, with the version held, and says which are behind the shelf', () => {
@@ -168,6 +202,8 @@ describe('the pane of the chosen entry', () => {
     const rows = [...used.matchAll(/<li class="shelf-use"[^>]*>(.*?)<\/li>/g)].map((m) => read(m[1]!))
     expect(rows).toEqual(['lamp box v1 newer on the shelf', 'desk tray v2'])
     expect(read(used)).toContain('Used in')
+    // After the words.
+    expect(used.indexOf('Used in')).toBeGreaterThan(used.indexOf('Four holes'))
   })
 
   test('says when no known project holds a copy, and nothing of use before it is read', () => {
@@ -176,8 +212,12 @@ describe('the pane of the chosen entry', () => {
     expect(read(html({}))).not.toContain('Used in')
   })
 
+  test('can be given the id of its section, for what points at it', () => {
+    expect(renderToStaticMarkup(<ShelfLeaf domId="shelf-leaf" entry={row()} face={undefined} />)).toContain('<section id="shelf-leaf" class="shelf-leaf"')
+  })
+
   test('says that nothing is chosen where nothing is', () => {
-    expect(read(renderToStaticMarkup(<>{ShelfEntryPane(props({ entry: null }))}</>))).toContain('Nothing chosen')
+    expect(read(renderToStaticMarkup(<ShelfEntryPane {...props({ entry: null })} />))).toContain('Nothing chosen')
   })
 
   test('removes an entry only after a yes, which says that copies stay', () => {
@@ -195,7 +235,7 @@ describe('the pane of the chosen entry', () => {
     const onRemove = vi.fn()
     const tree = ShelfEntryPane(props({ onAsk, onRemove }))
     expect(elements(tree).some((one) => one.type === Confirm)).toBe(false)
-    named(tree, 'Remove from the shelf').props.onClick()
+    named(leafOf(tree).props.actions, 'Remove from the shelf').props.onClick()
     expect(onAsk).toHaveBeenCalledWith('m3_insert')
     expect(onRemove).not.toHaveBeenCalled()
   })

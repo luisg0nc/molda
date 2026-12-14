@@ -19,15 +19,17 @@ import type { CheckState } from '../../shared/toolkits'
 import type { TurnRef } from '../../shared/chat'
 import type { HostDomain } from '../hostDomain'
 import type { Jobs } from '../jobs'
-import type { Builds } from '../builds'
+import type { AwayView, Builds } from '../builds'
 import { causeWith } from '../builds/cause'
 import { registerLibrary, releaseLibraries } from '../library/registry'
 import { fullName, type ToolRegistry } from '../mcp/registry'
 import { refused, type Reply, text } from '../mcp/reply'
 import { ownFolder } from '../own'
+import type { CardLines } from '../cardLines'
+import type { NeedsDesk } from '../needs'
 import type { SceneViews } from '../sceneViews'
 import type { UiCalls } from '../uiCalls'
-import { asker, asking, pressedIn } from './asker'
+import { asker, asking, buildMark, pressedIn } from './asker'
 import { said } from '../../shared/within'
 import type { ToolCalls } from './calls'
 import type { Engines } from './engine'
@@ -35,7 +37,7 @@ import { checkRefs } from './hostParts/carry'
 import { exportsPart, type HeldExport } from './hostParts/exports'
 import { foldersPart, releaseRecognizer } from './hostParts/folders'
 import { itemsPart } from './hostParts/items'
-import type { PartContext } from './hostParts/part'
+import type { PartContext, Reading } from './hostParts/part'
 import { scenePart } from './hostParts/scene'
 import { releaseShelfKinds, shelfPart } from './hostParts/shelf'
 import type { ReadinessBook } from './readiness'
@@ -51,6 +53,10 @@ export interface HostParts {
   cacheOf(id: string): string
   /** The open project of this id, if there is one. */
   project(id: string): ProjectInfo | undefined
+  /** Whether a project of this id was closed while a long build of it goes on (`Builds.leave`). */
+  away?(id: string): boolean
+  /** What such a build reads of its project (`Builds.awayView`); undefined where none goes on. */
+  awayView?(id: string): AwayView | undefined
   /** All the items of the open project, as `molda.json` lists them. */
   items(project: ProjectInfo): ItemInfo[]
   /** Where an item of the open project stands; null for one not placed, or not there. */
@@ -82,6 +88,10 @@ export interface HostParts {
   previews?: { release(id: string): void }
   /** The libraries' desk: a toolkit that is released has its searches and descriptions that run stopped. */
   libraries?: { release(id: string): void }
+  /** What an item needs, asked of its kind (`needs.ts`): a toolkit that is released has its calls under way stopped and its answers dropped. */
+  needs?: Pick<NeedsDesk, 'ask' | 'release'>
+  /** The lines of items' cards, asked of their kinds (`cardLines.ts`): a toolkit that is released has its asks stopped and its lines dropped. */
+  cardLines?: Pick<CardLines, 'ask' | 'release'>
   /**
    * A source of a toolkit's own item, read, and changed for the person (`sourceEdit.ts`). The host has asked first who
    * calls, and that the item and its kind are the toolkit's. Without it, neither is there yet.
@@ -174,6 +184,19 @@ function checkPick({ createInput, createPick }: KindDef): void {
 }
 
 /** A kind builds with its sources named, or has neither, and shares files only with them. */
+/**
+ * The members of SDK 1.4: a kind's `needs` and `cardLine` are functions, and `drawsNothing` is `true` alone, with no
+ * `scene`, on a kind the manifest gives a view of its own (`hasView`).
+ */
+function checkNewMembers({ needs, cardLine, drawsNothing, scene }: KindDef, hasView: boolean): void {
+  if (needs !== undefined && typeof needs !== 'function') throw new Error("a kind's needs is a function")
+  if (cardLine !== undefined && typeof cardLine !== 'function') throw new Error("a kind's cardLine is a function")
+  if (drawsNothing === undefined) return
+  if (drawsNothing !== true) throw new Error("a kind's drawsNothing is true, or not there")
+  if (scene !== undefined) throw new Error('a kind that draws nothing has no scene')
+  if (!hasView) throw new Error('a kind that draws nothing needs a view of its own in toolkit.json')
+}
+
 function checkBuilds({ sources, shared, build }: KindDef): void {
   const named = Array.isArray(sources) && sources.length > 0 && sources.every((glob) => typeof glob === 'string' && glob !== '')
   if (build !== undefined && !named) throw new Error('a kind that builds names its sources')
@@ -267,8 +290,29 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
   const check = (): void => {
     if (mine.released) throw new Error(`${APP_TITLE} has released the toolkit ${id}: this host takes no more calls.`)
   }
+  /** Why nothing is given of a project that is not open, in words: one whose long build goes on is said as such. */
+  const notOpenWords = (project: { id: string } | undefined): string =>
+    `no project ${JSON.stringify(project?.id)} is open${typeof project?.id === 'string' && parts.away?.(project.id) ? ' (it was closed, and only its long build goes on)' : ''}`
+  /** The same, noted on the run of a build of that project: a failure after it is the close's doing (`builds/queue.ts`). */
+  const notOpen = (project: { id: string } | undefined): string => {
+    const why = notOpenWords(project)
+    const mark = buildMark()
+    if (mark && typeof project?.id === 'string' && mark.project.id === project.id) mark.refused ??= why
+    return why
+  }
+  /**
+   * What is read of a project: the open one; or one that was closed while a long build of it goes on, from within that
+   * build's run alone, and whatever it calls (another toolkit's API too), as it was left. Null where nothing is.
+   */
+  const read = (project: { id: string } | undefined): Reading | null => {
+    const open = parts.project(project?.id as string)
+    if (open) return { project: open, items: () => parts.items(open), frame: (itemId) => parts.itemFrame(open, itemId), builds: parts.builds }
+    const mark = buildMark()
+    const view = mark && typeof project?.id === 'string' && mark.project.id === project.id ? parts.awayView?.(project.id) : undefined
+    return view ? { project: view.project, items: () => view.items, frame: (itemId) => view.frame(itemId), builds: view } : null
+  }
   /** What the pieces of the contract that live in `hostParts/` are handed. */
-  const part: PartContext = { manifest, parts, check }
+  const part: PartContext = { manifest, parts, check, read, notOpen }
   let checked = false
   let contributed = false
 
@@ -357,14 +401,22 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
   const openFor = (what: 'builds' | 'items' | 'brief', project: { id: string }): ProjectInfo => {
     // Thrown, not answered with nothing: no records would read as none made, and a toolkit that clears away what no record names would take all.
     const open = parts.project(project?.id as string)
-    if (!open) throw new Error(`${APP_TITLE} has no ${what} to give: no project ${JSON.stringify(project?.id)} is open.`)
+    if (!open) throw new Error(`${APP_TITLE} has no ${what} to give: ${notOpen(project)}.`)
     return open
   }
-  /** The same for the builds of one item, which the project must have. */
-  const askedOfBuilds = (project: { id: string }, itemId: string): void => {
+  /** What is read of the project, for what is asked of the app. `what` names what there would be none of. */
+  const readFor = (what: 'builds' | 'items', project: { id: string }): Reading => {
+    const reading = read(project)
+    if (!reading) throw new Error(`${APP_TITLE} has no ${what} to give: ${notOpen(project)}.`)
+    return reading
+  }
+  /** The builds of one item, which the project must have, for what only reads them. */
+  const askedOfBuilds = (project: { id: string }, itemId: string): Reading['builds'] => {
     check()
     isItemId(itemId)
-    hasItem(openFor('builds', project), itemId)
+    const reading = readFor('builds', project)
+    if (!reading.items().some((one) => one.id === itemId)) throw new Error(`The project ${reading.project.name} has no item ${JSON.stringify(itemId)}.`)
+    return reading.builds
   }
   /**
    * The open project, for what a toolkit says of one of its items; null, with a line in the log, when it is not open.
@@ -374,7 +426,8 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
     isItemId(itemId)
     const open = parts.project(project?.id as string)
     if (!open) {
-      parts.log(id, `${what} of "${itemId}" is not passed on: no project ${JSON.stringify(project?.id)} is open`)
+      // Only logged, so no refusal a build's failure would follow from.
+      parts.log(id, `${what} of "${itemId}" is not passed on: ${notOpenWords(project)}`)
       return null
     }
     hasItem(open, itemId)
@@ -387,7 +440,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
   const ownSource = (project: { id: string }, itemId: string): { open: ProjectInfo; item: ItemInfo; kind: KindDef; sources: NonNullable<HostParts['sources']> } => {
     isItemId(itemId)
     const open = parts.project(project?.id as string)
-    if (!open) throw new Error(`${APP_TITLE} has no source to give: no project ${JSON.stringify(project?.id)} is open.`)
+    if (!open) throw new Error(`${APP_TITLE} has no source to give: ${notOpen(project)}.`)
     const item = parts.items(open).find((one) => one.id === itemId)
     if (!item) throw new Error(`The project ${open.name} has no item ${JSON.stringify(itemId)}.`)
     if (item.toolkit !== id) throw new Error(`${itemId} is not ${name}'s: a toolkit reads and changes the sources of its own items alone.`)
@@ -414,17 +467,30 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
           if (!(Number.isSafeInteger(limitMinutes) && limitMinutes >= 10 && limitMinutes <= 720)) throw new Error("a kind's limitMinutes is a whole number from 10 to 720")
           if (def.long !== true) throw new Error("a kind's limitMinutes is for a long kind alone")
         }
+        checkNewMembers(def, manifest.views.some((view) => view.kind === kind))
         mine.kinds.set(kind, def)
       },
       get: (project, itemId) => {
         check()
-        return parts.items(openFor('items', project)).find((one) => one.id === itemId) ?? null
+        return readFor('items', project).items().find((one) => one.id === itemId) ?? null
       },
       list: (project) => {
         check()
-        return parts.items(openFor('items', project))
+        return readFor('items', project).items()
       },
       ...itemsPart(part),
+      cardChanged: (project, itemId) => {
+        check()
+        isItemId(itemId)
+        const open = parts.project(project?.id as string)
+        if (!open) throw new Error(`${APP_TITLE} has no items to give: no project ${JSON.stringify(project?.id)} is open.`)
+        const item = parts.items(open).find((one) => one.id === itemId)
+        if (!item) throw new Error(`The project ${open.name} has no item ${JSON.stringify(itemId)}.`)
+        if (item.toolkit !== id) throw new Error(`${itemId} is not ${name}'s: a toolkit has the line of its own items asked again.`)
+        if (typeof mine.kinds.get(item.kind)?.cardLine !== 'function') throw new Error(`${itemId} has no card line: ${name} registered no cardLine for its kind ${JSON.stringify(item.kind)}.`)
+        if (!parts.cardLines) throw new Error(`${APP_TITLE} answers no card lines yet.`)
+        parts.cardLines.ask(open.id, itemId)
+      },
       readSource: async (project, itemId, path) => {
         check()
         const { item, kind, sources } = ownSource(project, itemId)
@@ -499,10 +565,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
       }
     },
     builds: {
-      latest: (project, itemId, most) => {
-        askedOfBuilds(project, itemId)
-        return parts.builds.latest(itemId, most ?? 1)
-      },
+      latest: (project, itemId, most) => askedOfBuilds(project, itemId).latest(itemId, most ?? 1),
       request: (project, itemId, opts) => {
         check()
         if (!passedOn('builds.request', project, itemId)) return
@@ -510,20 +573,14 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
         const who = asker()
         parts.builds.request(itemId, 'request', causeWith(who?.by ?? 'toolkit', who?.turn?.prompt, opts?.note))
       },
-      state: (project, itemId) => {
-        askedOfBuilds(project, itemId)
-        return parts.builds.standing(itemId)
-      },
-      current: async (project, itemId, record) => {
-        askedOfBuilds(project, itemId)
-        return parts.builds.current(itemId, record)
-      },
-      out: (project, itemId, number) => {
-        askedOfBuilds(project, itemId)
-        return parts.builds.out(itemId, number)
-      },
+      state: (project, itemId) => askedOfBuilds(project, itemId).standing(itemId),
+      current: async (project, itemId, record) => askedOfBuilds(project, itemId).current(itemId, record),
+      out: (project, itemId, number) => askedOfBuilds(project, itemId).out(itemId, number),
+      // Takes a turn: of the open project alone.
       hold: async (project, itemId, fn) => {
-        askedOfBuilds(project, itemId)
+        check()
+        isItemId(itemId)
+        hasItem(openFor('builds', project), itemId)
         return parts.builds.hold(itemId, fn)
       }
     },
@@ -533,7 +590,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
         const itemId = spec?.item
         isItemId(itemId)
         const open = parts.project(project?.id as string)
-        if (!open) throw new Error(`${APP_TITLE} runs no job: no project ${JSON.stringify(project?.id)} is open.`)
+        if (!open) throw new Error(`${APP_TITLE} runs no job: ${notOpen(project)}.`)
         hasItem(open, itemId)
         // A session started before the switch has the toolkit's tools still, and no more starts than a build would.
         if (!parts.switchedOn(open, id)) throw new Error(`${name} is switched off in this project.`)
@@ -593,8 +650,9 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
         check()
         // The ref is the toolkit's word: only the folder of a project that is open is written into.
         const no = (why: string): Error => new Error(`${APP_TITLE} gives the toolkit ${id} no folder: ${why}.`)
-        const open = parts.project(project?.id as string)
-        if (!open) throw no(`no project ${JSON.stringify(project?.id)} is open`)
+        // Of a project whose long build goes on too, from within that build's run: the toolkit's own folder of it.
+        const open = read(project)?.project
+        if (!open) throw no(notOpen(project))
         if (project.dir !== open.dir) throw no(`${JSON.stringify(project.dir)} is not the folder of the project ${open.name}`)
         // A toolkit may name folders by its items' ids: the builds' folders are not to be had by any name of its own.
         if (inside[0] === BUILDS_FOLDER) throw no(BUILDS_ARE_THE_HOSTS)
@@ -690,6 +748,8 @@ export function release(id: string, parts: HostParts): void {
   releaseLibraries(id, parts)
   parts.previews?.release(id)
   parts.libraries?.release(id)
+  parts.needs?.release(id)
+  parts.cardLines?.release(id)
   releaseRecognizer(id, parts)
   parts.jobs.cancelOwner(id)
   parts.calls.cancelOwner(id)

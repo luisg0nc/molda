@@ -143,6 +143,15 @@ test('after: molda requires no check of an engine', () => {
   )
 })
 
+test('after: a toolkit with no engine requires no check of one, and takes no python', () => {
+  const [scanning, branches] = bodies(settings(['luisg0nc/guia', 'after']).stdout)
+  assert.deepEqual(scanning.languages, ['javascript-typescript', 'actions'])
+  assert.deepEqual(
+    branches.rules[3].parameters.required_status_checks.map((check) => check.context),
+    ['Unit, typecheck, pack', 'Dependency review']
+  )
+})
+
 test('after: a ruleset of the same name is replaced, a new one made, and any other one named', async () => {
   const log = join(work, 'replace.log')
   const run = settings(['luisg0nc/torno', 'after'], { GH: join(work, 'stand-in'), LOG: log })

@@ -17,7 +17,7 @@
 import type { ZodRawShape, z } from 'zod'
 import type {
   Alternate, BriefEntry, BuildProblem, BuildRecord, BuildState, CheckBuild, Feature, Frame, ItemInfo, JobEnd, MarkAnchor, Picture,
-  Preview, ProjectRef, Ref, SceneContent, SceneControls, ShelfEntry
+  Preview, ProjectRef, Ref, SceneContent, SceneControls, ShelfEntry, Stage, StageCamera
 } from './common'
 
 export type { ItemInfo, ProjectRef } from './common'
@@ -173,6 +173,15 @@ export interface BuildAnswer {
    * `scene`. Empty is the same as none.
    */
   alternates?: Alternate[]
+  /**
+   * A picture for the item's card on the Map, in place of the picture the host takes of the item's scene: the whole path
+   * of a `.png` or `.svg` file (lower case extension) inside `BuildContext.out`, at most 1 MiB, whose first bytes are
+   * the type its extension says. The build fails, with why in its verdict, for a path outside `out`, one that is no
+   * plain file or is a link, an empty path, a file over 1 MiB, or bytes that are not that type. The host keeps the file's path inside
+   * the build's folder in the record (`BuildRecord.card`), and draws the card of the newest good build; where it cannot
+   * be loaded the card shows what it would show with none. Absent or null is no card. Since 1.4.
+   */
+  card?: string | null
   /** What the build printed, for the agent. The host keeps the last 8 KB, in memory, until the item's next build. */
   output?: string
   /** What the toolkit wants of this build later: kept in its record, read only by the toolkit. JSON, at most 64 KB; more, or what is not JSON, fails the build. */
@@ -186,8 +195,8 @@ export interface BuildContext {
   number: number
   /**
    * Aborts when the host cancels the build (newer changes make it stale, the item is deleted, the toolkit is switched
-   * off or unloaded, the project is closed, the app quits, an item it reads lands a new good build, or the person
-   * cancels a long one) and when its time is up (10 minutes, or a long kind's `limitMinutes`), which records it as failed. For a cancelled build the host
+   * off or unloaded, the project is closed (but for a long kind's build, which goes on to its end), the app quits, an
+   * item it reads lands a new good build, or the person cancels a long one) and when its time is up (10 minutes, or a long kind's `limitMinutes`), which records it as failed. For a cancelled build the host
    * still waits for `build` to return before it starts the item's next one; for one out of time it waits no longer. A
    * source that changed while `build` ran, which the host looks for when it returns, cancels it then too, after it has
    * answered: a toolkit that holds what a build made lets it go when this aborts. An answer may also be recorded as
@@ -253,6 +262,55 @@ export interface Reads {
    * folder. Any other value is a fault of the item's own, as a bad answer is. Since 1.1.
    */
   onChange?: 'build' | 'wait'
+}
+
+/**
+ * One line of what an item needs, as its kind answers `KindDef.needs`: something to buy, to order made, or to make.
+ * The host never takes a line at its word. Since 1.4.
+ */
+export interface Need {
+  /**
+   * What the line is, for the toolkit's own use: 1 to 100 printable ASCII characters with no space
+   * (`/^[\x21-\x7e]{1,100}$/`), each once in an answer. A line with a bad key, or one seen before in the answer, is left
+   * out and counted in `ItemNeeds.leftOut`.
+   */
+  key: string
+  /**
+   * A word for the thing itself, which means the same in any item of any toolkit, such as `example:bolt`: whoever
+   * gathers the needs of several items may add up the lines that share it. The host reads no meaning into it. Written as
+   * `key` is; dropped from the line, with the rest kept, where it breaks that rule.
+   */
+  same?: string
+  /**
+   * A ref below the item that this line is about. Dropped from the line, with the rest kept, where the ref is not one
+   * the kind's `lasting` keeps.
+   */
+  ref?: string
+  /** Whether it is to be bought, ordered made, or made. A line with another group is left out. */
+  group: 'buy' | 'order' | 'make'
+  /** How many: a finite number above 0 and at most 1e9. A line whose count breaks that is left out. */
+  count: number
+  /** What `count` counts, one line of 1 to 20 characters; the host cuts it. Absent for pieces. */
+  unit?: string
+  /** What it is, one line of 1 to 120 characters, the host cutting longer. A line whose name is empty once made one line is left out. */
+  name: string
+  /** More about it, at most 2000 characters; the host cuts it. */
+  words?: string
+  /**
+   * Where it comes from. `name` is 1 to 120 characters, and `id` the same, one line each and cut. `url` is an http or
+   * https address of at most 2000 characters, and is dropped otherwise.
+   */
+  supplier?: { name: string; id?: string; url?: string }
+}
+
+/** What `MainHost.items.needs` answers: the needs of one build of an item. Since 1.4. */
+export interface ItemNeeds {
+  /** The number of the good build the needs were asked of. */
+  build: number
+  /** The lines the host kept, in the order the kind gave them: at most 500. */
+  needs: Need[]
+  /** How many lines of the answer were left out for breaking a rule, or for coming past the 500 kept. Absent when none. */
+  leftOut?: number
 }
 
 /** A kind of item, and what the app asks the toolkit about one. */
@@ -381,6 +439,8 @@ export interface KindDef {
    * - The item's own sources are wrong, which the agent can fix: `reads` throws or passes 4 s, names an item not in the
    *   project or one whose kind does not build, or the items read lead back to this one. The host records a failed
    *   build with why: a number, a record, and it holds the turn as any failed build does.
+   *   That record has this one problem and `build` never runs, so a kind that wants its build to say every problem of a
+   *   file it cannot read answers `{ items: [] }` for it here and throws nothing.
    * - The cause is outside the item: an item read has no good build yet and none on its way, or its toolkit is not
    *   loaded or is switched off. No record, no number, no hold: `BuildState.blocked` says it, and it clears by itself.
    */
@@ -392,7 +452,13 @@ export interface KindDef {
    * ended holds the next turn, as any failed build not yet answered does. The window offers Cancel beside it. A
    * person's Cancel leaves no record and no number, and the item is not built again until one of its sources changes,
    * an item it reads lands a good build, `builds.request` or the project is opened again. A build has 10 minutes, unless
-   * `limitMinutes` says otherwise.
+   * `limitMinutes` says otherwise. One that runs when its project is closed, or another is opened, goes on to its end
+   * and is recorded as any other; nothing else of that project starts meanwhile. From within its run what only reads
+   * (`items.get`, `list`, `frame`, `builds.latest`, `state`, `current`, `out`, `storage.dir`) is answered as if the
+   * project were open; what starts or writes throws or only logs, and a failure that is such a refusal (its error, a
+   * cause of it, or its verdict or a problem says the refusal's words) is a cancel, with no record. What a build leaves
+   * running keeps its mark while a build of that project goes on. A quit still ends it, after the person's yes, and so
+   * does the open of another project where its toolkit, or one it uses, runs its engines in a container.
    */
   long?: true
   /**
@@ -403,11 +469,39 @@ export interface KindDef {
   limitMinutes?: number
   /**
    * Called once when the item is removed, its toolkit switched off in the project, or the project closed, after any
-   * build of the item has ended, whether or not anything was built. Until it returns, or its 5 s are up, no build or
-   * hold starts in the item's folder. At a quit it is called and not waited for, and at an unload not at all: a
+   * build of the item has ended, whether or not anything was built. A long build goes on after a close: `closed` comes
+   * when it ends, and not at all when the project has been opened again by then. Until it returns, or its 5 s are up,
+   * no build or hold starts in the item's folder. At a quit it is called and not waited for, and at an unload not at all: a
    * toolkit ends its processes in `deactivate` too.
    */
   forget?(item: ItemInfo, why: 'removed' | 'off' | 'closed'): void | Promise<void>
+  /**
+   * What an item needs, from one of its good builds: lines to buy, to order made and to make (`Need`), read from
+   * `ctx.build` only. At most 500 lines are kept, and the host leaves out a line that breaks a rule of `Need` and
+   * counts it in `ItemNeeds.leftOut`. 5 s, and `signal` aborts then, when the toolkit is released and when the project
+   * closes. Not called for an item with no good build. A throw, too long, or an answer that is no list makes
+   * `MainHost.items.needs` reject, in words, and is asked again the next time. The host keeps an answer by project,
+   * item, build and the toolkit's version, so it asks again for no more than that. Since 1.4.
+   */
+  needs?(item: ItemInfo, ctx: { project: ProjectRef; build: CheckBuild; signal: AbortSignal }): Promise<Need[]>
+  /**
+   * Says that the kind draws nothing: its items have no scene, no place in the Assembly and no picture taken of them,
+   * and are never listed as not placed. Only `true` says it. The kind needs a view of its own in the manifest, and
+   * `registerKind` throws for it with `scene`, and for any other value. A build of such a kind that answers a scene or
+   * alternates fails. Since 1.4.
+   */
+  drawsNothing?: true
+  /**
+   * One line for the item's card on the Map: what the person should see of it at a glance, such as a count. The host
+   * asks, and a kind never pushes it: when the project opens, when the toolkit is loaded or switched on in the open
+   * project, after each build of the item ends (whatever its status, and a cancel too), and after
+   * `MainHost.items.cardChanged`. Asks of one item never overlap: a reason that comes during an ask makes one more ask
+   * after it. 2 s, and `signal` aborts then, when the toolkit is released and when the project closes. The host makes
+   * runs of whitespace one space, trims it and keeps 60 characters, the last being `…` where it cut. null or empty is no
+   * line. A throw, a slow answer or one that is not a string or null is no line, logged once, and says nothing to the
+   * person. Since 1.4.
+   */
+  cardLine?(item: ItemInfo, ctx: { project: ProjectRef; signal: AbortSignal }): string | null | Promise<string | null>
   /**
    * Whether a ref's rest (what follows `<item>/`) names the same thing after another build. Pure and synchronous.
    * Without it, nothing below the item lasts. What does not last, the host drops from the selection at a new good build,
@@ -557,7 +651,8 @@ export interface ShelfKindDef {
    * What the entry in `dir` is, or null for a folder that is none of this kind; `problems` are shown, not refused. 10 s,
    * and `signal` aborts then. When a folder is put on the shelf, the host asks about its copy, kind by kind in the
    * order registered, and the first that answers takes it. The entry's name is the one it was put by, not `name`; the
-   * host keeps 2000 characters of `line`, 300 of each problem, and 10 problems.
+   * host keeps 2000 characters of `line`, with its blank lines between paragraphs and its lines that begin with `- ` as a
+   * list (any other run of whitespace is one space), 300 of each problem, and 10 problems.
    */
   read(dir: string, ctx: { signal: AbortSignal }): Promise<{ name: string; line: string; problems: string[] } | null>
   /**
@@ -719,6 +814,9 @@ export interface MainHost {
      * the kind's `sources` as the host reads them: not a shared file, and not one it leaves out or does not keep in the
      * history (over 2 MiB, past the first 2000, unreadable, a link). It rejects, in words, for any other path, a file
      * that is not UTF-8, another toolkit's item, a kind with no `sources`, and a project that is not open. Since 1.3.
+     *
+     * `sha256` and what a build's record says of the file (`BuildRecord.sources`) are the same SHA-256 of its bytes, so
+     * a toolkit may compare them to tell whether that build read the file as it is now.
      */
     readSource?(project: ProjectRef, itemId: string, path: string): Promise<{ text: string; sha256: string }>
     /**
@@ -751,6 +849,21 @@ export interface MainHost {
      * already writes nothing and starts no build.
      */
     writeSource?(project: ProjectRef, itemId: string, edit: { path: string; text: string; was: string }): Promise<{ sha256: string }>
+    /**
+     * What one of the project's items needs, as its kind says (`KindDef.needs`), of its newest good build, or of build
+     * `build` where it is given. Resolves null for a kind with no `needs`. It rejects, in words naming the item, for a
+     * project that is not open, an item that is not there or is not ready (its toolkit missing, failed or off in the
+     * project, its folder gone), an item with no good build, a `build` that is not a good build whose folder is kept, and
+     * a kind whose answer throws, is slow (5 s) or is no list. Only answers are kept, so a rejection is asked again
+     * next time. Since 1.4.
+     */
+    needs?(project: ProjectRef, itemId: string, build?: number): Promise<ItemNeeds | null>
+    /**
+     * The line of an item's card may have changed: the host asks `KindDef.cardLine` again, once, after any ask under
+     * way. It throws for a project that is not open, an item that is not there, an item of another toolkit and a kind
+     * with no `cardLine`. Since 1.4.
+     */
+    cardChanged?(project: ProjectRef, itemId: string): void
   }
   scene: {
     /**
@@ -765,8 +878,29 @@ export interface MainHost {
      * one it does not name with none, and only a 3D view takes any. They are for that picture only: the person's view
      * and its controls are left alone. It draws the main content, never an alternate (`Alternate`). It rejects, in
      * words, where the tool would refuse, and when there is no picture within 15 s.
+     *
+     * With a `stage` (since 1.4) it pictures the Assembly as the stage says (`Stage`): the items it names, moved,
+     * hidden, emphasised and labelled as it asks. `view` is then `assembly`, and `controls` is not given; `ref` and
+     * `camera` are not both given, as ever. A staged look follows none of the person's switches, Explode, selection or
+     * marks and changes none of them. An item that cannot be drawn (not placed, not built, gone) is left out; it
+     * rejects only where nothing in the stage can be drawn. It may be called from an export's `make`, from a job and
+     * from a tool's run.
+     *
+     * `stage` is of the Assembly alone. `camera` and `size` (both since 1.4) are of a 3D view, which is the Assembly or
+     * an item's `scene` view, with a stage or without one; a view that is not one rejects with either. `camera` is
+     * where the view is looked at from, in millimetres in the project's frame, Z up; with none the picture is framed
+     * as the Assembly is at first. `size` is the picture's width and height in pixels, whole numbers from 400 to 2000
+     * each, 1280 by 800 where none is given, and the picture has it exactly. Each is refused, in words, where it is
+     * not so.
+     *
+     * It needs the window to have the project on show, and rejects in words otherwise ("there is no window", "that
+     * project is not on show"). An older MOLDA ignores `stage`, `camera` and `size` in `look` and pictures the view as it
+     * has always, so a toolkit that passes any of them says `^1.4.0` in the `sdk` range of its manifest.
      */
-    look(project: ProjectRef, spec: { view: string; ref?: Ref; controls?: Record<string, Partial<SceneControls>> }): Promise<Picture>
+    look(
+      project: ProjectRef,
+      spec: { view: string; ref?: Ref; controls?: Record<string, Partial<SceneControls>>; stage?: Stage; camera?: StageCamera; size?: { width: number; height: number } }
+    ): Promise<Picture>
     /**
      * Takes the person to a view as the agent's `show` does (saying that the agent is showing it; one who is busy is
      * offered it instead, and the call resolves either way), with these controls set in the window, as `look` reads
@@ -968,8 +1102,9 @@ export interface MainHost {
      * Since 1.2. One of those that is not there, is a link or is the home folder or holds
      * it makes `start` throw before anything runs, in words that name it by its place in the list. Natively both are
      * passed over. A container's engine is mounted with the project that was open when it started, so MOLDA ends it when
-     * that project closes. One started with no project open, or for another project than the one that opens, is ended
-     * when a project opens; start it again when you next need it. An engine started in an image that was made from
+     * that project closes, or when a long build of it that goes on after the close has ended. One started with no
+     * project open, or for another project than the one that opens, is ended when a project opens, unless a long build
+     * of its project goes on; start it again when you next need it. An engine started in an image that was made from
      * another `uv.lock` than the project's your last `python` or `sync` named runs nothing: it ends at once, and
      * `stderrTail()` says why. So does one whose image the runtime could not be asked about.
      */
@@ -1010,11 +1145,18 @@ export interface MainHost {
      * `dir` is `/opt/venv`, inside it. Where neither has named a project yet, as at a first check in a new profile, an
      * image made from a `uv.lock` in the toolkit's folder, or in one up to three folders below it, is current. `problem` says why it is not, and `image` what it
      * is. Where the runtime could not be asked, `made` and `current` are false and `problem` says that.
+     *
+     * `asked: false` (SDK 1.4) is there when nothing is known of the image: no runtime was found, or it did not answer,
+     * or what it answered cannot be read. `problem` then has the reason. `made: false` does not mean the image is
+     * missing there, so don't offer to get it. Left out, `made` and `current` are about the image, as before. A MOLDA
+     * before 1.4 never sets it.
      */
     environment(): Promise<{
       made: boolean
       current: boolean
       dir: string
+      /** In a container (1.4): there, and false, when the runtime gave no answer about the image. */
+      asked?: false
       /** In a container (1.2): why it is not made or not current, for the person. */
       problem?: string
       /** In a container (1.2): the image, by digest, about how many megabytes the manifest says a pull is, and its size in bytes once it is here. */

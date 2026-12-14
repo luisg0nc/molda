@@ -100,16 +100,16 @@ another way there.
 
 ### First setup
 
-Each toolkit that comes with MOLDA has a Python environment of its own, which [uv](https://docs.astral.sh/uv/) makes.
-The download comes with uv. The first time, open the Toolkits room and press "Make it now" under each toolkit you
-want. You need to be online for that.
+torno, pino, limite and tunel each have a Python environment of their own, which [uv](https://docs.astral.sh/uv/)
+makes. The download comes with uv. The first time, open the Toolkits room and press "Make it now" under each of them you
+want. You need to be online for that. guia needs no setup.
 
 With no projects yet, MOLDA opens on "What are you making?". What you answer becomes the first entry of the project's
 brief and the first thing Claude is sent. If you already have a folder, press "Open a folder" instead.
 
 ## The toolkits
 
-Four toolkits come with MOLDA, each from a repository of its own.
+Five toolkits come with MOLDA, each from a repository of its own.
 
 | Toolkit | What it does | What it needs |
 |---|---|---|
@@ -117,6 +117,7 @@ Four toolkits come with MOLDA, each from a repository of its own.
 | [pino](https://github.com/luisg0nc/pino) | Circuit boards, each a `board.py` file that [KiCad](https://www.kicad.org/) builds into a schematic, a board and a 3D model | KiCad 10 with its symbol and footprint libraries |
 | [limite](https://github.com/luisg0nc/limite) | Strength checks of torno parts, meshed with gmsh and solved with CalculiX | CalculiX 2.20 or later, and torno |
 | [tunel](https://github.com/luisg0nc/tunel) | Flow studies of torno parts in a wind tunnel on your computer: the drag, the lift and the pressure on the skin, meshed with gmsh and solved with OpenFOAM | OpenFOAM from ESI (openfoam.com), version v2406 or later, and torno. Linux only |
+| [guia](https://github.com/luisg0nc/guia) | A booklet for a project: one list of what to buy, order and make, and the steps to put it together, which you tick off and export as a web page | Nothing to install. It starts switched off in a new project |
 
 <table>
   <tr>
@@ -161,7 +162,7 @@ boards, press "Install the router" under pino, which fetches
 ### Write your own
 
 You can write a toolkit of your own. [Writing a toolkit](docs/toolkits.md) is the guide, and `toolkits/example/` is a
-small one that shows the contract and builds nothing real. The toolkit SDK, `@molda/sdk`, is at 1.0 and follows semver.
+small one that shows the contract and builds nothing real. The toolkit SDK, `@molda/sdk`, is at 1.4 and follows semver.
 It isn't on npm: each version is a file on a release of this repository. The `@molda` name on npm belongs to someone
 else, so never install `@molda/sdk` from the npm registry. A toolkit is trusted code. It runs with your rights and
 MOLDA doesn't sandbox it.

@@ -105,7 +105,8 @@ describe('how to use an entry', () => {
 
   test('stands in the room with the entry named, and says a project is needed to use it', () => {
     const pane = renderToStaticMarkup(<LibraryPane section={section()} entry={row('iso-4762')} face={undefined} how={{ ok: true, words: 'w', use: 'u' }} />)
-    expect(read(pane)).toContain('Entry iso-4762 iso-4762 Line of iso-4762 How to use it w Open a project to use it in one of its items.')
+    expect(pane).toContain('<section class="shelf-leaf" aria-label="Entry iso-4762"')
+    expect(read(pane)).toContain('Entry iso-4762 iso-4762 Screws of Alpha Open a project to use it in one of its items. Line of iso-4762 How to use it w')
     expect(buttons(pane)).toEqual([])
   })
 
@@ -116,11 +117,14 @@ describe('how to use an entry', () => {
 
 describe('the "Use in…" of a row', () => {
   const how = { ok: true as const, words: 'w', use: 'u' }
-  const draw = (over: Partial<Parameters<typeof UseItems>[0]> = {}) => UseItems({ how, items: [{ id: 'bracket' }, { id: 'lid' }], problem: null, onUse: () => {}, ...over })
+  const draw = (over: Partial<Parameters<typeof UseItems>[0]> = {}) => UseItems({ name: 'Cap screw', how, items: [{ id: 'bracket' }, { id: 'lid' }], problem: null, onUse: () => {}, ...over })
   const html = (over: Partial<Parameters<typeof UseItems>[0]> = {}): string => renderToStaticMarkup(<>{draw(over)}</>)
 
-  test('offers each item of the toolkit, and uses the one pressed', () => {
+  test('offers each item of the toolkit as a button, and uses the one pressed', () => {
     expect(buttons(html())).toEqual(['Use in bracket', 'Use in lid'])
+    expect(html()).toContain('role="group"')
+    expect(html()).toContain('aria-label="Use Cap screw in"')
+    expect(html()).not.toContain('menuitem')
     const onUse = vi.fn()
     named(draw({ onUse }), 'Use in bracket').props.onClick()
     expect(onUse).toHaveBeenCalledWith('bracket')
@@ -138,6 +142,12 @@ describe('the "Use in…" of a row', () => {
 
   test('says why nothing was put in the box', () => {
     expect(read(html({ problem: 'chat.insert has no box to write in' }))).toContain('has no box to write in')
+  })
+
+  test('says why before the buttons, so a long row of them never hides it', () => {
+    const drawn = html({ how: { ok: false, problem: 'No such entry.' }, problem: 'No box.' })
+    expect(drawn.indexOf('No such entry.')).toBeLessThan(drawn.indexOf('role="group"'))
+    expect(drawn.indexOf('No box.')).toBeLessThan(drawn.indexOf('role="group"'))
   })
 })
 

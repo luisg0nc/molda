@@ -3,8 +3,8 @@
 // shows its words and no more.
 
 import { useEffect, useRef, useState } from 'react'
-import { pressed } from '../state/keys'
 import type { ProjectToolkit, ToolkitLight } from '../../shared/toolkits'
+import { useDismiss } from './dismiss'
 import { Popover } from './Popover'
 import { lightWords, ProjectToolkits, type ProjectToolkitsProps } from './ProjectToolkits'
 
@@ -31,26 +31,9 @@ export function ToolkitsButton({ onShow, onOpen, onRoom, ...list }: ToolkitsButt
   const { on, light, words } = toolkitsSummary(list.toolkits)
 
   useEffect(() => {
-    if (!shown) return
-    card.current?.querySelector<HTMLElement>('input, a')?.focus({ preventScroll: true })
-    const away = (e: PointerEvent): void => {
-      const at = e.target as Element
-      if (!card.current?.contains(at) && !button.current?.contains(at)) setShown(false)
-    }
-    // The card hears Escape itself. This is for when the focus has left it with the list still up: on the button, or
-    // on nothing, as when the switch that had it is greyed while it is set. A key meant for a field is left to it.
-    const escape = (e: KeyboardEvent): void => {
-      if (!pressed(e, 'sheet.close') || (e.target !== document.body && e.target !== button.current)) return
-      e.preventDefault()
-      setShown(false)
-    }
-    window.addEventListener('pointerdown', away)
-    window.addEventListener('keydown', escape)
-    return () => {
-      window.removeEventListener('pointerdown', away)
-      window.removeEventListener('keydown', escape)
-    }
+    if (shown) card.current?.querySelector<HTMLElement>('input, a')?.focus({ preventScroll: true })
   }, [shown])
+  useDismiss(shown, card, () => button.current, () => setShown(false))
 
   /** Off to the Toolkits room, which takes the page's place: the list goes first. */
   const leave = (go: () => void): void => {

@@ -56,6 +56,12 @@ export interface ToolkitManifest {
    */
   dependsOn: string[]
   /**
+   * A new project starts with the toolkit switched off, and the person switches it on where they want it (SDK 1.4). It
+   * matters for a toolkit that comes with MOLDA, since one the person added starts off anyway. With none, or `false`, one
+   * that comes with MOLDA starts on when it is ready. A host before 1.4 leaves the key out with a warning.
+   */
+  startsOff?: boolean
+  /**
    * The ES module that runs in the app's main process, a file inside the toolkit, such as `dist/main.js`
    * (`ToolkitMain`). It has to be one bundled file, since a reload reads only it again. A file that is a link to one
    * outside the toolkit fails the load.
@@ -262,6 +268,7 @@ const fields = {
     const twice = repeated(ids)
     if (twice !== undefined) ctx.addIssue({ code: 'custom', message: `names "${twice}" twice` })
   }),
+  startsOff: z.boolean({ error: 'must be true or false' }).optional(),
   main: text(isFileInside, FILE_MUST).optional(),
   ui: text(isFileInside, FILE_MUST).optional(),
   views: drawnList,

@@ -3,7 +3,7 @@
 
 import { useStore as useZustand } from 'zustand'
 import { createStore } from 'zustand/vanilla'
-import { blockedLine, type BuildState, madeWithErrors, waitsWords } from '../../shared/builds'
+import { blockedLine, type BuildState, madeWithErrors, waitsAwayWords, waitsWords } from '../../shared/builds'
 import { number } from '../../shared/format'
 import { reason } from '../ui/reason'
 import { actions } from './store'
@@ -36,7 +36,8 @@ export interface StatusBuildWords {
 export const runsLong = (state: BuildState): boolean => state.status === 'building' && state.long === true
 
 /**
- * The build under way, a long one apart, which is said on its own; with none, an item that waits for others; with none, the one that ended last of the items whose
+ * The build under way, a long one apart, which is said on its own; with none, an item that waits for others, then one that
+ * waits for a turn a build that goes on in a closed project holds; with none, the one that ended last of the items whose
  * last build failed or was made with errors; and with none, an item that is blocked.
  */
 export function statusBuild(states: BuildState[]): StatusBuildWords | null {
@@ -44,6 +45,8 @@ export function statusBuild(states: BuildState[]): StatusBuildWords | null {
   if (running) return { item: running.item, words: `Building ${running.item} #${running.number}`, failed: false }
   const waiting = states.find((one) => one.waitsFor)
   if (waiting) return { item: waiting.item, words: `${waiting.item} ${waitsWords(waiting.waitsFor!)}`, failed: false }
+  const behind = states.find((one) => one.waitsAway)
+  if (behind) return { item: behind.item, words: `${behind.item} ${waitsAwayWords(behind.waitsAway!)}`, failed: false }
   const wrong = latestBy(states.filter((one) => one.status === 'failed' || madeWithErrors(one) !== null), ended)
   if (wrong) return { item: wrong.item, words: `${wrong.item} #${wrong.number} ${madeWithErrors(wrong) ?? 'failed'}`, failed: true }
   const stuck = states.find((one) => one.blocked !== undefined)
@@ -56,6 +59,7 @@ const took = (seconds: number): string => number(seconds < 10 ? Math.round(secon
 export function lastBuildWords(state: BuildState): string {
   if (state.blocked !== undefined) return state.blocked
   if (state.waitsFor) return waitsWords(state.waitsFor)
+  if (state.waitsAway) return waitsAwayWords(state.waitsAway)
   if (underWay(state)) return `#${state.number} building`
   if (state.status === 'failed') return `#${state.number} failed: ${state.verdict}`
   const errors = madeWithErrors(state)

@@ -5,10 +5,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { BuildAnswer, BuildRecord, ItemInfo, KindDef, SceneContent } from '@molda/sdk'
+import type { BuildAnswer, BuildRecord, Frame, ItemInfo, KindDef, SceneContent } from '@molda/sdk'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { BuildState } from '../../shared/builds'
 import type { ProjectInfo } from '../../shared/project'
+import { type BuildMark, buildMark } from '../toolkits/asker'
 import { BUILD_TIMEOUT_MS, Builds, type BuildsDeps, FORGET_TIMEOUT_MS, SETTLE_MS, TURN_HOLD_MS } from './index'
 import { isHeld } from './outs'
 import type { SourceFolder } from './watch'
@@ -1743,6 +1744,20 @@ describe("a long build's progress and the person's Cancel", () => {
     controller.abort()
     await expect(built).rejects.toThrow()
   })
+
+  test('the reader fixture: a slow item builds one at a time, and ends well once a file finish is in its folder', async () => {
+    const fixture = (await import(pathToFileURL(join(__dirname, '../../../test/fixtures/toolkits/reader/main.mjs')).href)) as { activate(host: unknown): void }
+    const kinds: KindDef[] = []
+    fixture.activate({ items: { registerKind: (def: KindDef) => void kinds.push(def) } })
+    const slow = kinds.find((one) => one.kind === 'slow')!
+    expect(slow.atOnce).toBe(1)
+    const dir = join(project.dir, 's1')
+    mkdirSync(dir)
+    const built = slow.build!({ ...infoOf('s1'), dir }, { signal: new AbortController().signal, progress: () => {} } as never)
+    writeFileSync(join(dir, 'finish'), '')
+    await flush(200)
+    await expect(built).resolves.toEqual({ ok: true, verdict: 'Solved.' })
+  })
 })
 
 describe("a long kind's own limit", () => {
@@ -2269,7 +2284,24 @@ describe('how an item stands, as a toolkit asks', () => {
     await save('todo')
     await flush(300)
     await calls[0].end({ ok: false, verdict: 'no', problems: [{ message: 'broken' }] })
-    expect(builds.standing('todo')).toEqual({ item: 'todo', status: 'failed', number: 2, stale: true, counts: { ...counts, error: 1 } })
+    expect(builds.standing('todo')).toEqual({ item: 'todo', status: 'failed', number: 2, stale: true, counts: { ...counts, error: 1 }, failed: { number: 2, verdict: 'no' } })
+  })
+
+  test('says the newest record that failed while the next build is on its way, until a good one', async () => {
+    await opened('todo')
+    expect(builds.standing('todo')).not.toHaveProperty('failed')
+    await save('todo')
+    await flush(300)
+    await calls[0].end({ ok: false, verdict: 'no hole fits' })
+    const failed = { number: 2, verdict: 'no hole fits' }
+    await save('todo')
+    expect(builds.standing('todo')).toMatchObject({ status: 'pending', number: 3, failed })
+    await flush(300)
+    expect(builds.standing('todo')).toMatchObject({ status: 'building', number: 3, failed })
+    expect(states.at(-1)!.standing).toMatchObject({ status: 'building', failed })
+    await calls[1].end()
+    expect(builds.standing('todo')).toEqual({ item: 'todo', status: 'ok', number: 3, stale: false, counts })
+    expect(states.at(-1)!.standing).not.toHaveProperty('failed')
   })
 
   test('is pending while a save settles, and building once the build runs', async () => {
@@ -3005,6 +3037,160 @@ describe('the files of a scene are inside the folder of its build', () => {
     await save('todo')
     await flush(300)
     expect(records().at(-1)).toMatchObject({ status: 'failed', verdict: "Kit named a scene file outside the build's folder." })
+  })
+})
+
+describe("a build's card picture", () => {
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"></svg>'
+  const WORDS = 'Kit answered a card picture that is no PNG or SVG of 1 MiB or less.'
+  /** The call ends with the answer; the files of its card are looked at on the disk, which no fake clock waits for. */
+  const ending = async (call: Call, answer: unknown): Promise<void> => {
+    const before = records().length
+    await call.end(answer)
+    await vi.waitFor(() => expect(records().length).toBe(before + 1))
+    await builds.writing()
+  }
+  const answered = async (file: string | ((out: string) => string), more: Partial<BuildAnswer> = {}, text: string | null = SVG): Promise<BuildRecord> => {
+    await opened('todo')
+    await save('todo')
+    await flush(300)
+    const out = calls[0].out
+    const path = typeof file === 'string' ? join(out, file) : file(out)
+    if (text !== null && path.startsWith(out)) writeFileSync(path, text)
+    await ending(calls[0], good({ ...more, card: path }))
+    return records().at(-1)!
+  }
+
+  test('a good one is kept in the record as a path in the folder, and read again from the file', async () => {
+    expect(await answered('card.svg')).toMatchObject({ status: 'ok', card: 'card.svg' })
+    await builds.stop()
+    builds = makeBuilds()
+    await builds.start(project)
+    await flush()
+    expect(records().at(-1)).toMatchObject({ status: 'ok', card: 'card.svg' })
+    expect(readFileSync(join(project.dir, '.molda', 'builds', 'todo.jsonl'), 'utf8')).toContain('"card":"card.svg"')
+  })
+
+  test('one in a folder of the build is written with /', async () => {
+    await opened('todo')
+    await save('todo')
+    await flush(300)
+    mkdirSync(join(calls[0].out, 'pics'))
+    writeFileSync(join(calls[0].out, 'pics', 'card.svg'), SVG)
+    await ending(calls[0], good({ card: join(calls[0].out, 'pics', 'card.svg') }))
+    expect(records().at(-1)).toMatchObject({ status: 'ok', card: 'pics/card.svg' })
+  })
+
+  test('the window is told it as a path under .molda, of the newest good build, and none for a build that answered none', async () => {
+    const first = (await answered('card.svg')).number
+    expect(builds.states(project.id)[0]).toMatchObject({ good: first, card: `kit/builds/todo/${first}/card.svg` })
+    await save('todo')
+    await flush(300)
+    await ending(calls[1], good())
+    expect(builds.states(project.id)[0]).toMatchObject({ good: first + 1 })
+    expect(builds.states(project.id)[0]).not.toHaveProperty('card')
+  })
+
+  test('is not told when the build is not good', async () => {
+    const first = (await answered('card.svg')).number
+    await save('todo')
+    await flush(300)
+    await ending(calls[1], { ok: false, verdict: 'broke' })
+    expect(builds.states(project.id)[0]).toMatchObject({ status: 'failed', good: first, card: `kit/builds/todo/${first}/card.svg` })
+  })
+
+  test.each<[string, (out: string) => string, string]>([
+    ['outside the folder', (out) => join(out, '..', 'card.svg'), "Kit named a card picture outside the build's folder."],
+    ['a file that is not there', (out) => join(out, 'none.svg'), WORDS],
+    ['a gif', (out) => join(out, 'card.gif'), WORDS]
+  ])('one that is %s fails the build with words', async (_what, path, verdict) => {
+    const record = await answered(path, {}, null)
+    expect(record).toMatchObject({ status: 'failed', verdict })
+    expect(record).not.toHaveProperty('card')
+    expect(builds.states(project.id)[0]).not.toHaveProperty('card')
+  })
+
+  test('null is no card: the build is good and has none', async () => {
+    await opened('todo')
+    await save('todo')
+    await flush(300)
+    await ending(calls[0], { ...good(), card: null })
+    expect(records().at(-1)).toMatchObject({ status: 'ok' })
+    expect(records().at(-1)).not.toHaveProperty('card')
+    expect(builds.states(project.id)[0]).not.toHaveProperty('card')
+  })
+
+  test('an empty path fails the build with the card words, not as an answer that could not be read', async () => {
+    await opened('todo')
+    await save('todo')
+    await flush(300)
+    await ending(calls[0], { ...good(), card: '' })
+    expect(records().at(-1)).toMatchObject({ status: 'failed', verdict: WORDS })
+  })
+
+  test('a type its extension does not say fails the build', async () => {
+    expect(await answered('card.png')).toMatchObject({ status: 'failed', verdict: WORDS })
+  })
+
+  test('an SVG over 1 MiB fails the build', async () => {
+    expect(await answered('card.svg', {}, SVG + ' '.repeat(1024 * 1024))).toMatchObject({ status: 'failed', verdict: WORDS })
+  })
+
+  test('a failed build answering one keeps none, and its card is not looked at', async () => {
+    await opened('todo')
+    await save('todo')
+    await flush(300)
+    writeFileSync(join(calls[0].out, 'card.svg'), SVG)
+    await ending(calls[0], { ok: false, verdict: 'broke', card: join(calls[0].out, 'card.svg') })
+    expect(records().at(-1)).toMatchObject({ status: 'failed', verdict: 'broke' })
+    expect(records().at(-1)).not.toHaveProperty('card')
+  })
+})
+
+describe('a kind that draws nothing', () => {
+  const WORDS = 'Kit draws nothing for note, and its build answered a scene.'
+  const ended = async (answer: (out: string) => unknown): Promise<BuildRecord> => {
+    kind.drawsNothing = true
+    await list('todo')
+    await builds.start(project)
+    await flush()
+    await calls[0].end(answer(calls[0].out) as BuildAnswer)
+    return records().at(-1)!
+  }
+
+  test('a good build that answers no scene is good, and the window is not told it is empty', async () => {
+    expect(await ended(() => ({ ok: true, verdict: 'counted' }))).toMatchObject({ status: 'ok', verdict: 'counted' })
+    expect(builds.states(project.id)[0]).toMatchObject({ status: 'ok', good: 1 })
+    expect(builds.states(project.id)[0]).not.toHaveProperty('empty')
+    expect(states.at(-1)).not.toHaveProperty('empty')
+  })
+
+  test('a scene of null is none', async () => {
+    expect(await ended(() => ({ ok: true, verdict: 'counted', scene: null }))).toMatchObject({ status: 'ok' })
+  })
+
+  test('one that answers a scene fails, in words, and keeps none', async () => {
+    const record = await ended(() => good())
+    expect(record).toMatchObject({ status: 'failed', verdict: WORDS })
+    expect(record).not.toHaveProperty('scene')
+  })
+
+  test('one that answers alternates fails the same way', async () => {
+    const record = await ended((out) => ({
+      ok: true,
+      verdict: 'x',
+      alternates: [{ name: 'flat', label: 'As printed', content: { glb: join(out, 'flat.glb'), version: 'flat' } }]
+    }))
+    expect(record).toMatchObject({ status: 'failed', verdict: WORDS })
+    expect(record).not.toHaveProperty('alternates')
+  })
+
+  test('a kind that draws something still has its good build told empty when it answers no scene', async () => {
+    await list('todo')
+    await builds.start(project)
+    await flush()
+    await calls[0].end({ ok: true, verdict: 'x' })
+    expect(builds.states(project.id)[0]).toMatchObject({ status: 'ok', empty: true })
   })
 })
 
@@ -3771,5 +3957,492 @@ describe('an item whose build reads other items', () => {
         kept: false
       })
     })
+  })
+})
+
+describe('a long build that runs when its project is left', () => {
+  let say: (line: string, fraction?: number) => void
+  let told: Array<[string, string]>
+  let heard: BuildRecord[]
+  let marks: Array<BuildMark | null>
+
+  beforeEach(() => {
+    const plain = fakeKind()
+    told = []
+    heard = []
+    marks = []
+    kind = {
+      ...plain,
+      long: true,
+      forget: (item, why) => void told.push([item.id, why]),
+      build: (item, ctx) => {
+        say = ctx.progress
+        marks.push(buildMark())
+        return plain.build!(item, ctx)
+      }
+    }
+    builds.onRecord((_projectId, record) => void heard.push(record))
+  })
+
+  /** The item opened and built, and a second build of it under way, saying what it does. */
+  async function running(): Promise<Call> {
+    await opened('todo')
+    await save('todo')
+    await flush(SETTLE_MS)
+    say('solving', 0.5)
+    heard.length = 0
+    return calls.shift()!
+  }
+
+  test('goes on to its end, and its record is written, with nobody of the window or the checks told', async () => {
+    const call = await running()
+    states.length = 0
+    await builds.leave()
+    expect(call.signal.aborted).toBe(false)
+    expect(closed).toBe(1)
+    expect(builds.awayBuilds()).toEqual([
+      expect.objectContaining({ projectId: project.id, dir: project.dir, project: 'lamp', item: 'todo', number: 2, progress: expect.objectContaining({ line: 'solving', fraction: 0.5 }) })
+    ])
+    expect(builds.awayBuilds()[0]).not.toHaveProperty('ended')
+    await call.end(good({ verdict: 'solved' }))
+    expect(await onDisk()).toEqual([1, 2])
+    expect(heard).toEqual([])
+    expect(states).toEqual([])
+    expect(builds.awayBuilds()).toEqual([expect.objectContaining({ item: 'todo', number: 2, ended: expect.objectContaining({ status: 'ok', verdict: 'solved' }) })])
+    // Nothing more starts for it.
+    await flush(60_000)
+    expect(calls).toEqual([])
+  })
+
+  test('a build that is not long is aborted as before, with no record', async () => {
+    const quick: KindDef = { ...fakeKind(), kind: 'sketch' }
+    listed = [{ item: infoOf('todo'), kind }, { item: { ...infoOf('other'), kind: 'sketch' }, kind: quick }]
+    disk.set('todo', { 'note.md': 'todo 1' })
+    disk.set('other', { 'note.md': 'other 1' })
+    await builds.start(project)
+    await flush()
+    const [long, short] = [calls.find((one) => one.item.id === 'todo')!, calls.find((one) => one.item.id === 'other')!]
+    await builds.leave()
+    expect([long.signal.aborted, short.signal.aborted]).toEqual([false, true])
+    expect(builds.awayBuilds().map((one) => one.item)).toEqual(['todo'])
+    await short.end()
+    await long.end()
+    expect(await onDisk('todo')).toEqual([1])
+    expect(existsSync(join(project.dir, '.molda', 'builds', 'other.jsonl'))).toBe(false)
+  })
+
+  test('nothing is kept when no long build runs', async () => {
+    await opened('todo')
+    await builds.leave()
+    expect(builds.awayBuilds()).toEqual([])
+  })
+
+  test('the kind is told to let the item go once the build has ended, not before', async () => {
+    const call = await running()
+    await builds.leave()
+    await flush(60_000)
+    expect(told).toEqual([])
+    await call.end()
+    await flush()
+    expect(told).toEqual([['todo', 'closed']])
+  })
+
+  test('a source that changed while it was away cancels it as it returns: no record, and the mark says why', async () => {
+    const call = await running()
+    await builds.leave()
+    disk.set('todo', { 'note.md': 'changed meanwhile' })
+    await call.end()
+    await flush(60_000)
+    expect(await onDisk()).toEqual([1])
+    expect(calls).toEqual([])
+    expect(builds.awayBuilds()).toEqual([
+      expect.objectContaining({ item: 'todo', number: 2, ended: expect.objectContaining({ status: 'stopped', why: 'a source changed while it built' }) })
+    ])
+  })
+
+  test('the person may cancel it from the Projects room: no record, and no mark', async () => {
+    const call = await running()
+    await builds.leave()
+    const cancelled: unknown[] = []
+    builds.onCancel((projectId, item, number) => void cancelled.push([projectId, item, number]))
+    builds.cancel(project.id, 'todo')
+    expect(call.signal.aborted).toBe(true)
+    expect(cancelled).toEqual([[project.id, 'todo', 2]])
+    await call.end()
+    expect(await onDisk()).toEqual([1])
+    expect(builds.awayBuilds()).toEqual([])
+    expect(() => builds.cancel(project.id, 'todo')).toThrow('No build of todo is running.')
+  })
+
+  test('opened again while it runs, it is the same build, shown with its progress, and is never started a second time', async () => {
+    const call = await running()
+    await builds.leave()
+    states.length = 0
+    await builds.start(project)
+    await flush(60_000)
+    expect(calls).toEqual([])
+    expect(builds.awayBuilds()).toEqual([])
+    expect(builds.state('todo')).toMatchObject({ status: 'building', number: 2, long: true, progress: expect.objectContaining({ line: 'solving' }) })
+    expect(builds.underWay(project.id)).toEqual([expect.objectContaining({ item: 'todo', number: 2, long: true })])
+    await call.end()
+    expect(heard.map((one) => one.number)).toEqual([2])
+    expect(numbers()).toEqual([1, 2])
+    expect(await onDisk()).toEqual([1, 2])
+    // It is the open project's again: nothing lets the item go, and a change builds it.
+    expect(told).toEqual([])
+    await save('todo')
+    await flush(SETTLE_MS)
+    expect(calls.map((one) => one.number)).toEqual([3])
+  })
+
+  test('opened again after it ended, its record is there, the mark is gone, and nothing builds that need not', async () => {
+    const call = await running()
+    await builds.leave()
+    await call.end()
+    expect(builds.awayBuilds()).toHaveLength(1)
+    await builds.start(project)
+    await flush(60_000)
+    expect(builds.awayBuilds()).toEqual([])
+    expect(calls).toEqual([])
+    expect(builds.state('todo')).toMatchObject({ status: 'ok', number: 2 })
+  })
+
+  test('opened again after a change cancelled it, it is built again', async () => {
+    const call = await running()
+    await builds.leave()
+    disk.set('todo', { 'note.md': 'changed meanwhile' })
+    await call.end()
+    await builds.start(project)
+    await flush()
+    expect(calls.map((one) => one.number)).toEqual([2])
+  })
+
+  test('left twice, it still goes on', async () => {
+    const call = await running()
+    await builds.leave()
+    await builds.leave()
+    expect(call.signal.aborted).toBe(false)
+    expect(builds.awayBuilds()).toHaveLength(1)
+  })
+
+  test('a quit ends it, with no record', async () => {
+    const call = await running()
+    await builds.leave()
+    await builds.stop()
+    expect(call.signal.aborted).toBe(true)
+    await call.end()
+    expect(await onDisk()).toEqual([1])
+    expect(builds.awayBuilds()).toEqual([])
+  })
+
+  test('its toolkit unloaded meanwhile ends it, and the mark says why', async () => {
+    let registered: KindDef | undefined = kind
+    builds = makeBuilds({ kindOf: () => registered })
+    builds.onRecord((_projectId, record) => void heard.push(record))
+    const call = await running()
+    await builds.leave()
+    registered = undefined
+    for (const listener of itemListeners) listener()
+    await flush()
+    expect(call.signal.aborted).toBe(true)
+    await call.end()
+    expect(await onDisk()).toEqual([1])
+    expect(builds.awayBuilds()).toEqual([expect.objectContaining({ ended: expect.objectContaining({ status: 'stopped', why: 'its toolkit was unloaded' }) })])
+  })
+
+  test('who listens is told as it goes away, of its progress, and as it ends', async () => {
+    const call = await running()
+    let changes = 0
+    builds.onAway(() => void changes++)
+    const ended: unknown[] = []
+    builds.onAwayEnded((one) => void ended.push([one.item, one.ended?.status]))
+    await builds.leave()
+    expect(changes).toBe(1)
+    say('meshing', 0.75)
+    await flush(1000)
+    expect(changes).toBe(2)
+    expect(builds.awayBuilds()[0].progress).toMatchObject({ line: 'meshing', fraction: 0.75 })
+    await call.end({ ok: false, verdict: 'did not converge' })
+    expect(ended).toEqual([['todo', 'failed']])
+    expect(changes).toBe(3)
+    expect(builds.awayBuilds()[0].ended).toMatchObject({ status: 'failed', verdict: 'did not converge' })
+  })
+
+  test('a build of the same kind in the next project waits behind it, and says for what and where', async () => {
+    kind.atOnce = 1
+    const constant: NonNullable<BuildsDeps['sources']> = async (_dir, _globs, _keep, shared) => ({ sources: { 'note.md': 'same' }, shared: shared ? {} : {}, skipped: [] })
+    builds = makeBuilds({ sources: constant, keep: (_project, item, globs, shared) => constant(item.dir, globs, undefined, shared) })
+    await list('todo')
+    await builds.start(project)
+    await flush()
+    const first = calls.shift()!
+    await builds.leave()
+    const lamp = project
+    project = { id: 'p1', dir: join(temp, 'desk'), name: 'desk' }
+    mkdirSync(project.dir)
+    await list('solve')
+    await builds.start(project)
+    await flush()
+    expect(calls).toEqual([])
+    expect(builds.state('solve')).toMatchObject({ waitsAway: { item: 'todo', project: 'lamp' } })
+    expect(builds.states(project.id)[0]).toMatchObject({ waitsAway: { item: 'todo', project: 'lamp' } })
+    states.length = 0
+    await first.end()
+    expect(calls.map((one) => [one.item.id, one.project.id])).toEqual([['solve', 'p1']])
+    expect(builds.state('solve')).not.toHaveProperty('waitsAway')
+    expect(states.some((one) => one.item === 'solve' && one.status === 'building')).toBe(true)
+    expect(builds.awayBuilds()).toEqual([expect.objectContaining({ projectId: lamp.id, ended: expect.objectContaining({ status: 'ok' }) })])
+  })
+
+  test('stopping its toolkit stops it too, as a change of where the engines run does', async () => {
+    const call = await running()
+    await builds.leave()
+    builds.stopToolkit('another', 'kit')
+    expect(call.signal.aborted).toBe(true)
+    await call.end()
+    expect(builds.awayBuilds()).toEqual([])
+  })
+
+  test('the project folders of builds that go on, and the long builds a quit would lose', async () => {
+    await running()
+    await builds.leave()
+    expect(builds.awayDirs()).toEqual([project.dir])
+    expect(builds.awayLost()).toEqual([expect.objectContaining({ item: 'todo', number: 2, progress: expect.objectContaining({ line: 'solving' }) })])
+  })
+
+  test('what it reads of its project is the project as it was left, its records as they are now; nothing once none goes on', async () => {
+    const frame = { position: [1, 2, 3], rotation: [0, 0, 0] } as Frame
+    builds = makeBuilds({ frameOf: (_project, itemId) => (itemId === 'todo' ? frame : null), kindOf: () => kind })
+    const call = await running()
+    expect(builds.awayView(project.id)).toBeUndefined()
+    await builds.leave()
+    const view = builds.awayView(project.id)!
+    expect(view.project).toEqual(project)
+    expect(view.items.map((one) => one.id)).toEqual(['todo'])
+    expect(view.frame('todo')).toEqual(frame)
+    expect(view.latest('todo').map((one) => one.number)).toEqual([1])
+    expect(view.out('todo', 1)).toBe(folderOf(1))
+    expect(view.standing('todo')).toEqual(expect.objectContaining({ status: 'building', number: 2, stale: false, progress: expect.objectContaining({ line: 'solving' }) }))
+    expect(await view.current('todo', view.latest('todo')[0])).toBe(false)
+    await call.end(good())
+    expect(builds.awayView(project.id)).toBeUndefined()
+  })
+
+  test('how an item stands as it was left says its newest record that failed, while the next build goes on (SDK 1.4)', async () => {
+    builds = makeBuilds({ kindOf: () => kind })
+    const first = await running()
+    await first.end({ ok: false, verdict: 'did not converge' })
+    await save('todo')
+    await flush(SETTLE_MS)
+    const call = calls.shift()!
+    await builds.leave()
+    const failed = { number: 2, verdict: 'did not converge' }
+    expect(builds.awayView(project.id)!.standing('todo')).toMatchObject({ status: 'building', number: 3, failed })
+    await call.end(good())
+  })
+
+  test('the frames it reads were read while the project was open, as they stood after its last change, not at the leave', async () => {
+    const at = (x: number): Frame => ({ position: [x, 0, 0], rotation: [0, 0, 0] })
+    let open = true
+    let x = 1
+    builds = makeBuilds({
+      frameOf: () => {
+        // As `Items.frame` does once the project has been dropped, which it has by the leave.
+        if (!open) throw new Error('no project is open')
+        return at(x)
+      },
+      kindOf: () => kind
+    })
+    await running()
+    // Placed again: the items' change is heard.
+    x = 2
+    for (const fn of itemListeners) fn()
+    await flush()
+    open = false
+    await builds.leave()
+    expect(builds.awayView(project.id)!.frame('todo')).toEqual(at(2))
+  })
+
+  test('a change of the items heard while the project closes, before the leave, loses nothing: the build goes on with its real frames', async () => {
+    const at: Frame = { position: [7, 8, 9], rotation: [0, 0, 0] }
+    let open = true
+    builds = makeBuilds({
+      isOpen: () => open,
+      frameOf: () => {
+        if (!open) throw new Error('no project is open')
+        return at
+      },
+      kindOf: () => kind
+    })
+    const call = await running()
+    // The close has begun: the project is no longer the open one, and its items are listed no more, as `Items` does.
+    open = false
+    const was = listed
+    listed = []
+    for (const fn of itemListeners) fn()
+    await flush()
+    expect(call.signal.aborted).toBe(false)
+    await builds.leave()
+    listed = was
+    expect(builds.awayBuilds()).toEqual([expect.objectContaining({ item: 'todo', number: 2 })])
+    expect(builds.awayView(project.id)!.items.map((item) => item.id)).toEqual(['todo'])
+    expect(builds.awayView(project.id)!.frame('todo')).toEqual(at)
+    await call.end()
+    expect(await onDisk()).toEqual([1, 2])
+  })
+
+  test("its run carries its project's mark, which what it calls reads", async () => {
+    await running()
+    expect(marks.at(-1)).toEqual({ project: { id: project.id, dir: project.dir } })
+  })
+
+  test('the long builds that an open of another project would leave going, with their toolkits', async () => {
+    await running()
+    const other = { id: 'p9', dir: join(temp, 'desk'), name: 'desk' }
+    expect(builds.goingOnWith(other.id)).toEqual([expect.objectContaining({ projectId: project.id, item: 'todo', number: 2, toolkit: 'kit', progress: expect.objectContaining({ line: 'solving' }) })])
+    // Opening the open one again leaves nothing.
+    expect(builds.goingOnWith(project.id)).toEqual([])
+    await builds.leave()
+    expect(builds.goingOnWith(other.id)).toEqual([expect.objectContaining({ projectId: project.id, item: 'todo', number: 2, toolkit: 'kit' })])
+    // Opening the project it goes on in takes it back.
+    expect(builds.goingOnWith(project.id)).toEqual([])
+  })
+
+  test('whether a build goes on under a mark: of a build that goes on in a project that was left, and no other', async () => {
+    const call = await running()
+    const mark = marks.at(-1)!
+    expect(builds.goesOnUnder(mark)).toBe(false)
+    await builds.leave()
+    expect(builds.goesOnUnder(mark)).toBe(true)
+    expect(builds.goesOnUnder(marks[0]!)).toBe(false)
+    expect(builds.goesOnUnder({ project: { ...mark.project } })).toBe(false)
+    await call.end(good())
+    expect(builds.goesOnUnder(mark)).toBe(false)
+  })
+
+  test('a failure that is the host\'s refusal of what it asked of its closed project is a cancel: no record, and the mark says why', async () => {
+    const call = await running()
+    await builds.leave()
+    marks.at(-1)!.refused = 'no project "p0" is open'
+    await call.end({ ok: false, verdict: 'MOLDA has no items to give: no project "p0" is open.' })
+    expect(await onDisk()).toEqual([1])
+    expect(builds.awayBuilds()).toEqual([
+      expect.objectContaining({ item: 'todo', number: 2, ended: expect.objectContaining({ status: 'stopped', why: 'it asked of the project what is given only while it is open (no project "p0" is open)' }) })
+    ])
+  })
+
+  test('opened again before it returns, the item is built again after such a cancel', async () => {
+    const call = await running()
+    await builds.leave()
+    marks.at(-1)!.refused = 'no project "p0" is open'
+    await builds.start(project)
+    await call.end({ ok: false, verdict: 'Solve failed: no project "p0" is open.' })
+    await flush()
+    expect(await onDisk()).toEqual([1])
+    expect(calls.map((one) => one.number)).toEqual([2])
+  })
+
+  test('so is one that threw it, or an error caused by it, or a problem that says it', async () => {
+    const refusal = new Error('MOLDA has no builds to give: no project "p0" is open.')
+    const failures: Array<(call: Call) => Promise<void>> = [
+      (call) => call.fail(refusal),
+      (call) => call.fail(new Error('The part could not be read.', { cause: refusal })),
+      (call) => call.end({ ok: false, verdict: 'The part could not be read.', problems: [{ severity: 'error', message: refusal.message }] })
+    ]
+    for (const fail of failures) {
+      const call = calls.shift() ?? (await running())
+      await builds.leave()
+      marks.at(-1)!.refused = 'no project "p0" is open'
+      await fail(call)
+      expect(await onDisk()).toEqual([1])
+      await builds.start(project)
+      await flush()
+    }
+  })
+
+  test('a refusal the toolkit caught, followed by a failure of its own, is a failed record as any other', async () => {
+    let call = await running()
+    await builds.leave()
+    marks.at(-1)!.refused = 'no project "p0" is open'
+    await call.end({ ok: false, verdict: 'It did not converge.' })
+    expect(await onDisk()).toEqual([1, 2])
+    await builds.start(project)
+    await save('todo')
+    await flush(SETTLE_MS)
+    call = calls.shift()!
+    await builds.leave()
+    marks.at(-1)!.refused = 'no project "p0" is open'
+    await call.fail(new Error('the solver crashed'))
+    expect(await onDisk()).toEqual([1, 2, 3])
+  })
+
+  test('the project is told to be over once its last build that went on has ended, by its end or a Cancel, and not when it is opened again', async () => {
+    const over: string[] = []
+    builds.onAwayOver((dir) => void over.push(dir))
+    let call = await running()
+    await builds.leave()
+    builds.cancel(project.id, 'todo')
+    await call.end()
+    expect(over).toEqual([project.dir])
+    // Its sources are not as its last record had them: the open builds it.
+    await builds.start(project)
+    await flush()
+    call = calls.shift()!
+    await builds.leave()
+    await call.end(good())
+    expect(over).toEqual([project.dir, project.dir])
+    await builds.start(project)
+    await save('todo')
+    await flush(SETTLE_MS)
+    call = calls.shift()!
+    await builds.leave()
+    await builds.start(project)
+    await call.end(good())
+    expect(over).toEqual([project.dir, project.dir])
+  })
+
+  test('what was held of the project is let go once nothing of it goes on and its records are written, and its mark stays', async () => {
+    const held = (): number => (builds as unknown as { away: Map<string, unknown> }).away.size
+    const call = await running()
+    await builds.leave()
+    expect(held()).toBe(1)
+    await call.end(good({ verdict: 'solved' }))
+    await builds.writing()
+    await flush()
+    expect(held()).toBe(0)
+    expect(builds.awayBuilds()).toEqual([expect.objectContaining({ item: 'todo', number: 2, ended: expect.objectContaining({ status: 'ok' }) })])
+    // Opened again, its records are read again, the new one with them, and the mark has been seen.
+    await builds.start(project)
+    expect(numbers()).toEqual([1, 2])
+    expect(builds.awayBuilds()).toEqual([])
+  })
+
+  test("a record written while the project is away prunes no folder of the item's: that waits for the open and the carry", async () => {
+    const carried: Array<[string, number]> = []
+    builds = makeBuilds({ carry: async (_project, item, to) => void carried.push([item, to]) })
+    await opened('todo')
+    for (let i = 0; i < 5; i++) {
+      await save('todo')
+      await flush(SETTLE_MS)
+      await calls.shift()!.end(good())
+      await flush()
+    }
+    await builds.writing()
+    expect(await folders()).toEqual([2, 3, 4, 5, 6])
+    await save('todo')
+    await flush(SETTLE_MS)
+    const call = calls.shift()!
+    await builds.leave()
+    carried.length = 0
+    await call.end(good())
+    await builds.writing()
+    await flush()
+    expect(await folders()).toEqual([2, 3, 4, 5, 6, 7])
+    expect(carried).toEqual([])
+    await builds.start(project)
+    await flush()
+    await builds.writing()
+    expect(carried).toContainEqual(['todo', 7])
+    expect(await folders()).toEqual([3, 4, 5, 6, 7])
   })
 })

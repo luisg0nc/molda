@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Mark, SceneControls, Selection } from '@molda/sdk'
+import type { BuildState, Mark, SceneControls, Selection, Stage, StageCamera } from '@molda/sdk'
 import { THEME_TOKENS, type Layer, type LayerContext, type LayerPointer, type SceneToolDef, type SceneToolOffer, type SceneToolState, type UiHost, type ViewContext, type ViewDef } from '@molda/sdk/ui'
 import { describe, expect, test, vi } from 'vitest'
 import manifest from '../toolkit.json'
@@ -121,7 +121,35 @@ const ctx = {
   compare: null
 } as ViewContext
 
-function activated(call: UiHost['call']) {
+/** A staged view as the host hands one: what it was asked to draw, the camera it was set to, and whether it is gone. */
+function fakeStage() {
+  const drawn: Array<{ el: unknown; stage: Stage; options: unknown }> = []
+  const set: StageCamera[] = []
+  const hearing = new Set<(camera: StageCamera) => void>()
+  const state = { disposed: 0 }
+  const stage: NonNullable<UiHost['scene']['stage']> = (el, wanted, options) => {
+    drawn.push({ el, stage: wanted, options })
+    return {
+      set: () => {},
+      camera: {
+        get: () => ({ position: [1, 2, 3], target: [0, 0, 0] }),
+        set: (camera) => {
+          set.push(camera)
+          for (const fn of hearing) fn(camera)
+        },
+        on: (fn) => (hearing.add(fn), () => void hearing.delete(fn))
+      },
+      dispose: () => void (state.disposed += 1)
+    }
+  }
+  /** The person turns the view: the host tells each listener. */
+  const turn = (camera: StageCamera) => {
+    for (const fn of hearing) fn(camera)
+  }
+  return { stage, drawn, set, state, turn, listening: () => hearing.size }
+}
+
+function activated(call: UiHost['call'], more: { stage?: ReturnType<typeof fakeStage>; items?: string[] } = {}) {
   const views: Array<{ kind: string; id: string; view: ViewDef }> = []
   const set = vi.fn()
   const insert = vi.fn()
@@ -148,23 +176,27 @@ function activated(call: UiHost['call']) {
   const panels: Array<{ kind: string; id: string; panel: Parameters<UiHost['panels']['register']>[2] }> = []
   const tools = fakeTools()
   const shown = fakeAlternates()
+  const building = new Set<(state: BuildState) => void>()
   activate({
+    builds: { on: (_item: string, fn: (state: BuildState) => void) => (building.add(fn), () => void building.delete(fn)) },
     panels: { register: (kind: string, id: string, panel: (typeof panels)[number]['panel']) => void panels.push({ kind, id, panel }) },
     marks,
     call,
     selection: { set, get: () => selection, on: (fn: (s: Selection) => void) => (listening.add(fn), () => void listening.delete(fn)) },
     chat: { insert },
     views: { register: (kind: string, id: string, view: ViewDef) => void views.push({ kind, id, view }) },
+    items: { list: () => (more.items ?? ['todo', 'lamp']).map((id) => ({ id, toolkit: 'example', kind: 'note' })) },
     scene: {
       three,
       tools: tools.handed,
       alternates: shown.handed,
+      ...(more.stage ? { stage: more.stage.stage } : {}),
       layers: { register: (kind: string, layer: { attach: (typeof layers)[number]['attach'] }) => void layers.push({ kind, attach: layer.attach }) }
     }
   } as unknown as UiHost)
   const el = new Element('div')
   const mount = () => views[0].view.mount(el as unknown as HTMLElement, ctx)
-  return { views, panels, set, insert, el, mount, layers, select, listening, mark, added, following, tools, shown }
+  return { views, panels, set, insert, el, mount, layers, select, listening, mark, added, following, tools, shown, building }
 }
 
 /** What the host does with the alternates: the choice for each item, and who hears it. It refuses what no build has. */
@@ -391,6 +423,68 @@ test('on the title laid apart the layer draws no ring, which would lie where the
 test('activate registers the views the manifest lists, and no other', () => {
   const { views } = activated(vi.fn())
   expect(views.map(({ kind, id }) => ({ kind, id }))).toEqual(manifest.views.map(({ kind, id }) => ({ kind, id })))
+})
+
+describe("the stage view, which draws the Assembly with this note lifted (SDK 1.4)", () => {
+  const stageView = (made: ReturnType<typeof activated>) => made.views[1]!.view
+  const mounted = (made: ReturnType<typeof activated>) => stageView(made).mount(made.el as unknown as HTMLElement, ctx)
+
+  test('it is the note\'s second view, named in the manifest', () => {
+    const made = activated(vi.fn())
+    expect(made.views.map(({ kind, id }) => [kind, id])).toEqual([['note', 'text'], ['note', 'stage'], ['tally', 'sum']])
+    expect(manifest.views[1]).toEqual({ id: 'stage', kind: 'note', name: 'Stage' })
+  })
+
+  test('it draws the Assembly staged: every item of the project, this note lifted, emphasised, a node hidden and labelled', () => {
+    const fake = fakeStage()
+    const made = activated(vi.fn(), { stage: fake, items: ['todo', 'lamp'] })
+    mounted(made)
+    expect(fake.drawn).toHaveLength(1)
+    expect(fake.drawn[0]!.stage).toEqual({
+      items: ['todo', 'lamp'],
+      moves: { todo: [0, 0, 30] },
+      emphasis: ['todo'],
+      hidden: ['todo/hole'],
+      labels: [{ ref: 'todo', text: 'todo' }]
+    })
+    // It fills an element of its own inside the view's.
+    expect(made.el.all()).toContain(fake.drawn[0]!.el)
+  })
+
+  test('"From above" sets the camera above the note, and the output says where the camera is on each change', () => {
+    const fake = fakeStage()
+    const made = activated(vi.fn(), { stage: fake })
+    mounted(made)
+    const button = made.el.all().find((one) => one.tag === 'button')!
+    expect([button.textContent, button.className]).toEqual(['From above', 'molda-button example-from-above'])
+    const output = made.el.all().find((one) => one.tag === 'output')!
+    expect(output.className).toBe('example-camera')
+    button.onclick!()
+    expect(fake.set).toEqual([{ position: [30, 0, 400], target: [30, 0, 0] }])
+    expect(output.textContent).toBe('30, 0, 400')
+    fake.turn({ position: [10.4, -20.6, 99.5], target: [0, 0, 0] })
+    expect(output.textContent).toBe('10, -21, 100')
+  })
+
+  test('at its unmount it stops listening and disposes the staged view', () => {
+    const fake = fakeStage()
+    const made = activated(vi.fn(), { stage: fake })
+    const unmount = mounted(made)
+    expect(fake.listening()).toBe(1)
+    expect(fake.state.disposed).toBe(0)
+    unmount()
+    expect(fake.state.disposed).toBe(1)
+    expect(fake.listening()).toBe(0)
+    expect(made.el.children).toEqual([])
+  })
+
+  test('a host that cannot stage gets the words and nothing more', () => {
+    const made = activated(vi.fn())
+    const unmount = mounted(made)
+    expect(made.el.children.map((child) => [child.tag, child.textContent])).toEqual([['p', 'This MOLDA cannot stage the Assembly.']])
+    unmount()
+    expect(made.el.children).toEqual([])
+  })
 })
 
 test('activate registers the panels the manifest lists, and no other', () => {
@@ -801,5 +895,90 @@ describe("the panel's title, which the person sets without asking Claude", () =>
     await settled()
     expect(made.status.textContent).toBe('note.md changed since it was read: nothing is written')
     expect([made.field.value, made.asked.filter(([op]) => op === 'read')]).toEqual(['changed', [['read', { item: 'todo' }], ['read', { item: 'todo' }]]])
+  })
+})
+
+describe('the tally\'s view, the sum of what the items it reads need (SDK 1.4)', () => {
+  const line = (count: number, name: string, items: string[]) => ({ id: name, group: 'buy', count, name, for: items })
+  /** The tally's view, mounted over a host whose `tally` answers as the test says. */
+  function summed(answer: () => Promise<unknown>) {
+    const asked: Array<[string, unknown]> = []
+    const made = activated(((op: string, body: unknown) => (asked.push([op, body]), answer())) as UiHost['call'])
+    const view = made.views.find((one) => one.kind === 'tally' && one.id === 'sum')!
+    const unmount = view.view.mount(made.el as unknown as HTMLElement, { ...ctx, item: { id: 'sum', toolkit: 'example', kind: 'tally' } })
+    return { ...made, asked, unmount }
+  }
+
+  test('draws each line as its count, its name and the items it is for, in a list of its own', async () => {
+    const shown = summed(async () => ({ lines: [line(5, 'Bolt', ['a', 'b']), line(1, 'Glue', ['a'])] }))
+    await settled()
+    expect(shown.asked).toEqual([['tally', { item: 'sum' }]])
+    const list = shown.el.find('ul')
+    expect(list.className).toBe('example-tally')
+    expect(list.children.map((item) => item.textContent)).toEqual(['5 Bolt (for a, b)', '1 Glue (for a)'])
+  })
+
+  test('says so when there is nothing to add up, and why when it cannot be read', async () => {
+    const empty = summed(async () => ({ lines: [] }))
+    await settled()
+    expect(empty.el.find('p').textContent).toBe('Nothing is needed yet.')
+    const refused = summed(async () => {
+      throw new Error('no project is open')
+    })
+    await settled()
+    expect(refused.el.find('p').textContent).toBe('no project is open')
+  })
+
+  test('asks again when a new good build lands, and not for the same one or a build on its way', async () => {
+    const shown = summed(async () => ({ lines: [] }))
+    await settled()
+    const tell = (status: BuildState['status'], number: number | null) => {
+      for (const fn of shown.building) fn({ item: 'sum', status, number, stale: false })
+    }
+    tell('ok', 1)
+    tell('building', 2)
+    tell('ok', 1)
+    await settled()
+    expect(shown.asked).toHaveLength(1)
+    tell('ok', 2)
+    await settled()
+    expect(shown.asked).toHaveLength(2)
+    tell('ok', 2)
+    expect(shown.asked).toHaveLength(2)
+  })
+
+  test('says in a line that the newest build failed, for as long as it is the newest (SDK 1.4)', async () => {
+    const shown = summed(async () => ({ lines: [] }))
+    await settled()
+    const line = shown.el.all().find((child) => child.className === 'example-tally-failed')!
+    expect(line.hidden).toBe(true)
+    const tell = (state: Partial<BuildState>) => {
+      for (const fn of shown.building) fn({ item: 'sum', status: 'ok', number: 1, stale: false, ...state })
+    }
+    tell({ status: 'building', number: 3, failed: { number: 2, verdict: 'b has no good build' } })
+    expect(line.hidden).toBe(false)
+    expect(line.textContent).toBe('Build 2 failed: b has no good build')
+    tell({ status: 'ok', number: 3 })
+    expect(line.hidden).toBe(true)
+  })
+
+  test('unmounted, it leaves nothing, hears the builds no more and writes nothing of a late answer', async () => {
+    let answer!: (value: unknown) => void
+    const shown = summed(() => new Promise<unknown>((done) => (answer = done)))
+    expect(shown.building.size).toBe(1)
+    const list = shown.el.find('ul')
+    shown.unmount()
+    expect(shown.el.children).toEqual([])
+    expect(shown.building.size).toBe(0)
+    answer({ lines: [line(1, 'Bolt', ['a'])] })
+    await settled()
+    expect(list.children).toEqual([])
+  })
+
+  test('brings its own rules, for a class of its own, with the tokens alone', () => {
+    const shown = summed(() => new Promise(() => {}))
+    const rules = shown.el.find('style').textContent
+    expect([...rules.matchAll(/([^{}]+)\{/g)].map((m) => m[1]!.trim())).toEqual(['.example-tally', '.example-tally-empty', '.example-tally-failed'])
+    expect(shown.el.all().map((child) => child.className)).toEqual(expect.arrayContaining(['example-tally']))
   })
 })

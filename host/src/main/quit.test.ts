@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEACTIVATE_TIMEOUT_MS } from './toolkits/loader'
-import { askBeforeQuit, leaveAnswer, leaveOnce, QUIT_LIMIT_MS, quitGate } from './quit'
+import { askBeforeQuit, leaveAnswer, leaveOnce, openAnswer, QUIT_LIMIT_MS, quitGate } from './quit'
 import { NoAnswer, NotHeard } from './window'
 
 /** What a quit ends, each part ending when the test says. */
@@ -228,5 +228,20 @@ describe('leaveAnswer', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await expect(leaveAnswer(Promise.reject(new NoAnswer('the window did not answer in 300 s')))).resolves.toBe(false)
     await expect(leaveAnswer(Promise.reject(new Error('odd')))).resolves.toBe(false)
+  })
+})
+
+describe('openAnswer', () => {
+  it("is the person's answer", async () => {
+    await expect(openAnswer(Promise.resolve(true))).resolves.toBe(true)
+    await expect(openAnswer(Promise.resolve(false))).resolves.toBe(false)
+  })
+
+  it('is a no, Keep building, where the window could not take the question or answer it: nothing has to go', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(openAnswer(Promise.reject(new NotHeard('there is no window')))).resolves.toBe(false)
+    await expect(openAnswer(Promise.reject(new NotHeard("the window's page does not respond")))).resolves.toBe(false)
+    await expect(openAnswer(Promise.reject(new NoAnswer('no answer came')))).resolves.toBe(false)
+    await expect(openAnswer(Promise.reject(new Error('broken')))).resolves.toBe(false)
   })
 })

@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest'
 import {
   COPY_FILE,
   innerFolder,
+  keptLine,
+  MAX_SHELF_LINE_KEPT,
   MAX_SHELF_ENTRY_BYTES,
   MOST_SHELF_ENTRIES,
   olderWords,
@@ -77,4 +79,27 @@ describe('a folder inside an item', () => {
 
 test('an older copy is said beside the version on the shelf', () => {
   expect(olderWords(2, 'a', 1)).toBe('v2 on the shelf, a has v1')
+})
+
+describe('a kept line', () => {
+  test('keeps its paragraphs and its "- " lists, and nothing else of its whitespace', () => {
+    expect(keptLine('  One\r\ntwo  three\n\n\n\nFour')).toBe('One two three\n\nFour')
+    expect(keptLine('Sets:\n- a\n-  b\n  - c\n-d')).toBe('Sets:\n- a\n- b\n- c -d')
+    expect(keptLine('\t\n\n')).toBe('')
+    expect(keptLine(`${'word '.repeat(500)}`).length).toBeLessThanOrEqual(MAX_SHELF_LINE_KEPT)
+  })
+
+  test('folds every kind of space but a line break, and reads a blank line made of them', () => {
+    expect(keptLine('a\n \nb  c')).toBe('a\n\nb c')
+    expect(keptLine('a\u00a0\u00a0b\n\u00a0\nc')).toBe('a b\n\nc')
+    expect(keptLine('a\u2028\u2028b')).toBe('a\n\nb')
+  })
+
+  test('is not cut to a last line that is only a dash', () => {
+    const text = keptLine(`Sets:\n${Array.from({ length: 400 }, (_, at) => `- item${at}`).join('\n')}`)
+    expect(text.length).toBeLessThanOrEqual(MAX_SHELF_LINE_KEPT)
+    expect(text.endsWith('…')).toBe(true)
+    expect(text).not.toMatch(/\n-…$/)
+    expect(text.split('\n').at(-1)).toMatch(/^- item/)
+  })
 })

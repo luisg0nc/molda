@@ -29,12 +29,13 @@ toolkit.
   `pnpm build` and `pnpm test:e2e` do before the app.
 
 **The toolkits that come with MOLDA** are torno (parts in Python), pino (circuit boards in Python, built with KiCad),
-limite (strength checks of torno parts, meshed with gmsh and solved with CalculiX) and tunel (flow studies of torno
-parts, meshed with gmsh and solved by OpenFOAM, which the person installs). Each has a repository of its own,
-`github.com/luisg0nc/<id>`, with its code, its engine and that engine's tests; a change to one is made there and reaches
-MOLDA as a release. `toolkits.lock.json` pins a version of each, and `pnpm install` fetches what it names into
-`toolkits/<id>/` (`scripts/fetch-toolkits.mjs`): the release's archive, with its test archive in `test/`, which has the
-stand-in engines the specs run. Git ignores everything under `toolkits/` but the example, and no folder fetched is a
+limite (strength checks of torno parts, meshed with gmsh and solved with CalculiX), tunel (flow studies of torno
+parts, meshed with gmsh and solved by OpenFOAM, which the person installs) and guia (a booklet of what a project needs
+to buy, order and make and the steps to put it together: TypeScript only, with no engine, and its manifest says
+`startsOff`). Each has a repository of its own, `github.com/luisg0nc/<id>`, with its code, its engine where it has one
+and that engine's tests; a change to one is made there and reaches MOLDA as a release. `toolkits.lock.json` pins a
+version of each, and `pnpm install` fetches what it names into `toolkits/<id>/` (`scripts/fetch-toolkits.mjs`): the
+release's archive, with its test archive in `test/`, which has the stand-in engines the specs run. Git ignores everything under `toolkits/` but the example, and no folder fetched is a
 package of the workspace. A folder the script did not fetch is never touched, and `MOLDA_NO_FETCH=1` fetches nothing.
 `MOLDA_TOOLKITS` names another folder for MOLDA to find the toolkits that come with it in, in place of `toolkits/` or a
 package's resources: that is how a build of a toolkit that is not released is tried, as is adding its archive. The lock
@@ -72,7 +73,8 @@ and `MOLDA_LIMITE_ENGINE` and `MOLDA_TUNEL_ENGINE`, heard only when `MOLDA_TEST=
 environments, KiCad, CalculiX or OpenFOAM. tunel's engine is tested in its own repository, in `engine/`: `uv sync
 --frozen`, then `uv run --no-sync pytest -m "not gmsh and not openfoam"`. Its stand-in is `test/fake-engine.mjs`, and
 `node test/real-solve.mjs` there is run by hand, with OpenFOAM installed, after a change to the engine or to how it is
-spoken to.
+spoken to. guia has no engine, so no stand-in either: `e2e/guia.spec.ts` runs it as fetched, with the example toolkit,
+over the small project its test archive brings (`test/fixtures/rc/`).
 
 One file: `pnpm -C host exec vitest run <file>`, for example `src/domain.test.ts` (`-C sdk` for the SDK's). While iterating run the focused
 test; run all of the above before a commit, and `pnpm test:e2e` too: it builds the app and runs `host/e2e/*.spec.ts`
@@ -88,9 +90,9 @@ unheld, a camera's move drew thousands of frames a second, and what next waited 
 A 2D canvas is drawn by the CPU under test on every platform, never through SwiftShader, where the first read of one
 could take seconds.
 
-A spec file that runs torno, pino, limite or tunel names them at its top with `needsToolkits` (`scripts/lock-words.test.mjs`
-holds it), and reads nothing of theirs while it loads, so that the other specs still run where they are not in
-`toolkits/`.
+A spec file that runs torno, pino, limite, tunel or guia names them at its top with `needsToolkits`
+(`scripts/lock-words.test.mjs` holds it), and reads nothing of theirs while it loads, so that the other specs still run
+where they are not in `toolkits/`.
 
 **An exactly empty lock** (`"toolkits": {}`) is the one state in which what needs a toolkit that is not there stands
 aside, each saying so in words (`scripts/lock-words.mjs`, whose test holds both sides):
@@ -106,7 +108,7 @@ there or names none of those missing, those specs and the site's build fail with
 
 ## Going public
 
-- `scripts/community/` holds the security and community files of MOLDA and of the four toolkits' repositories.
+- `scripts/community/` holds the security and community files of MOLDA and of the toolkits' repositories.
   `apply.mjs` writes them from its templates, and `workflows.test.mjs` holds what each repository's workflows and files
   must be: read-only by default, no `pull_request_target`, `workflow_run` or secret but `GITHUB_TOKEN`, every action
   pinned by its commit, `ci.yml` runnable by hand, an engine's image pushed only by `image.yml`, which starts by hand
@@ -114,6 +116,8 @@ there or names none of those missing, those specs and the site's build fail with
   plain block form that the test reads, and a toolkit's `site/` published to GitHub Pages as it is, by `templates/pages/`
   (written only where `site/index.html` is), at the address `repos.json` names as its `pages`.
   For a toolkit it is run on that repository's folder: `node scripts/community/workflows.test.mjs <folder>`.
+  A toolkit with no engine (no `engine/pyproject.toml`; torno, pino, limite and tunel keep their rules by name) has no
+  `image.yml`, no `macos.yml` and no step for an engine, and its `CONTRIBUTING.md` asks for no engine's tests.
   Change a template and apply it again, a Dependabot bump of a workflow too. A toolkit's own templates are in
   `templates/<id>/`: its `macos.yml`, which installs the programs the manual has a Mac's person install and runs its real
   script (tunel has none: it is not run on a Mac). No `macos.yml`, MOLDA's or a toolkit's, is a required check. `settings.sh` sets a repository's GitHub
@@ -209,7 +213,7 @@ there or names none of those missing, those specs and the site's build fail with
   that they choose "Replace all" for, after a question that lists each. MOLDA never runs git.
 - MOLDA deletes no project's folder. "Move to Trash…" of a card's menu in the Projects room moves a known project's
   folder to the system Trash (`shell.trashItem`, `main/trash.ts`) after the person's yes, and never for the open project,
-  a link or a folder not on the list; where the Trash refuses it, nothing is removed. Under test it moves nothing.
+  one whose long build goes on after it was closed (the refusal names the item), a link or a folder not on the list; where the Trash refuses it, nothing is removed. Under test it moves nothing.
 - `molda.json` is written only through the open project's `ProjectBook` (`host/src/main/projectFile.ts`; the write
   is `writeProjectFile` of `own.ts`), but for "Rename" of a project that is not open, which writes the name alone
   through a book made for that (`closedBook` of `main/rename.ts`). Either writes only over the bytes it read last, and
@@ -360,9 +364,10 @@ answers a session asks `SessionSwitches.of`, not the file. A call to a tool of a
 words only in a session that was not given the toolkit: a session keeps the tools it started with until it ends (what
 such a call then asks of the host that goes by the file, such as `host.jobs.run`, is refused).
 
-The switches are in one button at the head of the chat (`ui/ToolkitsButton.tsx`): the count switched on and the worst
-light of those, both in its accessible name. A press opens the list (`ui/ProjectToolkits.tsx`), which Escape and a
-press outside put away; specs open it with `toolkitList` (`e2e/helpers.ts`). While a chat holds something else than the
+The switches are in one list (`ui/ProjectToolkits.tsx`), opened from two places: the button at the head of the chat
+(`ui/ToolkitsButton.tsx`: the count switched on and the worst light of those, both in its accessible name), and the
+project's panel ("The project's panel"), where the list says each light's words beside it too (`said`). Escape and a
+press outside put either away (`ui/dismiss.ts`); specs open the chat's with `toolkitList` (`e2e/helpers.ts`). While a chat holds something else than the
 file, the list says so under the switch, as main works it out against `SessionSwitches.of` (`ProjectToolkit.chat`),
 and offers "New chat". Beside each switch is one light (`stateLight` in `states.ts`), whose words are its accessible
 name and tooltip (`<name>, <state>`), which is how specs find a state. A press on one that is not green, and the link
@@ -418,7 +423,8 @@ send one: the window's sandbox off ("The package"), a `.molda` (or a folder unde
 project is open, a `molda.json` that will not be written over or was changed outside MOLDA, a `marks.json` that
 cannot be read or written, a `brief.json` that cannot be read whole (one with entries that are kept and not shown too) or was changed outside MOLDA, what failed
 after a new project's folder was made, a folder's offer (one refused, and what an adoption brought over and left
-out), and a `.gone-*` copy of a toolkit that a start could not put back. Toolkits have no way to send one.
+out), a `.gone-*` copy of a toolkit that a start could not put back, and the end of a long build that went on after
+its project was left ("Builds"). Toolkits have no way to send one.
 
 ## The window's two protocols
 
@@ -484,6 +490,14 @@ and `changedMore` counts what is past the first 50 of both lists. **Go back writ
 (`GoBackPlan.shared`) lists the ones that differ from the build's and says they stay, and `WentBack.shared` makes the
 build after it say no `backTo` while they are not as that build had them. A 1.y may offer to restore them.
 
+**A build's card** (`BuildAnswer.card`, `BuildRecord.card`, `builds/card.ts`). A picture a build answers for its item's
+card on the Map: the whole path of a `.png` or `.svg` file (lower case) inside the build's folder, checked as a scene's
+path is, after the build returns and before the record is kept (`cardProblem`; an `ok` answer only). Outside the folder
+(a linked folder on the way too), not a plain file, a link, over `MAX_PREVIEW_IMAGE_BYTES` (1 MiB) or bytes that are not
+the type the extension says (`pictureType`) fail the build, in words. The record keeps the path inside the folder, with
+`/` (`isCardPath`: relative, no `..`, no empty part, `.png` or `.svg`). A card is no part of what a build reads: a
+record's line with a bad one is read without it. "The Map" says where it is drawn.
+
 **The toolkit's version** (`version` on a record's line, beside `folder`; no field of `BuildRecord`) is the loaded
 manifest's as the build began. Only a source builds an item again, never a newer toolkit. Where the newest good
 record's line says another version than the loaded one, `BuildState.builtWith` names it, and the item's card on the Map
@@ -521,8 +535,10 @@ one the record before read. A row names the toolkit's version that made its buil
 project opened", though it also covers an item that is new to the host while the project is open.
 
 **Turns** (`queue.ts`, `Turns`). A kind's `atOnce` caps its items' turns, counted by toolkit and kind over all projects.
-A build and a `host.builds.hold` each take one; a cancelled build keeps its until `build` returns. What waits starts in
-the order it joined the line, and a change sends a waiting build to its back. A kind's `forget` is called once its
+A build and a `host.builds.hold` each take one; a cancelled build keeps its until `build` returns, and a long build that
+goes on in a project that was left keeps its until it ends. A build that waits behind one of those says so
+(`BuildState.waitsAway`, `waitsAwayWords`: "waits for solve, still building in lamp"). What waits starts in the order it
+joined the line, and a change sends a waiting build to its back. A kind's `forget` is called once its
 item's build has ended, and nothing starts in that folder until it returns or is given up on.
 
 **Reads** (`reads.ts`, `KindDef.reads`). `ReadsGraph` holds what each item's kind last said it reads; the queue asks
@@ -583,12 +599,46 @@ build of what it reads) or its kind is followed anew; the next prompt says it wa
 A build has `BUILD_TIMEOUT_MS` (10 min), or a long kind's `limitMinutes` (SDK 1.1, a whole number from 10 to 720;
 `registerKind` refuses it without `long`), as `limitOf` of `queue.ts` says, and its failure's words say those minutes.
 
-**Before a long build is lost** (`builds/lost.ts`, pure). While one runs, a quit (the window's `close`, and on a Mac
-`before-quit` too, through `askBeforeQuit` of `quit.ts`) and a close of its project, or an open of another folder (`OpenedDeps.mayLeave`
-of `opened.ts`), ask first, in the window's own dialog (`view:ask` kind `leave`, `ui/LeaveAsk.tsx`, heard whatever the
-window shows): "solve is still building (solving, 50%). Quit and lose it?", "Quit" or "Close" and "Keep building". A no
-keeps everything as it was (`projects:close` answers false, an open throws `KeptOpen`); a yes goes on as before, and
-after a yes to a quit no other attempt asks. No answer in 5 min is a no. A window that cannot ask is none, and what it
+**A long build goes on after its project is left** (`Builds.leave`, which a close and an open of another folder call;
+`stop` is the quit's, and ends them too). The queue of an item whose long build runs `goAway`s: the build keeps its
+engine, its folder and its records' writer, and its record is written as any other's; nothing else of the project
+starts (no build that waited, no reader's, no check, carry or picture: `landed` tells nobody), the watcher closes, a
+change at its return (`moved`) cancels it with nothing after, and its kind's `forget('closed')` waits for its end. What
+else runs is dropped as `stop` drops it. The project's `Running` stays in `Builds.away` until it is opened again, ended
+or not, so that its records have one writer in a run: `start` takes it back (`comeBack`), the build that runs is the open
+project's again, with its progress and Cancel, and is never started a second time. A build that went on and ended is
+dropped from its queue, so the open looks at its item as at any other. `awayBuilds` lists each (running, with progress,
+or ended: `ok`, `failed`, or `stopped` with why) for the Projects room's card (`ui/projects/ProjectTag.tsx`, with
+`builds:away`, `builds:cancelAway` and `builds:awayChange`), and `onAwayEnded` sends a notice
+(`away:<project>:<item>:<number>`, `awayEndedWords`). The person's Cancel there, or a stop of its toolkit's builds,
+leaves no mark. A kind no longer registered (`kindOf`, a toolkit unloaded) stops it. Of a left project, `stillBuilds`
+asks `kindOf`, and shared files are read with the item folders last listed (`Running.dirs`). A container a build that goes on
+started under its mark is ended neither at its project's close nor at another's open, but once its project's last such
+build ends while it is not open (`onAwayOver`). A build's run carries a mark of its project (`inBuild` and `buildMark` of `toolkits/asker.ts`, which the
+queue sets): from within it, what a toolkit only reads of such a project is answered from `Builds.awayView` (the items
+as last listed and their frames as last read while it was open, the records as they are), and so is `storage.dir` of its own folder; what starts or
+writes is refused as for any project not open, in words that say its long build goes on (`HostParts.away`), and the
+refusal is noted on the mark, so that a failure that carries its words (the error, a cause of it, the verdict or a
+problem: `failedWith` of `queue.ts`) is a cancel with no record; a caught refusal and a failure of the build's own is a
+failed record. An engine started within the run is mounted with that project (`EnginesOptions.goesOn`), and refused in
+words where the project is neither open nor going on. The frames are read at each `follow`, as the items are: by the
+`leave`, `Items.frame` can no longer read the project. From the start of a close (`BuildsDeps.isOpen`, which asks
+`Opened.leaving`) `follow` changes nothing, so a change of the items heard then drops no queue, and the close leaves the
+builds before it stops the sessions. Of the containers that mount such a project, only those started under the
+mark of a build that goes on (`Builds.goesOnUnder`) are kept at its close and at another's open; every other one ends.
+Where such a build's toolkit, or one it reaches through `host.use` (`reachesContainer`), runs its engines in a container,
+an open of another project asks first (`OpenedDeps.mayOpen`, `leaveQuestion(lost, 'open')`: "Open and lose it?", "Open"
+and "Keep building"); a yes cancels them (`builds/openAsk.ts`, `Builds.goingOnWith`), a no throws `KeptBuilding`. A window that cannot take the
+question or answer it is a no there (`openAnswer` of `quit.ts`), where a quit's is a yes. A close asks nothing. A record written while it is away prunes no folder until it is opened again and the carry has run (`owed`). Once
+nothing of it goes on and its records are written, nothing is held of it (`letAwayGo`); `onAwayOver` then ends its
+containers, after a Cancel too. A job is no build: jobs end at a close.
+
+**Before a long build is lost** (`builds/lost.ts`, pure). While one runs, of the open project or one that goes on in a
+project that was left (`awayLost`), a quit (the window's `close`, and on a Mac `before-quit` too, through
+`askBeforeQuit` of `quit.ts`) asks first, in the window's own dialog (`view:ask` kind `leave`, `ui/LeaveAsk.tsx`, heard
+whatever the window shows): "solve is still building (solving, 50%). Quit and lose it?", "Quit" and "Keep building". A
+close asks nothing, and an open of another folder only as above, where a container is reached. A no keeps everything as it was; a yes goes on as before, and after a
+yes to a quit no other attempt asks. No answer in 5 min is a no. A window that cannot ask is none, and what it
 held goes on (`leaveAnswer`, `NotHeard` of `window.ts`): no window, or one whose page is gone or does not respond
 (`watchRenderer`), or whose page has not said it has the question (`view:heard`) within 3 s. On Linux what comes to
 `before-quit` asks nothing and is never held: there a person quits by the window's close, and the rest are SIGTERM,
@@ -598,7 +648,8 @@ no, or `window` to ask the window), yes unless a spec says otherwise, and keeps 
 
 **In a toolkit's UI.** Each state the window is told carries `standing`, what `host.builds.state` answers on the main
 side (`Builds.forWindow`), so the queue tells of a change of what is on its way too. `UiHost.builds.on` reads that alone
-(`toolkits/uiParts/builds.ts`). A scene is given the builds its layers are told (`LayerBuilds`): the window's scenes the
+(`toolkits/uiParts/builds.ts`). While the item's newest record is a failed one, what it answers says its number and
+verdict (`failed`, SDK 1.4), a build on its way or not. A scene is given the builds its layers are told (`LayerBuilds`): the window's scenes the
 newest good ones as they change, a side of Compare its side's, a picture's the newest good ones with no `subscribe`.
 
 ## Jobs, Compare and engines
@@ -641,7 +692,9 @@ newest good ones as they change, a side of Compare its side's, a picture's the n
   `/opt/venv/bin/python -m`, `environment()` is the image (`image inspect`: here for this platform, and its label
   `me.luisg.molda.lock` the SHA-256 of the project's `uv.lock`; before any call has named the project, of any `uv.lock`
   in the toolkit's folder or up to three folders below it (2000 entries at most), since a toolkit's first check asks before
-  that; an inspect that fails or is slow says that the runtime could not be asked, and a start then runs nothing), and `sync` is the one pull, after which
+  that; an inspect that fails or is slow says that the runtime could not be asked, and a start then runs nothing; with no
+  runtime, no answer or one that cannot be read, `environment()` answers `asked: false` (SDK 1.4) beside `made: false`,
+  and `containerChecks` then says it could not ask and offers no pull), and `sync` is the one pull, after which
   `<envs>/<id>/molda-container.json` names the project. `dispose` kills by name in place of the SIGKILL, `killAll` fires
   a kill by name for each, a project's close ends the containers that mount it (`projectClosed`) and an open those that
   mount none or another (`projectOpened`); both answer whose they ended, and those toolkits are checked again
@@ -733,8 +786,10 @@ change at a time; `shelf/copy.ts` is the one code that writes the shelf or a cop
 - The room's "Used in" is `shelf/uses.ts`: the copies in the known projects, each read as the Projects room reads one (8
   at once, 2 s each, no link followed, nothing written). A copy is looked for where its kind's `place` puts it, so one
   that was moved is not found, and an entry with no kind loaded says nothing of use. It only lists.
-- A kind's `line` is kept to 2000 characters (`MAX_SHELF_LINE_KEPT`). A row of the window holds it to one line
-  (`.shelf-row-line`); the chosen entry shows it whole.
+- A kind's `line` is kept to 2000 characters (`MAX_SHELF_LINE_KEPT`), with its blank-line paragraphs and its `- `
+  lines and every other run of whitespace one space (`keptLine` of `shared/shelf.ts`). A row of the window holds it to
+  one line (`.shelf-row-line`); the chosen entry lays it out (`ui/shelf/prose.ts`, text only, no HTML or Markdown
+  engine): the first paragraph, then the rest behind "Read all". The `shelf` tool's list says it as one line.
 - The `shelf` tool lists at most 50 entries (`MOST_LISTED_SHELF`), those with a copy in the project first, then the
   best matches of its `query` (every word, in id or name before kind or toolkit before line) or the newest, then "N
   more, narrow the search"; 120 characters of each line, cut between words, and the whole of it for one `entry`.
@@ -743,26 +798,32 @@ change at a time; `shelf/copy.ts` is the one code that writes the shelf or a cop
   `cardOf`): a new entry; "replaces <id> v<n>", with the project's other items whose copy stays at it; or that a copy's
   changes are lost. Where edits are allowed, only a put of a new entry (`ShelfCard.newEntry`: where the shelf cannot
   say so, the person is asked) and a use without `replace: true` run with no question.
-- An entry's picture is its toolkit's (below), and while there is none, or where there is none, its toolkit's logo, with
-  "No picture was made of this one" under the large one.
+- An entry's picture is its toolkit's (below), and while there is none, or where there is none, its toolkit's logo in
+  a small dashed mark, with no box; where none was made, "No picture was made of this one" is there for who hears the
+  page.
 
 **The window.** The shelf and each library are places apart, never one under the other, and what both places of the
 window share is in `ui/shelf/` (its rules with no window in `rules.ts`, its keys in `keys.ts`).
 
 - **The room** (`ui/ShelfRoom.tsx`, `styles/shelf.css`) fills the window: a rail with the places and the shelf's folder,
-  the place's rows, and a pane that stands for the chosen entry (the large picture, the whole line, "Used in", "Remove
-  from the shelf"). On the shelf one is always chosen, the first by name where the person chose none. The room has one
+  the place's rows, and a pane that is the chosen entry's leaf. On the shelf one is always chosen, the first by name where the person chose none. The room has one
   shape whatever place is chosen: it takes the window's width, never the width of what is in it, and nothing of a column
   goes past it (`e2e/shelfRoom.spec.ts`, at the smallest window and a wide one).
 - **Over a project** the bar's "Shelf", and `shelf.open` from anywhere but another dialog, open a drawer over the chat
   (`ui/ShelfOverlay.tsx`): from under the bar to the window's foot, its list scrolling inside it, with tabs for the
-  places. It lists the entries that go into an item of the project, those with a copy here first as it was opened. A row
-  has one "Put into…", a menu of the items ("Put into", "Update", or "has v<n> already"), and says in a line which items
-  hold a copy. The chosen row opens in place to what the room's pane says.
+  places. It lists the entries that go into an item of the project, those with a copy here first as it was opened, and
+  a row says in a line which items hold a copy. The chosen entry opens as a leaf to the drawer's left, over the page,
+  whose list neither moves nor widens; "Fold" puts it away until a row is chosen again.
+- **The leaf** (`ui/shelf/Leaf.tsx`) is the one way a chosen entry is drawn, in both places. Its head stays while its
+  words scroll: the mark, name, version, id and owner, and under them a row of actions: over a project the items as
+  buttons, one press each ("Put into <item>", "Update <item>", or "<item> has v<n>", which is off), and a library's
+  "Use in <item>"; in the room "Remove from the shelf". Then the picture where there is one, the words, and "Used in".
+  A press of an item asks what the menu asked before it (a copy with changes of its own, `useOrAsk`).
 - **The filter** is over the shelf alone, in both: words (each in the id, name, line, toolkit or kind), and one toolkit
   and one kind.
 - **Keys** are the scope `shelf` of `shared/keys.ts`, and `rail` for the room's rail. The drawer takes the focus into
-  its filter and keeps its Escape to itself, one step at a time (a question, a menu, the words, the drawer), so that
+  its filter and keeps its Escape to itself, one step at a time (a question, the leaf back to its row, the words, the
+  drawer), so that
   neither the chat's stop nor a view hears it.
 
 **Previews** (`main/previews/`, `shared/preview.ts`). `Previews.ask(key, make, wanted?)` is the one queue over the app
@@ -803,9 +864,9 @@ a toolkit's sub-agent may be given it). A library is handed no project and write
 - The window draws them in `ui/shelf/libraries.tsx`: each library is a place of its own, in the Shelf room and in the
   drawer over a project. It shows its search field and little else until something is typed or the person opens it, and
   is not searched before (`asked`). A chosen entry is described (`useDescribed`, once the choice has stood 200 ms): in
-  the room's pane, and in the drawer under its row.
-- The room has no project and no chat, so "Use in <item>" is there only in the drawer: a row's "Use in…" lists the items
-  of that toolkit, off until the entry is described. A press puts `useSentence` (`shared/library.ts`) in the chat's box
+  its leaf, the room's pane or the drawer's.
+- The room has no project and no chat, so "Use in <item>" is there only in the drawer: the leaf's row of actions has a
+  button for each item of that toolkit, off until the entry is described. A press puts `useSentence` (`shared/library.ts`) in the chat's box
   through `composerInsert`, in the press, writes nothing, asks the toolkit nothing, and puts the drawer away, since it
   covers the box.
 - An entry's picture is the library's `preview`, asked of `Previews` while it is on screen (`library:preview`), kept by the
@@ -922,7 +983,22 @@ project has opened. A project made by "What are you making?" is not.
   heard by its layer alone, and each ends with one `up` or `cancel`.
 - Scene controls (`SceneControls`: a clip plane, node offsets, hidden refs) change what is drawn and nothing else. Their
   rules are `shared/controls.ts`; `main/sceneViews.ts` is `host.scene.look` and `show`. A `show` is heard only while a
-  tool of that toolkit runs.
+  tool of that toolkit runs. `look` also takes a `stage`, a `camera` and a `size` (SDK 1.4, below), and is called from an
+  export's `make`, a job and a tool's run alike.
+- **A staged Assembly** (SDK 1.4, `Stage`): the Assembly as a toolkit stages it, which the toolkit asks for as plain
+  JSON, a `stage` of items, moves, hidden refs, emphasis and labels, and never as a three.js object. Its rules and
+  limits are `shared/stage.ts` (`stagedScene` works out what is drawn; 200 items, 500 refs for each of `hidden`,
+  `moves` and `emphasis`, 50 labels of 60 characters), the window's scene `renderer/scene/staged.ts`, and a toolkit's
+  view of it `renderer/toolkits/uiParts/stage.ts` (`host.scene.stage`), at most 4 live at once for a toolkit (one more
+  throws). A view is a second `Scene` with its own canvas in the toolkit's element; a `look` with a stage draws the
+  same into a picture (`renderer/scene/picture.ts`, `view` `assembly`, no `controls`, `size` 400 to 2000). It reads and
+  writes none of the person's state: not `assemblySwitches`, `assemblyExplode`, the selection, the marks or
+  `sceneControls`; it has no legends, picks nothing and has no scene tools. Moves are millimetres in the project's frame,
+  a ref's turned into the item's frame, and what is placed with an item moves with it. Only the items named are drawn
+  (the newest good build of each); one not placed, gone, not ready or of a kind that draws nothing is said as not drawn, and a
+  look rejects only where nothing can be drawn. An older host ignores `stage`, `camera` and `size` in `look`, so a toolkit that passes any
+  of them says `^1.4.0`; `host.scene.stage` is found by its presence. `e2e/staged.spec.ts` holds it, with the example's `stage`
+  view and `staged` export.
 - A ref below an item that its kind's `lasting` doesn't keep is of one build, which the host notes beside it: in the
   selection, a mark's anchor and a requirement's check (`main/carry.ts`). For a pick in the window (the selection and a
   pin) that is the build the window says it drew; an older one than the newest good is carried at once, and the
@@ -937,6 +1013,29 @@ project has opened. A project made by "What are you making?" is not.
   (`ItemState.frame` is null) and lists it with Place (`shared/place.ts`, `main/placeBeside.ts`). Its own views and
   pictures of it alone draw it at the origin. The prompt and the `project` tool name the items not placed.
 - An item placed with another stands where that one does and has no place of its own: "Placed with" under "Builds".
+- **A kind that draws nothing** (`KindDef.drawsNothing: true`, SDK 1.4). `registerKind` (`checkNewMembers` of
+  `mainHost.ts`) throws for any other value, for one with `scene`, and for a kind with no view of its own in
+  `manifest.views`. Its items have no `scene` view (`viewsOf`), `frame` and `placedWith` null and `ItemState.drawsNothing`
+  in the state whatever `molda.json` holds, are never listed as not placed (`awaitsPlace` of `shared/place.ts`, which
+  the prompt, the `project` tool and `show` use), and are refused by `Items.place` (so `item_place`, `host.items.place`
+  and the Assembly's Place): "<id> draws nothing, so it has no place in the Assembly." A `Reads.placedWith` that names
+  one, or that such a kind answers, is none. A link check on one is not checked, in those words. A build of the kind that
+  answers a scene or alternates fails (`answerOf`), the window's `BuildState` is never `empty` for it, and
+  `main/pictures.ts` takes no picture of it. The Assembly's page does not count it as built. Its page draws no bar of
+  view tools over its views (`ViewStage`'s `bare`): nothing of it can be picked or pinned, so there is no pin, no sheet
+  of keys and none of the bar's keys.
+- **What an item needs** (`KindDef.needs`, `host.items.needs`, SDK 1.4). Lines of what to buy, order made or make, from
+  one good build of the item (`shared/needs.ts`: `readNeeds`, `MOST_NEEDS` 500, `NEEDS_TIMEOUT_MS` 5 s). The host reads
+  no meaning into a line and never takes one at its word: it drops a line (counted in `ItemNeeds.leftOut`) for a bad or
+  repeated `key`, a `group` it doesn't know, a `count` outside 0 to 1e9 or an empty `name`, and drops a `same` (a word for
+  the thing itself, `<namespace>:<id>`, that means the same in any item of any toolkit, which a gatherer adds up by and
+  the host never reads), a `ref` that the kind's `lasting` doesn't keep, a supplier's `url` that is not http(s) or is over
+  2000, from a line it keeps. `main/needs.ts`'s `NeedsDesk` answers `host.items.needs`: `null` for a kind with no
+  `needs`, a rejection in words for the rest (the project, the item, no good build, a named build that is not good and
+  kept, a throw, a slow or no-list answer); only answers are kept, by project, item, build and the toolkit's version
+  (`MOST_NEEDS_KEPT` 500, the oldest goes), two asks of one key share one call, a toolkit's go at its release and a
+  project's at its close, and the signal aborts at 5 s, at the release and at the close. The window and the agent are
+  told nothing of needs: a toolkit gathers them.
 - **A reference** is an item that exists and is not made here (a rig, a room, a bought machine): `reference: true` of its
   entry in `molda.json`, a plain optional key in format 1 (`ItemEntry.reference`, `ItemInfo.reference`,
   `ItemState.reference`). It is written only as true and taken out to clear; any other value is an unknown key, kept as
@@ -955,8 +1054,9 @@ project has opened. A project made by "What are you making?" is not.
   are both made by `selectionSaid` (`selection.ts`). The item page's column that these notes call "Applies here" is
   headed "Applies to <item>"; its "Pin a note here", and the agent's `mark_add`, pin through `pinRef.ts`.
 - The tools of a view (Select and Pin, one held at a time; the SDK's tool `none` is Select) stand in the bar down its
-  left edge, `ui/ViewBar.tsx`, which an item's page and the Assembly draw over the view, a toolkit's too. A toolkit's
-  scene tools go in `ViewStage`'s `toolkitTools`, where the app draws the scene. A scene of the window, but not a side of
+  left edge, `ui/ViewBar.tsx`, which an item's page and the Assembly draw over the view, a toolkit's too, but for an
+  item that draws nothing. A toolkit's scene
+  tools go in `ViewStage`'s `toolkitTools`, where the app draws the scene. A scene of the window, but not a side of
   Compare, has the camera's controls (`ui/ViewControls.tsx`), and its parts are listed in the left column ("The tree of
   parts").
   The projection chosen holds for the run; a `CameraState` with a `zoom` is orthographic.
@@ -1217,12 +1317,25 @@ board is in `ui/map/`, and items and links are made on it.
   `board.*` keys, which are heard with the focus on the board or on what is on it; a scroll and a drag on the ground
   pan. It is never scrolled: a scroll the page makes of it, to show what took the focus, is made a pan. Anything drawn
   outside its card, as "Go back" is, is a portal: the board is transformed and clips.
+- **A card's line and picture** (SDK 1.4). A kind's `cardLine` is pulled, never pushed (`main/cardLines.ts`,
+  `CARD_LINE_LIMIT` 60, `CARD_LINE_TIMEOUT_MS` 2 s): asked for each item of such a kind when the project opens, when its
+  toolkit is loaded or switched on in the open project (`main/cardAsks.ts` holds those moments), after each build of the item ends (a cancel or a stop too) and at
+  `host.items.cardChanged`, which a toolkit calls when what its line shows changes outside a build and which throws for
+  a project not open, no such item, another toolkit's item and a kind with no `cardLine`. Asks of one item never
+  overlap, and one waits at most. A throw, a slow answer or what is no string or null is no line, logged once for the
+  toolkit and kind, no notice. The line is one line, cut to 60 with `…`, kept in memory by project and item, told to
+  the window (`ItemState.cardLine`, `items.shown()`, which lists the items again and follows no build) only when it differs, and dropped at the toolkit's release, its
+  switch off, the project's close and when the item leaves `molda.json`. The card draws it as a chip under its facts
+  (`ui/map/ItemCard.tsx`), wrapping where it must; it sits with the facts, so far out it is not drawn. The card's picture is `BuildState.card`, the card of the
+  newest good build (its path under `.molda/`), loaded over `molda-project://` by `ItemPicture`, before the kept scene
+  picture and the toolkit's logo, each in turn where one fails to load.
 - **Far out**, under `FAR_UNDER` (10/12), a card keeps its name, kind, light and picture and a tag its words and
   light, sized by `--zoom` so that no word is under 10 px. No box moves or changes size, so no wire does. The smallest
   word of a full card is 12 px (`SMALLEST_TEXT`): a smaller one on a card breaks the 10 px rule
   (`e2e/map.spec.ts`).
 - The zoom is this computer's, `zoom` in the known project's entry of `config.json`, absent at 100 %
-  (`shared/mapZoom.ts`). A project opens at it, never at "Fit all". The pan is not kept.
+  (`shared/mapZoom.ts`). A project opens at it, never at "Fit all". The pan is not kept. The project's panel says it and
+  puts it back to 100 %, which a board on show takes about its middle (`zoomedElsewhere` of `ui/map/view.ts`).
 - In the page the cards come by column then down, then those joined to nothing, the ghost card, and the tags the same
   way, which is the order Tab takes. A card's handle and the "…" buttons of cards and tags are not in it: the `board.*`
   keys of making and joining (`boardKeys.ts`) do their work, each only where it means something: `board.new` with the
@@ -1235,13 +1348,16 @@ board is in `ui/map/`, and items and links are made on it.
 - A project is called by `molda.json`'s `name` (`shownName` of `shared/projectName.ts`: one line, cut at 64), and by
   its folder's where the file has none or cannot be read. Of the open project only its `ProjectBook` sets
   `ProjectInfo.name`, on the one object everyone holds, and `Opened.onRename` tells the window; of one that is not
-  open, `main/nameIn.ts` reads it. "Rename" (the room and the project's head, `main/rename.ts`) writes that key alone,
+  open, `main/nameIn.ts` reads it. "Rename" (the room and the project's panel, `main/rename.ts`) writes that key alone,
   through a book, and never renames the folder: the id, the known list and the agent's history hang on the path. It
   makes no `molda.json` for a project that is not open, nor while a folder's offer waits, either of which would end the
   offer. Two projects may share a name; the room shows the folder where the two differ.
 - The room reads each known project from its folder without opening it (`main/brief/summary.ts`): only reads, no link
   followed, 2 s for a project and 8 at once. It reads `brief.json` and never `brief-state.json`. An answer given there
   goes the way every answer does, into a project that is not open too.
+- Under a card, a long build of the project that goes on after it was left says its item, number and progress, with a
+  Cancel (`builds:cancelAway`), and one that has ended since says how, until the project is opened again
+  (`state/awayBuilds.ts`, "Builds").
 - Each card whose folder is there has a menu (`ui/projects/ProjectMenu.tsx`: its "…", a right press, `projects.menu`):
   Rename, Show in folder, Archive or "Put back", Remove from list, and "Move to Trash…". Archive is `archived: true` on
   the known entry in `config.json` (`knownArchived` of `main/known.ts`), and nothing in the folder changes; an archived
@@ -1249,17 +1365,35 @@ board is in `ui/map/`, and items and links are made on it.
   the key). Remove from list is `projects:forget`, which asks nothing and touches no file. A card whose folder is gone
   has Forget alone. "Show in folder" and the Trash go through the test hook under test (`revealed`, `trashed`).
 - A project starts one way, `createWith` (`main/project.ts`), behind "What are you making?". The words are the brief's
-  first entry and the chat's first prompt, so that entry is marked told as it is sent (`BriefStore.asPrompt`). The toolkits that come with MOLDA and are ready start on
-  (`shared/newProject.ts`); `DEVELOPMENT_TOOLKITS` there names those that start off whatever their readiness. "Open a
-  folder" is the second way. Under test, `MOLDA_TEST_PARENT` answers the dialog for where the folder goes.
+  first entry and the chat's first prompt, so that entry is marked told as it is sent (`BriefStore.asPrompt`). The
+  toolkits that come with MOLDA and are ready start on (`shared/newProject.ts`); `DEVELOPMENT_TOOLKITS` there names
+  those that start off whatever their readiness, and a toolkit whose manifest says `startsOff: true` (SDK 1.4) starts
+  off too. "Open a folder" is the second way. Under test, `MOLDA_TEST_PARENT` answers the dialog for where the folder
+  goes.
 - `main/pictures.ts` keeps `<project>/.molda/pictures/` (ignored in git): `<item>.png` at 320x200 and `project.png`, the
   Assembly, at 480x300. The window takes them as it takes a `look`'s, with no selection and no marks (`bare`): after a
   good build, at most once a minute for a project, and the Assembly again as the project is left (`beforeLeave` of
   `opened.ts`, while it is still open, 3 s at most). The limit delays and loses nothing: every item built sooner is held
   and taken when the minute is over, or as the project is left, after the Assembly, in what is left of the 3 s. Only
   once the window says which view of the project it shows: a request sent before that is lost. A build that lands
-  sooner waits for it. An item's picture is of `<item>/scene`, the 3D view every kind with `scene` or `build` has. No item is called `project` (`RESERVED_IDS`),
+  sooner waits for it. An item's picture is of `<item>/scene`, the 3D view every kind with `scene` or `build` has, but a
+  kind that draws nothing (`PicturesDeps.draws`): no picture of its items, and no Assembly picture taken for one's build.
+  Its card has the picture its build answers ("A build's card"). No item is called `project` (`RESERVED_IDS`),
   so `project.png` is no item's.
+
+## The project's panel
+
+What is set about the open project, under its name in the bar (`ui/ProjectPanel.tsx`): the name with "Rename", the
+folder with "Show in folder", the toolkits, the zoom the Map opens at with "Back to 100 %", and "Close project". Neither
+"Rename" nor "Close project" is in the bar.
+
+- The name is a button, opened by a press or by `project.panel`, which is not heard while something is typed or chosen
+  from a list, nor over another dialog. Escape and a press outside put it away, and the focus goes in and comes back to
+  the name (`ui/dismiss.ts`). It is not modal, and stays up where the focus moves on.
+- The bar draws the name and keeps a place after it (`state/projectPanel.ts`); `ProjectScreen`, which holds what the
+  list of toolkits needs, draws the panel there, so it is the next stop after the name by Tab.
+- "Rename" goes by the Projects room's rules (`useRenaming` of `ui/RenameProject.tsx`), and a name taken closes the
+  panel. Specs open it with `projectPanel` and close the project with `closeProject` (`e2e/helpers.ts`).
 
 ## The bar's row of items
 

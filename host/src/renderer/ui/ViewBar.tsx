@@ -14,12 +14,13 @@ import { toolOfKey, viewHears } from './viewKeys'
  * A view with its bar of tools on it. `hostTools` are the app's own beyond Select and Pin (the Assembly's Explode), and
  * `toolkitTools` go in the bar after them, and `cards` stand on the view.
  * It takes the focus when it is pressed on, which is what a toolkit's tool's key is heard by.
+ * `bare` has no bar at all, and hears none of its keys: it is for a view in which nothing can be picked or pinned.
  */
-export function ViewStage({ hostTools, toolkitTools, cards, children }: { hostTools?: ReactNode; toolkitTools?: ReactNode; cards?: ReactNode; children: ReactNode }) {
+export function ViewStage({ hostTools, toolkitTools, cards, bare, children }: { hostTools?: ReactNode; toolkitTools?: ReactNode; cards?: ReactNode; bare?: boolean; children: ReactNode }) {
   return (
     <div className="view-stage" tabIndex={-1}>
       {children}
-      <ViewTools hostTools={hostTools} toolkitTools={toolkitTools} />
+      {!bare && <ViewTools hostTools={hostTools} toolkitTools={toolkitTools} />}
       {cards}
     </div>
   )

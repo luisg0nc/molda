@@ -96,13 +96,15 @@ test('"Use in <item>" puts the host\'s sentence in the chat\'s box, and sends an
     await library.getByRole('searchbox', { name: 'Search Stock of Example' }).fill('flat')
     const sheet = library.locator('[data-library-entry="sheet"]')
     await expect(sheet).toBeVisible()
-    // The chosen row opens in place, to how it is used.
+    // The chosen row opens its leaf beside the drawer, to how it is used, and the items are its buttons.
     await sheet.locator('.shelf-row-choose').click()
-    await expect(sheet.getByText('width, in millimetres, 10 to 500')).toBeVisible()
+    const leaf = drawer.locator('.shelf-leaf')
+    await expect(leaf.getByText('width, in millimetres, 10 to 500')).toBeVisible()
+    await expect(sheet.locator('.shelf-row-choose')).toHaveAttribute('aria-expanded', 'true')
+    await expect(leaf.getByRole('group', { name: 'Use Sheet in' })).toBeVisible()
 
     const before = tree(dir)
-    await sheet.getByRole('button', { name: 'Use in…', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Use in todo' }).click()
+    await leaf.getByRole('button', { name: 'Use in todo', exact: true }).click()
     // It wrote into the chat's box, which the drawer covered: the drawer is put away, and the keys are in the box.
     await expect(drawer).toHaveCount(0)
     await expect(composer(page)).toBeFocused()

@@ -152,7 +152,10 @@ const bridge: Bridge = {
     cancel: (projectId, itemId) => invoke('builds:cancel', projectId, itemId),
     list: (projectId, itemId) => invoke('builds:list', projectId, itemId),
     compare: (projectId, ask) => invoke('builds:compare', projectId, ask),
-    problems: (projectId, itemId, number) => invoke('builds:problems', projectId, itemId, number)
+    problems: (projectId, itemId, number) => invoke('builds:problems', projectId, itemId, number),
+    away: () => invoke('builds:away'),
+    onAway: (cb) => subscribe('builds:awayChange', cb),
+    cancelAway: (projectId, itemId) => invoke('builds:cancelAway', projectId, itemId)
   },
   jobs: {
     list: (projectId) => invoke('jobs:list', projectId),

@@ -17,17 +17,18 @@ test('the classes of the kit that 1.0 promises', () => {
   expect(KIT_CLASSES).toEqual(['molda-button', 'molda-button-ink', 'molda-button-line', 'molda-button-quiet', 'molda-field', 'molda-field-label'])
 })
 
-test('the tokens of the look that 1.0 promises', () => {
+test('the tokens of the look that are promised', () => {
   expect(THEME_TOKENS).toEqual([
     '--surface', '--raised', '--sunk', '--ink', '--ink-2', '--muted', '--line', '--line-2', '--accent', '--accent-soft',
-    '--on-accent', '--ok', '--warn', '--fail', '--font-ui', '--font-mono', '--radius', '--radius-control'
+    // `--font-name` since 1.4.
+    '--on-accent', '--ok', '--warn', '--fail', '--font-name', '--font-ui', '--font-mono', '--radius', '--radius-control'
   ])
 })
 
 test('SDK_VERSION is the version of the package', () => expect(SDK_VERSION).toBe(packageJson.version))
 
 test('the versions of the contract and of its three.js', () => {
-  expect(SDK_VERSION).toBe('1.3.0')
+  expect(SDK_VERSION).toBe('1.4.0')
   expect(THREE_VERSION).toBe('0.186.1')
 })
 
@@ -55,6 +56,14 @@ test.each([
   [{ ...good, dependsOn: ['example'] }, /itself/], [null, /object/]
 ])('refuses %j', (value, why) => {
   expect(problemsOf(value).join(' ')).toMatch(why)
+})
+
+test.each([true, false])('a manifest may say startsOff %s, which is kept and warned of by nothing (1.4)', (startsOff) => {
+  expect(parseManifest({ ...good, startsOff })).toStrictEqual({ ok: true, manifest: { ...good, views: [], panels: [], startsOff } })
+})
+
+test.each(['yes', 'true', 1, null, {}])('refuses a startsOff of %j', (startsOff) => {
+  expect(problemsOf({ ...good, startsOff })).toEqual(['startsOff must be true or false'])
 })
 
 describe('the edges of each field', () => {

@@ -155,3 +155,22 @@ test('an image that is here from before is found current in a new profile, with 
     await app.close()
   }
 })
+
+// A runtime that does not answer about the image says nothing of whether it is here: the check says that it could not
+// be asked, with why, and offers no pull. The runtime itself answers, so what waits for it does not.
+test('an image MOLDA could not ask about is not said to be missing, and no pull is offered', async () => {
+  const { book, env } = setUp()
+  const { app, page } = await launch({ env: { ...env, MOLDA_FAKE_CONTAINER_INSPECT_FAILS: 'permission denied' } })
+  try {
+    await goToRoom(page, 'Toolkits')
+    await row(page).getByRole('radio', { name: 'In a container' }).click()
+    await expect(row(page).locator('.toolkit-status')).toHaveText('Needs 1 thing')
+    await expect(row(page).locator('.toolkit-checks > li .toolkit-check-label')).toHaveText(['✓ Docker is here', "✗ MOLDA could not ask about the engine's image"])
+    await row(page).getByText('How to fix it').click()
+    await expect(row(page).locator('.toolkit-fix')).toHaveText('MOLDA could not ask Docker about the image: permission denied')
+    await expect(row(page).getByRole('button', { name: /Get the image/ })).toHaveCount(0)
+    expect(read(book).calls.filter((call) => call[0] === 'pull')).toEqual([])
+  } finally {
+    await app.close()
+  }
+})

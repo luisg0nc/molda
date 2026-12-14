@@ -127,6 +127,64 @@ export const NO_CONTROLS: Readonly<SceneControls> = Object.freeze({
 })
 
 /**
+ * A word set over a ref in a staged scene (`Stage.labels`). The host draws it, as a chip over the view or in a picture,
+ * at the ref's place; a toolkit draws no label itself. `text` is 1 to 60 characters, on one line, with no control
+ * character. The host refuses a stage with a label that is not so, or whose `ref` is not an item of `Stage.items` or a
+ * ref of one.
+ *
+ * Since 1.4.
+ */
+export interface StageLabel {
+  /**
+   * What the label stands at: an item, or a ref below one, as the item's ref map names it. A ref the map does not name
+   * is the item's: the label stands at the middle of the item.
+   */
+  ref: Ref
+  text: string
+}
+
+/**
+ * Which items of the project a staged scene draws, and how: the Assembly as a toolkit wants it shown, with no part of
+ * the person's own view of it (the switches, the explode, the selection, the marks and the scene controls are neither
+ * read nor changed). It is plain JSON. The host draws the newest good build of each item named, and no other.
+ *
+ * Every number is millimetres in the project's frame, finite and within 1e9 mm of zero. The host refuses a stage in
+ * words, whole, unless `items` names at most 200 items of the project, none twice, and every ref in the other fields is
+ * one of those items or one below it (`hidden` takes refs below an item only, never the item itself). `hidden`,
+ * `moves` and `emphasis` name at most 500 refs each, `labels` at most 50, and there is no other field.
+ *
+ * Since 1.4.
+ */
+export interface Stage {
+  /** The ids of the items drawn, in this order. One that is not placed, not built or gone is left out and said so. */
+  items: string[]
+  /** Nodes not drawn, as `SceneControls.hidden` has them: refs below an item of `items`. */
+  hidden?: Ref[]
+  /**
+   * Things drawn moved, by how far, in the project's frame. A key that is an item moves it, and what is placed with it
+   * (`Reads.placedWith`) moves with it; a key that is a ref below an item moves that node, as `SceneControls.offsets`
+   * does, turned into the item's frame by the host.
+   */
+  moves?: Record<Ref, Vec3>
+  /** Items and refs drawn in the host's highlight. */
+  emphasis?: Ref[]
+  /** Words over refs. */
+  labels?: StageLabel[]
+}
+
+/**
+ * Where a staged scene is looked at from: millimetres in the project's frame, Z up, with the host's field of view.
+ * `position` and `target` are not one point, and every number is finite and within 1e9 mm of zero. The host refuses a
+ * camera that is not so, in words.
+ *
+ * Since 1.4.
+ */
+export interface StageCamera {
+  position: Vec3
+  target: Vec3
+}
+
+/**
  * What the shared scene draws of an item, as two files. The host draws them if both are under the toolkit's storage in
  * the project, each at most 256 MB, with no link that leads out of it. Content that breaks a rule here, or whose files
  * are not what they should be, is not drawn: the item says why and the others are drawn as ever.
@@ -278,8 +336,8 @@ export interface BuildProblem {
 
 /**
  * One build of an item that was not cancelled. A build the host cancels (newer changes made it stale, a source changed
- * while it ran, its item was deleted, its toolkit was switched off, the project was closed, the app quit or, for a
- * long build, the person pressed Cancel) leaves no record and takes no number: the next build of the item has the same
+ * while it ran, its item was deleted, its toolkit was switched off, the project was closed (but for a long build, which
+ * goes on), the app quit or, for a long build, the person pressed Cancel) leaves no record and takes no number: the next build of the item has the same
  * one. The refs in `problems` and in the content of `scene` are this build's: see `SceneContent`. The host keeps an
  * item's newest 500 records, and its newest `ok` one beside them when that is older.
  */
@@ -310,6 +368,8 @@ export interface BuildRecord {
   skipped?: Array<{ path: string; why: string; shared?: true }>
   /** The scene the build answered. The host draws the one of the newest `ok` record when the project opens. */
   scene?: SceneContent | null
+  /** The card picture the build answered (`BuildAnswer.card`): its path inside the build's folder, written with `/`. Since 1.4. */
+  card?: string
   /** The other contents the build answered (`BuildAnswer.alternates`). Their files are in the build's folder, as long as it is `kept`. */
   alternates?: Alternate[]
   /** What the toolkit keeps of this build (`BuildAnswer.data`). Only the toolkit reads it: JSON, at most 64 KB. */
@@ -405,6 +465,11 @@ export interface BuildState {
    * the one its newest good build read. Absent when none is, and for any other item. Since 1.1.
    */
   behind?: string[]
+  /**
+   * The item's newest record, when that build failed: its number and its verdict. What is drawn is then of an older good
+   * build, or of none. It stays while the next build is pending or building, and is absent once a build is good. Since 1.4.
+   */
+  failed?: { number: number; verdict: string }
 }
 
 /** How a long job of an item ended (`MainHost.jobs`). */

@@ -7,6 +7,19 @@ const built = (item: string, over: Partial<BuildState> = {}): BuildState => ({
   item, status: 'ok', number: 12, startedAt: '2026-03-01T10:00:00.000Z', seconds: 3, verdict: 'made it', stale: false, ...over
 })
 
+describe('a build that waits for a turn held by a build that goes on in a closed project', () => {
+  const waiting = built('wing', { waitsAway: { item: 'solve', project: 'lamp' } })
+
+  test('says for what and where, on its card and in the status line', () => {
+    expect(lastBuildWords(waiting)).toBe('waits for solve, still building in lamp')
+    expect(statusBuild([waiting])).toEqual({ item: 'wing', words: 'wing waits for solve, still building in lamp', failed: false })
+  })
+
+  test('a build under way is said before it', () => {
+    expect(statusBuild([waiting, built('box', { status: 'building' })])!.words).toBe('Building box #12')
+  })
+})
+
 describe('what the status line says of the builds', () => {
   test('is the build under way: the one started last, when several are', () => {
     expect(statusBuild([built('box', { status: 'building' })])).toEqual({ item: 'box', words: 'Building box #12', failed: false })

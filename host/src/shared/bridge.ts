@@ -12,7 +12,7 @@ import type { BuildProblem, EntryCheck, EntryScope, Legend, Mark, Ref, Selection
 import type { Entry, KeptApart } from './brief'
 import type { AppliesChoice, Columns } from './columns'
 import type { LinkState } from './links'
-import type { BuildState } from './builds'
+import type { AwayBuild, BuildState } from './builds'
 import type { BuildSummary, CompareAnswer, CompareAsk } from './compare'
 import type { ChatAnswer, ChatCommand, ChatHistory, ChatItem, ChatMeta, ChatModel, Effort, Mode } from './chat'
 import type { PromptPicture } from './chatPicture'
@@ -339,6 +339,15 @@ export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBac
     compare(projectId: string, ask: CompareAsk): Promise<CompareAnswer>
     /** The problems of one build of an item, as its record numbers them. It rejects for a build with no record. */
     problems(projectId: string, itemId: string, number: number): Promise<BuildProblem[]>
+    /**
+     * The long builds that go on in projects that were closed, and those that have ended since, until each project is
+     * opened again: what the Projects room shows on their cards.
+     */
+    away(): Promise<AwayBuild[]>
+    /** Each change of them, with all as they stand. */
+    onAway(cb: (builds: AwayBuild[]) => void): () => void
+    /** "Cancel" of one that goes on in a project that was closed: no record. It rejects, in words, when none runs. */
+    cancelAway(projectId: string, itemId: string): Promise<void>
   }
   /** The long jobs of items. */
   jobs: {

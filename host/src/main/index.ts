@@ -13,10 +13,14 @@ import { briefPrompt } from './brief/promptLine'
 import { Questions } from './brief/questions'
 import { answerElsewhere, BriefStore } from './brief/store'
 import { Builds } from './builds'
+import { awayEndedWords } from '../shared/builds'
 import { type LeaveQuestion, leaveQuestion, lostBuilds } from './builds/lost'
+import { mayOpenOver } from './builds/openAsk'
 import { followGoodBuilds } from './builds/followed'
 import { SessionBuilds } from './builds/hold'
 import { sharedRead } from './builds/sources'
+import { CardAsks } from './cardAsks'
+import { CardLines } from './cardLines'
 import { Carry, type StampDeps } from './carry'
 import { compareBuilds } from './compare'
 import { openConfig } from './configStore'
@@ -49,6 +53,7 @@ import { libraryTool } from './mcp/libraryTool'
 import { shelfTools } from './mcp/shelfTools'
 import { LibraryDesk } from './library/desk'
 import { librariesOf } from './library/registry'
+import { goodBuild, NeedsDesk } from './needs'
 import { forgetWhenReadinessChanges } from './previews/again'
 import { PREVIEWS, WORKING } from './previews/cache'
 import { Previews } from './previews/queue'
@@ -67,7 +72,7 @@ import { ProjectBook } from './projectFile'
 import { drawnBox } from './refCentre'
 import { unplacedLine } from '../shared/place'
 import { registerSchemes, serveProtocols } from './protocols'
-import { askBeforeQuit, leaveAnswer, leaveOnce, QUIT_LIMIT_MS, quitGate } from './quit'
+import { askBeforeQuit, leaveAnswer, leaveOnce, openAnswer, QUIT_LIMIT_MS, quitGate } from './quit'
 import { SceneDesk } from './sceneContent'
 import { pinOnRef } from './pinRef'
 import { selectionLine, selectionOver, selectionSaid } from './selection'
@@ -80,7 +85,7 @@ import { KnownModels } from './sessions/models'
 import { makeTestProfile, removeTestProfileAfterExit } from './testProfile'
 import { ToolCalls } from './toolkits/calls'
 import { chosenContainer, type ContainerOffer, containerOf, type MountPlaces, platformOf, runtimeCommandOf } from './toolkits/container'
-import { engineChoice as choosingEngines } from './toolkits/engineChoice'
+import { engineChoice as choosingEngines, reachesContainer } from './toolkits/engineChoice'
 import { Engines } from './toolkits/engine'
 import { Loader, type LoaderDeps } from './toolkits/loader'
 import { locate } from './toolkits/locate'
@@ -94,7 +99,7 @@ import { UiCalls } from './uiCalls'
 import { resolveShow } from './show'
 import { heedSandbox, programPath } from './sandbox'
 import { sceneViews } from './sceneViews'
-import { type AskWindow, ViewDesk, watchRenderer, windowAsker } from './window'
+import { type AskWindow, NotHeard, ViewDesk, watchRenderer, windowAsker } from './window'
 
 // Environment switches:
 //   MOLDA_TEST=1             the window is created hidden and never shown, the profile is a temporary folder, any
@@ -197,6 +202,7 @@ const engines = new Engines({
   bundled: () => bundledUv(),
   containerFor: (owner) => engineChoice(owner),
   placesFor: (owner) => enginePlaces(owner),
+  goesOn: (dir) => builds?.awayDirs().includes(dir) ?? false,
   copiesFor: (owner) => engineCopies(owner),
   // Set by the AppImage's `AppRun`, which is where a toolkit's folder is in a mount a daemon cannot enter.
   ...(process.env.APPDIR ? { appDir: process.env.APPDIR } : {}),
@@ -227,6 +233,8 @@ let builds: Builds | undefined
 /** Aborts the readiness actions under way: their signals, before the engines they may use go. */
 let cancelActions: (() => void) | undefined
 /** What main asks of the window, once MOLDA has started. */
+/** The lines of the cards, which `items` asks before it is made. */
+let cardLinesDesk: CardLines | undefined
 let askWindow: AskWindow | undefined
 
 /** How long the window's question before a long build is lost stands: then it goes, and nothing is lost. */
@@ -240,17 +248,18 @@ const LEAVE_HEARD_MS = 3000
 const leaving = { answer: true as boolean | 'window', asked: [] as LeaveQuestion[] }
 
 /**
- * The person's yes before a long build is lost (`builds/lost.ts`). A window that cannot take the question (none, a page
- * that is gone or does not respond, or no word in `LEAVE_HEARD_MS` that it has it) stands in nobody's way (`leaveAnswer`).
+ * The person's yes before a long build is lost (`builds/lost.ts`). Before a quit, a window that cannot take the question
+ * (none, a page that is gone or does not respond, or no word in `LEAVE_HEARD_MS` that it has it) stands in nobody's way
+ * (`leaveAnswer`); before an open of another project, it is a no (`openAnswer`).
  */
-async function askLeave(question: LeaveQuestion): Promise<boolean> {
+async function askLeave(question: LeaveQuestion, answerOf: (asking: Promise<boolean>) => Promise<boolean> = leaveAnswer): Promise<boolean> {
   if (isTest) {
     leaving.asked.push(question)
     if (leaving.answer !== 'window') return leaving.answer
   }
-  if (!askWindow) return true
+  if (!askWindow) return answerOf(Promise.reject(new NotHeard('there is no window')))
   const asking = askWindow<{ yes?: unknown }>('leave', { ...question, timeoutMs: LEAVE_ASK_MS }, LEAVE_ASK_MS + 5_000, { heardMs: LEAVE_HEARD_MS })
-  return leaveAnswer(asking.then(({ yes }) => yes === true))
+  return answerOf(asking.then(({ yes }) => yes === true))
 }
 
 /**
@@ -259,11 +268,15 @@ async function askLeave(question: LeaveQuestion): Promise<boolean> {
  */
 let quitting = false
 
-/** Before a quit loses a long build of the open project: null when it may go through now (`quit.ts`). */
+/**
+ * Before a quit loses a long build, of the open project or one that goes on in a project that was left: null when it may
+ * go through now (`quit.ts`).
+ */
 const mayQuit = askBeforeQuit({
   question: () => {
     const project = opened?.project()
-    return project && builds ? leaveQuestion(lostBuilds(builds.underWay(project.id)), 'quit') : null
+    if (!builds) return null
+    return leaveQuestion([...(project ? lostBuilds(builds.underWay(project.id)) : []), ...builds.awayLost()])
   },
   ask: askLeave
 })
@@ -501,6 +514,8 @@ async function start(): Promise<void> {
     jobs,
     calls,
     project: openProject,
+    away: (id) => builds?.awayBuilds().some((one) => one.projectId === id && !one.ended) ?? false,
+    awayView: (id) => builds?.awayView(id),
     items: (project) => items.all(project),
     switchedOn: (project, toolkit) => items.switchedOn(project).includes(toolkit),
     // The exports are made below.
@@ -594,6 +609,8 @@ async function start(): Promise<void> {
     // What each kind that builds says its items read, which the builds ask (`builds`, below).
     placedWith: (projectId, itemId) => builds?.placedWith(projectId, itemId) ?? null,
     reads: (projectId, itemId) => builds?.reads(projectId, itemId) ?? [],
+    // The line of its card, asked of its kind (`cardLines`, below).
+    cardLine: (projectId, itemId) => cardLinesDesk?.of(projectId, itemId),
     log: toolkitLog
   })
   loader.onChange(() => items.changed())
@@ -630,8 +647,20 @@ async function start(): Promise<void> {
     carry: (project, itemId, to) => carryItem(project, itemId, to),
     // For each build's cause: the turn that runs, and the files Claude's writes and edits named.
     turnNow: (projectId) => running.turnNow(projectId)?.prompt,
-    namedBy: (projectId, path) => running.namedBy(projectId, path)
+    namedBy: (projectId, path) => running.namedBy(projectId, path),
+    // What a build that goes on in a project that was left is held to: its kind as the loaded toolkit registered it.
+    kindOf: (toolkit, kind) => (loader.loaded().some((one) => one.manifest.id === toolkit) ? kindsOf(toolkit, parts).get(kind) : undefined),
+    frameOf: (project, itemId) => items.frame(project, itemId),
+    // From the start of a close, its items can no longer be listed (`Opened.leaving`, then no `current`).
+    isOpen: (project) => opened?.project()?.id === project.id && opened.leaving()?.id !== project.id
   }))
+  // A long build that went on after its project was left has ended: the person is told. The person's Cancel tells nothing.
+  building.onAwayEnded((build) => notices.notify(`away:${build.projectId}:${build.item}:${build.number}`, awayEndedWords(build)))
+  // Nothing of such a project goes on, however it ended, a Cancel too: its containers go, as at a close.
+  building.onAwayOver((dir) => {
+    if (opened?.project()?.dir === dir) return
+    void engines.projectClosed(dir).then(checkAgain).catch((e: unknown) => console.error(e))
+  })
   const heard = new SessionBuilds(building)
   /** Two builds of an item of the open project: for the window, and for a session, with what it was given. */
   const compare = (project: ProjectInfo, ask: CompareAsk, on?: ReadonlySet<string>): Promise<CompareAnswer> =>
@@ -661,6 +690,8 @@ async function start(): Promise<void> {
     }
   }
   building.onChange(() => previews.check())
+  // A build that went on in a project that was left holds a toolkit's previews too, until it ends.
+  building.onAway(() => previews.check())
   const goBackDesk = new GoBackDesk({
     items,
     builds: building,
@@ -773,6 +804,10 @@ async function start(): Promise<void> {
     },
     open: () => opened?.project() ?? null,
     up: (projectId) => mainWindow !== null && views.looking(projectId) !== null,
+    draws: (projectId, itemId) => {
+      const project = opened?.project()
+      return project?.id !== projectId || items.withKinds(project).find((one) => one.item.id === itemId)?.kind.drawsNothing !== true
+    },
     log: (line) => console.error(`[${APP.name}] ${line}`)
   })
   // What the toolkits know of a folder with no project file, which the person may take.
@@ -792,13 +827,8 @@ async function start(): Promise<void> {
   // the cache folder (under test the run's profile). The window draws a `.glb`: it alone has WebGL.
   const previews = new Previews({
     root: () => (isTest ? testCacheDir(dataDir) : cacheDir()),
-    // A build of that toolkit runs or waits, in the open project: the one project that builds anything.
-    busy: (toolkit) => {
-      const project = opened?.project()
-      if (!project || !builds) return false
-      const mine = new Set(items.all(project).filter((item) => item.toolkit === toolkit).map((item) => item.id))
-      return builds.underWay(project.id).some((one) => mine.has(one.item))
-    },
+    // A build of that toolkit runs or waits in the open project, or goes on in one that was left.
+    busy: (toolkit) => buildingWith(toolkit).length > 0,
     draw: async (glb, space, signal) => {
       const request: DrawRequest = { glb, ...(space ? { space } : {}), size: PREVIEW_SIZE }
       const answer = await asker.askWindow<{ data: Uint8Array }>('preview', request, DRAW_TIMEOUT_MS)
@@ -822,6 +852,43 @@ async function start(): Promise<void> {
     log: (id, line) => toolkitLog(id, line)
   })
   parts.libraries = libraries
+  // What an item needs, asked of its kind and kept by project, item, build and the toolkit's version.
+  const needs = new NeedsDesk({
+    find: (project, itemId) => items.find(project, itemId),
+    good: (_project, itemId, number) => goodBuild(building, itemId, number),
+    toolkitName: toolkitNameOf,
+    toolkitVersion: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.version,
+    log: (id, line) => toolkitLog(id, line)
+  })
+  parts.needs = needs
+  // The line of an item's card on the Map, asked of its kind at set moments (below), kept in memory and told when another.
+  const cardLines = (cardLinesDesk = new CardLines({
+    find: async (projectId, itemId) => {
+      const project = openProject(projectId)
+      if (!project) return null
+      const found = await items.find(project, itemId)
+      return 'problem' in found ? null : { project, ...found }
+    },
+    log: (id, line) => toolkitLog(id, line)
+  }))
+  parts.cardLines = cardLines
+  // A card's line is another: the window lists the items again, and no build is followed or reads asked for it.
+  cardLines.onChange(() => items.shown())
+  const cardAsks = new CardAsks({
+    project: () => opened?.project() ?? null,
+    all: (project) => items.all(project),
+    withKinds: (project) => items.withKinds(project),
+    switchedOn: (project) => items.switchedOn(project),
+    lines: cardLines
+  })
+  // An item that left `molda.json`, or whose toolkit is switched off there, loses its line; a toolkit switched on in the
+  // open project is asked for its items' lines.
+  items.onChange(() => cardAsks.itemsChanged())
+  // A toolkit that is loaded while a project is open, and a build of an item that ends: any status, a cancel too.
+  loader.onStarted((toolkit) => cardAsks.started(toolkit))
+  building.onRecord((projectId, { item }) => cardAsks.recorded(projectId, item))
+  // A cancelled or stopped build leaves no record: its state leaves `building` with none.
+  building.onChange((state) => cardAsks.built(state))
   // The sections are another when a toolkit loads or unloads, and when what a library needs is found otherwise.
   loader.onChange(() => libraries.changed())
   readiness.onChange(() => libraries.changed())
@@ -858,34 +925,54 @@ async function start(): Promise<void> {
     },
     // Not waited for: the project is open whatever the toolkits know of its folder.
     ask: (project) => void folders.ask(project).catch((e: unknown) => console.error(e)),
-    // The builds after the sessions, and waited for: their records are written before the project can be opened again.
-    // While it is still the open one: the window can still draw it.
-    // First: a close that would lose a long build asks the person, and a no keeps the project open.
-    mayLeave: async (project) => {
-      const question = leaveQuestion(lostBuilds(building.underWay(project.id)), 'close')
-      return question === null || (await askLeave(question).catch((e: unknown) => (console.error(e), false)))
+    // A long build that would go on while another project is open, and reaches an engine in a container: such an engine
+    // may be one a toolkit shares, which would be started for that build's project and handed the other's. The person
+    // is asked, in the quit's words, and a yes ends those builds with no record. A close to the Projects room asks nothing.
+    mayOpen: (project) => {
+      const manifests = new Map(loader.loaded().map((one) => [one.manifest.id, one.manifest]))
+      return mayOpenOver(project.id, {
+        goingOnWith: (id) => building.goingOnWith(id),
+        reaches: (toolkit) => reachesContainer(toolkit, (id) => manifests.get(id)?.dependsOn ?? [], (id) => engineChoice(id) !== null),
+        // A window that cannot ask or answer is a no (`openAnswer`), not the quit's yes.
+        ask: (question) => askLeave(question, openAnswer),
+        cancel: (projectId, item) => void building.cancel(projectId, item)
+      })
     },
+    // The builds before the sessions, and waited for: their records are written before the project can be opened again,
+    // but for its long builds, which go on (`Builds.leave`) and are written by the same writer. While it is still the
+    // open one: the window can still draw it.
     beforeLeave: (project) => pictures.leaving(project.id),
     beforeClose: async (project) => {
       // First: no export that waits for a job starts as the jobs are cancelled.
       savedExports.close(project.id)
+      needs.closed(project.id)
+      cardLines.closed(project.id)
       // Not waited for: one that does not heed its signal is given up on by itself.
       jobs.cancelProject(project.id)
       // Before the sessions are asked to go, so that a tool that heeds its signal does not hold one up.
       calls.cancelProject(project.id)
       // Before the builds are waited for: one that ends meanwhile asks for checks, which are refused from here.
       checker.close(project.id)
+      // The builds first, before the sessions are waited for: what goes on is taken as it was followed, with nothing the
+      // sessions' end could change of the items in between.
       try {
+        await building.leave()
         await running.stopAll()
-        await building.stop()
       } catch (e) {
-        // The project stays open (`opened.ts`), and is checked again.
+        // The project stays open (`opened.ts`), and is checked again. Its builds come back (`Builds.start`, which takes
+        // back what went on) once `opened` has made it the open one again, which it does as this throws.
+        setImmediate(() => {
+          if (holder.project()?.id === project.id) void building.start(project).catch((e: unknown) => console.error(e))
+        })
         savedExports.open(project.id)
         checker.open(project.id)
+        // The lines were dropped as the close began, and the project is still open.
+        cardAsks.ask()
         throw e
       }
-      // A container mounts the project it was started for: its engine goes with it.
-      checkAgain(await engines.projectClosed(project.dir))
+      // A container mounts the project it was started for: its engine goes with it, but one a long build of it that goes
+      // on started under its mark.
+      checkAgain(await engines.projectClosed(project.dir, (mark) => building.goesOnUnder(mark)))
     }
   }))
   // Before `registerIpc`, so that a selection is cleared before the window is told of another project.
@@ -930,6 +1017,8 @@ async function start(): Promise<void> {
   building.onRecord((projectId, { item, status }) => {
     if (status === 'ok') pictures.after(projectId, item)
   })
+  // A new project is a new baseline for the toolkits that are on, and for the builds that run.
+  holder.onChange((project) => cardAsks.opened(project))
   holder.onChange((project) => marks.keepOnly(project?.id ?? null))
   holder.onChange((project) => brief.keepOnly(project?.id ?? null))
   holder.onChange((project) => folders.keepOnly(project?.id ?? null))
@@ -943,12 +1032,13 @@ async function start(): Promise<void> {
   holder.onChange((project) => {
     if (!project) return
     // A container's mounts are fixed when it starts: one started with no project, or another, does not see this one.
-    void engines.projectOpened(project.dir).then(checkAgain).catch((e: unknown) => console.error(e))
+    void engines.projectOpened(project.dir, (mark) => building.goesOnUnder(mark)).then(checkAgain).catch((e: unknown) => console.error(e))
     // The checks once each item has been looked at: before that no build is known. Not for a project left meanwhile.
     void building.start(project).then(() => {
       if (holder.project()?.id !== project.id) return
       // What a run before this one left uncarried, as when the app quit or a toolkit did not load.
       carryAll()
+      cardAsks.ask()
       checker.soon(project)
     })
   })
@@ -1002,12 +1092,16 @@ async function start(): Promise<void> {
   // The host's tools that have a file of their own.
   for (const tool of [...exportTools({ exporter, saved: savedExports, sessionMode: (id) => running.mode(id) }), ...shelfTools({ shelf, sessionToolkits: switchedOn, sessionMode: (id) => running.mode(id) }), ...libraryTool({ library: libraries, sessionToolkits: switchedOn })]) registry.add(tool)
   // A download is saved in the cache while it is added: under test in the run's profile.
-  /** The items of a toolkit whose builds run or wait in the open project, the one project that builds. */
-  const buildingWith = (toolkit: string): string[] => {
+  /**
+   * The items of a toolkit whose builds run or wait in the open project, then those whose long builds go on in projects
+   * that were left.
+   */
+  function buildingWith(toolkit: string): string[] {
     const project = opened?.project()
-    if (!project || !builds) return []
-    const mine = new Set(items.all(project).filter((item) => item.toolkit === toolkit).map((item) => item.id))
-    return builds.underWay(project.id).filter((one) => mine.has(one.item)).map((one) => one.item)
+    if (!builds) return []
+    const mine = new Set(project ? items.all(project).filter((item) => item.toolkit === toolkit).map((item) => item.id) : [])
+    const here = project ? builds.underWay(project.id).filter((one) => mine.has(one.item)).map((one) => one.item) : []
+    return [...here, ...builds.awayOf(toolkit)]
   }
   // Where each toolkit's engines run, as the person chooses in the Toolkits room (`toolkits/engineChoice.ts`).
   const engineChoices = choosingEngines({
@@ -1031,10 +1125,7 @@ async function start(): Promise<void> {
     check: (id) => readiness.run(id),
     building: buildingWith,
     // Of any kind, running or on its way, with no record: the engines they ran on are about to end.
-    stopBuilds: (id) => {
-      const project = opened?.project()
-      if (project) building.stopToolkit(project.id, id)
-    },
+    stopBuilds: (id) => building.stopToolkit(opened?.project()?.id ?? '', id),
     // The checks that run again tell the window.
     changed: () => {},
     name: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.name ?? id

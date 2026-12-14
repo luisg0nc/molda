@@ -15,6 +15,8 @@ let clock: number
 let asked: LookRequest[]
 let logged: string[]
 let look: (request: LookRequest) => Promise<Picture>
+/** The items whose kind draws nothing. */
+let drawsNothing: Set<string>
 
 /** A PNG's first bytes, which say its size. */
 function png({ width, height }: { width: number; height: number }, last = 0): Uint8Array {
@@ -37,6 +39,7 @@ beforeEach(() => {
   logged = []
   timers = []
   look = good
+  drawsNothing = new Set()
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -48,6 +51,7 @@ const made = (): Pictures =>
     },
     open: () => open,
     up: (projectId) => up && open?.id === projectId,
+    draws: (_projectId, item) => !drawsNothing.has(item),
     now: () => clock,
     later: (fn, ms) => {
       const timer = { fn, ms }
@@ -89,6 +93,18 @@ describe('the pictures of a project', () => {
       { projectId: 'p1', item: null, version: expect.stringMatching(/^[0-9a-f]{12}$/) }
     ])
     expect(logged).toEqual([])
+  })
+
+  test("of an item whose kind draws nothing are never taken, nor is the Assembly's for it, and a good build of another is", async () => {
+    drawsNothing = new Set(['sum'])
+    const pictures = made()
+    pictures.after('p1', 'sum')
+    await rest(pictures)
+    expect(asked).toEqual([])
+    pictures.after('p1', 'a')
+    await rest(pictures)
+    expect(asked.map(({ view }) => view)).toEqual(['a/scene', 'assembly'])
+    expect(existsSync(join(dir, '.molda', 'pictures', 'sum.png'))).toBe(false)
   })
 
   test("of builds that landed before the window showed the project are taken once it does, of every item", async () => {

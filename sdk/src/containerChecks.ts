@@ -42,6 +42,10 @@ const START: Record<keyof typeof NAMES, NonNullable<ReadinessCheck['how']>> = {
 /** The check of the engine's image, where the toolkit names the action of its that gets it. */
 async function imageCheck(host: Pick<MainHost, 'engine'>, action: string): Promise<ReadinessCheck> {
   const environment = await host.engine.environment()
+  // Since 1.4: nothing is known of the image, so it is not said to be missing, and getting it is not offered.
+  if (environment.asked === false) {
+    return { id: 'image', label: "MOLDA could not ask about the engine's image", ok: false, ...(environment.problem ? { fix: environment.problem } : {}), waitsFor: 'container' }
+  }
   const megabytes = environment.image?.megabytes
   if (environment.made && environment.current) {
     const bytes = environment.image?.bytes
@@ -64,8 +68,9 @@ async function imageCheck(host: Pick<MainHost, 'engine'>, action: string): Promi
  * Docker or Podman is here and answers, and fails with a `how` the person follows where not. Given `imageAction`, the id
  * of the toolkit's action that gets the image (its `readiness.onAction` calls `host.engine.sync`), `image` says whether
  * the image is here and made from the toolkit's `uv.lock`: a first-run step until it is, whose button says about how
- * much there is to download where the manifest says. Natively, and on a host before 1.2, it answers no check. Spread
- * it into the answer of the toolkit's own readiness check:
+ * much there is to download where the manifest says. Where the runtime gave no answer about the image (`environment()`'s
+ * `asked: false`, 1.4), `image` fails with why and has no button. Natively, and on a host before 1.2, it answers no
+ * check. Spread it into the answer of the toolkit's own readiness check:
  *
  * ```ts
  * host.readiness.register(async () => [...(await containerChecks(host, { imageAction: 'get-image' })), ...myChecks()])

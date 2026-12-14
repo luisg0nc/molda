@@ -23,8 +23,9 @@
  * - `board`: with the focus on the Map's board, or on something on it that is no field.
  * - `builds`: with the focus in the open strip of builds at an item page's foot.
  * - `export`: with the focus on a row of the Export page's table, or in the item under it (`ui/exportKeys.ts`).
- * - `project`: anywhere in a project, but not while something is typed in a field other than the item picker's.
- *   `picker`: in that field.
+ * - `project`: anywhere in a project, but not while something is typed in a field other than that of what the key
+ *   brings up (the item picker, the project's panel).
+ *   `picker`: in the item picker's field.
  * - `entry`: with the focus on an entry of the brief, or on something on it that is no field and no list.
  *   `brief`: on the Brief page, outside a field, a list, a menu and a dialog. `form`: in the form of a new entry.
  * - `shelf`: in the Shelf room and in the shelf's drawer over a project, outside a menu and a question
@@ -47,6 +48,7 @@ interface Row<Id extends string> {
 const row = <Id extends string>(id: Id, keys: readonly string[], does: string, scope: KeyScope, mac?: readonly string[]): Row<Id> => ({ id, keys, does, scope, ...(mac ? { mac } : {}) })
 
 const ROWS = [
+  row('project.panel', ['Ctrl+Shift+P'], "In a project: its panel, under its name in the bar; again, put it away", 'project', ['Cmd+Shift+P']),
   row('picker.open', ['Ctrl+P'], 'In a project: go to an item, in the picker; again, put it away', 'project', ['Cmd+P']),
   row('picker.next', ['Down'], 'Item picker, and "Link to…": the next item', 'picker'),
   row('picker.previous', ['Up'], 'Item picker, and "Link to…": the one before', 'picker'),
@@ -122,9 +124,9 @@ const ROWS = [
   row('shelf.filter', ['/'], "Shelf: to the filter, or the library's search", 'shelf'),
   row('shelf.next', ['Down'], 'Shelf: the next entry, from the filter or the list', 'shelf'),
   row('shelf.previous', ['Up'], 'Shelf: the entry before', 'shelf'),
-  row('shelf.enter', ['Enter'], 'Shelf, in the filter or on an entry: in the room, into the pane; in the drawer, its "Put into…" or "Use in…"', 'shelf'),
+  row('shelf.enter', ['Enter'], "Shelf, in the filter or on an entry: in the room, into the pane; in the drawer, into the entry's leaf", 'shelf'),
   row('shelf.remove', ['Delete'], 'Shelf room, on an entry: remove it, after a yes', 'shelf', ['Delete', 'Backspace']),
-  row('shelf.back', ['Esc'], "Shelf: clear the filter's words; then, in the drawer, put it away, and in the room, back to the list", 'shelf'),
+  row('shelf.back', ['Esc'], "Shelf: in the drawer, from an entry's leaf back to its row, then clear the filter's words, then put it away; in the room, clear the filter's words, then back to the list", 'shelf'),
   row('shelf.place', ['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7', 'Ctrl+8', 'Ctrl+9'], 'Shelf: the shelf, or the library of that number', 'shelf', ['Cmd+1', 'Cmd+2', 'Cmd+3', 'Cmd+4', 'Cmd+5', 'Cmd+6', 'Cmd+7', 'Cmd+8', 'Cmd+9']),
   row('rail.next', ['Down'], "Shelf room's rail: the next place", 'rail'),
   row('rail.previous', ['Up'], "Shelf room's rail: the place before", 'rail'),

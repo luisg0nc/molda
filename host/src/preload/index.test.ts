@@ -45,7 +45,7 @@ it('is window.molda, with what the renderer may ask and nothing else', () => {
   expect(paths(bridge.theme).sort()).toEqual(['get', 'set'])
   expect(paths(bridge.layout).sort()).toEqual(['chatWidth', 'columns', 'mapZoom', 'setApplies', 'setChatWidth', 'setMapZoom', 'setPanelFolded', 'setPanelsWidth', 'setStripOpen'])
   expect(paths(bridge.toolkits).sort()).toEqual(['action', 'add', 'addFrom', 'answer', 'cancelAction', 'cancelDownload', 'check', 'list', 'onActionLine', 'onAsk', 'onChange', 'onDownload', 'remove', 'removeOther', 'setEngineIn'])
-  expect(paths(bridge.builds).sort()).toEqual(['cancel', 'compare', 'list', 'onChange', 'problems', 'request', 'state'])
+  expect(paths(bridge.builds).sort()).toEqual(['away', 'cancel', 'cancelAway', 'compare', 'list', 'onAway', 'onChange', 'problems', 'request', 'state'])
   expect(paths(bridge.jobs).sort()).toEqual(['cancel', 'list', 'onChange'])
   expect(paths(bridge.goBack).sort()).toEqual(['go', 'plan'])
   expect(paths(bridge.toolkitUi).sort()).toEqual(['call', 'onEvent', 'report'])

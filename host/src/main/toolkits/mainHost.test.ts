@@ -12,6 +12,7 @@ import { Jobs } from '../jobs'
 import { ToolRegistry } from '../mcp/registry'
 import { UiCalls } from '../uiCalls'
 import type { Reply } from '../mcp/reply'
+import { inBuild } from './asker'
 import { Engines } from './engine'
 import { Loader } from './loader'
 import { locate } from './locate'
@@ -248,6 +249,103 @@ describe('the host a toolkit is handed', () => {
     }
     expect(kindsOf('example', parts).size).toBe(0)
     expect(() => host.items.registerKind(kind({ a: z.string() }))).not.toThrow()
+  })
+
+  describe('registerKind and the members of 1.4', () => {
+    const kind = (over: object) => ({ kind: 'note', name: 'Note', ...over }) as never
+
+    test('drawsNothing is true alone, with no scene, and for a kind with a view of its own', () => {
+      expect(() => host.items.registerKind(kind({ drawsNothing: true }))).not.toThrow()
+      for (const wrong of [false, 'yes', 1, null]) {
+        expect(() => host.items.registerKind(kind({ drawsNothing: wrong }))).toThrow("a kind's drawsNothing is true, or not there")
+      }
+      expect(() => host.items.registerKind(kind({ drawsNothing: true, scene: async () => null }))).toThrow('a kind that draws nothing has no scene')
+      const bare = makeMainHost({ ...manifest, id: 'bare', views: [] }, dir, parts)
+      expect(() => bare.items.registerKind(kind({ drawsNothing: true }))).toThrow('a kind that draws nothing needs a view of its own in toolkit.json')
+      expect(() => bare.items.registerKind(kind({}))).not.toThrow()
+    })
+
+    test('needs and cardLine are functions', () => {
+      expect(() => host.items.registerKind(kind({ needs: async () => [], cardLine: () => null }))).not.toThrow()
+      for (const wrong of ['a', {}, null, true]) {
+        expect(() => host.items.registerKind(kind({ needs: wrong }))).toThrow("a kind's needs is a function")
+        expect(() => host.items.registerKind(kind({ cardLine: wrong }))).toThrow("a kind's cardLine is a function")
+      }
+    })
+  })
+
+  describe('items.needs', () => {
+    const answer = { build: 3, needs: [{ key: 'a', group: 'buy' as const, count: 1, name: 'A' }] }
+
+    test('asks the desk of the open project, and rejects as get does for a project that is not open', async () => {
+      const asked: unknown[] = []
+      const desk = { ask: async (...args: unknown[]) => (asked.push(args), answer), release: () => undefined }
+      const withDesk = makeMainHost(manifest, dir, { ...parts, needs: desk as never })
+      expect(await withDesk.items.needs!(project, 'todo', 2)).toEqual(answer)
+      expect(asked).toEqual([[project, 'todo', 2]])
+      await expect(withDesk.items.needs!({ ...project, id: 'p999' }, 'todo')).rejects.toThrow('no project "p999" is open')
+    })
+
+    test('without a desk it is not answered yet, and a released host says it is released', async () => {
+      await expect(host.items.needs!(project, 'todo')).rejects.toThrow('answers no needs yet.')
+      const desk = { ask: async () => answer, release: () => undefined }
+      const own = { ...parts, needs: desk as never }
+      const withDesk = makeMainHost(manifest, dir, own)
+      release('example', own)
+      await expect(withDesk.items.needs!(project, 'todo')).rejects.toThrow('has released the toolkit example')
+    })
+
+    test("a toolkit's release is told to the desk", () => {
+      const released: string[] = []
+      const own = { ...parts, needs: { ask: async () => null, release: (id: string) => void released.push(id) } }
+      makeMainHost(manifest, dir, own)
+      release('example', own)
+      expect(released).toEqual(['example'])
+    })
+  })
+
+  describe('items.cardChanged', () => {
+    const asked: string[] = []
+    let withLines: MainHost
+    beforeEach(() => {
+      asked.length = 0
+      const own = { ...parts, cardLines: { ask: (projectId: string, itemId: string) => void asked.push(`${projectId} ${itemId}`), release: () => undefined } }
+      withLines = makeMainHost(manifest, dir, own)
+    })
+
+    test("asks the desk again for one of the toolkit's own items whose kind has a cardLine", () => {
+      withLines.items.registerKind({ kind: 'note', name: 'Note', cardLine: () => 'x' })
+      withLines.items.cardChanged!(project, 'todo')
+      expect(asked).toEqual([`${project.id} todo`])
+    })
+
+    test('refuses a project that is not open, an item that is not there, another toolkit\'s item and a kind with no cardLine', () => {
+      withLines.items.registerKind({ kind: 'note', name: 'Note', cardLine: () => 'x' })
+      expect(() => withLines.items.cardChanged!({ ...project, id: 'p999' }, 'todo')).toThrow('no project "p999" is open')
+      expect(() => withLines.items.cardChanged!(project, 'nothing')).toThrow('has no item "nothing"')
+      expect(() => withLines.items.cardChanged!(project, 'desk')).toThrow("desk is not Example's: a toolkit has the line of its own items asked again.")
+      const plain = makeMainHost(manifest, dir, { ...parts, cardLines: { ask: () => undefined, release: () => undefined } })
+      plain.items.registerKind({ kind: 'note', name: 'Note' })
+      expect(() => plain.items.cardChanged!(project, 'todo')).toThrow('has no card line')
+      expect(asked).toEqual([])
+    })
+
+    test('says that the app answers none yet without a desk, and a released host says it is released', () => {
+      host.items.registerKind({ kind: 'note', name: 'Note', cardLine: () => 'x' })
+      expect(() => host.items.cardChanged!(project, 'todo')).toThrow('answers no card lines yet.')
+      const own = { ...parts, cardLines: { ask: () => undefined, release: () => undefined } }
+      const released = makeMainHost(manifest, dir, own)
+      release('example', own)
+      expect(() => released.items.cardChanged!(project, 'todo')).toThrow('has released the toolkit example')
+    })
+
+    test("a toolkit's release is told to the desk", () => {
+      const gone: string[] = []
+      const own = { ...parts, cardLines: { ask: () => undefined, release: (id: string) => void gone.push(id) } }
+      makeMainHost(manifest, dir, own)
+      release('example', own)
+      expect(gone).toEqual(['example'])
+    })
   })
 
   describe('registerKind and a createPick', () => {
@@ -1290,6 +1388,99 @@ describe('the host a toolkit is handed', () => {
     }
     await expect(host.storage.dir(undefined as never)).rejects.toThrow('no project undefined is open')
     for (const dir of [process.cwd(), other, project.dir]) expect(existsSync(join(dir, '.molda'))).toBe(false)
+  })
+
+  test('what asks of a project that was closed while its long build goes on says so', async () => {
+    const left = { ...project, id: 'p222222222222' }
+    parts.away = (id) => id === left.id
+    const why = 'no project "p222222222222" is open (it was closed, and only its long build goes on)'
+    await expect(host.storage.dir(left, 'cache')).rejects.toThrow(`MOLDA gives the toolkit example no folder: ${why}.`)
+    expect(() => host.builds.latest(left, 'todo')).toThrow(`MOLDA has no builds to give: ${why}.`)
+    expect(() => host.items.list(left)).toThrow(`MOLDA has no items to give: ${why}.`)
+    await expect(host.items.readSource!(left, 'todo', 'a.txt')).rejects.toThrow(`MOLDA has no source to give: ${why}.`)
+    await expect(host.jobs.run(left, { item: 'todo', label: 'x' }, async () => ({ ok: true }) as never)).rejects.toThrow(`MOLDA runs no job: ${why}.`)
+    // Of any other, as before.
+    await expect(host.storage.dir({ ...project, id: 'p333333333333' })).rejects.toThrow('no project "p333333333333" is open.')
+  })
+
+  describe('a long build that goes on in a project that was closed', () => {
+    const left = { id: 'p222222222222', dir: '', name: 'desk' }
+    const items = [{ id: 'part', toolkit: 'other', kind: 'part', dir: '' }, { id: 'solve', toolkit: 'example', kind: 'todo', dir: '' }]
+    const frame: Frame = { position: [1, 2, 3], rotation: [0, 0, 90] }
+    const why = 'no project "p222222222222" is open (it was closed, and only its long build goes on)'
+
+    beforeEach(async () => {
+      left.dir = join(root, 'desk')
+      await mkdir(left.dir)
+      for (const one of items) one.dir = join(left.dir, one.id)
+      parts.away = (id) => id === left.id
+      parts.awayView = (id) =>
+        id === left.id
+          ? {
+              project: { ...left },
+              items,
+              frame: (itemId) => (itemId === 'part' ? frame : null),
+              latest: (itemId) => (itemId === 'part' ? [{ ...record, item: 'part', number: 4 }] : []),
+              standing: (itemId) => ({ item: itemId, status: 'ok', number: 4, stale: false }),
+              current: async () => true,
+              out: (itemId, number) => (itemId === 'part' && number === 4 ? join(left.dir, 'out-4') : null)
+            }
+          : undefined
+    })
+
+    test('reads it, from within its own run, as if it were open', async () => {
+      const read = await inBuild(left, async () => ({
+        item: host.items.get(left, 'part'),
+        list: host.items.list(left).map((one) => one.id),
+        frame: host.items.frame(left, 'part'),
+        latest: host.builds.latest(left, 'part').map((one) => one.number),
+        state: host.builds.state(left, 'part').number,
+        current: await host.builds.current(left, 'part', { ...record, item: 'part', number: 4 }),
+        out: host.builds.out(left, 'part', 4),
+        storage: await host.storage.dir(left, 'cache')
+      }))
+      expect(read).toEqual({
+        item: items[0],
+        list: ['part', 'solve'],
+        frame,
+        latest: [4],
+        state: 4,
+        current: true,
+        out: join(left.dir, 'out-4'),
+        storage: join(left.dir, '.molda', 'example', 'cache')
+      })
+      expect(existsSync(join(left.dir, '.molda', 'example', 'cache'))).toBe(true)
+    })
+
+    test('outside its run, or for another project, nothing is read of it', async () => {
+      expect(() => host.items.list(left)).toThrow(`MOLDA has no items to give: ${why}.`)
+      expect(() => host.items.frame(left, 'part')).toThrow(`MOLDA has no items to give: ${why}.`)
+      expect(() => host.builds.out(left, 'part', 4)).toThrow(`MOLDA has no builds to give: ${why}.`)
+      await inBuild({ id: 'p333333333333', dir: left.dir }, async () => {
+        expect(() => host.items.list(left)).toThrow(`MOLDA has no items to give: ${why}.`)
+      })
+    })
+
+    test('what starts or writes is refused from within its run too, and the run notes why', async () => {
+      const mark = await inBuild(left, async (mark) => {
+        await expect(host.builds.hold(left, 'solve', async () => 1)).rejects.toThrow(`MOLDA has no builds to give: ${why}.`)
+        await expect(host.jobs.run(left, { item: 'solve', label: 'x' }, async () => ({ ok: true }) as never)).rejects.toThrow(`MOLDA runs no job: ${why}.`)
+        await expect(host.items.place(left, 'solve', frame)).rejects.toThrow(`MOLDA has no items to give: ${why}.`)
+        expect(() => host.brief.list(left, 'solve')).toThrow(`MOLDA has no brief to give: ${why}.`)
+        await expect(host.items.readSource!(left, 'solve', 'a.txt')).rejects.toThrow(`MOLDA has no source to give: ${why}.`)
+        host.builds.request(left, 'solve')
+        return mark
+      })
+      expect(mark.refused).toBe(why)
+    })
+
+    test("a read it is given notes no refusal", async () => {
+      const mark = await inBuild(left, async (mark) => {
+        host.items.list(left)
+        return mark
+      })
+      expect(mark.refused).toBeUndefined()
+    })
   })
 
   test("storage.dir refuses a folder that is not the open project's, and makes nothing", async () => {

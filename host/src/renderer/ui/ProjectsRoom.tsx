@@ -1,5 +1,6 @@
 import { APP_TITLE } from '../../shared/app'
 import type { RenameResult } from '../../shared/bridge'
+import type { AwayBuild } from '../../shared/builds'
 import type { KnownProject } from '../../shared/project'
 import type { ProjectSummary } from '../../shared/projectSummary'
 import type { ToolkitState } from '../../shared/toolkits'
@@ -39,6 +40,10 @@ export interface ProjectsRoomProps {
   onStart: (draft: NewProjectDraft) => void
   /** An answer to a question of any known project, by its folder: what main made of it. */
   onAnswer: (dir: string, entryId: string, answer: string) => unknown
+  /** The long builds that go on in projects that were closed, and those ended since: each on its project's card. */
+  away?: readonly AwayBuild[]
+  /** "Cancel" of one of those that go on. */
+  onCancelAway?: (projectId: string, itemId: string) => void
 }
 
 /** How the number of projects is said. */
@@ -49,7 +54,7 @@ const onTheWall = (n: number): string => `${n} on the wall. Open one to see its 
  * them; or, behind "New project" and with none, "What are you making?". "Open a folder" is the second, plain way.
  */
 export function ProjectsRoom(props: ProjectsRoomProps) {
-  const { known, summaries, toolkits, busy, problem, claude, starting, onOpen, onForget, onRename, onArchive, onReveal, onTrash, archivedOpen, onArchivedOpen, onNew, onLeaveNew, onPick, onPickParent, onStart, onAnswer } = props
+  const { known, summaries, toolkits, busy, problem, claude, starting, onOpen, onForget, onRename, onArchive, onReveal, onTrash, archivedOpen, onArchivedOpen, onNew, onLeaveNew, onPick, onPickParent, onStart, onAnswer, away = [], onCancelAway } = props
   const board = useHang('.project-row')
   if (known === null) return null
   // "None" is no project known at all: one that is all archived leaves the wall empty, not the room.
@@ -74,6 +79,8 @@ export function ProjectsRoom(props: ProjectsRoomProps) {
       onArchive={onArchive}
       onReveal={onReveal}
       onTrash={onTrash}
+      away={away.filter((one) => one.dir === project.dir)}
+      onCancelAway={onCancelAway}
     />
   )
   const pickFolder = (

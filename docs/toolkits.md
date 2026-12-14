@@ -34,7 +34,8 @@ override in `pnpm-workspace.yaml` links the example itself to the repository's `
 For a toolkit that [builds](#builds) its items, read [torno](https://github.com/luisg0nc/torno), where a part is a Python
 model, or [pino](https://github.com/luisg0nc/pino), where an item is a circuit board that KiCad builds. For one that builds
 on another toolkit's items, read [limite](https://github.com/luisg0nc/limite), which checks how strong a torno part is, or
-[tunel](https://github.com/luisg0nc/tunel), which studies the flow of air round one. See
+[tunel](https://github.com/luisg0nc/tunel), which studies the flow of air round one. For one that gathers what every
+item needs, read [guia](https://github.com/luisg0nc/guia). See
 [The toolkits that come with MOLDA](#the-toolkits-that-come-with-molda).
 
 ```
@@ -64,8 +65,16 @@ handed. The example imports only types from `@molda/sdk`.
 
 ## The toolkits that come with MOLDA
 
-torno, pino, limite and tunel each have a repository of their own. MOLDA's `toolkits.lock.json` pins a release of each, and
-`pnpm install` in MOLDA's repository fetches them into `toolkits/`.
+torno, pino, limite, tunel and guia each have a repository of their own. MOLDA's `toolkits.lock.json` pins a release of
+each, and `pnpm install` in MOLDA's repository fetches them into `toolkits/`.
+
+[guia](https://github.com/luisg0nc/guia) builds no shape. Its booklet [draws nothing](#a-kind-that-draws-nothing), has no
+engine and is written in TypeScript alone. It [reads](#items-that-read-other-items) other items as a
+[reader that waits](#a-reader-that-waits-to-be-asked), asks each [what it needs](#what-an-item-needs), and adds it up into
+one list. Its page draws [a staged Assembly](#a-staged-assembly) for each step, changes its own file
+[for the person](#changing-a-source-for-the-person), puts a line and a picture on its [card](#the-map-card) and
+[exports](#exports) a web page. Its manifest says `startsOff`. Read it if your toolkit works over the whole project
+rather than one shape.
 
 torno and pino both build items from Python files and draw them in the shared scene, but they use the SDK differently.
 limite builds on torno's parts: a study names one, what holds it and what pushes on it, and its build meshes the part
@@ -195,7 +204,8 @@ key that a later 1.y adds and still load on an older one.
 - **1.1**: a long kind may set its own time limit, `limitMinutes` ([Long builds](#long-builds)); a reader may answer
   `onChange: 'wait'`, and `BuildState.behind` names what it is behind ([A reader that waits to be
   asked](#a-reader-that-waits-to-be-asked)). MOLDA with SDK 1.1 also asks the person before a quit or a close loses a
-  long build, which needs nothing of a toolkit.
+  long build, which needs nothing of a toolkit. A later MOLDA asks only at a quit: a close leaves the long build going
+  ([Long builds](#long-builds)), with no change to the SDK.
 - **1.2**: a toolkit's engines may run in a container image the manifest names, `container`, where the person chooses
   that in the Toolkits room ([In a container](#in-a-container)). `host.engine` gains `where()` and `runtime()`,
   `python` and `start` take `reads` and `writes`, and `environment()` may answer `problem` and `image`. A readiness
@@ -205,13 +215,25 @@ key that a later 1.y adds and still load on an older one.
   the person, by their press ([Changing a source for the person](#changing-a-source-for-the-person)). A `host.call`
   made in the person's press says so to the main module's handler, which is the only place `writeSource` is honoured.
   `cause.by` `person` also covers the build after such a change.
+- **1.4**: in a toolkit's UI, `host.scene.stage` draws the Assembly as the toolkit stages it, and `host.scene.look`
+  takes a `stage`, a `camera` and a `size` ([A staged Assembly](#a-staged-assembly)). A toolkit that passes any of
+  them to `look` says `^1.4.0`. A kind may say what its items need, with `needs`, and `host.items.needs` answers it
+  ([What an item needs](#what-an-item-needs)). A kind may say it `drawsNothing`, so that its items have no 3D view and no
+  place in the Assembly, and a stage leaves them out ([A kind that draws nothing](#a-kind-that-draws-nothing)). A kind may give
+  its item's card on the Map a line, `cardLine`, which MOLDA asks for and `host.items.cardChanged` asks again, and a
+  build may answer a picture for it, `card` ([The Map card](#the-map-card)). `BuildRecord` gains `card`, and
+  `BuildState` gains `failed`, the newest build when it failed. `--font-name` joins [the tokens](#the-look). In a
+  container, `environment()` answers `asked: false` when Docker or Podman gave no answer about the image, and
+  `containerChecks` then says so and offers no pull ([In a container](#in-a-container)). A manifest may say
+  `startsOff`, so that a new project starts with the toolkit switched off ([The manifest](#the-manifest)).
 
 ### Using something newer
 
 If your toolkit can't work without something that came in a later version, say so in its range, such as `^1.2.0`, and
 older versions won't load it. To work on several 1.y versions and use what each one has, test that the newer thing is
-there: `typeof host.x?.y === 'function'` for a method, or whether a field is present. Everything a 1.y adds can be
-detected by its presence. MOLDA doesn't tell a toolkit which SDK version it has.
+there: `typeof host.x?.y === 'function'` for a method, or whether a field is present. Nearly everything a 1.y adds can
+be detected by its presence. The exception is a field you pass in, which an older MOLDA ignores: `stage`, `camera` and
+`size` in `look` ([A staged Assembly](#a-staged-assembly)). Say `^1.4.0` for any of them. MOLDA doesn't tell a toolkit which SDK version it has.
 
 ## The manifest
 
@@ -242,6 +264,7 @@ detected by its presence. MOLDA doesn't tell a toolkit which SDK version it has.
 | `description` | yes | 1 to 140 characters on one line. The agent reads it in its system prompt, where it may be cut short if many toolkits are loaded. |
 | `items` | yes, may be `[]` | The kinds of item the toolkit owns, each `{ "kind", "name" }`. A `kind` is small letters, digits or hyphens, a letter first, and appears once. A `name` is 1 to 40 characters on one line. |
 | `dependsOn` | yes, may be `[]` | The ids of the toolkits it needs, each once and never its own. They are loaded first. If one does not load, this toolkit is blocked. It may call [`host.use`](#hostprovide-and-hostuse) for these and no others. |
+| `startsOff` | no | Since 1.4: `true` if a new project is to start with the toolkit switched off, so that the person switches it on where they want it. It matters for a toolkit that comes with MOLDA, which otherwise starts on when it is ready; one the person added starts off anyway. A MOLDA before 1.4 leaves the key out with a warning. |
 | `main` | no | The main module: the relative path of a file inside the toolkit, written with `/`. |
 | `ui` | no | The UI module, which runs in the app's window: a path like `main`. It exports `activate(host)`, which has 10 seconds, with the import, to register the views. Its types are in `@molda/sdk/ui`. |
 | `views` | no | The views the UI module draws of an item, each `{ "id", "kind", "name" }`. An `id` is written as a `kind` is, and is not `scene`, which is MOLDA's own view. The `kind` is one that `items` lists, and each `id` appears once for a kind. A `name` is 1 to 40 characters on one line. |
@@ -357,8 +380,9 @@ host.items.registerKind({
 `create`, `describe` and `scene` are all optional. Each gets the `item` (`id`, `toolkit`, `kind` and its folder, `dir`)
 and may be async. A note is built, so the example has no `scene`. A kind whose items are built has `sources` and
 `build`, described under [Builds](#builds), and may have [`atOnce`](#how-many-run-at-once),
-[`lasting`](#what-build-answers) and [`diff`](#compare). Any kind may have [`forget`](#when-an-item-goes) and
-[`features`](#features-of-a-ref).
+[`lasting`](#what-build-answers) and [`diff`](#compare). Any kind may have [`forget`](#when-an-item-goes),
+[`features`](#features-of-a-ref), [`needs`](#what-an-item-needs) and [`cardLine`](#the-map-card), and may
+[draw nothing](#a-kind-that-draws-nothing).
 
 - `create(item, { project, input })` returns the first files of a new item, as paths inside its folder, written with
   `/`, each with its text or bytes. For `input`, see [Items made with input](#items-made-with-input). The folder (`item.dir`) is empty when MOLDA calls it, and MOLDA does the writing. A kind with
@@ -372,7 +396,8 @@ and may be async. A note is built, so the example has no `scene`. A kind whose i
   is switched off or whose item has lost its folder. You have 10 seconds. A prompt that names a selected ref waits 1
   second for the label, then gives the ref alone.
 - `scene(item, { project })` returns what the 3D views draw of the item, or `null` for nothing yet. You have 30
-  seconds. See [Scene content](#scene-content). A kind with `scene` or `build` gets a "3D" view on its item's page.
+  seconds. See [Scene content](#scene-content). A kind with `scene` or `build` gets a "3D" view on its item's page,
+  unless it [draws nothing](#a-kind-that-draws-nothing).
 
 The agent makes an item with `mcp__molda__item_new`. What happens then depends on the chat's mode:
 
@@ -486,6 +511,9 @@ If the item's own sources are wrong, which the agent can fix, MOLDA records a fa
 number and a record, and holds the turn like any failed build. This happens when `reads` throws or takes more than 4
 seconds, when it names an item that isn't in the project or one whose kind doesn't build, and when the items lead back
 to the one that reads them, as in `Not built: it reads itself, through s1, s2, s1`.
+
+That record has this one problem, and `build` never runs. If you want your build to say every problem of a file it can't
+read, have `reads` answer `{ items: [] }` for that file instead of throwing.
 
 If the cause is outside the item, there is no record, no number and no hold. That is the case when an item it reads has
 no good build yet and none on its way, or when that item's toolkit isn't loaded or is switched off in the project.
@@ -636,7 +664,8 @@ the cables dashed.
 If you keep something for an item, such as a process with its model loaded, a kind's `forget(item, why)` tells you when
 to let it go. `why` is `removed` when the item has left `molda.json`, `off` when your toolkit has been switched off in
 the project, and `closed` when the project closes. MOLDA calls it once each time, after any build of the item has
-ended, whether or not you built anything for the item. Until it returns, no build or [hold](#holding-an-items-turn)
+ended, whether or not you built anything for the item. For a [long build](#long-builds) that goes on after the close,
+that is when it ends, and only if the project hasn't been opened again by then. Until it returns, no build or [hold](#holding-an-items-turn)
 starts in that folder. If it throws, MOLDA logs it. If it takes more than 5 seconds, MOLDA logs that and stops
 waiting.
 
@@ -653,7 +682,8 @@ person. The item then builds as it would after any save.
 A toolkit never writes in an item's folder itself. MOLDA does it, through two optional members of `host.items`:
 
 - `readSource(project, itemId, path)` answers `{ text, sha256 }`: the file as UTF-8 text, with a byte order mark kept,
-  and the SHA-256 of its bytes.
+  and the SHA-256 of its bytes. It is the same hash that [a build's record](#numbers-records-and-history) has for the
+  file in `sources`, so you can compare them to tell whether a build read the file as it is now.
 - `writeSource(project, itemId, { path, text, was })` replaces the file with `text` and answers `{ sha256 }`, the hash
   of the new bytes. `was` is the hash you read.
 
@@ -728,6 +758,152 @@ again before you change it.` It names no build, since one that began before the 
 
 Both members are optional. On a MOLDA before 1.3 they aren't there: test for them
 ([Using something newer](#using-something-newer)) and don't offer the control.
+
+#### What an item needs
+
+Since 1.4, a kind may say what one of its items needs: things to buy, things to order made, things to make. MOLDA asks
+the kind and gives the answer, checked, to whoever asks, such as another toolkit's kind that gathers the needs of the
+items it reads. MOLDA draws no list of its own and keeps no total.
+
+The kind answers `needs(item, { project, build, signal })` with a list of lines. `build` is one good build of the item
+(`number` and its folder, `out`), and the lines come from that folder alone, so the same build always says the same.
+This is the example's tally, whose lines are the ones it added up in its own build:
+
+```ts
+needs: async (_item, { build, signal }) =>
+  (await linesOf(build.out, signal)).map((line): Need => ({
+    key: line.id,
+    group: line.group,
+    count: line.count,
+    name: line.name
+  }))
+```
+
+A line, `Need`, has these fields:
+
+| Field | What it is |
+|---|---|
+| `key` | What the line is, for your own use. 1 to 100 printable ASCII characters with no space, and each key once in an answer. |
+| `same` | Optional. A word for the thing itself, written as `key` is. See below. |
+| `ref` | Optional. A ref below the item that the line is about, such as `todo/title`. It has to be one your kind's [`lasting`](#what-build-answers) keeps, since a ref that does not last would name something else in the next build. |
+| `group` | `buy`, `order` or `make`. |
+| `count` | How many: a number above 0 and at most 1e9. |
+| `unit` | Optional. What `count` counts, one line of 1 to 20 characters. Leave it out for pieces. |
+| `name` | What it is, one line of 1 to 120 characters. |
+| `words` | Optional. More about it, at most 2000 characters. |
+| `supplier` | Optional. `{ name, id?, url? }`: where it comes from. `name` and `id` are one line of 1 to 120 characters each, and `url` an http or https address of at most 2000 characters. |
+
+**`same`.** A key is yours, so two toolkits' keys mean nothing to each other. `same` is a word for the thing itself that
+means the same in any item of any toolkit, formed `<namespace>:<id>`, such as `example:bolt`. Whoever gathers the needs of
+several items may add up the lines that share one. MOLDA reads no meaning into it: it doesn't compare, merge or list
+them. Choose a namespace that is yours, and an id that you would use in every item. Leave `same` out for a line that is
+only this item's, and the gatherer keeps it apart by its key and the item.
+
+**What MOLDA leaves out.** It never takes a line at its word. A line is left out whole, and counted, for an entry that is
+no object, a bad `key`, a `key` that came before in the answer, a `group` of another value, a `count` that breaks the
+rule, or a `name` that is empty once it is made one line. A line keeps the rest of itself where one of its optional
+fields is the fault: a bad `same` or `ref` is dropped from it, a `unit`, `name`, `words` and a supplier's `name` and
+`id` are cut (a supplier with no name is dropped whole), and a `url` that isn't http or https, or is too long, is dropped. MOLDA keeps at
+most 500 lines, in the order you gave them. The ones past that count as left out without being read.
+
+`host.items.needs(project, itemId, build?)` asks for them. It answers `{ build, needs, leftOut? }`: the number of the
+good build asked, the lines MOLDA kept, and how many it left out, absent when none. Without `build` it is the item's
+newest good build. It answers `null` for a kind with no `needs`, and rejects, in words that name the item, for:
+
+- a project that isn't open, an item that isn't there, and an item that isn't ready (its toolkit missing, failed or
+  switched off in the project, or its folder gone);
+- an item with no good build, and a `build` that isn't a good build whose folder is kept;
+- a kind that throws, takes more than 5 seconds (`signal` aborts then, when your toolkit is released and when the
+  project closes), or answers what is no list.
+
+MOLDA keeps an answer by project, item, build number and your toolkit's version, so it asks your kind once for each. Two
+asks at the same time share one call. A rejection is kept for no time: the next ask makes the call again. It keeps the
+newest 500 answers, and lets go of a toolkit's at its release and of a project's when it closes.
+
+`host.items.needs` is optional, so a MOLDA before 1.4 has none. Test for it
+([Using something newer](#using-something-newer)) and say so in the build's verdict, as the example's tally does:
+
+```ts
+const needs = host.items.needs
+if (!needs) return { ok: false, verdict: 'A tally needs a MOLDA whose SDK is 1.4 or later.' }
+```
+
+A gatherer that reads another item's needs reads them from the build that item had when it was handed
+(`ctx.reads[id].number`), and says `reads` for it, so that it is built again when the item changes
+([Items that read other items](#items-that-read-other-items)).
+
+#### A kind that draws nothing
+
+Some items have nothing to look at: a list, a tally, a sheet of numbers. Say so, and MOLDA stops looking for a drawing:
+
+```ts
+host.items.registerKind({ kind: 'tally', name: 'Tally', drawsNothing: true, /* … */ })
+```
+
+`drawsNothing` is `true` or absent. The manifest has to give the kind a view of its own in `views`, since the item's page
+has no 3D view to open: the example's `sum` view is a plain list. `registerKind` throws for any other value, for a kind
+with a `scene`, and for a kind with no view.
+
+An item of such a kind:
+
+- has no 3D view and no place in the Assembly. Its page draws no bar of view tools, so there is no pin and no sheet of
+  keys, and your views have the whole width. It is never listed as "Not placed yet", it has no frame, and nothing can
+  stand on it or stand with it: a `placedWith` that names one, or that such a kind answers, counts as none;
+- is left out of a [staged Assembly](#a-staged-assembly) that names it, which says its kind draws nothing;
+- is refused by `item_place` and `host.items.place`: "<id> draws nothing, so it has no place in the Assembly.";
+- has no picture taken of it, and the Map's card draws its [card picture](#the-map-card) when its build answers one;
+- is built, checked, read and exported as any item is, and its page has the views and panels you give it.
+
+A build of such a kind that answers a `scene`, or alternates, fails, and its verdict says why. A good build with no
+scene is normal for it, and the window doesn't call it empty.
+
+#### The Map card
+
+An item's card on the Map shows its name, its kind, a picture and how it stands. Since 1.4 a kind may add a line to it
+and may choose the picture.
+
+**The line.** `cardLine(item, { project, signal })` answers one line, or `null`, for what the person should see of the
+item at a glance: a count, a state. MOLDA draws it as a chip on the card. It cuts whitespace down to one space, trims it
+and keeps 60 characters, the last being `…` where it cut. `null` and an empty line are no line.
+
+```ts
+cardLine: async (item, { project }) => {
+  const good = newestGood(host, project, item.id)
+  return good ? things((await linesOf(good.out)).length) : null
+}
+```
+
+**MOLDA asks; a toolkit never pushes a line.** It asks of an item:
+
+- when the project opens, for each item of a kind with `cardLine`, once its toolkit is ready and switched on;
+- when your toolkit is loaded, or switched on in the open project;
+- after each build of the item ends, whatever its status, a cancelled one too;
+- after `host.items.cardChanged(project, itemId)`.
+
+So a kind never says its line again at an open or after a build. It calls `cardChanged` when what the line shows
+changes outside a build, such as a person's tick that your toolkit keeps under its [storage](#hoststorage). It throws
+for a project that isn't open, an item that isn't there, an item of another toolkit and a kind with no `cardLine`. Like
+`needs`, it is missing on a MOLDA before 1.4.
+
+Asks of one item never overlap. A reason that comes while one is under way makes one more ask after it, and no more than
+one waits. You have 2 seconds, and `signal` aborts then, when your toolkit is released and when the project closes. A
+throw, a slow answer or one that is no string or `null` is no line: MOLDA logs it once for the kind and tells the person
+nothing. It keeps the line in memory, tells the window only when it changes, and lets it go when your toolkit is
+released or switched off, when the project closes, and when the item leaves `molda.json`.
+
+**The picture.** By default a card shows the picture MOLDA takes of the item's 3D view, or your toolkit's logo where
+there is none. A build may answer its own, `card`: the whole path of a `.png` or `.svg` file inside `out`.
+
+```ts
+return { ok: true, verdict, card: join(out, 'card.svg') }
+```
+
+The file is at most 1 MiB, its extension is in lower case, and its first bytes are the type the extension says. Anything
+else fails the build, with why in its verdict: a path outside `out`, an empty path, a file that isn't plain, a link, a file that is too
+big, or bytes of another type. MOLDA keeps the path inside the build's folder in the record (`BuildRecord.card`), and the
+card draws the picture of the newest good build in place of the one it took. A picture that can't be loaded gives way to
+what the card would show with none. An `<img>` can't use the app's colours or fonts, so draw a card that holds its own
+and needs no other file or address.
 
 ### Scene content
 
@@ -937,7 +1113,9 @@ From your main module:
   three fields. An item is drawn with the fields you give and none of the others, and an item you don't name has no
   controls, whatever the window has. They apply to that picture only, and the person's view and its controls stay as
   they are. Only a 3D view takes controls. A layer in the picture gets these controls in its
-  [context](#layers-and-hostscenethree).
+  [context](#layers-and-hostscenethree). Since 1.4 the spec also takes `stage`, which pictures the Assembly as a toolkit
+  stages it, and `camera` and `size`, which any 3D view takes, the Assembly or an item's `scene` view: see
+  [A staged Assembly](#a-staged-assembly).
 - `await host.scene.show(project, { view, ref?, controls? })` takes the person to a view as the agent's `show` does,
   and sets the controls in the window. Each item you name gets the same controls that `look` would draw it with, and the
   others keep theirs. It works only while one of your [tools](#hosttools) is running in the session, and rejects at any
@@ -1048,7 +1226,7 @@ Builds run whether or not your [readiness checks](#hostreadiness) pass. If a bui
 one that says why.
 
 `signal` also aborts when the item is deleted, when the toolkit is switched off or unloaded, when the project is
-closed and when the app quits. Stop your work when it does. MOLDA still waits for your `build` to return before it
+closed (but for a [long build](#long-builds), which goes on) and when the app quits. Stop your work when it does. MOLDA still waits for your `build` to return before it
 starts the item's next one. A cancelled build leaves no record and takes no number, whatever it answers or throws.
 
 A build has 10 minutes, unless its kind is [long](#long-builds) and sets `limitMinutes`. After that its `signal`
@@ -1059,8 +1237,10 @@ aborts, and it is recorded as failed with "The build did not finish in 10 minute
 `atOnce` is the most builds of your kind's items that run at the same time, a whole number of at least 1. Without it
 there is no limit. Set it if your kind has a single engine or a tool too heavy to run twice. The other builds wait, and
 start in the order they became ready, which is 300 ms after the last change to each. A change to a waiting item sends
-it to the back of the line. The count covers every project, and two kinds of place add to it: a cancelled build keeps
-its place until your `build` returns, and so does a [hold](#holding-an-items-turn) while it runs.
+it to the back of the line. The count covers every project, and three kinds of place add to it: a cancelled build keeps
+its place until your `build` returns, so does a [hold](#holding-an-items-turn) while it runs, and so does a long build
+that goes on after its project was closed. A build that waits behind such a one says so in the window, naming its item
+and project.
 
 torno sets none. It keeps an engine for each item it has built. pino sets 1, since one engine builds its boards.
 
@@ -1077,11 +1257,42 @@ a source changes, and the next prompt tells the agent. MOLDA doesn't build the i
 changes, an item it [reads](#items-that-read-other-items) gets a new good build, or `host.builds.request` asks for it.
 Opening the project again builds it too, if it still needs a build.
 
-While a long build runs, quitting MOLDA and closing its project ask the person first, in the window, naming each such
-item with its progress line: "solve is still building (solving, 50%). Quit and lose it?", with "Quit" and "Keep
-building". A yes goes on as it would have, and the build is lost, with no record. A failed exit and a crash ask
-nothing, and nor does a window that cannot ask (its page is gone or does not respond). On Linux a signal (as at a
-logout) quits without asking.
+Closing the project, or opening another, doesn't stop a long build that runs (for an open, unless its engines run in a
+container: see below). It goes on to its end while the person
+works elsewhere, and its record is written as any other's. The Projects room shows it on the project's card, with its
+progress and a Cancel, and once it has ended, how it came out, until the project is opened again. MOLDA tells the
+person in a notice when it ends. Nothing else of that project starts meanwhile: no build that waited, no reader's build
+and no check. Those catch up when the project is opened, as at any open. The sources are read again when your `build`
+returns, as always, so a file changed meanwhile cancels the build and leaves no record. Opening the project while the
+build runs finds that build, with its progress, and never starts it a second time.
+
+Such a build may use what its `build` was handed (`out`, `progress`, `signal`, `reads`), `host.engine` and
+`host.cache`. From within its own run, and from what it calls (another toolkit's provided API too), what only reads is
+answered as if the project were still open: `items.get`, `items.list` and `items.frame` as they last stood while it was
+open, and
+`builds.latest`, `builds.state`, `builds.current` and `builds.out` from its records as they are now, with
+`storage.dir` of your own folder in it. What starts or writes something is refused, in words that say the project was
+closed while its long build goes on: `builds.request` (logged, not thrown), `builds.hold`, `jobs.run`, `items.place`,
+`items.needs`, `items.readSource`, `brief` and `scene`. What the build leaves running (a timer, a promise, an engine's event) keeps its
+run's mark while a build of that project goes on; what began outside the run, such as an engine's event of an engine
+started before it, reads nothing of the project. A build whose failure is such a refusal (what it threw, or the error
+that caused it, says the refusal's words, or its failed answer says them in its verdict or a problem) is cancelled, with
+no record, as the close would have cancelled any other: the card says why. A refusal you catch, followed by a failure of
+your own, is recorded as failed, as any other. An engine the build starts is mounted with its own project, whichever is
+open, and stays until the build ends, though the project was closed or another was opened. Every other container that
+mounts that project, a shared engine of your toolkit too, ends at its close and at another project's open, as before.
+
+Where such a build's toolkit, or a toolkit it uses through `host.use`, runs its engines in a container, opening another
+project while it goes on would hand that project's work to engines mounted with the first, so MOLDA asks first, in the
+quit's words with "Open" and "Keep building": "solve is still building (solving, 50%). Open and lose it?". A yes ends
+those builds with no record, and the open goes on; "Keep building" opens nothing, and so does a window that cannot ask
+or answer (unlike a quit, which then goes on). Closing to the Projects room asks nothing, and the build goes on. Engines that run on this computer are not asked about.
+
+While a long build runs, of the open project or of one that was closed, quitting MOLDA asks the person first, in the
+window, naming each such item with its progress line: "solve is still building (solving, 50%). Quit and lose it?",
+with "Quit" and "Keep building". A yes goes on as it would have, and the build is lost, with no record. A failed exit
+and a crash ask nothing, and nor does a window that cannot ask (its page is gone or does not respond). On Linux a
+signal (as at a logout) quits without asking.
 
 A long build has 10 minutes too, unless the kind sets `limitMinutes`: a whole number of minutes from 10 to 720, such as
 `limitMinutes: 240` for a solve that may take hours. `registerKind` throws for another value, and for `limitMinutes`
@@ -1105,6 +1316,7 @@ A `BuildAnswer` has these fields:
 | `problems` | Optional. See [Problems](#problems). MOLDA keeps 100, and 2000 characters of each message. |
 | `scene` | Optional. The [scene content](#scene-content) of this build. Both files are inside `out`. |
 | `alternates` | Optional. At most 8 [alternates](#alternates), each a content with its files inside `out`. |
+| `card` | Optional. The path of a PNG or SVG inside `out`, at most 1 MiB, for the item's [card on the Map](#the-map-card). |
 | `output` | Optional. What the build printed. MOLDA keeps the last 8 KB, in memory, until the item's next build. |
 | `data` | Optional. What you want to know about this build later, as JSON of at most 64 KB. MOLDA keeps it in the record and doesn't read it. |
 
@@ -1239,7 +1451,9 @@ about. `stale` means something is drawn from an older build. `counts` comes with
 `progress` may hold the newest line it gave with [`ctx.progress`](#long-builds) (`line`, `fraction` if it gave one, and
 `since`). A pending build may list in `waitsFor` the items it [waits for](#items-that-read-other-items), and `blocked`
 says why an item isn't being built when the cause is outside it. `behind` names what an item that [waits to be
-asked](#a-reader-that-waits-to-be-asked) reads and has been built since its newest good build.
+asked](#a-reader-that-waits-to-be-asked) reads and has been built since its newest good build. `failed` is there while
+the item's newest record is a failed build, with its `number` and `verdict`, even while the next build is pending or
+building, so what is drawn is older than that failure.
 
 Use `current` rather than hashing the folder yourself. It applies MOLDA's own rules for [sources](#sources). It also
 returns `false` when it can't tell, for example for an item nothing builds or a folder it can't read.
@@ -1569,7 +1783,8 @@ host.shelf.registerKind({
 - `read(dir, { signal })` returns `{ name, line, problems }` for a folder that is an entry of this kind, or `null` for
   one that isn't. MOLDA shows the `line` and the `problems`, and doesn't refuse the entry for a problem. The entry's
   name is the one given to `shelf_put`, so MOLDA doesn't show yours. You have 10 seconds. MOLDA keeps 2000 characters
-  of `line`, 300 of each problem, and 10 problems.
+  of `line`: blank lines between paragraphs and lines that begin with `- ` are kept, as paragraphs and a list, and any
+  other run of whitespace is one space. It keeps 300 of each problem, and 10 problems.
 - `place(entry, item)` returns the folder inside the item where a copy goes. It's a relative path written with `/`,
   with no `..`, `.git` or `.molda`, and the function must be pure. MOLDA also calls it when it lists the shelf, to see
   which items hold a copy.
@@ -1607,10 +1822,11 @@ shouldn't tell it to.
 
 The `shelf` tool lists at most 50 entries, those with a copy in the project first. After those come the newest, or with
 a `query` the best matches, and the list says how many more there are. It gives 120 characters of each `line` and ends
-one it cut with `…`. Asked for one entry by its id, it gives the whole line that MOLDA keeps. In the window, the Shelf
+one it cut with `…`, all on one line. Asked for one entry by its id, it gives the whole line that MOLDA keeps, with its
+paragraphs and lists. In the window, the Shelf
 button in the bar offers the same copies to the person, and the Shelf room is where they remove an entry or choose
-another folder for the shelf. A list in either shows one line of a `line`; the whole of it is shown once the entry is
-chosen.
+another folder for the shelf. A list in either shows one line of a `line`; the whole of it, laid out in paragraphs and lists, is shown once the entry
+is chosen.
 
 `shelf_put` takes a folder inside the item. With `from: 'project'`, the path in `folder` starts at the project's folder,
 so the agent can put a folder that isn't in any item. The kinds of the item it names still read the copy. The path can't
@@ -1641,8 +1857,8 @@ module, so the id has to work as one: `from shelf.m3_insert.part import Params a
 ### `host.library`
 
 A library is your toolkit's own catalogue, such as the stock items that come with it. The person
-searches it in the Shelf room, and in the shelf that opens over a project, where each entry has "Use in…" with your
-toolkit's items. Each library is a place of its own there. The
+searches it in the Shelf room, and in the shelf that opens over a project, where a chosen entry has "Use in" for
+each of your toolkit's items. Each library is a place of its own there. The
 agent searches it with the read-only `library` tool, which a toolkit's sub-agent may be given too.
 
 A library is what your toolkit brings, never what the person made. What the person made and kept belongs to the
@@ -2263,6 +2479,10 @@ In a container:
   one up to three folders below it, is current. `problem` says why not, in words for the person, and `image` gives its address, the manifest's `megabytes`
   and, once it is here, its size in `bytes`. Where Docker or Podman could not be asked, `made` and `current` are false
   and `problem` says so.
+- Since 1.4 it also answers `asked: false` when nothing is known of the image: no Docker or Podman was found, it did not
+  answer in time or refused, or what it answered can't be read. `made: false` doesn't mean the image is missing then, so
+  a check of your own says it could not ask, gives `problem`, and offers no action that gets the image. Otherwise the
+  field is left out, as it always is on an older MOLDA, so test `environment.asked === false`.
 - `sync` pulls the image by its digest, passing the runtime's lines to `say`, and rejects if the image that came was
   made from another `uv.lock`. Nothing else pulls an image, not a start and not a build.
 - `dispose()` closes the input and sends SIGTERM as natively, and the runtime passes it on to the engine. In place of
@@ -2301,8 +2521,11 @@ Name anything else at the call. `python` and `start` take `reads` and `writes`, 
 mounted read-only and read-write. MOLDA refuses a path with a colon or with a link anywhere on the way, the home folder
 and a folder that holds it.
 Natively the two lists do nothing. For the engine, a path outside the mounts isn't there. An engine started while a
-project is open is mounted with that project, and MOLDA ends it when the project closes. One started with no project
-open, or for another project, ends when a project opens, so start it again when you next need it. The engine has no
+project is open is mounted with that project, and one started from within a build's run with that build's project
+(where that project is neither open nor has a long build going on, the start throws). MOLDA ends it when the project
+closes. One started with no project open, or for another project, ends when a project opens, so start it again when you
+next need it. The exception is a container a long build started from within its own run, which goes on after its
+project is closed: it is kept, through a close and another project's open, until that build ends. The engine has no
 display and no GPU, and no network unless the manifest says `network`.
 
 MOLDA registers no readiness check for your toolkit. In a container your check stops asking about uv and asks about
@@ -2319,7 +2542,10 @@ Natively it answers no check. In a container it answers `container`, which passe
 answers, and otherwise fails with a `how` that has the commands to install or start one. Given `imageAction`, it
 answers `image` too. That one is a [first-run step](#first-run-steps) while the image isn't here, and its button says
 "Get the image, about 1,200 MB" where the manifest gives `megabytes`. It fails when the image was made from another
-`uv.lock`. Checks that ask your engine what it finds don't change: the engine answers them from inside the image.
+`uv.lock`. Where `environment()` answers `asked: false` (1.4), `image` fails too, but says that MOLDA could not ask,
+gives the reason, waits for `container` while that one fails, and has no button. The person presses "Check again". The
+SDK is built into your toolkit, so it says this once you pack with SDK 1.4. Checks that ask your engine what it finds
+don't change: the engine answers them from inside the image.
 
 A build's line in its record says where its engines ran, `native` or `container:` and 12 hex of the image's digest.
 Its row in the window says "in a container" when it ran in another one than the newest good build did.
@@ -2483,7 +2709,8 @@ has heard from MOLDA how the builds stand. After it, `fn` is called each time th
 that is open when you call it and no other, and it throws if no project is open or if the id isn't an item id.
 
 A view or a panel that only needs the build to draw uses `ctx.onBuild`. Use `builds.on` for the rest: a build that
-failed, one that is running, or another item's. There is no need to poll your main module for any of this.
+failed (`state.failed`, as in the example's [`sum` view](../toolkits/example/ui/index.ts)), one that is running, or
+another item's. There is no need to poll your main module for any of this.
 
 #### Panels
 
@@ -2975,6 +3202,74 @@ async capture(options, size, ctx) {
   `mount` started, so have `capture` get what it needs itself.
 - The whole `look` has 15 seconds.
 
+### A staged Assembly
+
+Since 1.4. A toolkit can ask MOLDA to draw the Assembly its own way: only some of the project's items, some of them
+moved, some lit, with words over them. The ask is a `Stage`, plain JSON:
+
+| Field | What it is |
+|---|---|
+| `items` | The ids of the items to draw, none twice. Only these are drawn. |
+| `hidden` | Refs of nodes not drawn, each below one of those items. |
+| `moves` | By ref, how far to draw it moved, in millimetres in the project's frame. A key that is an item moves it, and what is [placed with it](#placed-with-another-item) moves too. A key that is a ref below an item moves that node. |
+| `emphasis` | Items and refs drawn in MOLDA's highlight. |
+| `labels` | Words over refs: `{ ref, text }`. MOLDA draws them, as chips over a view and in a picture, at the middle of the ref. A ref your ref map does not name is the item's: its label stands at the middle of the item. |
+
+Every ref is an item of `items` or one below it. A number is finite and no further than 1e9 mm from zero. MOLDA refuses
+a stage that breaks a rule, in words, and draws nothing of it.
+
+| What | Limit |
+|---|---|
+| `items` | 200 |
+| `hidden`, `moves` and `emphasis` | 500 refs each |
+| `labels` | 50 |
+| A label's `text` | 1 to 60 characters, one line, no control character |
+| Staged views of one toolkit, not yet disposed | 4 |
+| A picture's `size` | whole numbers, 400 to 2000 each; 1280 by 800 with none |
+
+A staged scene draws the newest good build of each item named, with its [layers](#layers-and-hostscenethree), and
+nothing of the person's own view of the Assembly. It follows none of the switches, Explode, the selection, the marks and
+the [scene controls](#scene-controls), and changes none of them. It has no legends and no marks, and a click in it
+selects nothing. A layer in it gets the stage's moves and hidden refs as its context's controls. An item that cannot be
+drawn is left out: one that is not placed, has no good build, has left the project, or is of a kind that draws nothing.
+A staged view says so in a line over it. Your toolkit is handed no object of the scene, only the stage and the camera,
+which are JSON.
+
+**A view.** In your UI module, `host.scene.stage(el, stage, { camera? })` draws the scene in `el`, an element you own
+and size, and returns a `StagedView`. It is a second scene with its own canvas. The person can turn, pan and zoom it.
+
+- `view.set(stage)` draws another stage in its place, whole. The camera stays where it is.
+- `view.camera.get()` is where it is looked at from, `{ position, target }` in millimetres in the project's frame, Z up,
+  with MOLDA's field of view. `camera.set` moves it, and `camera.on(fn)` calls `fn` after the person lets go of a turn,
+  a pan or a zoom, and after `camera.set`. With no camera given, the scene is framed on what it draws, as the Assembly
+  is at first.
+- `view.dispose()` takes it out of `el`. Call it when your view unmounts. A toolkit has 4 staged views at a time, and a
+  fifth `stage` throws until one is disposed. MOLDA disposes what is left when it releases your toolkit or the open
+  project changes.
+- It throws for a stage or a camera that breaks a rule, and with no project open. With no WebGL, MOLDA says so in `el`.
+
+`host.scene.stage` is absent on a MOLDA before 1.4. Test for it, as in [Using something newer](#using-something-newer),
+and your toolkit works on both.
+
+**A picture.** From your main module, `host.scene.look(project, { view: 'assembly', stage, camera?, size? })` returns a
+`Picture` of the staged Assembly. It is the agent's `look`, so it needs the window to have the project on show, and
+rejects in words when there is none. It takes up to 15 seconds. You can call it from an export's `make`, from a job and
+from a tool's run.
+
+- With a `stage`, `view` is `assembly`, and `controls` is not given. `ref` and `camera` are not both given.
+- `camera` is as above. With none, the picture is framed on what it draws.
+- `size` is the picture's width and height, and the picture has exactly that size.
+- `stage` is of the Assembly alone. `camera` and `size` are of any 3D view, the Assembly or an item's `scene` view, with
+  a stage or without one. For a view that is not a 3D view, `look` rejects them, in words.
+- It rejects only where nothing in the stage can be drawn. An item that cannot be drawn is left out, and the `Picture`
+  does not list it.
+
+A MOLDA before 1.4 ignores `stage`, `camera` and `size` in `look`, and pictures the view as it always did, so you can't
+find out by looking. A toolkit that passes any of them says `^1.4.0` in the `sdk` range of its manifest.
+
+The example's `stage` [view](../toolkits/example/ui/index.ts) draws every item with one note lifted, lit and named, and
+shows where the camera is. Its `staged` [export](../toolkits/example/main/exports.ts) takes a picture of the same stage.
+
 ### The look
 
 MOLDA has a light and a dark theme. For your views and panels to fit both, it promises you a set of CSS custom
@@ -2994,6 +3289,7 @@ rest of that module, `THEME_TOKENS` is a value, so import it without `type` if y
 | `--ok`, `--warn`, `--fail` | States. |
 | `--font-ui` | The face of the interface. |
 | `--font-mono` | The face of refs and code. |
+| `--font-name` | The condensed face of names and headings. Promised since 1.4. |
 | `--radius` | The corners of a card. |
 | `--radius-control` | The corners of a field or another control. It is 10px today, made for fields. MOLDA writes its pill shapes as `999px` and promises no token for them. |
 
@@ -3168,6 +3464,8 @@ A name in capitals is the constant in MOLDA's source. A later 1.y may make a lim
 | `show`, or a toolkit's `host.scene.show`, for the window's answer | 10 s |
 | `look`, or a toolkit's `host.scene.look`, the whole of it | 15 s |
 | A kind's `features` (`FEATURES_TIMEOUT_MS`) | 10 s |
+| A kind's `needs` (`NEEDS_TIMEOUT_MS`) | 5 s |
+| A kind's `cardLine` (`CARD_LINE_TIMEOUT_MS`) | 2 s |
 | A toolkit's requirement check (`CHECK_TIMEOUT_MS`) | 20 s |
 | An export's `pieces`, and its `advice` (`EXPORT_ASK_TIMEOUT_MS`) | 10 s |
 | The `export` tool's wait, after which what it started runs on (`EXPORT_WAIT_MS`) | 120 s |
