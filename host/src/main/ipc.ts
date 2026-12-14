@@ -117,7 +117,7 @@ export interface IpcDeps {
   pictures: Pick<Pictures, 'list' | 'onChange'>
   notices: Pick<Notices, 'held' | 'onNotice'>
   /** The items of the open project. */
-  items: Pick<Items, 'list' | 'makeable' | 'onChange'>
+  items: Pick<Items, 'list' | 'makeable' | 'onChange' | 'onShown'>
   /** "New item" of the window's own form (`newItem` of `createFor.ts`): null when the person picked nothing or said no. */
   newItem(project: ProjectInfo, spec: { toolkit: string; kind: string; id: string }): Promise<{ id: string } | null>
   /** A new item a toolkit's UI asks for, made once the person has said yes (`createFor.ts`). */
@@ -529,6 +529,8 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
   handle('items:removal', (id: unknown, itemId: unknown) => itemRemoval.removal(mustBeOpen(id), String(itemId)))
   handle('items:remove', (id: unknown, itemId: unknown) => itemRemoval.remove(mustBeOpen(id), String(itemId), { by: 'person' }))
   items.onChange(() => broadcast('items:change', null))
+  // A card's line is another: the window lists the items again, and nothing is followed or watched anew.
+  items.onShown(() => broadcast('items:change', null))
 
   handle('builds:state', (id: unknown) => builds.states(openProject(id)?.id ?? ''))
   handle('builds:request', (id: unknown, itemId: unknown) => {

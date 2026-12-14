@@ -57,12 +57,18 @@ export const switchedOffBy = (item: ItemState, switched: ReadonlyMap<string, boo
   item.frame !== null && !item.placedWith && switched.get(item.id) === false
 
 /**
+ * Whether an item waits for a place in the Assembly: it has none, it does not stand on another, and its kind draws
+ * something (`KindDef.drawsNothing`). Every list of the items not placed asks this.
+ */
+export const awaitsPlace = (item: ItemState): boolean => !item.frame && !item.placedWith && !item.drawsNothing
+
+/**
  * The items the Assembly draws, with what the person switched there, and those it lists as not placed yet. One that
- * stands on another is never listed as not placed.
+ * stands on another is never listed as not placed, nor is one whose kind draws nothing, which is in neither list.
  */
 export const assemblyOf = (items: ItemState[], switched: ReadonlyMap<string, boolean> = new Map()): { placed: ItemState[]; unplaced: ItemState[] } => ({
-  placed: items.filter((item) => item.frame && drawnInAssembly(item, switched)),
-  unplaced: items.filter((item) => !item.frame && !item.placedWith)
+  placed: items.filter((item) => item.frame && !item.drawsNothing && drawnInAssembly(item, switched)),
+  unplaced: items.filter(awaitsPlace)
 })
 
 /** The item that is placed for this one: itself, or the one it stands on through as many as there are. */

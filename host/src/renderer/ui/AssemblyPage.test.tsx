@@ -209,6 +209,20 @@ describe('the Assembly', () => {
     expect(html).toContain('aria-label="Place lid"')
   })
 
+  test('leaves out an item whose kind draws nothing: no Place button, no row, and it counts for nothing built', () => {
+    const sum = item('sum', { frame: null, drawsNothing: true })
+    const lid = item('lid', { frame: null })
+    const html = draw([sum, lid], { sum: built('sum', { good: 1 }), lid: { item: 'lid', status: 'idle', number: null, stale: false } })
+    expect(html).toContain('aria-label="Place lid"')
+    expect(html).not.toContain('aria-label="Place sum"')
+    expect(html).not.toContain('data-item="sum"')
+    expect(plainText(html)).toContain('Nothing is placed or built yet.')
+    // With no build at all it is no more built than a built one is.
+    expect(plainText(draw([sum]))).toContain('Nothing is placed or built yet.')
+    expect(plainText(draw([sum]))).not.toContain('Not placed yet')
+    expect(assemblyOf([sum, lid]).unplaced.map((one) => one.id)).toEqual(['lid'])
+  })
+
   test('with nothing placed and something built, says that nothing is placed', () => {
     const html = draw([item('lid', { frame: null })], { lid: built('lid', { good: 1 }) })
     expect(plainText(html)).toContain('Nothing is placed yet.')

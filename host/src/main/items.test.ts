@@ -22,6 +22,8 @@ let items: Items
 /** By item: the one its kind's `reads` says it is placed with, as the host would be told. */
 let standsWith: Record<string, string>
 let readsOf: Record<string, string[]>
+/** By item: the line its kind said for its card, as the host would keep it. */
+let cardLines: Record<string, string>
 
 const manifest = (id: string, name: string): ToolkitManifest => ({
   id, name, version: '1.0.0', sdk: '^1.0.0', description: 'A fixture',
@@ -57,9 +59,11 @@ beforeEach(async () => {
   standsWith = {}
   await open()
   readsOf = {}
+  cardLines = {}
   items = new Items({
     placedWith: (_projectId, id) => standsWith[id] ?? null,
     reads: (_projectId, id) => readsOf[id] ?? [],
+    cardLine: (_projectId, id) => cardLines[id],
     book: (p) => (p.id === project.id ? book : null),
     toolkits: { states: () => states, loaded: () => manifests.map((m) => ({ manifest: m, dir: '/kits/' + m.id })) },
     kinds: (id) => kinds.get(id) ?? new Map(),
@@ -83,6 +87,18 @@ test('an item is listed with the items it reads, those that are in the project; 
   const listed = await items.list(project)
   expect(listed.find((one) => one.id === 's1')!.reads).toEqual(['bracket'])
   expect(listed.find((one) => one.id === 'bracket')).not.toHaveProperty('reads')
+})
+
+test('an item says the line its kind gave for its card; one with none, and one that is not listed, say nothing', async () => {
+  await make('bracket')
+  await make('s1')
+  cardLines = { bracket: '3 things', gone: 'not listed' }
+  const listed = await items.list(project)
+  expect(listed.find((one) => one.id === 'bracket')!.cardLine).toBe('3 things')
+  expect(listed.find((one) => one.id === 's1')).not.toHaveProperty('cardLine')
+  expect(listed.map((one) => one.id)).toEqual(['bracket', 's1'])
+  await book!.change((file) => ({ ...file, toolkits: [] }))
+  expect((await items.list(project))[0]).not.toHaveProperty('cardLine')
 })
 
 test('each item says whose it is: its toolkit’s name and icon, of one that did not load too', async () => {
@@ -666,6 +682,72 @@ describe('an item placed with another', () => {
   })
 })
 
+describe('a kind that draws nothing', () => {
+  const frame = { position: [60, 0, 0] as [number, number, number], rotation: [0, 0, 90] as [number, number, number] }
+  const listedAs = async (id: string) => (await items.list(project)).find((one) => one.id === id)!
+
+  beforeEach(() => {
+    note({ drawsNothing: true, build: async () => ({ ok: true, verdict: 'x' }), sources: ['*.md'], create: (item) => ({ 'note.md': `# ${item.id}\n` }) })
+  })
+
+  test('has no 3D view, no frame whatever molda.json says, and says it draws nothing', async () => {
+    await make('sum')
+    await book!.change((file) => ({ ...file, items: file.items.map((one) => ({ ...one, frame })) }))
+    expect(await listedAs('sum')).toMatchObject({ views: [{ id: 'text', name: 'Text' }], drawsNothing: true, frame: null, placedWith: null })
+  })
+
+  test('has no frame to a toolkit that asks for it, whatever molda.json still says of one', async () => {
+    kinds.get('kit')!.set('bare', { kind: 'bare', name: 'Bare thing', create: () => ({ 'bare.md': '' }) })
+    await make('sum')
+    await make('lid', { kind: 'bare' })
+    await book!.change((file) => ({ ...file, items: file.items.map((one) => ({ ...one, frame })) }))
+    expect(items.frame(project, 'sum')).toBeNull()
+    expect(items.frame(project, 'lid')).toEqual(frame)
+  })
+
+  test('an item of any other kind says nothing of it, and keeps its 3D view', async () => {
+    note({ build: async () => ({ ok: true, verdict: 'x' }), sources: ['*.md'], create: () => ({ 'note.md': '' }) })
+    await make('sum')
+    expect(await listedAs('sum')).not.toHaveProperty('drawsNothing')
+    expect((await listedAs('sum')).views.map((view) => view.id)).toEqual(['scene', 'text'])
+  })
+
+  test('is never among the items not placed, and the others are', async () => {
+    kinds.get('kit')!.set('bare', { kind: 'bare', name: 'Bare thing', create: () => ({ 'bare.md': '' }) })
+    await make('sum')
+    await make('lid', { kind: 'bare' })
+    expect(items.unplaced(project)).toEqual(['lid'])
+  })
+
+  test('is refused a place, in words, and molda.json is not written', async () => {
+    await make('sum')
+    const before = fileText()
+    await expect(items.place(project, 'sum', frame)).rejects.toThrow('sum draws nothing, so it has no place in the Assembly.')
+    await expect(items.place(project, 'sum', frame, 'kit')).rejects.toThrow('sum draws nothing, so it has no place in the Assembly.')
+    expect(fileText()).toBe(before)
+  })
+
+  test('is placed with nothing, and nothing is placed with it', async () => {
+    kinds.get('kit')!.set('bare', { kind: 'bare', name: 'Bare thing', create: () => ({ 'bare.md': '' }) })
+    await make('sum')
+    await make('lid', { kind: 'bare' })
+    standsWith = { sum: 'lid' }
+    expect(items.placedWithOf(project.id, 'sum')).toBeNull()
+    standsWith = { lid: 'sum' }
+    expect(items.placedWithOf(project.id, 'lid')).toBeNull()
+    expect(await listedAs('lid')).toMatchObject({ placedWith: null })
+    expect(items.unplaced(project)).toEqual(['lid'])
+  })
+
+  test('an item whose kind says placedWith another that draws something stands with it', async () => {
+    kinds.get('kit')!.set('bare', { kind: 'bare', name: 'Bare thing', create: () => ({ 'bare.md': '' }) })
+    await make('a', { kind: 'bare' })
+    await make('b', { kind: 'bare' })
+    standsWith = { b: 'a' }
+    expect(items.placedWithOf(project.id, 'b')).toBe('a')
+  })
+})
+
 describe('a toolkit placing its items', () => {
   const frame = { position: [1, 2, 3] as [number, number, number], rotation: [0, 0, 90] as [number, number, number] }
 
@@ -988,6 +1070,21 @@ test('onChange is told when a change is made, and when someone says so, until it
   off()
   items.changed()
   expect(told).toBe(3)
+})
+
+test('onShown is told when what the window shows of the items may be another, and the list is not changed', () => {
+  let told = 0
+  let listed = 0
+  const off = items.onShown(() => void (told += 1))
+  items.onChange(() => void (listed += 1))
+  items.shown()
+  expect(told).toBe(1)
+  expect(listed).toBe(0)
+  items.changed()
+  expect(told).toBe(1)
+  off()
+  items.shown()
+  expect(told).toBe(1)
 })
 
 describe('builders', () => {

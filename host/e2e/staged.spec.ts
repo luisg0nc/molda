@@ -107,6 +107,31 @@ test('a note\'s Stage view draws the Assembly staged: ideas lifted and lit, its 
   }
 })
 
+test('a stage that names an item whose kind draws nothing leaves it out and says so over the view', async () => {
+  const dir = projectOfNotes()
+  // A tally of the example (SDK 1.4) draws nothing: the note's Stage view, which names every item, cannot draw it.
+  mkdirSync(join(dir, 'sum'))
+  writeFileSync(join(dir, 'sum', 'tally.json'), JSON.stringify({ reads: ['todo'] }))
+  const file = JSON.parse(readFileSync(join(dir, 'molda.json'), 'utf8')) as { items: unknown[] }
+  file.items.push({ id: 'sum', toolkit: 'example', kind: 'tally', folder: 'sum' })
+  writeFileSync(join(dir, 'molda.json'), JSON.stringify(file))
+  const { app, page } = await launch({ project: dir })
+  try {
+    await expect.poll(() => page.evaluate(async () => (await window.molda.toolkits.list()).find((one) => one.id === 'example')?.ui?.state)).toBe('loaded')
+    needsWebGL(await noWebGL(page))
+    await built(await calls(app, page), ['todo', 'ideas'])
+
+    await page.getByRole('region', { name: 'Items' }).getByRole('button', { name: 'ideas', exact: true }).click()
+    const item = page.getByRole('region', { name: 'Item ideas' })
+    await item.getByRole('tab', { name: 'Stage', exact: true }).click()
+    await expect.poll(async () => (await staged(page))[0]?.drawn).toEqual(['todo', 'ideas'])
+    expect((await staged(page))[0]!.notDrawn).toEqual([{ id: 'sum', problem: 'its kind draws nothing' }])
+    await expect(item.locator('.molda-stage-line')).toHaveText('sum: Nothing to draw (its kind draws nothing)')
+  } finally {
+    await app.close()
+  }
+})
+
 test("an export's make takes a staged look", async () => {
   const dir = projectOfNotes()
   const { app, page } = await launch({ project: dir })

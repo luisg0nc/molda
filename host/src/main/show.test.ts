@@ -37,6 +37,13 @@ describe('resolveShow', () => {
     expect(await resolveShow(deps([], { items }), project, { view: 'assembly' })).toMatchObject({ request: { view: 'assembly' } })
   })
 
+  test('a ref of an item whose kind draws nothing is not framed in the Assembly, and says so', async () => {
+    const items = [{ ...todo, frame: null, drawsNothing: true as const }]
+    expect(await resolveShow(deps([], { items }), project, { view: 'assembly', ref: 'todo/title' })).toEqual({
+      refusal: 'todo draws nothing, so it is not in the Assembly: show todo instead.'
+    })
+  })
+
   test('of one that stands on an item that is not placed, it is that item to place', async () => {
     const items = [
       { ...todo, frame: null, placedWith: 'mid' },

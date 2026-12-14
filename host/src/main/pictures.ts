@@ -58,6 +58,8 @@ export interface PicturesDeps {
   open(): ProjectInfo | null
   /** Whether the window is up and shows this project: before it says so, a request sent to it is lost. */
   up(projectId: string): boolean
+  /** Whether the item's kind draws something: one that draws nothing has no 3D view to take, and no place in the Assembly. Absent: it does. */
+  draws?(projectId: string, itemId: string): boolean
   now?(): number
   /** Does `fn` in `ms`; answers what takes that back. */
   later?(fn: () => void, ms: number): () => void
@@ -89,7 +91,7 @@ export class Pictures {
    * delays and loses nothing: what is held back is taken when the minute is over, or as the project is left.
    */
   after(projectId: string, itemId: string): void {
-    if (this.deps.open()?.id !== projectId) return
+    if (this.deps.open()?.id !== projectId || this.deps.draws?.(projectId, itemId) === false) return
     this.held.set(projectId, (this.held.get(projectId) ?? new Set()).add(itemId))
     this.flush(projectId)
   }

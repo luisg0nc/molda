@@ -64,8 +64,8 @@ export function registerExports(host: MainHost): void {
   })
   // A picture, from the app's own scene: the Assembly staged, with this note lifted, looked at from a camera of ours,
   // at the size asked. No option, and no `advice`: it reads nothing of the build, so it is the same for any of them.
-  // A staged `look` needs SDK ^1.4.0: an older MOLDA ignores `stage`, `camera` and `size` and pictures the whole Assembly.
-  // This toolkit keeps `^1.0.0` and runs only with the MOLDA it comes with; a toolkit of yours that stages says ^1.4.0.
+  // A staged `look` needs SDK ^1.4.0, which the manifest says: an older MOLDA ignores `stage`, `camera` and `size` and
+  // pictures the whole Assembly. An item the stage names that cannot be drawn, a tally among them, is left out.
   host.exports.register({
     id: 'staged',
     kind: 'note',

@@ -495,7 +495,7 @@ test("a note's title is described as note.md has it, and a ref it does not know 
 test("the UI's read answers the note of an item of the open project, and of nothing outside its folder", async () => {
   const seen = recording()
   await activate(seen.host)
-  expect([...seen.handlers.keys()]).toEqual(['read', 'retitle'])
+  expect([...seen.handlers.keys()]).toEqual(['read', 'retitle', 'tally'])
   const dir = mkdtempSync(join(tmpdir(), 'molda-example-'))
   try {
     mkdirSync(join(dir, 'todo'))
@@ -533,7 +533,7 @@ describe("the note's title, set in the panel for the person (SDK 1.3)", () => {
 
   test('read answers the hash of the note from an app that reads sources', async () => {
     const { seen, call } = reading()
-    expect([...seen.handlers.keys()]).toEqual(['read', 'retitle'])
+    expect([...seen.handlers.keys()]).toEqual(['read', 'retitle', 'tally'])
     expect(await call('read', { item: 'todo' })).toEqual({ text: '# todo\nmilk\n', sha256: sha(1) })
     await expect(call('read', { item: 'lid' })).rejects.toThrow('lid has no note.md to read: lid/note.md is no source')
   })
@@ -759,4 +759,268 @@ test("its library's preview is a drawing in the folder it was given, and none fo
   expect(drawn).toEqual({ image: join(out, 'preview.svg') })
   expect(readFileSync(join(out, 'preview.svg'), 'utf8')).toMatch(/^<svg /)
   expect(await stock!.preview!('nothing', out, signal)).toBeNull()
+})
+
+describe('what an item needs (SDK 1.4)', () => {
+  const noteItem = { id: 'todo', toolkit: 'example', kind: 'note', dir: '/projects/lamp/todo' }
+
+  test("a note answers its needs from its note.md: each `need: <count> <name>` line, with the body as its ref", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'molda-example-'))
+    try {
+      writeFileSync(join(dir, 'note.md'), '# todo\nneed: 2 M3 bolt\nsome words\nneed: 1.5  Wood glue\n')
+      const seen = recording()
+      await activate(seen.host)
+      const note = seen.kinds.find((one) => one.kind === 'note')!
+      const lines = await note.needs!(noteItem, { project, build: { number: 3, out: dir }, signal: new AbortController().signal })
+      expect(lines).toEqual([
+        { key: 'm3-bolt', same: 'example:m3-bolt', group: 'buy', count: 2, name: 'M3 bolt', ref: 'todo/body' },
+        { key: 'wood-glue', same: 'example:wood-glue', group: 'buy', count: 1.5, name: 'Wood glue', ref: 'todo/body' }
+      ])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a note with no note.md in its build needs nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'molda-example-'))
+    try {
+      const seen = recording()
+      await activate(seen.host)
+      const note = seen.kinds.find((one) => one.kind === 'note')!
+      expect(await note.needs!(noteItem, { project, build: { number: 1, out: dir }, signal: new AbortController().signal })).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('the tally, which draws nothing (SDK 1.4)', () => {
+  const signal = new AbortController().signal
+
+  /** Two items `a` and `b`, a tally `sum` of this file, and a way to build it, with `needs` as the test says. */
+  async function aTally(
+    file: string | null,
+    needs: (id: string, build: number | undefined) => Promise<{ build: number; needs: object[] } | null>,
+    run: (tally: {
+      kind: KindDef
+      item: ItemInfo
+      dir: string
+      host: MainHost
+      build(number: number, reads?: Record<string, number>): Promise<{ out: string; answer: BuildAnswer }>
+    }) => Promise<void>
+  ) {
+    const seen = recording()
+    await activate(seen.host)
+    const dir = mkdtempSync(join(tmpdir(), 'molda-example-'))
+    try {
+      const open = { ...project, dir }
+      const item = { id: 'sum', toolkit: 'example', kind: 'tally', dir: join(dir, 'sum') }
+      mkdirSync(item.dir)
+      if (file !== null) writeFileSync(join(item.dir, 'tally.json'), file)
+      ;(seen.host.items as { needs?: unknown }).needs = (_project: unknown, id: string, build?: number) => needs(id, build)
+      const kind = seen.kinds.find((one) => one.kind === 'tally')!
+      const build = async (number: number, reads: Record<string, number> = { a: 1, b: 4 }) => {
+        const out = join(dir, `out-${number}`)
+        mkdirSync(out)
+        const answer = await kind.build!(item, {
+          project: open,
+          number,
+          out,
+          sources: { 'tally.json': 'a hash' },
+          shared: {},
+          skipped: [],
+          reads: Object.fromEntries(Object.entries(reads).map(([id, at]) => [id, { number: at, out: join(dir, id) }])),
+          signal,
+          progress: () => {}
+        })
+        return { out, answer }
+      }
+      await run({ kind, item, dir, host: seen.host, build })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  const bolt = (count: number, id: string) => ({ build: 1, needs: [{ key: `${id}-bolt`, same: 'example:bolt', group: 'buy', count, name: 'Bolt' }] })
+
+  test('it is a kind of the manifest that draws nothing, and starts with an empty tally.json', async () => {
+    const seen = recording()
+    await activate(seen.host)
+    const kind = seen.kinds.find((one) => one.kind === 'tally')!
+    expect(kind.drawsNothing).toBe(true)
+    expect(kind.scene).toBeUndefined()
+    expect(kind.sources).toEqual(['tally.json'])
+    expect(manifest.views).toContainEqual({ id: 'sum', kind: 'tally', name: 'Sum' })
+    const made = await kind.create!({ id: 'sum', toolkit: 'example', kind: 'tally', dir: '/p/sum' }, { project, input: {} })
+    expect(JSON.parse((made as Record<string, string>)['tally.json']!)).toEqual({ reads: [] })
+  })
+
+  test('it reads the items its file names, and waits when they are built again', async () => {
+    await aTally('{"reads": ["a", "b"]}', async () => null, async ({ kind, item }) => {
+      expect(await kind.reads!(item, { project: { ...project, dir: join(item.dir, '..') }, signal })).toEqual({ items: ['a', 'b'], onChange: 'wait' })
+    })
+  })
+
+  test.each([
+    ['17 items', JSON.stringify({ reads: Array.from({ length: 17 }, (_, at) => `i${at}`) }), /at most 16/],
+    ['a file that is no JSON', 'not json', /tally\.json/],
+    ['a file that is not {reads: string[]}', '{"reads": [1]}', /tally\.json/],
+    ['a file with no reads', '{}', /tally\.json/]
+  ])('its tally.json of %s is refused in words', async (_what, file, words) => {
+    await aTally(file, async () => null, async ({ kind, item }) => {
+      await expect(kind.reads!(item, { project: { ...project, dir: join(item.dir, '..') }, signal })).rejects.toThrow(words)
+    })
+  })
+
+  test('its build adds up what the items read need by the word they share, and answers a card of its own', async () => {
+    const asked: Array<[string, number | undefined]> = []
+    await aTally(
+      '{"reads": ["a", "b"]}',
+      async (id, build) => {
+        asked.push([id, build])
+        return bolt(id === 'a' ? 2 : 3, id)
+      },
+      async ({ build }) => {
+        const { out, answer } = await build(7)
+        expect(asked).toEqual([['a', 1], ['b', 4]])
+        expect(answer).toEqual({ ok: true, verdict: '1 thing from 2 items', card: join(out, 'card.svg') })
+        expect(JSON.parse(readFileSync(join(out, 'list.json'), 'utf8'))).toEqual({
+          lines: [{ id: 'example:bolt', group: 'buy', count: 5, name: 'Bolt', for: ['a', 'b'] }]
+        })
+        const card = readFileSync(join(out, 'card.svg'), 'utf8')
+        expect(card.startsWith('<svg')).toBe(true)
+        expect(card).toContain('1 thing')
+        // Self-contained: no address, no script, no other file.
+        expect(card.replace('xmlns="http://www.w3.org/2000/svg"', '')).not.toMatch(/https?:|<script|href=|<image|url\(|<use|<style/)
+        expect(answer.scene).toBeUndefined()
+        expect(answer.alternates).toBeUndefined()
+      }
+    )
+  })
+
+  test('a line with no shared word is the item\'s own, kept apart from the others', async () => {
+    await aTally(
+      '{"reads": ["a", "b"]}',
+      async (id) => ({ build: 1, needs: [{ key: 'screw', group: 'make', count: 1, unit: 'pcs', name: 'Screw' }, { key: `${id}-x`, same: 'example:x', group: 'order', count: 1, name: 'X' }] }),
+      async ({ build }) => {
+        const { out, answer } = await build(1)
+        expect(answer.verdict).toBe('3 things from 2 items')
+        const { lines } = JSON.parse(readFileSync(join(out, 'list.json'), 'utf8')) as { lines: unknown[] }
+        expect(lines).toEqual([
+          { id: 'a/screw', group: 'make', count: 1, unit: 'pcs', name: 'Screw', for: ['a'] },
+          { id: 'example:x', group: 'order', count: 2, name: 'X', for: ['a', 'b'] },
+          { id: 'b/screw', group: 'make', count: 1, unit: 'pcs', name: 'Screw', for: ['b'] }
+        ])
+      }
+    )
+  })
+
+  test('an item whose needs are refused is a warning of the build, and the rest are still added', async () => {
+    await aTally(
+      '{"reads": ["a", "b"]}',
+      async (id) => {
+        if (id === 'b') throw new Error('b has no good build yet.')
+        return bolt(2, id)
+      },
+      async ({ build }) => {
+        const { out, answer } = await build(1)
+        expect(answer).toEqual({
+          ok: true,
+          verdict: '1 thing from 2 items',
+          card: join(out, 'card.svg'),
+          problems: [{ severity: 'warning', code: 'needs', message: 'b has no good build yet.' }]
+        })
+        expect(JSON.parse(readFileSync(join(out, 'list.json'), 'utf8')).lines).toHaveLength(1)
+      }
+    )
+  })
+
+  test('an item of a kind with no needs adds nothing, and says nothing', async () => {
+    await aTally('{"reads": ["a"]}', async () => null, async ({ build }) => {
+      const { answer } = await build(1, { a: 1 })
+      expect(answer.verdict).toBe('0 things from 1 item')
+      expect(answer.problems).toBeUndefined()
+    })
+  })
+
+  test('a tally in a MOLDA before 1.4 fails its build in words', async () => {
+    await aTally('{"reads": ["a"]}', async () => null, async ({ build, host }) => {
+      delete (host.items as { needs?: unknown }).needs
+      const { answer } = await build(1, { a: 1 })
+      expect(answer).toEqual({ ok: false, verdict: 'A tally needs a MOLDA whose SDK is 1.4 or later.' })
+    })
+  })
+
+  test("its needs are the lines of the newest build's list.json, with their shared word", async () => {
+    await aTally('{"reads": ["a", "b"]}', async (id) => bolt(2, id), async ({ build, kind, item }) => {
+      const { out } = await build(1)
+      const lines = await kind.needs!(item, { project, build: { number: 1, out }, signal })
+      expect(lines).toEqual([{ key: 'example:bolt', same: 'example:bolt', group: 'buy', count: 4, name: 'Bolt' }])
+    })
+    await aTally(
+      '{"reads": ["a"]}',
+      async () => ({ build: 1, needs: [{ key: 'screw', group: 'make', count: 1, name: 'Screw' }] }),
+      async ({ build, kind, item }) => {
+        const { out } = await build(1, { a: 1 })
+        const lines = await kind.needs!(item, { project, build: { number: 1, out }, signal })
+        expect(lines).toEqual([{ key: 'a/screw', group: 'make', count: 1, name: 'Screw' }])
+      }
+    )
+  })
+
+  describe('its card line', () => {
+    /** The host's builds of `sum`: a record for each number, the folders as the test made them. */
+    function withBuilds(host: MainHost, records: Array<{ number: number; status: 'ok' | 'failed' }>, folders: Record<number, string>) {
+      host.builds.latest = (_project, _id, most) => records.slice(0, most ?? 1) as never
+      host.builds.out = (_project, _id, number) => folders[number] ?? null
+    }
+
+    test("is '1 thing' for one line and '<n> things' for more, from the newest good build", async () => {
+      await aTally('{"reads": ["a"]}', async () => bolt(2, 'a'), async ({ build, kind, item, host }) => {
+        const one = await build(1, { a: 1 })
+        withBuilds(host, [{ number: 1, status: 'ok' }], { 1: one.out })
+        expect(await kind.cardLine!(item, { project, signal })).toBe('1 thing')
+        writeFileSync(join(one.out, 'list.json'), JSON.stringify({ lines: [{ id: 'x', group: 'buy', count: 1, name: 'X', for: ['a'] }, { id: 'y', group: 'buy', count: 1, name: 'Y', for: ['a'] }] }))
+        expect(await kind.cardLine!(item, { project, signal })).toBe('2 things')
+      })
+    })
+
+    test('skips a failed record for the newest good one', async () => {
+      await aTally('{"reads": ["a"]}', async () => bolt(2, 'a'), async ({ build, kind, item, host }) => {
+        const good = await build(1, { a: 1 })
+        withBuilds(host, [{ number: 2, status: 'failed' }, { number: 1, status: 'ok' }], { 1: good.out })
+        expect(await kind.cardLine!(item, { project, signal })).toBe('1 thing')
+      })
+    })
+
+    test('is null with no good build, or when its folder is gone', async () => {
+      await aTally('{"reads": ["a"]}', async () => null, async ({ kind, item, host }) => {
+        withBuilds(host, [], {})
+        expect(await kind.cardLine!(item, { project, signal })).toBeNull()
+        withBuilds(host, [{ number: 1, status: 'ok' }], {})
+        expect(await kind.cardLine!(item, { project, signal })).toBeNull()
+        withBuilds(host, [{ number: 1, status: 'failed' }], {})
+        expect(await kind.cardLine!(item, { project, signal })).toBeNull()
+      })
+    })
+  })
+
+  test('the UI asks its main side what the tally holds, and is answered from the newest good build', async () => {
+    const seen = recording()
+    await activate(seen.host)
+    const dir = mkdtempSync(join(tmpdir(), 'molda-example-'))
+    try {
+      writeFileSync(join(dir, 'list.json'), JSON.stringify({ lines: [{ id: 'example:bolt', group: 'buy', count: 5, name: 'Bolt', for: ['a', 'b'] }] }))
+      seen.host.builds.latest = () => [{ number: 3, status: 'ok' }] as never
+      seen.host.builds.out = () => dir
+      const answer = await seen.handlers.get('tally')!({ item: 'sum' }, { project })
+      expect(answer).toEqual({ lines: [{ id: 'example:bolt', group: 'buy', count: 5, name: 'Bolt', for: ['a', 'b'] }] })
+      seen.host.builds.latest = () => []
+      expect(await seen.handlers.get('tally')!({ item: 'sum' }, { project })).toEqual({ lines: [] })
+      await expect(seen.handlers.get('tally')!({ item: '../x' }, { project })).rejects.toThrow('tally takes the id of an item')
+      await expect(seen.handlers.get('tally')!({ item: 'sum' }, { project: null })).rejects.toThrow('no project is open')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

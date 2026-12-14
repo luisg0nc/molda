@@ -250,6 +250,103 @@ describe('the host a toolkit is handed', () => {
     expect(() => host.items.registerKind(kind({ a: z.string() }))).not.toThrow()
   })
 
+  describe('registerKind and the members of 1.4', () => {
+    const kind = (over: object) => ({ kind: 'note', name: 'Note', ...over }) as never
+
+    test('drawsNothing is true alone, with no scene, and for a kind with a view of its own', () => {
+      expect(() => host.items.registerKind(kind({ drawsNothing: true }))).not.toThrow()
+      for (const wrong of [false, 'yes', 1, null]) {
+        expect(() => host.items.registerKind(kind({ drawsNothing: wrong }))).toThrow("a kind's drawsNothing is true, or not there")
+      }
+      expect(() => host.items.registerKind(kind({ drawsNothing: true, scene: async () => null }))).toThrow('a kind that draws nothing has no scene')
+      const bare = makeMainHost({ ...manifest, id: 'bare', views: [] }, dir, parts)
+      expect(() => bare.items.registerKind(kind({ drawsNothing: true }))).toThrow('a kind that draws nothing needs a view of its own in toolkit.json')
+      expect(() => bare.items.registerKind(kind({}))).not.toThrow()
+    })
+
+    test('needs and cardLine are functions', () => {
+      expect(() => host.items.registerKind(kind({ needs: async () => [], cardLine: () => null }))).not.toThrow()
+      for (const wrong of ['a', {}, null, true]) {
+        expect(() => host.items.registerKind(kind({ needs: wrong }))).toThrow("a kind's needs is a function")
+        expect(() => host.items.registerKind(kind({ cardLine: wrong }))).toThrow("a kind's cardLine is a function")
+      }
+    })
+  })
+
+  describe('items.needs', () => {
+    const answer = { build: 3, needs: [{ key: 'a', group: 'buy' as const, count: 1, name: 'A' }] }
+
+    test('asks the desk of the open project, and rejects as get does for a project that is not open', async () => {
+      const asked: unknown[] = []
+      const desk = { ask: async (...args: unknown[]) => (asked.push(args), answer), release: () => undefined }
+      const withDesk = makeMainHost(manifest, dir, { ...parts, needs: desk as never })
+      expect(await withDesk.items.needs!(project, 'todo', 2)).toEqual(answer)
+      expect(asked).toEqual([[project, 'todo', 2]])
+      await expect(withDesk.items.needs!({ ...project, id: 'p999' }, 'todo')).rejects.toThrow('no project "p999" is open')
+    })
+
+    test('without a desk it is not answered yet, and a released host says it is released', async () => {
+      await expect(host.items.needs!(project, 'todo')).rejects.toThrow('answers no needs yet.')
+      const desk = { ask: async () => answer, release: () => undefined }
+      const own = { ...parts, needs: desk as never }
+      const withDesk = makeMainHost(manifest, dir, own)
+      release('example', own)
+      await expect(withDesk.items.needs!(project, 'todo')).rejects.toThrow('has released the toolkit example')
+    })
+
+    test("a toolkit's release is told to the desk", () => {
+      const released: string[] = []
+      const own = { ...parts, needs: { ask: async () => null, release: (id: string) => void released.push(id) } }
+      makeMainHost(manifest, dir, own)
+      release('example', own)
+      expect(released).toEqual(['example'])
+    })
+  })
+
+  describe('items.cardChanged', () => {
+    const asked: string[] = []
+    let withLines: MainHost
+    beforeEach(() => {
+      asked.length = 0
+      const own = { ...parts, cardLines: { ask: (projectId: string, itemId: string) => void asked.push(`${projectId} ${itemId}`), release: () => undefined } }
+      withLines = makeMainHost(manifest, dir, own)
+    })
+
+    test("asks the desk again for one of the toolkit's own items whose kind has a cardLine", () => {
+      withLines.items.registerKind({ kind: 'note', name: 'Note', cardLine: () => 'x' })
+      withLines.items.cardChanged!(project, 'todo')
+      expect(asked).toEqual([`${project.id} todo`])
+    })
+
+    test('refuses a project that is not open, an item that is not there, another toolkit\'s item and a kind with no cardLine', () => {
+      withLines.items.registerKind({ kind: 'note', name: 'Note', cardLine: () => 'x' })
+      expect(() => withLines.items.cardChanged!({ ...project, id: 'p999' }, 'todo')).toThrow('no project "p999" is open')
+      expect(() => withLines.items.cardChanged!(project, 'nothing')).toThrow('has no item "nothing"')
+      expect(() => withLines.items.cardChanged!(project, 'desk')).toThrow("desk is not Example's: a toolkit has the line of its own items asked again.")
+      const plain = makeMainHost(manifest, dir, { ...parts, cardLines: { ask: () => undefined, release: () => undefined } })
+      plain.items.registerKind({ kind: 'note', name: 'Note' })
+      expect(() => plain.items.cardChanged!(project, 'todo')).toThrow('has no card line')
+      expect(asked).toEqual([])
+    })
+
+    test('says that the app answers none yet without a desk, and a released host says it is released', () => {
+      host.items.registerKind({ kind: 'note', name: 'Note', cardLine: () => 'x' })
+      expect(() => host.items.cardChanged!(project, 'todo')).toThrow('answers no card lines yet.')
+      const own = { ...parts, cardLines: { ask: () => undefined, release: () => undefined } }
+      const released = makeMainHost(manifest, dir, own)
+      release('example', own)
+      expect(() => released.items.cardChanged!(project, 'todo')).toThrow('has released the toolkit example')
+    })
+
+    test("a toolkit's release is told to the desk", () => {
+      const gone: string[] = []
+      const own = { ...parts, cardLines: { ask: () => undefined, release: (id: string) => void gone.push(id) } }
+      makeMainHost(manifest, dir, own)
+      release('example', own)
+      expect(gone).toEqual(['example'])
+    })
+  })
+
   describe('registerKind and a createPick', () => {
     const pick = { key: 'source', title: 'A file', extensions: ['txt'] }
     const kind = (over: Record<string, unknown>) => ({ kind: 'note', name: 'Note', ...over }) as never

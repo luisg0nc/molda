@@ -1,7 +1,7 @@
-// The example toolkit's side in the app's window: its one view, in plain DOM, with the marks on its lines, its one panel, three scene tools, and a layer over its notes in the scene. A toolkit may bring any framework,
+// The example toolkit's side in the app's window: its views in plain DOM (a note's text, with the marks on its lines, a note's staged Assembly and a tally's sum), its one panel, three scene tools, and a layer over its notes in the scene. A toolkit may bring any framework,
 // bundled in. It imports the SDK's types only: all it reaches the app through is the host `activate` is handed.
 
-import type { Mark, SceneControls, Stage, StageCamera } from '@molda/sdk'
+import type { BuildState, Mark, SceneControls, Stage, StageCamera } from '@molda/sdk'
 import type { SceneToolOffer, SceneToolState, UiHost } from '@molda/sdk/ui'
 // three.js is not bundled (`build.mjs`): in the app's window these bare names are the app's own copy of it.
 import * as THREE from 'three'
@@ -74,6 +74,19 @@ const PANEL_CSS = `
   display: grid;
   gap: 4px;
   margin-bottom: 6px;
+}
+`
+const TALLY_CSS = `
+.example-tally {
+  margin: 8px 0 0;
+  padding: 0 0 0 20px;
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+.example-tally-empty {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  font-family: var(--font-ui);
 }
 `
 // The stage view's: its element is filled by the staged Assembly, and the button and the camera's words lie over its
@@ -282,6 +295,60 @@ export function activate(host: UiHost): void {
       return () => {
         offCamera()
         view.dispose()
+        el.replaceChildren()
+      }
+    }
+  })
+
+  // A tally's `sum`: what the items it reads need, added up as its last good build made them (SDK 1.4). A tally draws
+  // nothing in 3D, so this is its one view.
+  host.views.register('tally', 'sum', {
+    mount(el, ctx) {
+      const doc = el.ownerDocument
+      const said = doc.createElement('p')
+      said.className = 'example-tally-empty'
+      const list = doc.createElement('ul')
+      list.className = 'example-tally'
+      el.replaceChildren(styleOf(el, TALLY_CSS), said, list)
+
+      let mounted = true
+      const draw = (lines: Array<{ count: number; name: string; for: string[] }>): void => {
+        said.hidden = lines.length > 0
+        said.textContent = lines.length > 0 ? '' : 'Nothing is needed yet.'
+        list.replaceChildren(
+          ...lines.map((one) => {
+            const row = doc.createElement('li')
+            row.textContent = `${one.count} ${one.name} (for ${one.for.join(', ')})`
+            return row
+          })
+        )
+      }
+      const load = (): void => {
+        host.call<{ lines: Array<{ count: number; name: string; for: string[] }> }>('tally', { item: ctx.item.id }).then(
+          (answer) => {
+            if (mounted) draw(answer.lines)
+          },
+          (e: unknown) => {
+            if (!mounted) return
+            list.replaceChildren()
+            said.hidden = false
+            said.textContent = e instanceof Error ? e.message : String(e)
+          }
+        )
+      }
+      load()
+
+      // Asked again when a new good build lands. The first word is how the builds stand now, which `load` has read.
+      let seen: number | null | undefined
+      const off = host.builds.on(ctx.item.id, (state: BuildState) => {
+        const first = seen === undefined
+        if (state.status !== 'ok' || state.number === seen) return
+        seen = state.number
+        if (!first) load()
+      })
+      return () => {
+        mounted = false
+        off()
         el.replaceChildren()
       }
     }

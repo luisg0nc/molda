@@ -2,6 +2,7 @@
 // when one of its items goes. Each item's own queue is `queue.ts`, what is kept of a build `records.ts`, and the watcher
 // `watch.ts`.
 
+import { join, relative, sep } from 'node:path'
 import type { Alternate, BuildCause,BuildRecord, BuildState as ItemStanding, CheckBuild, ItemInfo, KindDef, SceneContent } from '@molda/sdk'
 import { alternateNames } from '../../shared/alternates'
 import type { BlockedItem, BuildState } from '../../shared/builds'
@@ -9,6 +10,7 @@ import type { ProjectInfo } from '../../shared/project'
 import { ITEM_ID } from '../../shared/ref'
 import { said, within } from '../../shared/within'
 import type { Items } from '../items'
+import { FOLDER } from '../own'
 import { sceneProblem } from '../sceneContent'
 import { unmarked } from '../toolkits/asker'
 import { oneLine } from './answer'
@@ -433,14 +435,26 @@ export class Builds {
   private forWindow(state: BuildState): BuildState {
     const good = this.running?.records.newestOk(state.item)
     const others = good?.kept ? alternateNames(good) : []
+    const card = good?.kept && good.card ? this.cardPath(state.item, good.number, good.card) : null
     const told = {
       ...state,
       standing: this.standing(state.item),
       ...(good?.kept ? { good: good.number } : {}),
-      ...(others.length > 0 ? { alternates: others } : {})
+      ...(others.length > 0 ? { alternates: others } : {}),
+      ...(card === null ? {} : { card })
     }
     // An `ok` state's build is the newest ok one.
-    return state.status === 'ok' && good && !good.scene ? { ...told, empty: true } : told
+    // A kind that draws nothing has no scene to be empty of.
+    const draws = this.running?.queues.get(state.item)?.following?.drawsNothing !== true
+    return state.status === 'ok' && good && !good.scene && draws ? { ...told, empty: true } : told
+  }
+
+  /** The card picture of a kept build, by its path under the project's `.molda/`; null where its folder is gone. */
+  private cardPath(itemId: string, number: number, card: string): string | null {
+    const running = this.running
+    const out = running?.records.out(itemId, number)
+    if (!running || !out) return null
+    return [...relative(join(running.project.dir, FOLDER), out).split(sep), ...card.split('/')].join('/')
   }
 
   private queueFor(itemId: string): ItemQueue | undefined {

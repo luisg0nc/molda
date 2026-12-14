@@ -14,10 +14,14 @@ export interface ItemState {
   frame: Frame | null
   /** The item it is placed with and moves with, whose place `frame` follows; null for one that stands by itself. */
   placedWith: string | null
+  /** `true` where its kind draws nothing (`KindDef.drawsNothing`): no 3D view, no place in the Assembly. Absent otherwise. */
+  drawsNothing?: true
   /** `true` for a reference (`ItemInfo.reference`): something that exists and is not made here. Absent otherwise. */
   reference?: true
   /** The items of the project its build reads, as its kind says; absent when it reads none. */
   reads?: string[]
+  /** The line its kind says for its card (`KindDef.cardLine`), one line of at most 60 characters; absent when there is none. */
+  cardLine?: string
   state: 'ready' | 'toolkit-missing' | 'toolkit-failed' | 'toolkit-off' | 'folder-missing'
   /** Its toolkit, as the window draws it; main always says it. One that is not here goes by its id. */
   owner?: ToolkitFace

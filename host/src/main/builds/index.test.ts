@@ -3008,6 +3008,160 @@ describe('the files of a scene are inside the folder of its build', () => {
   })
 })
 
+describe("a build's card picture", () => {
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"></svg>'
+  const WORDS = 'Kit answered a card picture that is no PNG or SVG of 1 MiB or less.'
+  /** The call ends with the answer; the files of its card are looked at on the disk, which no fake clock waits for. */
+  const ending = async (call: Call, answer: unknown): Promise<void> => {
+    const before = records().length
+    await call.end(answer)
+    await vi.waitFor(() => expect(records().length).toBe(before + 1))
+    await builds.writing()
+  }
+  const answered = async (file: string | ((out: string) => string), more: Partial<BuildAnswer> = {}, text: string | null = SVG): Promise<BuildRecord> => {
+    await opened('todo')
+    await save('todo')
+    await flush(300)
+    const out = calls[0].out
+    const path = typeof file === 'string' ? join(out, file) : file(out)
+    if (text !== null && path.startsWith(out)) writeFileSync(path, text)
+    await ending(calls[0], good({ ...more, card: path }))
+    return records().at(-1)!
+  }
+
+  test('a good one is kept in the record as a path in the folder, and read again from the file', async () => {
+    expect(await answered('card.svg')).toMatchObject({ status: 'ok', card: 'card.svg' })
+    await builds.stop()
+    builds = makeBuilds()
+    await builds.start(project)
+    await flush()
+    expect(records().at(-1)).toMatchObject({ status: 'ok', card: 'card.svg' })
+    expect(readFileSync(join(project.dir, '.molda', 'builds', 'todo.jsonl'), 'utf8')).toContain('"card":"card.svg"')
+  })
+
+  test('one in a folder of the build is written with /', async () => {
+    await opened('todo')
+    await save('todo')
+    await flush(300)
+    mkdirSync(join(calls[0].out, 'pics'))
+    writeFileSync(join(calls[0].out, 'pics', 'card.svg'), SVG)
+    await ending(calls[0], good({ card: join(calls[0].out, 'pics', 'card.svg') }))
+    expect(records().at(-1)).toMatchObject({ status: 'ok', card: 'pics/card.svg' })
+  })
+
+  test('the window is told it as a path under .molda, of the newest good build, and none for a build that answered none', async () => {
+    const first = (await answered('card.svg')).number
+    expect(builds.states(project.id)[0]).toMatchObject({ good: first, card: `kit/builds/todo/${first}/card.svg` })
+    await save('todo')
+    await flush(300)
+    await ending(calls[1], good())
+    expect(builds.states(project.id)[0]).toMatchObject({ good: first + 1 })
+    expect(builds.states(project.id)[0]).not.toHaveProperty('card')
+  })
+
+  test('is not told when the build is not good', async () => {
+    const first = (await answered('card.svg')).number
+    await save('todo')
+    await flush(300)
+    await ending(calls[1], { ok: false, verdict: 'broke' })
+    expect(builds.states(project.id)[0]).toMatchObject({ status: 'failed', good: first, card: `kit/builds/todo/${first}/card.svg` })
+  })
+
+  test.each<[string, (out: string) => string, string]>([
+    ['outside the folder', (out) => join(out, '..', 'card.svg'), "Kit named a card picture outside the build's folder."],
+    ['a file that is not there', (out) => join(out, 'none.svg'), WORDS],
+    ['a gif', (out) => join(out, 'card.gif'), WORDS]
+  ])('one that is %s fails the build with words', async (_what, path, verdict) => {
+    const record = await answered(path, {}, null)
+    expect(record).toMatchObject({ status: 'failed', verdict })
+    expect(record).not.toHaveProperty('card')
+    expect(builds.states(project.id)[0]).not.toHaveProperty('card')
+  })
+
+  test('null is no card: the build is good and has none', async () => {
+    await opened('todo')
+    await save('todo')
+    await flush(300)
+    await ending(calls[0], { ...good(), card: null })
+    expect(records().at(-1)).toMatchObject({ status: 'ok' })
+    expect(records().at(-1)).not.toHaveProperty('card')
+    expect(builds.states(project.id)[0]).not.toHaveProperty('card')
+  })
+
+  test('an empty path fails the build with the card words, not as an answer that could not be read', async () => {
+    await opened('todo')
+    await save('todo')
+    await flush(300)
+    await ending(calls[0], { ...good(), card: '' })
+    expect(records().at(-1)).toMatchObject({ status: 'failed', verdict: WORDS })
+  })
+
+  test('a type its extension does not say fails the build', async () => {
+    expect(await answered('card.png')).toMatchObject({ status: 'failed', verdict: WORDS })
+  })
+
+  test('an SVG over 1 MiB fails the build', async () => {
+    expect(await answered('card.svg', {}, SVG + ' '.repeat(1024 * 1024))).toMatchObject({ status: 'failed', verdict: WORDS })
+  })
+
+  test('a failed build answering one keeps none, and its card is not looked at', async () => {
+    await opened('todo')
+    await save('todo')
+    await flush(300)
+    writeFileSync(join(calls[0].out, 'card.svg'), SVG)
+    await ending(calls[0], { ok: false, verdict: 'broke', card: join(calls[0].out, 'card.svg') })
+    expect(records().at(-1)).toMatchObject({ status: 'failed', verdict: 'broke' })
+    expect(records().at(-1)).not.toHaveProperty('card')
+  })
+})
+
+describe('a kind that draws nothing', () => {
+  const WORDS = 'Kit draws nothing for note, and its build answered a scene.'
+  const ended = async (answer: (out: string) => unknown): Promise<BuildRecord> => {
+    kind.drawsNothing = true
+    await list('todo')
+    await builds.start(project)
+    await flush()
+    await calls[0].end(answer(calls[0].out) as BuildAnswer)
+    return records().at(-1)!
+  }
+
+  test('a good build that answers no scene is good, and the window is not told it is empty', async () => {
+    expect(await ended(() => ({ ok: true, verdict: 'counted' }))).toMatchObject({ status: 'ok', verdict: 'counted' })
+    expect(builds.states(project.id)[0]).toMatchObject({ status: 'ok', good: 1 })
+    expect(builds.states(project.id)[0]).not.toHaveProperty('empty')
+    expect(states.at(-1)).not.toHaveProperty('empty')
+  })
+
+  test('a scene of null is none', async () => {
+    expect(await ended(() => ({ ok: true, verdict: 'counted', scene: null }))).toMatchObject({ status: 'ok' })
+  })
+
+  test('one that answers a scene fails, in words, and keeps none', async () => {
+    const record = await ended(() => good())
+    expect(record).toMatchObject({ status: 'failed', verdict: WORDS })
+    expect(record).not.toHaveProperty('scene')
+  })
+
+  test('one that answers alternates fails the same way', async () => {
+    const record = await ended((out) => ({
+      ok: true,
+      verdict: 'x',
+      alternates: [{ name: 'flat', label: 'As printed', content: { glb: join(out, 'flat.glb'), version: 'flat' } }]
+    }))
+    expect(record).toMatchObject({ status: 'failed', verdict: WORDS })
+    expect(record).not.toHaveProperty('alternates')
+  })
+
+  test('a kind that draws something still has its good build told empty when it answers no scene', async () => {
+    await list('todo')
+    await builds.start(project)
+    await flush()
+    await calls[0].end({ ok: true, verdict: 'x' })
+    expect(builds.states(project.id)[0]).toMatchObject({ status: 'ok', empty: true })
+  })
+})
+
 describe('an item whose build reads other items', () => {
   /** What each reader reads, by its id. */
   let readsOf: Map<string, string[]>

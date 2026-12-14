@@ -173,6 +173,15 @@ export interface BuildAnswer {
    * `scene`. Empty is the same as none.
    */
   alternates?: Alternate[]
+  /**
+   * A picture for the item's card on the Map, in place of the picture the host takes of the item's scene: the whole path
+   * of a `.png` or `.svg` file (lower case extension) inside `BuildContext.out`, at most 1 MiB, whose first bytes are
+   * the type its extension says. The build fails, with why in its verdict, for a path outside `out`, one that is no
+   * plain file or is a link, an empty path, a file over 1 MiB, or bytes that are not that type. The host keeps the file's path inside
+   * the build's folder in the record (`BuildRecord.card`), and draws the card of the newest good build; where it cannot
+   * be loaded the card shows what it would show with none. Absent or null is no card. Since 1.4.
+   */
+  card?: string | null
   /** What the build printed, for the agent. The host keeps the last 8 KB, in memory, until the item's next build. */
   output?: string
   /** What the toolkit wants of this build later: kept in its record, read only by the toolkit. JSON, at most 64 KB; more, or what is not JSON, fails the build. */
@@ -253,6 +262,55 @@ export interface Reads {
    * folder. Any other value is a fault of the item's own, as a bad answer is. Since 1.1.
    */
   onChange?: 'build' | 'wait'
+}
+
+/**
+ * One line of what an item needs, as its kind answers `KindDef.needs`: something to buy, to order made, or to make.
+ * The host never takes a line at its word. Since 1.4.
+ */
+export interface Need {
+  /**
+   * What the line is, for the toolkit's own use: 1 to 100 printable ASCII characters with no space
+   * (`/^[\x21-\x7e]{1,100}$/`), each once in an answer. A line with a bad key, or one seen before in the answer, is left
+   * out and counted in `ItemNeeds.leftOut`.
+   */
+  key: string
+  /**
+   * A word for the thing itself, which means the same in any item of any toolkit, such as `example:bolt`: whoever
+   * gathers the needs of several items may add up the lines that share it. The host reads no meaning into it. Written as
+   * `key` is; dropped from the line, with the rest kept, where it breaks that rule.
+   */
+  same?: string
+  /**
+   * A ref below the item that this line is about. Dropped from the line, with the rest kept, where the ref is not one
+   * the kind's `lasting` keeps.
+   */
+  ref?: string
+  /** Whether it is to be bought, ordered made, or made. A line with another group is left out. */
+  group: 'buy' | 'order' | 'make'
+  /** How many: a finite number above 0 and at most 1e9. A line whose count breaks that is left out. */
+  count: number
+  /** What `count` counts, one line of 1 to 20 characters; the host cuts it. Absent for pieces. */
+  unit?: string
+  /** What it is, one line of 1 to 120 characters, the host cutting longer. A line whose name is empty once made one line is left out. */
+  name: string
+  /** More about it, at most 2000 characters; the host cuts it. */
+  words?: string
+  /**
+   * Where it comes from. `name` is 1 to 120 characters, and `id` the same, one line each and cut. `url` is an http or
+   * https address of at most 2000 characters, and is dropped otherwise.
+   */
+  supplier?: { name: string; id?: string; url?: string }
+}
+
+/** What `MainHost.items.needs` answers: the needs of one build of an item. Since 1.4. */
+export interface ItemNeeds {
+  /** The number of the good build the needs were asked of. */
+  build: number
+  /** The lines the host kept, in the order the kind gave them: at most 500. */
+  needs: Need[]
+  /** How many lines of the answer were left out for breaking a rule, or for coming past the 500 kept. Absent when none. */
+  leftOut?: number
 }
 
 /** A kind of item, and what the app asks the toolkit about one. */
@@ -408,6 +466,33 @@ export interface KindDef {
    * toolkit ends its processes in `deactivate` too.
    */
   forget?(item: ItemInfo, why: 'removed' | 'off' | 'closed'): void | Promise<void>
+  /**
+   * What an item needs, from one of its good builds: lines to buy, to order made and to make (`Need`), read from
+   * `ctx.build` only. At most 500 lines are kept, and the host leaves out a line that breaks a rule of `Need` and
+   * counts it in `ItemNeeds.leftOut`. 5 s, and `signal` aborts then, when the toolkit is released and when the project
+   * closes. Not called for an item with no good build. A throw, too long, or an answer that is no list makes
+   * `MainHost.items.needs` reject, in words, and is asked again the next time. The host keeps an answer by project,
+   * item, build and the toolkit's version, so it asks again for no more than that. Since 1.4.
+   */
+  needs?(item: ItemInfo, ctx: { project: ProjectRef; build: CheckBuild; signal: AbortSignal }): Promise<Need[]>
+  /**
+   * Says that the kind draws nothing: its items have no scene, no place in the Assembly and no picture taken of them,
+   * and are never listed as not placed. Only `true` says it. The kind needs a view of its own in the manifest, and
+   * `registerKind` throws for it with `scene`, and for any other value. A build of such a kind that answers a scene or
+   * alternates fails. Since 1.4.
+   */
+  drawsNothing?: true
+  /**
+   * One line for the item's card on the Map: what the person should see of it at a glance, such as a count. The host
+   * asks, and a kind never pushes it: when the project opens, when the toolkit is loaded or switched on in the open
+   * project, after each build of the item ends (whatever its status, and a cancel too), and after
+   * `MainHost.items.cardChanged`. Asks of one item never overlap: a reason that comes during an ask makes one more ask
+   * after it. 2 s, and `signal` aborts then, when the toolkit is released and when the project closes. The host makes
+   * runs of whitespace one space, trims it and keeps 60 characters, the last being `…` where it cut. null or empty is no
+   * line. A throw, a slow answer or one that is not a string or null is no line, logged once, and says nothing to the
+   * person. Since 1.4.
+   */
+  cardLine?(item: ItemInfo, ctx: { project: ProjectRef; signal: AbortSignal }): string | null | Promise<string | null>
   /**
    * Whether a ref's rest (what follows `<item>/`) names the same thing after another build. Pure and synchronous.
    * Without it, nothing below the item lasts. What does not last, the host drops from the selection at a new good build,
@@ -751,6 +836,21 @@ export interface MainHost {
      * already writes nothing and starts no build.
      */
     writeSource?(project: ProjectRef, itemId: string, edit: { path: string; text: string; was: string }): Promise<{ sha256: string }>
+    /**
+     * What one of the project's items needs, as its kind says (`KindDef.needs`), of its newest good build, or of build
+     * `build` where it is given. Resolves null for a kind with no `needs`. It rejects, in words naming the item, for a
+     * project that is not open, an item that is not there or is not ready (its toolkit missing, failed or off in the
+     * project, its folder gone), an item with no good build, a `build` that is not a good build whose folder is kept, and
+     * a kind whose answer throws, is slow (5 s) or is no list. Only answers are kept, so a rejection is asked again
+     * next time. Since 1.4.
+     */
+    needs?(project: ProjectRef, itemId: string, build?: number): Promise<ItemNeeds | null>
+    /**
+     * The line of an item's card may have changed: the host asks `KindDef.cardLine` again, once, after any ask under
+     * way. It throws for a project that is not open, an item that is not there, an item of another toolkit and a kind
+     * with no `cardLine`. Since 1.4.
+     */
+    cardChanged?(project: ProjectRef, itemId: string): void
   }
   scene: {
     /**

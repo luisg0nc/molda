@@ -284,6 +284,19 @@ describe('the items', () => {
     ])
   })
 
+  test('project says of an item whose kind draws nothing that it has no place, and does not name it as not placed', async () => {
+    switchedOn = ['example']
+    listed = [item('todo'), item('sum', { frame: null, drawsNothing: true }), item('lid', { frame: null })]
+    expect((await mcp.call('project')).split('\n').slice(3)).toEqual([
+      '- todo: Note of example, ready. At [0, 0, 0] mm, turned [0, 0, 0] degrees. Views: text.',
+      '- sum: Note of example, ready. Draws nothing, so it has no place in the Assembly. Views: text.',
+      '- lid: Note of example, ready. Not placed in the Assembly yet. Views: text.',
+      'Not placed in the Assembly yet: lid. mcp__molda__item_place places one.'
+    ])
+    listed = [item('sum', { frame: null, drawsNothing: true })]
+    expect((await mcp.call('project')).split('\n').slice(3)).toEqual(['- sum: Note of example, ready. Draws nothing, so it has no place in the Assembly. Views: text.'])
+  })
+
   test('item_place places one that had no place with no rotation, unless one is given', async () => {
     listed = [item('lid', { frame: null })]
     expect(await mcp.call('item_place', { item: 'lid', position: [60, 0, 0] })).toBe('Placed lid at [60, 0, 0] mm, turned [0, 0, 0] degrees.')
@@ -1004,6 +1017,16 @@ describe('look', () => {
   test('says of a picture of the Assembly which items are not placed, so not in it', async () => {
     listed = [item('todo', { views: [scene] }), item('lid', { views: [scene], frame: null })]
     expect((await mcp.result('look', { view: 'assembly' })).content[0].text).toBe('assembly, 1280x800.\nNot placed, so not in the Assembly: lid.')
+  })
+
+  test('a picture of the Assembly does not name an item that draws nothing as not placed', async () => {
+    listed = [item('todo', { views: [scene] }), item('sum', { frame: null, drawsNothing: true }), item('lid', { views: [scene], frame: null })]
+    expect((await mcp.result('look', { view: 'assembly' })).content[0].text).toBe('assembly, 1280x800.\nNot placed, so not in the Assembly: lid.')
+  })
+
+  test('frames no ref of an item that draws nothing in the Assembly', async () => {
+    listed = [item('sum', { frame: null, drawsNothing: true })]
+    expect(await refusal({ view: 'assembly', ref: 'sum/title' })).toBe('sum draws nothing, so it is not in the Assembly: look at sum instead.')
   })
 
   test('frames nothing in the Assembly of an item that is not placed, and pictures that item alone', async () => {

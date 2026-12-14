@@ -28,6 +28,11 @@ export interface BuildState {
   empty?: boolean
   /** The names and labels of the alternates of the build `good` names, when it has any; the window is told it. */
   alternates?: AlternateName[]
+  /**
+   * The picture the build `good` names answered for the item's card (`BuildAnswer.card`), as its path under the project's
+   * `.molda/` with `/` (`<toolkit>/builds/<item>/<number>/<path>`); the window is told it, and draws it from there.
+   */
+  card?: string
   /** The version of the toolkit that made the newest good build, when its record's line says one and it is not the loaded toolkit's. */
   builtWith?: string
   /**
