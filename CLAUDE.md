@@ -29,12 +29,13 @@ toolkit.
   `pnpm build` and `pnpm test:e2e` do before the app.
 
 **The toolkits that come with MOLDA** are torno (parts in Python), pino (circuit boards in Python, built with KiCad),
-limite (strength checks of torno parts, meshed with gmsh and solved with CalculiX) and tunel (flow studies of torno
-parts, meshed with gmsh and solved by OpenFOAM, which the person installs). Each has a repository of its own,
-`github.com/luisg0nc/<id>`, with its code, its engine and that engine's tests; a change to one is made there and reaches
-MOLDA as a release. `toolkits.lock.json` pins a version of each, and `pnpm install` fetches what it names into
-`toolkits/<id>/` (`scripts/fetch-toolkits.mjs`): the release's archive, with its test archive in `test/`, which has the
-stand-in engines the specs run. Git ignores everything under `toolkits/` but the example, and no folder fetched is a
+limite (strength checks of torno parts, meshed with gmsh and solved with CalculiX), tunel (flow studies of torno
+parts, meshed with gmsh and solved by OpenFOAM, which the person installs) and guia (a booklet of what a project needs
+to buy, order and make and the steps to put it together: TypeScript only, with no engine, and its manifest says
+`startsOff`). Each has a repository of its own, `github.com/luisg0nc/<id>`, with its code, its engine where it has one
+and that engine's tests; a change to one is made there and reaches MOLDA as a release. `toolkits.lock.json` pins a
+version of each, and `pnpm install` fetches what it names into `toolkits/<id>/` (`scripts/fetch-toolkits.mjs`): the
+release's archive, with its test archive in `test/`, which has the stand-in engines the specs run. Git ignores everything under `toolkits/` but the example, and no folder fetched is a
 package of the workspace. A folder the script did not fetch is never touched, and `MOLDA_NO_FETCH=1` fetches nothing.
 `MOLDA_TOOLKITS` names another folder for MOLDA to find the toolkits that come with it in, in place of `toolkits/` or a
 package's resources: that is how a build of a toolkit that is not released is tried, as is adding its archive. The lock
@@ -72,7 +73,8 @@ and `MOLDA_LIMITE_ENGINE` and `MOLDA_TUNEL_ENGINE`, heard only when `MOLDA_TEST=
 environments, KiCad, CalculiX or OpenFOAM. tunel's engine is tested in its own repository, in `engine/`: `uv sync
 --frozen`, then `uv run --no-sync pytest -m "not gmsh and not openfoam"`. Its stand-in is `test/fake-engine.mjs`, and
 `node test/real-solve.mjs` there is run by hand, with OpenFOAM installed, after a change to the engine or to how it is
-spoken to.
+spoken to. guia has no engine, so no stand-in either: `e2e/guia.spec.ts` runs it as fetched, with the example toolkit,
+over the small project its test archive brings (`test/fixtures/rc/`).
 
 One file: `pnpm -C host exec vitest run <file>`, for example `src/domain.test.ts` (`-C sdk` for the SDK's). While iterating run the focused
 test; run all of the above before a commit, and `pnpm test:e2e` too: it builds the app and runs `host/e2e/*.spec.ts`
@@ -88,9 +90,9 @@ unheld, a camera's move drew thousands of frames a second, and what next waited 
 A 2D canvas is drawn by the CPU under test on every platform, never through SwiftShader, where the first read of one
 could take seconds.
 
-A spec file that runs torno, pino, limite or tunel names them at its top with `needsToolkits` (`scripts/lock-words.test.mjs`
-holds it), and reads nothing of theirs while it loads, so that the other specs still run where they are not in
-`toolkits/`.
+A spec file that runs torno, pino, limite, tunel or guia names them at its top with `needsToolkits`
+(`scripts/lock-words.test.mjs` holds it), and reads nothing of theirs while it loads, so that the other specs still run
+where they are not in `toolkits/`.
 
 **An exactly empty lock** (`"toolkits": {}`) is the one state in which what needs a toolkit that is not there stands
 aside, each saying so in words (`scripts/lock-words.mjs`, whose test holds both sides):

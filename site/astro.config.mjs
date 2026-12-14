@@ -6,7 +6,7 @@ import { standingAside, toolkitsMissing } from '../scripts/lock-words.mjs'
 import { rewriteLinks } from './src/rewriteLinks.mjs'
 import { TOOLKITS } from './src/site.mjs'
 
-// The pages draw the three toolkits' logos, manifests and chapters. With an exactly empty lock, those of a toolkit that
+// The pages draw the toolkits' logos, manifests and chapters. With an exactly empty lock, those of a toolkit that
 // is not here stand aside, and the build says so. Under any other lock one that is not here stops the build, which
 // would otherwise fail on whatever read it first.
 const root = fileURLToPath(new URL('..', import.meta.url))
