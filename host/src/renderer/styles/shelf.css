@@ -383,6 +383,56 @@
   max-width: 64ch;
 }
 
+.shelf-lede,
+.shelf-rest p,
+.shelf-rest ul {
+  overflow-wrap: anywhere;
+}
+
+.shelf-lede {
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.shelf-line p,
+.shelf-line ul {
+  max-width: 64ch;
+  margin: 0 0 10px;
+}
+
+.shelf-line ul {
+  padding-left: 20px;
+}
+
+.shelf-line li {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.shelf-line li::marker {
+  color: var(--muted);
+}
+
+.shelf-fade {
+  position: relative;
+  max-height: 62px;
+  overflow: hidden;
+}
+
+.shelf-fade::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 40px;
+  background: linear-gradient(transparent, var(--raised));
+  pointer-events: none;
+}
+
+.shelf-line .molda-button .shelf-none {
+  margin-left: 6px;
+}
+
 .shelf-older,
 .shelf-problem {
   color: var(--warn);

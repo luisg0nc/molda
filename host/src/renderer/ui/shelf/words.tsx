@@ -1,5 +1,6 @@
 // What the Shelf room and the shelf over a project both say of an entry of the shelf, and the filter over it.
 
+import { useId, useState } from 'react'
 import { hint } from '../../state/keys'
 import type { ShelfRow, ShelfUse } from '../../../shared/shelf'
 import { shownAt, shownWords } from '../../state/home'
@@ -7,6 +8,7 @@ import { Chip } from '../kit/Chip'
 import { Field } from '../kit/Field'
 import { ToolkitLogo } from '../ToolkitLogo'
 import type { Face } from './pictures'
+import { type Block, proseOf, proseSize } from './prose'
 import { type Facet, facets, type Filter, filtering, NO_FILTER } from './rules'
 
 /** What an entry is: its id, version, kind and toolkit, its whole line and what is wrong with it. */
@@ -24,6 +26,43 @@ export function ShelfEntryWords({ entry }: { entry: ShelfRow }) {
         </p>
       ))}
     </>
+  )
+}
+
+function BlockOf({ block }: { block: Block }) {
+  if (block.kind === 'p') return <p className="selectable">{block.text}</p>
+  return (
+    <ul className="selectable">
+      {block.items.map((item, at) => (
+        <li key={at}>{item}</li>
+      ))}
+    </ul>
+  )
+}
+
+/** The words of an entry's line: the first paragraph, and the rest behind "Read all". The caller keys it by entry, so a new one starts folded. */
+export function EntryWords({ text }: { text: string; id: string }) {
+  const [open, setOpen] = useState(false)
+  const restId = useId()
+  const blocks = proseOf(text)
+  const [first, ...rest] = blocks
+  if (!first) return null
+  return (
+    <div className="shelf-line">
+      {first.kind === 'p' ? <p className="shelf-lede selectable">{first.text}</p> : <BlockOf block={first} />}
+      {rest.length > 0 && (
+        <>
+          <div id={restId} className={open ? 'shelf-rest' : 'shelf-rest shelf-fade'}>
+            {rest.map((block, at) => (
+              <BlockOf key={at} block={block} />
+            ))}
+          </div>
+          <button type="button" className="molda-button molda-button-quiet" aria-expanded={open} aria-controls={restId} onClick={() => setOpen(!open)}>
+            {open ? 'Show less' : 'Read all'} <span className="shelf-none">{proseSize(text, blocks)}</span>
+          </button>
+        </>
+      )}
+    </div>
   )
 }
 
