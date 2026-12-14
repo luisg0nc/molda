@@ -17,10 +17,11 @@ test('the classes of the kit that 1.0 promises', () => {
   expect(KIT_CLASSES).toEqual(['molda-button', 'molda-button-ink', 'molda-button-line', 'molda-button-quiet', 'molda-field', 'molda-field-label'])
 })
 
-test('the tokens of the look that 1.0 promises', () => {
+test('the tokens of the look that are promised', () => {
   expect(THEME_TOKENS).toEqual([
     '--surface', '--raised', '--sunk', '--ink', '--ink-2', '--muted', '--line', '--line-2', '--accent', '--accent-soft',
-    '--on-accent', '--ok', '--warn', '--fail', '--font-ui', '--font-mono', '--radius', '--radius-control'
+    // `--font-name` since 1.4.
+    '--on-accent', '--ok', '--warn', '--fail', '--font-name', '--font-ui', '--font-mono', '--radius', '--radius-control'
   ])
 })
 

@@ -86,6 +86,11 @@ test("the tally's page opens on its own view, with no 3D", async () => {
     await expect(itemPage.getByRole('tab', { name: 'Sum', exact: true })).toHaveAttribute('aria-selected', 'true')
     await expect(itemPage.getByRole('tab', { name: '3D', exact: true })).toHaveCount(0)
     await expect(itemPage).toContainText('5 bolt')
+    // Nothing of it can be picked or pinned: the view has no bar of tools, and its keys are nobody's.
+    await expect(page.getByRole('toolbar', { name: 'Tools of the view' })).toHaveCount(0)
+    await itemPage.locator('.item-view').click()
+    await page.keyboard.press('?')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
   } finally {
     await app.close()
   }

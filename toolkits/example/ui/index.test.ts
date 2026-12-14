@@ -947,6 +947,21 @@ describe('the tally\'s view, the sum of what the items it reads need (SDK 1.4)',
     expect(shown.asked).toHaveLength(2)
   })
 
+  test('says in a line that the newest build failed, for as long as it is the newest (SDK 1.4)', async () => {
+    const shown = summed(async () => ({ lines: [] }))
+    await settled()
+    const line = shown.el.all().find((child) => child.className === 'example-tally-failed')!
+    expect(line.hidden).toBe(true)
+    const tell = (state: Partial<BuildState>) => {
+      for (const fn of shown.building) fn({ item: 'sum', status: 'ok', number: 1, stale: false, ...state })
+    }
+    tell({ status: 'building', number: 3, failed: { number: 2, verdict: 'b has no good build' } })
+    expect(line.hidden).toBe(false)
+    expect(line.textContent).toBe('Build 2 failed: b has no good build')
+    tell({ status: 'ok', number: 3 })
+    expect(line.hidden).toBe(true)
+  })
+
   test('unmounted, it leaves nothing, hears the builds no more and writes nothing of a late answer', async () => {
     let answer!: (value: unknown) => void
     const shown = summed(() => new Promise<unknown>((done) => (answer = done)))
@@ -963,7 +978,7 @@ describe('the tally\'s view, the sum of what the items it reads need (SDK 1.4)',
   test('brings its own rules, for a class of its own, with the tokens alone', () => {
     const shown = summed(() => new Promise(() => {}))
     const rules = shown.el.find('style').textContent
-    expect([...rules.matchAll(/([^{}]+)\{/g)].map((m) => m[1]!.trim())).toEqual(['.example-tally', '.example-tally-empty'])
+    expect([...rules.matchAll(/([^{}]+)\{/g)].map((m) => m[1]!.trim())).toEqual(['.example-tally', '.example-tally-empty', '.example-tally-failed'])
     expect(shown.el.all().map((child) => child.className)).toEqual(expect.arrayContaining(['example-tally']))
   })
 })
