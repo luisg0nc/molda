@@ -1,5 +1,5 @@
-// The picture of an entry, small in a row and large where the entry is chosen: what its toolkit made, else its toolkit's
-// logo. It is asked for only while its place is on screen.
+// The picture of an entry in a row: what its toolkit made, else its toolkit's logo on a dashed edge. It is asked for only
+// while its place is on screen. The chosen entry's own picture is the leaf's (`Leaf.tsx`).
 
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import type { LibraryRow, LibrarySection } from '../../../shared/library'
@@ -33,36 +33,31 @@ interface PlaceProps {
   place: RefObject<HTMLSpanElement | null>
   picture: Picture
   entry: string
-  name: string
   toolkit: { name: string; face: Face | undefined }
-  large: boolean
 }
 
 /** The place of a picture. An `<img>` and never inline, as a logo is: what is in a picture does nothing. */
-function PictureView({ place, picture, entry, name, toolkit, large }: PlaceProps): ReactNode {
+function PictureView({ place, picture, entry, toolkit }: PlaceProps): ReactNode {
   return (
-    <>
-      <span ref={place} className={large ? 'shelf-thumb shelf-thumb-large' : 'shelf-thumb'}>
-        {typeof picture === 'string' ? (
-          <img className="shelf-preview-img" src={picture} alt={large ? `${name}, as a picture` : ''} data-preview={entry} />
-        ) : (
-          // The toolkit's name is in what is said of the entry.
-          <ToolkitLogo name={toolkit.name} icon={toolkit.face?.icon} size={large ? 32 : 24} />
-        )}
-      </span>
-      {large && picture === null && <p className="shelf-nopicture">No picture was made of this one.</p>}
-    </>
+    <span ref={place} className="shelf-thumb" {...(typeof picture === 'string' ? {} : { 'data-none': '' })}>
+      {typeof picture === 'string' ? (
+        <img className="shelf-preview-img" src={picture} alt="" data-preview={entry} />
+      ) : (
+        // The toolkit's name is in what is said of the entry.
+        <ToolkitLogo name={toolkit.name} icon={toolkit.face?.icon} size={24} />
+      )}
+    </span>
   )
 }
 
-export function ShelfPicture({ entry, face, large = false }: { entry: ShelfRow; face: Face | undefined; large?: boolean }) {
+export function ShelfPicture({ entry, face }: { entry: ShelfRow; face: Face | undefined }) {
   const place = useRef<HTMLSpanElement>(null)
   const picture = useShelfPreview(entry.id, entry.version, entry.toolkit, useOnScreen(place))
-  return <PictureView place={place} picture={picture} entry={entry.id} name={entry.name} toolkit={{ name: entry.toolkitName, face }} large={large} />
+  return <PictureView place={place} picture={picture} entry={entry.id} toolkit={{ name: entry.toolkitName, face }} />
 }
 
-export function LibraryPicture({ section, entry, face, large = false }: { section: LibrarySection; entry: LibraryRow; face: Face | undefined; large?: boolean }) {
+export function LibraryPicture({ section, entry, face }: { section: LibrarySection; entry: LibraryRow; face: Face | undefined }) {
   const place = useRef<HTMLSpanElement>(null)
   const picture = useLibraryPreview(section.toolkit, section.id, entry.id, useOnScreen(place))
-  return <PictureView place={place} picture={picture} entry={entry.id} name={entry.name} toolkit={{ name: section.toolkitName, face }} large={large} />
+  return <PictureView place={place} picture={picture} entry={entry.id} toolkit={{ name: section.toolkitName, face }} />
 }

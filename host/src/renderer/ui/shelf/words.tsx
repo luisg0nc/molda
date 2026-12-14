@@ -1,29 +1,61 @@
-// What the Shelf room and the shelf over a project both say of an entry of the shelf, and the filter over it.
+// What the Shelf room and the shelf over a project both say of an entry of the shelf (the leaf's words), and the filter over it.
 
+import { useId, useState } from 'react'
 import { hint } from '../../state/keys'
 import type { ShelfRow, ShelfUse } from '../../../shared/shelf'
-import { shownAt, shownWords } from '../../state/home'
+import { shownAt } from '../../state/home'
+import { Chevron } from '../Chevron'
 import { Chip } from '../kit/Chip'
 import { Field } from '../kit/Field'
 import { ToolkitLogo } from '../ToolkitLogo'
 import type { Face } from './pictures'
+import { type Block, proseOf, proseSize } from './prose'
 import { type Facet, facets, type Filter, filtering, NO_FILTER } from './rules'
 
-/** What an entry is: its id, version, kind and toolkit, its whole line and what is wrong with it. */
-export function ShelfEntryWords({ entry }: { entry: ShelfRow }) {
-  const { id, toolkitName, kindName, version, line, problems } = entry
+function BlockOf({ block }: { block: Block }) {
+  if (block.kind === 'p') return <p className="selectable">{block.text}</p>
   return (
-    <>
-      <p className="shelf-what">
-        <span className="num">{id}</span> <Chip className="num">v{version}</Chip> {kindName} of {toolkitName}
-      </p>
-      {line !== '' && <p className="shelf-line selectable">{line}</p>}
-      {problems.map((problem, at) => (
-        <p key={at} className="shelf-problem selectable">
-          {shownWords(problem)}
-        </p>
+    <ul className="selectable">
+      {block.items.map((item, at) => (
+        <li key={at}>{item}</li>
       ))}
-    </>
+    </ul>
+  )
+}
+
+/** What is left behind the first paragraph is folded only where it is longer than this many characters. */
+const FOLD_OVER = 160
+const restLength = (rest: Block[]): number => rest.reduce((sum, block) => sum + (block.kind === 'p' ? block.text.length : block.items.join('').length), 0)
+
+/** The words of an entry's line: the first paragraph, and the rest behind "Read all". The caller keys it by entry, so a new one starts folded. */
+export function EntryWords({ text }: { text: string }) {
+  const [open, setOpen] = useState(false)
+  const restId = useId()
+  const blocks = proseOf(text)
+  const [first, ...rest] = blocks
+  if (!first) return null
+  // A short rest is not worth a fold: all of it shows.
+  const folding = restLength(rest) > FOLD_OVER
+  const shut = folding && !open
+  return (
+    <div className="shelf-line">
+      {first.kind === 'p' ? <p className="shelf-lede selectable">{first.text}</p> : <BlockOf block={first} />}
+      {rest.length > 0 && (
+        <>
+          <div id={restId} className={shut ? 'shelf-rest shelf-fade' : 'shelf-rest'} aria-hidden={shut || undefined} inert={shut || undefined}>
+            {rest.map((block, at) => (
+              <BlockOf key={at} block={block} />
+            ))}
+          </div>
+          {folding && (
+            <button type="button" className="molda-button molda-button-quiet shelf-read-all" aria-expanded={open} aria-controls={restId} onClick={() => setOpen(!open)}>
+              <Chevron />
+              {open ? 'Show less' : 'Read all'} <span className="shelf-none">{proseSize(text, blocks)}</span>
+            </button>
+          )}
+        </>
+      )}
+    </div>
   )
 }
 

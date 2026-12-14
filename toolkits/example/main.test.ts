@@ -630,6 +630,12 @@ test('its shelf kind, a snippet, is a folder with a snippet.md, which goes into 
   const [kind] = seen.shelfKinds
   expect(kind).toMatchObject({ kind: 'snippet', name: 'Snippet', into: ['note'] })
   expect(await kind!.read(folderOf({ 'snippet.md': '# A greeting\n\nSays hello.\n' }), { signal })).toEqual({ name: 'A greeting', line: 'Says hello.', problems: [] })
+  // Every word under the title is its line, as written: paragraphs and `- ` lists, with no heading line.
+  expect(await kind!.read(folderOf({ 'snippet.md': '# Many\n\nFirst words.\n\n## Aside\nMore words.\n\nIt sets:\n- one\n- two\n\n' }), { signal })).toEqual({
+    name: 'Many',
+    line: 'First words.\n\nMore words.\n\nIt sets:\n- one\n- two',
+    problems: []
+  })
   expect(await kind!.read(folderOf({ 'snippet.md': '# Bare\n' }), { signal })).toEqual({ name: 'Bare', line: 'Bare', problems: ['It says nothing under its title.'] })
   expect(await kind!.read(folderOf({ 'other.md': 'x' }), { signal })).toBeNull()
   expect(kind!.place({ id: 'hello', toolkit: 'example', kind: 'snippet', name: 'Hello', version: 1, dir: '/s' }, { id: 'todo', toolkit: 'example', kind: 'note', dir: '/p/todo' })).toBe('shelf/hello')

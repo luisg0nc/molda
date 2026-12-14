@@ -222,6 +222,15 @@ describe('the stylesheets', () => {
     expect(dragged).toEqual(['.title-row'])
   })
 
+  // The leaf's head and action row stay in view; a long row of buttons scrolls inside itself, not over the words.
+  it('cap the leaf’s row of actions, which scrolls inside itself', () => {
+    const said = rules(read('shelf.css')).filter(([selectors]) => selectors.includes('.shelf-leaf-act'))
+    const block = said.map(([, one]) => one).join(';')
+    expect(block).toMatch(/max-height:\s*min\(132px,\s*30vh\)/)
+    expect(block).toMatch(/overflow-y:\s*auto/)
+    expect(rules(read('shelf.css')).some(([selectors, one]) => selectors.includes('.shelf-leaf-top') && /position:\s*sticky/.test(one))).toBe(true)
+  })
+
   it('ask nothing of another computer', () => {
     for (const name of ['tokens.css', ...SHEETS]) expect(read(name)).not.toMatch(/https?:|url\(|@import/)
   })

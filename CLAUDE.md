@@ -779,8 +779,10 @@ change at a time; `shelf/copy.ts` is the one code that writes the shelf or a cop
 - The room's "Used in" is `shelf/uses.ts`: the copies in the known projects, each read as the Projects room reads one (8
   at once, 2 s each, no link followed, nothing written). A copy is looked for where its kind's `place` puts it, so one
   that was moved is not found, and an entry with no kind loaded says nothing of use. It only lists.
-- A kind's `line` is kept to 2000 characters (`MAX_SHELF_LINE_KEPT`). A row of the window holds it to one line
-  (`.shelf-row-line`); the chosen entry shows it whole.
+- A kind's `line` is kept to 2000 characters (`MAX_SHELF_LINE_KEPT`), with its blank-line paragraphs and its `- `
+  lines and every other run of whitespace one space (`keptLine` of `shared/shelf.ts`). A row of the window holds it to
+  one line (`.shelf-row-line`); the chosen entry lays it out (`ui/shelf/prose.ts`, text only, no HTML or Markdown
+  engine): the first paragraph, then the rest behind "Read all". The `shelf` tool's list says it as one line.
 - The `shelf` tool lists at most 50 entries (`MOST_LISTED_SHELF`), those with a copy in the project first, then the
   best matches of its `query` (every word, in id or name before kind or toolkit before line) or the newest, then "N
   more, narrow the search"; 120 characters of each line, cut between words, and the whole of it for one `entry`.
@@ -789,26 +791,32 @@ change at a time; `shelf/copy.ts` is the one code that writes the shelf or a cop
   `cardOf`): a new entry; "replaces <id> v<n>", with the project's other items whose copy stays at it; or that a copy's
   changes are lost. Where edits are allowed, only a put of a new entry (`ShelfCard.newEntry`: where the shelf cannot
   say so, the person is asked) and a use without `replace: true` run with no question.
-- An entry's picture is its toolkit's (below), and while there is none, or where there is none, its toolkit's logo, with
-  "No picture was made of this one" under the large one.
+- An entry's picture is its toolkit's (below), and while there is none, or where there is none, its toolkit's logo in
+  a small dashed mark, with no box; where none was made, "No picture was made of this one" is there for who hears the
+  page.
 
 **The window.** The shelf and each library are places apart, never one under the other, and what both places of the
 window share is in `ui/shelf/` (its rules with no window in `rules.ts`, its keys in `keys.ts`).
 
 - **The room** (`ui/ShelfRoom.tsx`, `styles/shelf.css`) fills the window: a rail with the places and the shelf's folder,
-  the place's rows, and a pane that stands for the chosen entry (the large picture, the whole line, "Used in", "Remove
-  from the shelf"). On the shelf one is always chosen, the first by name where the person chose none. The room has one
+  the place's rows, and a pane that is the chosen entry's leaf. On the shelf one is always chosen, the first by name where the person chose none. The room has one
   shape whatever place is chosen: it takes the window's width, never the width of what is in it, and nothing of a column
   goes past it (`e2e/shelfRoom.spec.ts`, at the smallest window and a wide one).
 - **Over a project** the bar's "Shelf", and `shelf.open` from anywhere but another dialog, open a drawer over the chat
   (`ui/ShelfOverlay.tsx`): from under the bar to the window's foot, its list scrolling inside it, with tabs for the
-  places. It lists the entries that go into an item of the project, those with a copy here first as it was opened. A row
-  has one "Put into…", a menu of the items ("Put into", "Update", or "has v<n> already"), and says in a line which items
-  hold a copy. The chosen row opens in place to what the room's pane says.
+  places. It lists the entries that go into an item of the project, those with a copy here first as it was opened, and
+  a row says in a line which items hold a copy. The chosen entry opens as a leaf to the drawer's left, over the page,
+  whose list neither moves nor widens; "Fold" puts it away until a row is chosen again.
+- **The leaf** (`ui/shelf/Leaf.tsx`) is the one way a chosen entry is drawn, in both places. Its head stays while its
+  words scroll: the mark, name, version, id and owner, and under them a row of actions: over a project the items as
+  buttons, one press each ("Put into <item>", "Update <item>", or "<item> has v<n>", which is off), and a library's
+  "Use in <item>"; in the room "Remove from the shelf". Then the picture where there is one, the words, and "Used in".
+  A press of an item asks what the menu asked before it (a copy with changes of its own, `useOrAsk`).
 - **The filter** is over the shelf alone, in both: words (each in the id, name, line, toolkit or kind), and one toolkit
   and one kind.
 - **Keys** are the scope `shelf` of `shared/keys.ts`, and `rail` for the room's rail. The drawer takes the focus into
-  its filter and keeps its Escape to itself, one step at a time (a question, a menu, the words, the drawer), so that
+  its filter and keeps its Escape to itself, one step at a time (a question, the leaf back to its row, the words, the
+  drawer), so that
   neither the chat's stop nor a view hears it.
 
 **Previews** (`main/previews/`, `shared/preview.ts`). `Previews.ask(key, make, wanted?)` is the one queue over the app
@@ -849,9 +857,9 @@ a toolkit's sub-agent may be given it). A library is handed no project and write
 - The window draws them in `ui/shelf/libraries.tsx`: each library is a place of its own, in the Shelf room and in the
   drawer over a project. It shows its search field and little else until something is typed or the person opens it, and
   is not searched before (`asked`). A chosen entry is described (`useDescribed`, once the choice has stood 200 ms): in
-  the room's pane, and in the drawer under its row.
-- The room has no project and no chat, so "Use in <item>" is there only in the drawer: a row's "Use in…" lists the items
-  of that toolkit, off until the entry is described. A press puts `useSentence` (`shared/library.ts`) in the chat's box
+  its leaf, the room's pane or the drawer's.
+- The room has no project and no chat, so "Use in <item>" is there only in the drawer: the leaf's row of actions has a
+  button for each item of that toolkit, off until the entry is described. A press puts `useSentence` (`shared/library.ts`) in the chat's box
   through `composerInsert`, in the press, writes nothing, asks the toolkit nothing, and puts the drawer away, since it
   covers the box.
 - An entry's picture is the library's `preview`, asked of `Previews` while it is on screen (`library:preview`), kept by the

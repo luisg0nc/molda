@@ -1762,7 +1762,8 @@ host.shelf.registerKind({
 - `read(dir, { signal })` returns `{ name, line, problems }` for a folder that is an entry of this kind, or `null` for
   one that isn't. MOLDA shows the `line` and the `problems`, and doesn't refuse the entry for a problem. The entry's
   name is the one given to `shelf_put`, so MOLDA doesn't show yours. You have 10 seconds. MOLDA keeps 2000 characters
-  of `line`, 300 of each problem, and 10 problems.
+  of `line`: blank lines between paragraphs and lines that begin with `- ` are kept, as paragraphs and a list, and any
+  other run of whitespace is one space. It keeps 300 of each problem, and 10 problems.
 - `place(entry, item)` returns the folder inside the item where a copy goes. It's a relative path written with `/`,
   with no `..`, `.git` or `.molda`, and the function must be pure. MOLDA also calls it when it lists the shelf, to see
   which items hold a copy.
@@ -1800,10 +1801,11 @@ shouldn't tell it to.
 
 The `shelf` tool lists at most 50 entries, those with a copy in the project first. After those come the newest, or with
 a `query` the best matches, and the list says how many more there are. It gives 120 characters of each `line` and ends
-one it cut with `…`. Asked for one entry by its id, it gives the whole line that MOLDA keeps. In the window, the Shelf
+one it cut with `…`, all on one line. Asked for one entry by its id, it gives the whole line that MOLDA keeps, with its
+paragraphs and lists. In the window, the Shelf
 button in the bar offers the same copies to the person, and the Shelf room is where they remove an entry or choose
-another folder for the shelf. A list in either shows one line of a `line`; the whole of it is shown once the entry is
-chosen.
+another folder for the shelf. A list in either shows one line of a `line`; the whole of it, laid out in paragraphs and lists, is shown once the entry
+is chosen.
 
 `shelf_put` takes a folder inside the item. With `from: 'project'`, the path in `folder` starts at the project's folder,
 so the agent can put a folder that isn't in any item. The kinds of the item it names still read the copy. The path can't
@@ -1834,8 +1836,8 @@ module, so the id has to work as one: `from shelf.m3_insert.part import Params a
 ### `host.library`
 
 A library is your toolkit's own catalogue, such as the stock items that come with it. The person
-searches it in the Shelf room, and in the shelf that opens over a project, where each entry has "Use in…" with your
-toolkit's items. Each library is a place of its own there. The
+searches it in the Shelf room, and in the shelf that opens over a project, where a chosen entry has "Use in" for
+each of your toolkit's items. Each library is a place of its own there. The
 agent searches it with the read-only `library` tool, which a toolkit's sub-agent may be given too.
 
 A library is what your toolkit brings, never what the person made. What the person made and kept belongs to the

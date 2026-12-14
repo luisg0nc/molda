@@ -10,7 +10,9 @@ import { composerInsert } from '../../state/composerInsert'
 import { shownWords } from '../../state/home'
 import type { Searching } from '../../state/library'
 import { reason } from '../reason'
-import { type Face, LibraryPicture } from './pictures'
+import { useLibraryPreview } from '../../state/libraryPreview'
+import { Leaf } from './Leaf'
+import type { Face } from './pictures'
 
 /**
  * "Use in <item>": the host's sentence into the chat's box, through the code `chat.insert` goes through, and nothing
@@ -151,35 +153,46 @@ export function LibraryHow({ how }: { how: How }) {
   return <p className="library-words selectable">{how.words}</p>
 }
 
-/** What is said of a library's entry once it is chosen. */
-export function LibraryEntryWords({ entry, how }: { entry: LibraryRow; how: How }) {
+/** A chosen entry of a toolkit's library. */
+export function LibraryLeaf({ domId, section, entry, face, how, actions, onFold }: {
+  domId?: string
+  section: LibrarySection
+  entry: LibraryRow
+  face: Face | undefined
+  how: How
+  actions?: ReactNode
+  onFold?: () => void
+}) {
+  const picture = useLibraryPreview(section.toolkit, section.id, entry.id, true)
   return (
-    <>
-      <p className="shelf-what">
-        <span className="num">{entry.id}</span>
-      </p>
+    <Leaf
+      domId={domId}
+      id={entry.id}
+      name={entry.name}
+      owner={`${section.name} of ${section.toolkitName}`}
+      picture={picture}
+      face={face}
+      toolkitName={section.toolkitName}
+      actions={actions}
+      onFold={onFold}
+    >
       {entry.line !== '' && <p className="shelf-line selectable">{entry.line}</p>}
       <h3 className="shelf-how">How to use it</h3>
       <LibraryHow how={how} />
-    </>
+    </Leaf>
   )
 }
 
 /** The room's pane for a library, where no project is open: an entry can be read and not used. */
 export function LibraryPane({ section, entry, face, how }: { section: LibrarySection; entry: LibraryRow | null; face: Face | undefined; how: How }) {
-  if (entry === null) return <p className="shelf-none">Nothing chosen.</p>
-  return (
-    <div className="shelf-detail" key={entry.id}>
-      <LibraryPicture section={section} entry={entry} face={face} large />
-      <h2 className="shelf-name">{entry.name}</h2>
-      <LibraryEntryWords entry={entry} how={how} />
-      <p className="shelf-none">Open a project to use it in one of its items.</p>
-    </div>
-  )
+  if (entry === null) return <p className="shelf-none shelf-pane-none">Nothing chosen.</p>
+  return <LibraryLeaf key={entry.id} section={section} entry={entry} face={face} how={how} actions={<p className="shelf-none">Open a project to use it in one of its items.</p>} />
 }
 
-/** What "Use in…" of a library's row opens: each item of the open project that the toolkit's library can be used in. */
-export function UseItems({ how, items, problem, onUse }: {
+/** What a library's leaf offers: each item of the open project that the toolkit's library can be used in, one press each. */
+export function UseItems({ name, how, items, problem, onUse }: {
+  /** The entry's name. */
+  name: string
   how: How
   items: ReadonlyArray<{ id: string }>
   /** Why "Use in" put nothing in the box, in words. */
@@ -187,14 +200,9 @@ export function UseItems({ how, items, problem, onUse }: {
   onUse: (item: string) => void
 }) {
   const described = how !== null && how !== 'asking' && how.ok
+  // Why first: the row is held to a few lines and scrolls, and a long row of buttons must not hide it.
   return (
     <>
-      {items.length === 0 && <p className="shelf-none">The open project has no item of this toolkit to use it in.</p>}
-      {items.map((item) => (
-        <button key={item.id} type="button" className="menu-item shelf-menu-item" role="menuitem" disabled={!described} onClick={() => onUse(item.id)}>
-          <b>Use in</b> {item.id}
-        </button>
-      ))}
       {how !== null && how !== 'asking' && !how.ok && (
         <p className="shelf-problem selectable" role="alert">
           {shownWords(how.problem)}
@@ -205,6 +213,17 @@ export function UseItems({ how, items, problem, onUse }: {
           {shownWords(problem)}
         </p>
       )}
+      {items.length === 0 && <p className="shelf-none">The open project has no item of this toolkit to use it in.</p>}
+      <div className="shelf-put" role="group" aria-label={`Use ${name} in`}>
+        <span className="shelf-put-label" aria-hidden="true">
+          Use in
+        </span>
+        {items.map((item) => (
+          <button key={item.id} type="button" className="molda-button shelf-put-item" data-put-item={item.id} disabled={!described} onClick={() => onUse(item.id)}>
+            <b>Use in</b> {item.id}
+          </button>
+        ))}
+      </div>
     </>
   )
 }
