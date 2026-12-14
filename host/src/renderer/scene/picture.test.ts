@@ -562,7 +562,7 @@ describe('a staged picture of the Assembly', () => {
     await taken(staged({ items: ['rig'] }), (scene) => expect(scene.status().drawn).toEqual(['rig']))
   })
 
-  test('hides the refs it hides, moves those it moves for its layers, and highlights its emphasis alone', async () => {
+  test('hides the refs it hides and highlights its emphasis alone', async () => {
     selectionStore.setState({ selection: { refs: ['ideas/body'], from: 'person' } })
     await taken(staged({ items: ['todo', 'ideas'], hidden: ['todo/title'], emphasis: ['ideas/title'] }), (scene) => {
       expect(scene.draws('todo/title')).toBe(false)
@@ -680,6 +680,12 @@ describe('a staged picture of the Assembly', () => {
         pen
       )
       expect(pen.words()).toEqual(['Lid'])
+    })
+
+    test('paints a label on a ref the item names none of, over the item', async () => {
+      const pen = recorder()
+      await taken(staged({ items: ['todo'], labels: [{ ref: 'todo/unnamed', text: 'X' }] }), () => {}, pen)
+      expect(pen.words()).toEqual(['X'])
     })
 
     test('paints none into an unstaged picture', async () => {

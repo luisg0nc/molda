@@ -788,14 +788,24 @@ export class Scene {
     return new Uint8Array(await blob.arrayBuffer())
   }
 
-  /** Where the middle of a ref is in the view, in its pixels; null for nothing drawn, or behind the camera. */
-  screenPoint(ref: Ref): { x: number; y: number } | null {
+  /** The middle of a ref as it is drawn, in the project's frame; null for nothing drawn. It walks the ref's parts. */
+  centreOf(ref: Ref): Vec3 | null {
     const box = this.boxOf(ref)
-    if (!box) return null
+    return box ? box.getCenter(new Vector3()).toArray() : null
+  }
+
+  /** Where a point of the project is in the view, in its pixels; null for one behind the camera. */
+  project(point: Vec3): { x: number; y: number } | null {
     this.eye.updateMatrixWorld()
     this.lens()
-    const at = box.getCenter(new Vector3()).project(this.eye)
+    const at = new Vector3(...point).project(this.eye)
     return at.z > 1 ? null : { x: ((at.x + 1) / 2) * this.size.width, y: ((1 - at.y) / 2) * this.size.height }
+  }
+
+  /** Where the middle of a ref is in the view, in its pixels; null for nothing drawn, or behind the camera. */
+  screenPoint(ref: Ref): { x: number; y: number } | null {
+    const centre = this.centreOf(ref)
+    return centre ? this.project(centre) : null
   }
 
   /** A click at a point of the view: whoever listens is told what is there. */

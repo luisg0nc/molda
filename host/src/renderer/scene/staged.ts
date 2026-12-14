@@ -4,7 +4,7 @@
 // no explode, no selection, no mark and no scene control is read or written, and a click in it selects nothing. The
 // camera is the person's to turn, pan and zoom, and the toolkit's to move.
 
-import type { ProjectRef, Ref, Stage, StageCamera } from '@molda/sdk'
+import type { ProjectRef, Ref, Stage, StageCamera, Vec3 } from '@molda/sdk'
 import type { ItemState } from '../../shared/items'
 import type { NotDrawn } from '../../shared/look'
 import { type Staged, stagedScene } from '../../shared/stage'
@@ -32,6 +32,8 @@ interface Chip {
   ref: Ref
   text: string
   shown: boolean
+  /** Where its ref's middle is, kept until the scene changes: finding it walks the ref's parts. */
+  at: Vec3 | null
   el: HTMLElement
 }
 
@@ -170,7 +172,7 @@ export class StagedScene {
       chip.className = 'molda-stage-label'
       chip.textContent = text
       chip.hidden = true
-      return { ref, text, shown: false, el: chip }
+      return { ref, text, shown: false, at: null, el: chip }
     })
     this.labelsEl.replaceChildren(...this.chips.map(({ el }) => el))
     this.dress()
@@ -192,13 +194,14 @@ export class StagedScene {
     ]
     this.lineEl.textContent = said.join('; ')
     this.lineEl.hidden = said.length === 0
+    for (const chip of this.chips) chip.at = this.scene.centreOf(chip.ref)
     this.place()
   }
 
-  /** Each label over its ref, as the camera has it now; one whose ref draws nothing is not shown. */
+  /** Each label over its ref's kept point, as the camera has it now; one whose ref draws nothing is not shown. */
   private place(): void {
     for (const chip of this.chips) {
-      const at = this.disposed ? null : this.scene.screenPoint(chip.ref)
+      const at = this.disposed || !chip.at ? null : this.scene.project(chip.at)
       chip.shown = at !== null
       chip.el.hidden = at === null
       if (at) {

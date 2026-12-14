@@ -14,6 +14,7 @@ import { assemblySwitches } from '../state/assemblySwitches'
 import { selectionActions, selectionStore } from '../state/selection'
 import { uiLayers } from './layers'
 import { parseGlb } from './content'
+import { FOV, type Scene } from './Scene'
 import { StagedScene } from './staged'
 
 const project = { id: 'p1', dir: '/projects/lamp', name: 'lamp' }
@@ -121,6 +122,14 @@ describe('a staged scene', () => {
     expect(line.hidden).toBe(false)
   })
 
+  test('says of an item whose kind has no 3D view that it has none, in words', async () => {
+    const one = make(stage({ items: ['todo', 'flat'] }))
+    one.items([todo, item('flat', 0, { views: [{ id: 'sheet', name: 'Sheet' }] })])
+    await vi.waitFor(() => expect(one.report().drawn).toEqual(['todo']))
+    expect(one.report().notDrawn).toEqual([{ id: 'flat', problem: 'has no 3D view' }])
+    expect(holder().textContent).toContain('flat: Nothing to draw (has no 3D view)')
+  })
+
   test('the camera is told when it is set, once, and answers what was set', () => {
     const one = make(stage())
     const heard: StageCamera[] = []
@@ -150,6 +159,37 @@ describe('a staged scene', () => {
     // The item goes: so does its label.
     one.items([todo])
     await vi.waitFor(() => expect(one.report().labels).toEqual([{ ref: 'todo/title', text: 'Lid', shown: true }]))
+  })
+
+  test('a label on a ref the item names none of is over the item', async () => {
+    const one = make(stage({ labels: [{ ref: 'todo/unnamed', text: 'X' }, { ref: 'ideas', text: 'Base' }] }))
+    one.items([todo, ideas])
+    await vi.waitFor(() => expect(one.report().labels.map((label) => label.shown)).toEqual([true, true]))
+    expect(one.report().labels[0]).toEqual({ ref: 'todo/unnamed', text: 'X', shown: true })
+    const chips = holder().children.find((child) => child.className === 'molda-stage-labels')!.children
+    expect(chips.map((chip) => chip.textContent)).toEqual(['X', 'Base'])
+  })
+
+  test('works out where a label is when the scene changes, and only moves it over that point when it is drawn again', async () => {
+    const one = make(stage({ labels: [{ ref: 'todo/title', text: 'Lid' }, { ref: 'ideas', text: 'Base' }] }))
+    one.items([todo, ideas])
+    await vi.waitFor(() => expect(one.report().labels.map((label) => label.shown)).toEqual([true, true]))
+    const { scene } = one as unknown as { scene: Scene }
+    const centre = vi.spyOn(scene, 'centreOf')
+    const project = vi.spyOn(scene, 'project')
+    const place = (): void => (one as unknown as { place(): void }).place()
+    const chips = holder().children.find((child) => child.className === 'molda-stage-labels')!.children
+    const before = chips.map((chip) => chip.style.left)
+    // Drawn again with the camera turned: the points are the ones kept, only projected anew.
+    scene.setCamera({ position: [0, -500, 300], target: [30, 0, 0], fov: FOV })
+    place()
+    place()
+    expect(centre).not.toHaveBeenCalled()
+    expect(project).toHaveBeenCalledTimes(4)
+    expect(chips.map((chip) => chip.style.left)).not.toEqual(before)
+    // The scene changes: they are worked out again.
+    one.set(stage({ moves: { ideas: [0, 0, 25] }, labels: [{ ref: 'todo/title', text: 'Lid' }, { ref: 'ideas', text: 'Base' }] }))
+    expect(centre.mock.calls.length).toBeGreaterThanOrEqual(2)
   })
 
   test('a label of an item that draws nothing is there and not shown, and the line says why', async () => {
