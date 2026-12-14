@@ -327,11 +327,6 @@ export interface SceneToolDef {
 }
 
 /**
- * What a toolkit's UI is handed. Each toolkit has its own. When the host releases the toolkit it takes away what it
- * registered, stops what it listens to through this host, and every call on it throws. What is handed out of the
- * project (marks, the selection, entries, states) is a copy.
- */
-/**
  * A staged view of the Assembly (`UiHost.scene.stage`): the host's own 3D scene, drawn in an element of the toolkit's.
  *
  * Since 1.4.
@@ -365,6 +360,11 @@ export interface StagedView {
   dispose(): void
 }
 
+/**
+ * What a toolkit's UI is handed. Each toolkit has its own. When the host releases the toolkit it takes away what it
+ * registered, stops what it listens to through this host, and every call on it throws. What is handed out of the
+ * project (marks, the selection, entries, states) is a copy.
+ */
 export interface UiHost {
   /** This toolkit's id and version, as its manifest has them. */
   readonly toolkit: { id: string; version: string }
