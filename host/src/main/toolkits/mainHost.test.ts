@@ -12,6 +12,7 @@ import { Jobs } from '../jobs'
 import { ToolRegistry } from '../mcp/registry'
 import { UiCalls } from '../uiCalls'
 import type { Reply } from '../mcp/reply'
+import { inBuild } from './asker'
 import { Engines } from './engine'
 import { Loader } from './loader'
 import { locate } from './locate'
@@ -1387,6 +1388,99 @@ describe('the host a toolkit is handed', () => {
     }
     await expect(host.storage.dir(undefined as never)).rejects.toThrow('no project undefined is open')
     for (const dir of [process.cwd(), other, project.dir]) expect(existsSync(join(dir, '.molda'))).toBe(false)
+  })
+
+  test('what asks of a project that was closed while its long build goes on says so', async () => {
+    const left = { ...project, id: 'p222222222222' }
+    parts.away = (id) => id === left.id
+    const why = 'no project "p222222222222" is open (it was closed, and only its long build goes on)'
+    await expect(host.storage.dir(left, 'cache')).rejects.toThrow(`MOLDA gives the toolkit example no folder: ${why}.`)
+    expect(() => host.builds.latest(left, 'todo')).toThrow(`MOLDA has no builds to give: ${why}.`)
+    expect(() => host.items.list(left)).toThrow(`MOLDA has no items to give: ${why}.`)
+    await expect(host.items.readSource!(left, 'todo', 'a.txt')).rejects.toThrow(`MOLDA has no source to give: ${why}.`)
+    await expect(host.jobs.run(left, { item: 'todo', label: 'x' }, async () => ({ ok: true }) as never)).rejects.toThrow(`MOLDA runs no job: ${why}.`)
+    // Of any other, as before.
+    await expect(host.storage.dir({ ...project, id: 'p333333333333' })).rejects.toThrow('no project "p333333333333" is open.')
+  })
+
+  describe('a long build that goes on in a project that was closed', () => {
+    const left = { id: 'p222222222222', dir: '', name: 'desk' }
+    const items = [{ id: 'part', toolkit: 'other', kind: 'part', dir: '' }, { id: 'solve', toolkit: 'example', kind: 'todo', dir: '' }]
+    const frame: Frame = { position: [1, 2, 3], rotation: [0, 0, 90] }
+    const why = 'no project "p222222222222" is open (it was closed, and only its long build goes on)'
+
+    beforeEach(async () => {
+      left.dir = join(root, 'desk')
+      await mkdir(left.dir)
+      for (const one of items) one.dir = join(left.dir, one.id)
+      parts.away = (id) => id === left.id
+      parts.awayView = (id) =>
+        id === left.id
+          ? {
+              project: { ...left },
+              items,
+              frame: (itemId) => (itemId === 'part' ? frame : null),
+              latest: (itemId) => (itemId === 'part' ? [{ ...record, item: 'part', number: 4 }] : []),
+              standing: (itemId) => ({ item: itemId, status: 'ok', number: 4, stale: false }),
+              current: async () => true,
+              out: (itemId, number) => (itemId === 'part' && number === 4 ? join(left.dir, 'out-4') : null)
+            }
+          : undefined
+    })
+
+    test('reads it, from within its own run, as if it were open', async () => {
+      const read = await inBuild(left, async () => ({
+        item: host.items.get(left, 'part'),
+        list: host.items.list(left).map((one) => one.id),
+        frame: host.items.frame(left, 'part'),
+        latest: host.builds.latest(left, 'part').map((one) => one.number),
+        state: host.builds.state(left, 'part').number,
+        current: await host.builds.current(left, 'part', { ...record, item: 'part', number: 4 }),
+        out: host.builds.out(left, 'part', 4),
+        storage: await host.storage.dir(left, 'cache')
+      }))
+      expect(read).toEqual({
+        item: items[0],
+        list: ['part', 'solve'],
+        frame,
+        latest: [4],
+        state: 4,
+        current: true,
+        out: join(left.dir, 'out-4'),
+        storage: join(left.dir, '.molda', 'example', 'cache')
+      })
+      expect(existsSync(join(left.dir, '.molda', 'example', 'cache'))).toBe(true)
+    })
+
+    test('outside its run, or for another project, nothing is read of it', async () => {
+      expect(() => host.items.list(left)).toThrow(`MOLDA has no items to give: ${why}.`)
+      expect(() => host.items.frame(left, 'part')).toThrow(`MOLDA has no items to give: ${why}.`)
+      expect(() => host.builds.out(left, 'part', 4)).toThrow(`MOLDA has no builds to give: ${why}.`)
+      await inBuild({ id: 'p333333333333', dir: left.dir }, async () => {
+        expect(() => host.items.list(left)).toThrow(`MOLDA has no items to give: ${why}.`)
+      })
+    })
+
+    test('what starts or writes is refused from within its run too, and the run notes why', async () => {
+      const mark = await inBuild(left, async (mark) => {
+        await expect(host.builds.hold(left, 'solve', async () => 1)).rejects.toThrow(`MOLDA has no builds to give: ${why}.`)
+        await expect(host.jobs.run(left, { item: 'solve', label: 'x' }, async () => ({ ok: true }) as never)).rejects.toThrow(`MOLDA runs no job: ${why}.`)
+        await expect(host.items.place(left, 'solve', frame)).rejects.toThrow(`MOLDA has no items to give: ${why}.`)
+        expect(() => host.brief.list(left, 'solve')).toThrow(`MOLDA has no brief to give: ${why}.`)
+        await expect(host.items.readSource!(left, 'solve', 'a.txt')).rejects.toThrow(`MOLDA has no source to give: ${why}.`)
+        host.builds.request(left, 'solve')
+        return mark
+      })
+      expect(mark.refused).toBe(why)
+    })
+
+    test("a read it is given notes no refusal", async () => {
+      const mark = await inBuild(left, async (mark) => {
+        host.items.list(left)
+        return mark
+      })
+      expect(mark.refused).toBeUndefined()
+    })
   })
 
   test("storage.dir refuses a folder that is not the open project's, and makes nothing", async () => {

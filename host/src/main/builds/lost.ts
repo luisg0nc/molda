@@ -1,5 +1,7 @@
-// What a quit of MOLDA or a close of its project would lose: the builds of long kinds that run (`KindDef.long`), and
-// the question the person is asked before they go. Pure: who asks, and what a yes does, is `quit.ts`'s and `opened.ts`'s.
+// What a quit of MOLDA would lose: the builds of long kinds that run (`KindDef.long`), of the open project and those that
+// go on in projects that were left, and the question the person is asked before they go. Pure: who asks, and what a yes
+// does, is `quit.ts`'s, and for an open of another project, which ends those of them whose engines run in a container,
+// `index.ts`'s. A close of the project loses none: its long builds go on (`Builds.leave`).
 
 import { type BuildProgressNote, type LeaveQuestion, listWords } from '../../shared/builds'
 import type { UnderWay } from './queue'
@@ -10,9 +12,6 @@ export interface LostBuild {
   number: number
   progress?: BuildProgressNote
 }
-
-/** A quit of MOLDA, or a close of the project. */
-export type Leaving = 'quit' | 'close'
 
 export type { LeaveQuestion }
 
@@ -29,10 +28,13 @@ const doing = ({ line, fraction }: BuildProgressNote): string => (fraction === u
 /** `solve is still building (solving, 50%)`. */
 const stillBuilding = ({ item, progress }: LostBuild): string => `${item} is still building${progress ? ` (${doing(progress)})` : ''}`
 
-/** The question before the builds are lost; null when none would be. */
-export function leaveQuestion(lost: readonly LostBuild[], leaving: Leaving): LeaveQuestion | null {
+/** What loses them: a quit of MOLDA, or an open of another project. */
+export type Leaving = 'quit' | 'open'
+
+/** The question before a quit, or an open, loses the builds; null when none would be lost. */
+export function leaveQuestion(lost: readonly LostBuild[], leaving: Leaving = 'quit'): LeaveQuestion | null {
   if (lost.length === 0) return null
-  const verb = leaving === 'quit' ? 'Quit' : 'Close'
+  const verb = leaving === 'quit' ? 'Quit' : 'Open'
   const answers = { accept: verb, cancel: 'Keep building' }
   if (lost.length === 1) return { label: `${stillBuilding(lost[0])}. ${verb} and lose it?`, lines: [], ...answers }
   return {

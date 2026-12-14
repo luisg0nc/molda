@@ -1,4 +1,4 @@
-// The question main asks before a quit of MOLDA or a close of the project loses a build of a long kind (`view:ask`,
+// The question main asks before a quit of MOLDA loses a build of a long kind (`view:ask`,
 // kind `leave`), until the person answers it. It is heard whatever the window shows. What it says is main's: the window
 // only draws it.
 
@@ -32,7 +32,7 @@ export const leaveAskActions = {
   }
 }
 
-/** The questions main asks before a quit or a close, from now on. Returns what stops it, with a no to one that is open. */
+/** The questions main asks before a quit, from now on. Returns what stops it, with a no to one that is open. */
 export function connectLeaveAsk(): () => void {
   const off = window.molda.view.onAsk(({ id, kind, request }) => {
     if (kind !== 'leave') return

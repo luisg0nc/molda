@@ -1,6 +1,7 @@
 // What there is before a project is open: three rooms, chosen by the links of the bar.
 
 import type { KeyboardEvent } from 'react'
+import { awayActions, useAwayBuilds } from '../state/awayBuilds'
 import { pressed } from '../state/keys'
 import { projects } from '../state/projects'
 import { actions, type Room, useStore } from '../state/store'
@@ -47,6 +48,7 @@ function KnownProjects() {
   const starting = useStore((s) => s.starting)
   const archivedOpen = useStore((s) => s.archivedOpen)
   const toolkits = useToolkits((s) => s.list)
+  const away = useAwayBuilds()
   return (
     <ProjectsRoom
       known={known}
@@ -70,6 +72,8 @@ function KnownProjects() {
       onPickParent={projects.pickParent}
       onStart={(draft) => void projects.createWith(draft)}
       onAnswer={projects.answer}
+      away={away}
+      onCancelAway={(projectId, itemId) => void awayActions.cancel(projectId, itemId)}
     />
   )
 }

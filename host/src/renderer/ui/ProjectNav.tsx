@@ -42,7 +42,7 @@ function stands(item: ItemState, builds: Builds): { tone: Tone; words: string } 
   const build = Object.hasOwn(builds, item.id) ? builds[item.id] : undefined
   if (!build) return { tone: 'plain', words: item.kindName }
   if (build.blocked !== undefined) return said('off', lastBuildWords(build))
-  if (build.waitsFor) return said('running', lastBuildWords(build))
+  if (build.waitsFor || build.waitsAway) return said('running', lastBuildWords(build))
   if (build.status === 'building' || build.status === 'cancelled') return said('running', lastBuildWords(build))
   const wrong = build.status === 'failed' || (build.counts?.error ?? 0) > 0
   return said(wrong ? 'failed' : 'plain', lastBuildWords(build))

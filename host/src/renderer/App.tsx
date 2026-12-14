@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { connectPreviewDraw } from './previewDraw'
+import { connectAwayBuilds } from './state/awayBuilds'
 import { connectBrief } from './state/brief'
 import { connectChat } from './state/chat'
 import { connectLeaveAsk } from './state/leaveAsk'
@@ -29,6 +30,8 @@ export function App() {
     const offChat = connectChat()
     const offProjects = connectProjects()
     const offNotices = connectNotices()
+    // The long builds that go on in projects that were closed: the Projects room's, whenever it is shown.
+    const offAway = connectAwayBuilds()
     const offToolkits = connectToolkits()
     const offToolkitUis = connectToolkitUis()
     const offSelection = connectSelection()
@@ -44,6 +47,7 @@ export function App() {
       offChat()
       offProjects()
       offNotices()
+      offAway()
       offToolkits()
       offToolkitUis()
       offSelection()
