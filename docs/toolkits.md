@@ -211,7 +211,8 @@ key that a later 1.y adds and still load on an older one.
   ([What an item needs](#what-an-item-needs)). A kind may say it `drawsNothing`, so that its items have no 3D view and no
   place in the Assembly, and a stage leaves them out ([A kind that draws nothing](#a-kind-that-draws-nothing)). A kind may give
   its item's card on the Map a line, `cardLine`, which MOLDA asks for and `host.items.cardChanged` asks again, and a
-  build may answer a picture for it, `card` ([The Map card](#the-map-card)). `BuildRecord` gains `card`.
+  build may answer a picture for it, `card` ([The Map card](#the-map-card)). `BuildRecord` gains `card`, and
+  `BuildState` gains `failed`, the newest build when it failed. `--font-name` joins [the tokens](#the-look).
 
 ### Using something newer
 
@@ -497,6 +498,9 @@ number and a record, and holds the turn like any failed build. This happens when
 seconds, when it names an item that isn't in the project or one whose kind doesn't build, and when the items lead back
 to the one that reads them, as in `Not built: it reads itself, through s1, s2, s1`.
 
+That record has this one problem, and `build` never runs. If you want your build to say every problem of a file it can't
+read, have `reads` answer `{ items: [] }` for that file instead of throwing.
+
 If the cause is outside the item, there is no record, no number and no hold. That is the case when an item it reads has
 no good build yet and none on its way, or when that item's toolkit isn't loaded or is switched off in the project.
 `BuildState.blocked` says why, for example `Not built: bracket has no good build yet`. It goes away when the cause
@@ -663,7 +667,8 @@ person. The item then builds as it would after any save.
 A toolkit never writes in an item's folder itself. MOLDA does it, through two optional members of `host.items`:
 
 - `readSource(project, itemId, path)` answers `{ text, sha256 }`: the file as UTF-8 text, with a byte order mark kept,
-  and the SHA-256 of its bytes.
+  and the SHA-256 of its bytes. It is the same hash that [a build's record](#numbers-records-and-history) has for the
+  file in `sources`, so you can compare them to tell whether a build read the file as it is now.
 - `writeSource(project, itemId, { path, text, was })` replaces the file with `text` and answers `{ sha256 }`, the hash
   of the new bytes. `was` is the hash you read.
 
@@ -826,7 +831,8 @@ with a `scene`, and for a kind with no view.
 
 An item of such a kind:
 
-- has no 3D view and no place in the Assembly. It is never listed as "Not placed yet", it has no frame, and nothing can
+- has no 3D view and no place in the Assembly. Its page draws no bar of view tools, so there is no pin and no sheet of
+  keys, and your views have the whole width. It is never listed as "Not placed yet", it has no frame, and nothing can
   stand on it or stand with it: a `placedWith` that names one, or that such a kind answers, counts as none;
 - is left out of a [staged Assembly](#a-staged-assembly) that names it, which says its kind draws nothing;
 - is refused by `item_place` and `host.items.place`: "<id> draws nothing, so it has no place in the Assembly.";
@@ -1397,7 +1403,9 @@ about. `stale` means something is drawn from an older build. `counts` comes with
 `progress` may hold the newest line it gave with [`ctx.progress`](#long-builds) (`line`, `fraction` if it gave one, and
 `since`). A pending build may list in `waitsFor` the items it [waits for](#items-that-read-other-items), and `blocked`
 says why an item isn't being built when the cause is outside it. `behind` names what an item that [waits to be
-asked](#a-reader-that-waits-to-be-asked) reads and has been built since its newest good build.
+asked](#a-reader-that-waits-to-be-asked) reads and has been built since its newest good build. `failed` is there while
+the item's newest record is a failed build, with its `number` and `verdict`, even while the next build is pending or
+building, so what is drawn is older than that failure.
 
 Use `current` rather than hashing the folder yourself. It applies MOLDA's own rules for [sources](#sources). It also
 returns `false` when it can't tell, for example for an item nothing builds or a folder it can't read.
@@ -2643,7 +2651,8 @@ has heard from MOLDA how the builds stand. After it, `fn` is called each time th
 that is open when you call it and no other, and it throws if no project is open or if the id isn't an item id.
 
 A view or a panel that only needs the build to draw uses `ctx.onBuild`. Use `builds.on` for the rest: a build that
-failed, one that is running, or another item's. There is no need to poll your main module for any of this.
+failed (`state.failed`, as in the example's [`sum` view](../toolkits/example/ui/index.ts)), one that is running, or
+another item's. There is no need to poll your main module for any of this.
 
 #### Panels
 
@@ -3222,6 +3231,7 @@ rest of that module, `THEME_TOKENS` is a value, so import it without `type` if y
 | `--ok`, `--warn`, `--fail` | States. |
 | `--font-ui` | The face of the interface. |
 | `--font-mono` | The face of refs and code. |
+| `--font-name` | The condensed face of names and headings. Promised since 1.4. |
 | `--radius` | The corners of a card. |
 | `--radius-control` | The corners of a field or another control. It is 10px today, made for fields. MOLDA writes its pill shapes as `999px` and promises no token for them. |
 

@@ -439,6 +439,8 @@ export interface KindDef {
    * - The item's own sources are wrong, which the agent can fix: `reads` throws or passes 4 s, names an item not in the
    *   project or one whose kind does not build, or the items read lead back to this one. The host records a failed
    *   build with why: a number, a record, and it holds the turn as any failed build does.
+   *   That record has this one problem and `build` never runs, so a kind that wants its build to say every problem of a
+   *   file it cannot read answers `{ items: [] }` for it here and throws nothing.
    * - The cause is outside the item: an item read has no good build yet and none on its way, or its toolkit is not
    *   loaded or is switched off. No record, no number, no hold: `BuildState.blocked` says it, and it clears by itself.
    */
@@ -805,6 +807,9 @@ export interface MainHost {
      * the kind's `sources` as the host reads them: not a shared file, and not one it leaves out or does not keep in the
      * history (over 2 MiB, past the first 2000, unreadable, a link). It rejects, in words, for any other path, a file
      * that is not UTF-8, another toolkit's item, a kind with no `sources`, and a project that is not open. Since 1.3.
+     *
+     * `sha256` and what a build's record says of the file (`BuildRecord.sources`) are the same SHA-256 of its bytes, so
+     * a toolkit may compare them to tell whether that build read the file as it is now.
      */
     readSource?(project: ProjectRef, itemId: string, path: string): Promise<{ text: string; sha256: string }>
     /**

@@ -607,7 +607,8 @@ no, or `window` to ask the window), yes unless a spec says otherwise, and keeps 
 
 **In a toolkit's UI.** Each state the window is told carries `standing`, what `host.builds.state` answers on the main
 side (`Builds.forWindow`), so the queue tells of a change of what is on its way too. `UiHost.builds.on` reads that alone
-(`toolkits/uiParts/builds.ts`). A scene is given the builds its layers are told (`LayerBuilds`): the window's scenes the
+(`toolkits/uiParts/builds.ts`). While the item's newest record is a failed one, what it answers says its number and
+verdict (`failed`, SDK 1.4), a build on its way or not. A scene is given the builds its layers are told (`LayerBuilds`): the window's scenes the
 newest good ones as they change, a side of Compare its side's, a picture's the newest good ones with no `subscribe`.
 
 ## Jobs, Compare and engines
@@ -977,7 +978,9 @@ project has opened. A project made by "What are you making?" is not.
   and the Assembly's Place): "<id> draws nothing, so it has no place in the Assembly." A `Reads.placedWith` that names
   one, or that such a kind answers, is none. A link check on one is not checked, in those words. A build of the kind that
   answers a scene or alternates fails (`answerOf`), the window's `BuildState` is never `empty` for it, and
-  `main/pictures.ts` takes no picture of it. The Assembly's page does not count it as built.
+  `main/pictures.ts` takes no picture of it. The Assembly's page does not count it as built. Its page draws no bar of
+  view tools over its views (`ViewStage`'s `bare`): nothing of it can be picked or pinned, so there is no pin, no sheet
+  of keys and none of the bar's keys.
 - **What an item needs** (`KindDef.needs`, `host.items.needs`, SDK 1.4). Lines of what to buy, order made or make, from
   one good build of the item (`shared/needs.ts`: `readNeeds`, `MOST_NEEDS` 500, `NEEDS_TIMEOUT_MS` 5 s). The host reads
   no meaning into a line and never takes one at its word: it drops a line (counted in `ItemNeeds.leftOut`) for a bad or
@@ -1008,8 +1011,9 @@ project has opened. A project made by "What are you making?" is not.
   are both made by `selectionSaid` (`selection.ts`). The item page's column that these notes call "Applies here" is
   headed "Applies to <item>"; its "Pin a note here", and the agent's `mark_add`, pin through `pinRef.ts`.
 - The tools of a view (Select and Pin, one held at a time; the SDK's tool `none` is Select) stand in the bar down its
-  left edge, `ui/ViewBar.tsx`, which an item's page and the Assembly draw over the view, a toolkit's too. A toolkit's
-  scene tools go in `ViewStage`'s `toolkitTools`, where the app draws the scene. A scene of the window, but not a side of
+  left edge, `ui/ViewBar.tsx`, which an item's page and the Assembly draw over the view, a toolkit's too, but for an
+  item that draws nothing. A toolkit's scene
+  tools go in `ViewStage`'s `toolkitTools`, where the app draws the scene. A scene of the window, but not a side of
   Compare, has the camera's controls (`ui/ViewControls.tsx`), and its parts are listed in the left column ("The tree of
   parts").
   The projection chosen holds for the run; a `CameraState` with a `zoom` is orthographic.

@@ -255,13 +255,19 @@ export class Builds {
       const waits = coming.waitsFor ? { waitsFor: coming.waitsFor } : {}
       const progress = coming.progress ? { progress: coming.progress } : {}
       const behind = this.behindOf(itemId)
-      return { item: itemId, status: coming.startedAt === null ? 'pending' : 'building', number: coming.number, stale, ...waits, ...progress, ...behind }
+      return { item: itemId, status: coming.startedAt === null ? 'pending' : 'building', number: coming.number, stale, ...waits, ...progress, ...behind, ...this.failedOf(itemId) }
     }
     const { stale, blocked } = this.state(itemId)
-    const why = { ...(blocked === undefined ? {} : { blocked }), ...this.behindOf(itemId) }
+    const why = { ...(blocked === undefined ? {} : { blocked }), ...this.behindOf(itemId), ...this.failedOf(itemId) }
     const last = ITEM_ID.test(itemId) ? this.latest(itemId)[0] : undefined
     if (!last) return { item: itemId, status: 'idle', number: null, stale: false, ...why }
     return { item: itemId, status: last.status, number: last.number, stale, counts: last.counts, ...why }
+  }
+
+  /** `{ failed }` of the item, as its state says it; nothing where its newest record is good or it has none. */
+  private failedOf(itemId: string): { failed?: NonNullable<ItemStanding['failed']> } {
+    const last = ITEM_ID.test(itemId) ? this.latest(itemId)[0] : undefined
+    return last?.status === 'failed' ? { failed: { number: last.number, verdict: last.verdict } } : {}
   }
 
   /** `{ behind }` of the item, as its state says it; nothing where none is behind. */

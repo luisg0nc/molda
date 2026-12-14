@@ -67,6 +67,12 @@ describe('the tools of a view', () => {
     }
   })
 
+  test('are not there over a view of an item that draws nothing: nothing can be picked or pinned', () => {
+    const html = draw({ drawsNothing: true, frame: null, views: [{ id: 'sum', name: 'Sum' }] })
+    expect(html).toContain('data-view="sum"')
+    for (const none of ['view-tools', 'view-tool', 'role="toolbar"', 'aria-label="Pin"', 'aria-label="Keys"']) expect(html).not.toContain(none)
+  })
+
   test('are not there with no view to use them on', () => {
     expect(draw({ views: [] })).not.toContain('view-tools')
   })
