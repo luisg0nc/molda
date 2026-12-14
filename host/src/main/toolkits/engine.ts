@@ -175,6 +175,7 @@ export interface ImageEnvironment {
   made: boolean
   current: boolean
   dir: string
+  asked?: false
   problem?: string
   image?: { ref: string; megabytes?: number; bytes?: number }
 }
@@ -836,10 +837,11 @@ export class Engines {
     const image = { ref: offer.ref, ...(offer.megabytes ? { megabytes: offer.megabytes } : {}) }
     const named = project ?? this.projects.get(owner) ?? this.markedProject(owner)
     const runtime = await this.runtime()
-    if (!runtime) return { made: false, current: false, dir: IMAGE_ENV, problem: NO_RUNTIME, image }
+    // With no answer about the image, `made: false` is not "it is not here": `asked` says which.
+    if (!runtime) return { made: false, current: false, dir: IMAGE_ENV, asked: false, problem: NO_RUNTIME, image }
     const said = await askRuntime(runtime.command, ['image', 'inspect', offer.ref], this.inherited(), this.askMs)
     if (!said.ok && !saysNoImage(said.stderr, offer.ref)) {
-      return { made: false, current: false, dir: IMAGE_ENV, problem: this.notAsked(runtime, said), image }
+      return { made: false, current: false, dir: IMAGE_ENV, asked: false, problem: this.notAsked(runtime, said), image }
     }
     const lock = named === undefined ? null : lockOf(toolkitDir, named)
     const locks = named === undefined ? locksIn(toolkitDir) : lock === null ? [] : [lock]
@@ -848,6 +850,7 @@ export class Engines {
       made: verdict.made,
       current: verdict.current,
       dir: IMAGE_ENV,
+      ...(verdict.asked === false ? { asked: verdict.asked } : {}),
       ...(verdict.problem ? { problem: verdict.problem } : {}),
       image: { ...image, ...(verdict.size !== undefined ? { bytes: verdict.size } : {}) }
     }

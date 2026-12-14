@@ -1140,11 +1140,18 @@ export interface MainHost {
      * `dir` is `/opt/venv`, inside it. Where neither has named a project yet, as at a first check in a new profile, an
      * image made from a `uv.lock` in the toolkit's folder, or in one up to three folders below it, is current. `problem` says why it is not, and `image` what it
      * is. Where the runtime could not be asked, `made` and `current` are false and `problem` says that.
+     *
+     * `asked: false` (SDK 1.4) is there when nothing is known of the image: no runtime was found, or it did not answer,
+     * or what it answered cannot be read. `problem` then has the reason. `made: false` does not mean the image is
+     * missing there, so don't offer to get it. Left out, `made` and `current` are about the image, as before. A MOLDA
+     * before 1.4 never sets it.
      */
     environment(): Promise<{
       made: boolean
       current: boolean
       dir: string
+      /** In a container (1.4): there, and false, when the runtime gave no answer about the image. */
+      asked?: false
       /** In a container (1.2): why it is not made or not current, for the person. */
       problem?: string
       /** In a container (1.2): the image, by digest, about how many megabytes the manifest says a pull is, and its size in bytes once it is here. */

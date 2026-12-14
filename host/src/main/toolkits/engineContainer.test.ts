@@ -441,9 +441,19 @@ describe('the image', () => {
     expect(await engines.environmentOf('kit', toolkit, 'engine')).toMatchObject({ made: false, problem: expect.stringMatching(/linux\/arm64/) })
   })
 
+  // What the runtime answered, whatever it said, is no question left open: the field is there only when one is.
+  test('an answer about the image says nothing of asked', async () => {
+    const answered = async (): Promise<object> => engines.environmentOf('kit', toolkit, 'engine')
+    expect(await answered()).not.toHaveProperty('asked')
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: 'e'.repeat(64) } } } })
+    expect(await answered()).not.toHaveProperty('asked')
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: lock }, platform: 'linux/arm64' } } })
+    expect(await answered()).not.toHaveProperty('asked')
+  })
+
   test('environment with no runtime says so', async () => {
     const own = enginesWith({ runtimeCommand: undefined, env: { PATH: join(root, "empty") } })
-    expect(await own.environmentOf('kit', toolkit, 'engine')).toMatchObject({ made: false, current: false, problem: expect.stringMatching(/no Docker or Podman/i) })
+    expect(await own.environmentOf('kit', toolkit, 'engine')).toMatchObject({ made: false, current: false, asked: false, problem: expect.stringMatching(/no Docker or Podman/i) })
   })
 
   // A toolkit's first check asks before anything has named its Python project: a new profile, with the image here from
@@ -538,6 +548,7 @@ describe('the image', () => {
         made: false,
         current: false,
         dir: '/opt/venv',
+        asked: false,
         problem: `MOLDA could not ask Docker about the image: ${quoted || 'it gave no reason'}`,
         image: { ref: REF, megabytes: 1200 }
       })
@@ -547,12 +558,15 @@ describe('the image', () => {
       expect(await asking({ MOLDA_FAKE_CONTAINER_INSPECT_MS: '20000' }, 1500)).toMatchObject({
         made: false,
         current: false,
+        asked: false,
         problem: 'MOLDA could not ask Docker about the image: it did not answer within 1.5 s'
       })
     }, 15_000)
 
     test('for an image the runtime names as not found, the image is not here', async () => {
-      expect(await asking({ MOLDA_FAKE_CONTAINER_INSPECT_FAILS: `image "${REF}": not found` })).toMatchObject({ made: false, problem: expect.stringMatching(/not here yet/) })
+      const environment = await asking({ MOLDA_FAKE_CONTAINER_INSPECT_FAILS: `image "${REF}": not found` })
+      expect(environment).toMatchObject({ made: false, problem: expect.stringMatching(/not here yet/) })
+      expect(environment).not.toHaveProperty('asked')
     })
 
     // An image that could not be checked does not run, and nothing is kept against it: the next start asks again.

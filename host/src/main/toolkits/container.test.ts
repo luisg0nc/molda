@@ -251,6 +251,13 @@ describe('imageVerdict', () => {
     expect(imageVerdict(inspect({ [LOCK_LABEL]: lock }, 'arm64'), 'linux/amd64', [lock])).toMatchObject({ made: false, current: false, problem: expect.stringMatching(/linux\/arm64.*linux\/amd64/) })
   })
 
+  // An answer that cannot be read is no answer: nothing is known of the image.
+  test('an answer that cannot be read: not asked, in words', () => {
+    for (const said of ['no JSON', '[]']) {
+      expect(imageVerdict(said, 'linux/amd64', [lock])).toEqual({ made: false, current: false, asked: false, problem: 'The runtime said something of the image that MOLDA cannot read.' })
+    }
+  })
+
   test('made from one of several locks: current', () => {
     expect(imageVerdict(inspect({ [LOCK_LABEL]: lock }), 'linux/amd64', ['e'.repeat(64), lock])).toMatchObject({ made: true, current: true })
   })

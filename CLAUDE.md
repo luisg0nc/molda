@@ -687,7 +687,9 @@ newest good ones as they change, a side of Compare its side's, a picture's the n
   `/opt/venv/bin/python -m`, `environment()` is the image (`image inspect`: here for this platform, and its label
   `me.luisg.molda.lock` the SHA-256 of the project's `uv.lock`; before any call has named the project, of any `uv.lock`
   in the toolkit's folder or up to three folders below it (2000 entries at most), since a toolkit's first check asks before
-  that; an inspect that fails or is slow says that the runtime could not be asked, and a start then runs nothing), and `sync` is the one pull, after which
+  that; an inspect that fails or is slow says that the runtime could not be asked, and a start then runs nothing; with no
+  runtime, no answer or one that cannot be read, `environment()` answers `asked: false` (SDK 1.4) beside `made: false`,
+  and `containerChecks` then says it could not ask and offers no pull), and `sync` is the one pull, after which
   `<envs>/<id>/molda-container.json` names the project. `dispose` kills by name in place of the SIGKILL, `killAll` fires
   a kill by name for each, a project's close ends the containers that mount it (`projectClosed`) and an open those that
   mount none or another (`projectOpened`); both answer whose they ended, and those toolkits are checked again

@@ -283,6 +283,8 @@ export function saysNoImage(said: string, ref: string): boolean {
 export interface ImageVerdict {
   made: boolean
   current: boolean
+  /** Nothing is known of the image: what was said of it cannot be read. */
+  asked?: false
   /** Its size in bytes, as the runtime says it. */
   size?: number
   /** Why it is not made or not current, for the person. */
@@ -301,7 +303,7 @@ export function imageVerdict(inspected: string | null, platform: ContainerPlatfo
   } catch {
     image = undefined
   }
-  if (!image) return { made: false, current: false, problem: 'The runtime said something of the image that MOLDA cannot read.' }
+  if (!image) return { made: false, current: false, asked: false, problem: 'The runtime said something of the image that MOLDA cannot read.' }
   const size = typeof image.Size === 'number' ? { size: image.Size } : {}
   const its = `${String(image.Os)}/${String(image.Architecture)}`
   if (platform !== null && its !== platform) {
