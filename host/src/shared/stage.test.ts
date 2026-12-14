@@ -166,6 +166,16 @@ describe('what a stage draws', () => {
     ])
   })
 
+  test('says of an item whose kind draws nothing that its kind draws nothing, before any other view or place it is said to have', () => {
+    const tally = item('tally', { drawsNothing: true, views: [{ id: 'sum', name: 'Sum' }], frame: null })
+    expect(stagedScene([a, tally], { items: ['a', 'tally'] }).notDrawn).toEqual([{ id: 'tally', problem: 'its kind draws nothing' }])
+    // Said so whatever views or frame the window was told: it is never drawn in a stage.
+    const told = item('tally', { drawsNothing: true })
+    const out = stagedScene([told], { items: ['tally'] })
+    expect(out.drawn).toEqual([])
+    expect(out.notDrawn).toEqual([{ id: 'tally', problem: 'its kind draws nothing' }])
+  })
+
   test('says the first thing that is wrong: gone, then not ready, then no 3D view, then not placed', () => {
     const bad = item('x', { state: 'toolkit-off', views: [], frame: null })
     expect(stagedScene([bad], { items: ['x'] }).notDrawn).toEqual([{ id: 'x', problem: 'not ready' }])

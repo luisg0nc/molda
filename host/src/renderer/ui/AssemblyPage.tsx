@@ -26,9 +26,9 @@ import { ViewStage } from './ViewBar'
 export { assemblyOf }
 
 /** Whether an item has something to draw, as far as the window knows: one whose kind builds, by its builds. */
-const isBuilt = ({ id, state }: ItemState, builds: Builds): boolean => {
+const isBuilt = ({ id, state, drawsNothing }: ItemState, builds: Builds): boolean => {
   const build = Object.hasOwn(builds, id) ? builds[id] : undefined
-  return state === 'ready' && (!build || (build.good !== undefined && !build.empty))
+  return state === 'ready' && !drawsNothing && (!build || (build.good !== undefined && !build.empty))
 }
 
 export interface AssemblyPageProps {

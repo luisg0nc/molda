@@ -44,7 +44,9 @@ const answer = z.object({
   // Taken as they come: their rules are `alternatesProblem`'s, whose words the failed build says (`alternatesRefusal`).
   alternates: z.custom<Alternate[]>().optional(),
   output: z.string().optional(),
-  data: z.unknown().optional()
+  data: z.unknown().optional(),
+  // A whole path: its file is looked at once the build has ended (`cardProblem`). Null is none, as absent is.
+  card: z.string().nullable().optional()
 })
 
 export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, VERDICT_LIMIT)
@@ -168,9 +170,10 @@ export function readAnswer(value: unknown): { answer: BuildAnswer; counts: Build
     return null
   }
   if (!read.success) return null
-  const { verdict, problems = [], output, alternates, ...rest } = read.data
+  const { verdict, problems = [], output, alternates, card, ...rest } = read.data
   const kept: BuildAnswer = {
     ...rest,
+    ...(card == null ? {} : { card }),
     ...keptAlternates(alternates),
     verdict: oneLine(verdict),
     problems: problems.slice(0, MOST_PROBLEMS).map(cutProblem),

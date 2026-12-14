@@ -26,7 +26,7 @@ import type { MarkStore } from '../marks'
 import { pinOnRef } from '../pinRef'
 import type { SceneDesk } from '../sceneContent'
 import { notReady, refProblem, resolveShow, unplacedProblem } from '../show'
-import { unplacedLine } from '../../shared/place'
+import { awaitsPlace, unplacedLine } from '../../shared/place'
 import { MOST_SELECTED, type SelectionBook } from '../selection'
 import type { ItemRemoval } from '../itemRemoval'
 import { PLAN_CHANGES_NOTHING, PLAN_MAKES_NO_ITEM, PLAN_REMOVES_NO_ITEM } from '../sessions/itemNew'
@@ -123,11 +123,11 @@ function newestThatFit(lines: string[]): string {
 
 const triples = ({ position, rotation }: Frame): string => `[${position.join(', ')}] mm, turned [${rotation.join(', ')}] degrees`
 
-function itemLine({ id, toolkit, kindName, state, problem, frame, placedWith, reference, views }: ItemState): string {
+function itemLine({ id, toolkit, kindName, state, problem, frame, placedWith, reference, drawsNothing, views }: ItemState): string {
   const stands = (problem === undefined ? state : `${state} (${problem})`) + (reference ? '. A reference' : '')
   const on = placedWith ? `Stands on ${placedWith} and moves with it, ` : ''
   const unplaced = on ? 'which is not placed in the Assembly yet' : 'Not placed in the Assembly yet'
-  const where = on + (frame ? `${on ? 'at' : 'At'} ${triples(frame)}` : unplaced)
+  const where = drawsNothing ? 'Draws nothing, so it has no place in the Assembly' : on + (frame ? `${on ? 'at' : 'At'} ${triples(frame)}` : unplaced)
   return `- ${id}: ${kindName} of ${toolkit}, ${stands}. ${where}. Views: ${views.map((view) => view.id).join(', ') || 'none'}.`
 }
 
@@ -288,7 +288,7 @@ export async function picture(
   // Only the name is taken from the window: the label is the record's.
   const theirs = pictured ? undefined : others.find((one) => one.name === looking)
   const seen = theirs ? `The person is looking at ${theirs.label} (alternate "${theirs.name}").` : ''
-  const unplaced = item ? [] : items.filter((one) => !one.frame && !one.placedWith).map((one) => one.id)
+  const unplaced = item ? [] : items.filter(awaitsPlace).map((one) => one.id)
   const away = unplaced.length ? `Not placed, so not in the Assembly: ${unplaced.join(', ')}.` : ''
   const reply = text([first, seen, away, switchedOff, referenced, apart, left, stale].filter(Boolean).join('\n'))
   const { data } = taken as { data: Uint8Array }
@@ -573,7 +573,7 @@ export function registerHostTools(registry: ToolRegistry, deps: HostToolDeps): v
           `Project ${project.name} in ${project.dir}. Toolkits: ${toolkits.join(', ') || 'none'}.`,
           `Switched on: ${on.join(', ') || 'none'}.`,
           ...(items.length === 0 ? ['Items: none.'] : ['Items:', ...items.map(itemLine)]),
-          unplacedLine(items.filter((one) => !one.frame && !one.placedWith).map((one) => one.id)),
+          unplacedLine(items.filter(awaitsPlace).map((one) => one.id)),
           ...inputLines(deps.items.inputs(project, given)),
           ...checkLines(deps.checks(project, given))
         ].filter(Boolean).join('\n')

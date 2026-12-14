@@ -19,6 +19,8 @@ import { mayOpenOver } from './builds/openAsk'
 import { followGoodBuilds } from './builds/followed'
 import { SessionBuilds } from './builds/hold'
 import { sharedRead } from './builds/sources'
+import { CardAsks } from './cardAsks'
+import { CardLines } from './cardLines'
 import { Carry, type StampDeps } from './carry'
 import { compareBuilds } from './compare'
 import { openConfig } from './configStore'
@@ -51,6 +53,7 @@ import { libraryTool } from './mcp/libraryTool'
 import { shelfTools } from './mcp/shelfTools'
 import { LibraryDesk } from './library/desk'
 import { librariesOf } from './library/registry'
+import { goodBuild, NeedsDesk } from './needs'
 import { forgetWhenReadinessChanges } from './previews/again'
 import { PREVIEWS, WORKING } from './previews/cache'
 import { Previews } from './previews/queue'
@@ -230,6 +233,8 @@ let builds: Builds | undefined
 /** Aborts the readiness actions under way: their signals, before the engines they may use go. */
 let cancelActions: (() => void) | undefined
 /** What main asks of the window, once MOLDA has started. */
+/** The lines of the cards, which `items` asks before it is made. */
+let cardLinesDesk: CardLines | undefined
 let askWindow: AskWindow | undefined
 
 /** How long the window's question before a long build is lost stands: then it goes, and nothing is lost. */
@@ -604,6 +609,8 @@ async function start(): Promise<void> {
     // What each kind that builds says its items read, which the builds ask (`builds`, below).
     placedWith: (projectId, itemId) => builds?.placedWith(projectId, itemId) ?? null,
     reads: (projectId, itemId) => builds?.reads(projectId, itemId) ?? [],
+    // The line of its card, asked of its kind (`cardLines`, below).
+    cardLine: (projectId, itemId) => cardLinesDesk?.of(projectId, itemId),
     log: toolkitLog
   })
   loader.onChange(() => items.changed())
@@ -797,6 +804,10 @@ async function start(): Promise<void> {
     },
     open: () => opened?.project() ?? null,
     up: (projectId) => mainWindow !== null && views.looking(projectId) !== null,
+    draws: (projectId, itemId) => {
+      const project = opened?.project()
+      return project?.id !== projectId || items.withKinds(project).find((one) => one.item.id === itemId)?.kind.drawsNothing !== true
+    },
     log: (line) => console.error(`[${APP.name}] ${line}`)
   })
   // What the toolkits know of a folder with no project file, which the person may take.
@@ -841,6 +852,43 @@ async function start(): Promise<void> {
     log: (id, line) => toolkitLog(id, line)
   })
   parts.libraries = libraries
+  // What an item needs, asked of its kind and kept by project, item, build and the toolkit's version.
+  const needs = new NeedsDesk({
+    find: (project, itemId) => items.find(project, itemId),
+    good: (_project, itemId, number) => goodBuild(building, itemId, number),
+    toolkitName: toolkitNameOf,
+    toolkitVersion: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.version,
+    log: (id, line) => toolkitLog(id, line)
+  })
+  parts.needs = needs
+  // The line of an item's card on the Map, asked of its kind at set moments (below), kept in memory and told when another.
+  const cardLines = (cardLinesDesk = new CardLines({
+    find: async (projectId, itemId) => {
+      const project = openProject(projectId)
+      if (!project) return null
+      const found = await items.find(project, itemId)
+      return 'problem' in found ? null : { project, ...found }
+    },
+    log: (id, line) => toolkitLog(id, line)
+  }))
+  parts.cardLines = cardLines
+  // A card's line is another: the window lists the items again, and no build is followed or reads asked for it.
+  cardLines.onChange(() => items.shown())
+  const cardAsks = new CardAsks({
+    project: () => opened?.project() ?? null,
+    all: (project) => items.all(project),
+    withKinds: (project) => items.withKinds(project),
+    switchedOn: (project) => items.switchedOn(project),
+    lines: cardLines
+  })
+  // An item that left `molda.json`, or whose toolkit is switched off there, loses its line; a toolkit switched on in the
+  // open project is asked for its items' lines.
+  items.onChange(() => cardAsks.itemsChanged())
+  // A toolkit that is loaded while a project is open, and a build of an item that ends: any status, a cancel too.
+  loader.onStarted((toolkit) => cardAsks.started(toolkit))
+  building.onRecord((projectId, { item }) => cardAsks.recorded(projectId, item))
+  // A cancelled or stopped build leaves no record: its state leaves `building` with none.
+  building.onChange((state) => cardAsks.built(state))
   // The sections are another when a toolkit loads or unloads, and when what a library needs is found otherwise.
   loader.onChange(() => libraries.changed())
   readiness.onChange(() => libraries.changed())
@@ -897,6 +945,8 @@ async function start(): Promise<void> {
     beforeClose: async (project) => {
       // First: no export that waits for a job starts as the jobs are cancelled.
       savedExports.close(project.id)
+      needs.closed(project.id)
+      cardLines.closed(project.id)
       // Not waited for: one that does not heed its signal is given up on by itself.
       jobs.cancelProject(project.id)
       // Before the sessions are asked to go, so that a tool that heeds its signal does not hold one up.
@@ -916,6 +966,8 @@ async function start(): Promise<void> {
         })
         savedExports.open(project.id)
         checker.open(project.id)
+        // The lines were dropped as the close began, and the project is still open.
+        cardAsks.ask()
         throw e
       }
       // A container mounts the project it was started for: its engine goes with it, but one a long build of it that goes
@@ -965,6 +1017,8 @@ async function start(): Promise<void> {
   building.onRecord((projectId, { item, status }) => {
     if (status === 'ok') pictures.after(projectId, item)
   })
+  // A new project is a new baseline for the toolkits that are on, and for the builds that run.
+  holder.onChange((project) => cardAsks.opened(project))
   holder.onChange((project) => marks.keepOnly(project?.id ?? null))
   holder.onChange((project) => brief.keepOnly(project?.id ?? null))
   holder.onChange((project) => folders.keepOnly(project?.id ?? null))
@@ -984,6 +1038,7 @@ async function start(): Promise<void> {
       if (holder.project()?.id !== project.id) return
       // What a run before this one left uncarried, as when the app quit or a toolkit did not load.
       carryAll()
+      cardAsks.ask()
       checker.soon(project)
     })
   })

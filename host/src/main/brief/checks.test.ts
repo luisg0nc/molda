@@ -232,6 +232,16 @@ describe("a link's check", () => {
   })
 })
 
+describe('a link with an item whose kind draws nothing', () => {
+  test('is not checked, in words that say it has no place, whatever molda.json holds for it', async () => {
+    kinds.get('other')!.set('note', { kind: 'note', name: 'Note', drawsNothing: true })
+    const one = link()
+    await runAll()
+    expect(words(one)).toBe('Not checked: b draws nothing, so it has no place in the Assembly')
+    expect(asked).toEqual([])
+  })
+})
+
 describe('Review Focus 3: with the toolkit of one side unable to answer, a check is unchecked, never failing, and keeps its last verdict', () => {
   /** A check that has passed, then run again after `then`. */
   async function after(then: () => void | Promise<void>): Promise<{ one: Entry; passed: Verdict }> {

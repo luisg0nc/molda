@@ -78,7 +78,7 @@ export function ItemCard({ projectId, item, at, picture, build, count, questions
       }}
     >
       <div className="map-item-body">
-        <ItemPicture projectId={projectId} item={item.id} version={picture} owner={item.owner ?? { name: item.toolkit }} />
+        <ItemPicture projectId={projectId} item={item.id} version={picture} card={build?.card} owner={item.owner ?? { name: item.toolkit }} />
         <div className="map-item-head">
           <h3 className="map-item-name">
             <button type="button" className="item-open" title={item.id} onClick={onOpen}>
@@ -106,6 +106,11 @@ export function ItemCard({ projectId, item, at, picture, build, count, questions
               {count}
             </button>
           </p>
+          {item.cardLine !== undefined && (
+            <p className="map-fact map-card-line">
+              <Chip>{item.cardLine}</Chip>
+            </p>
+          )}
           {build && <BuildList projectId={projectId} toolkit={item.owner?.name ?? item.toolkit} state={build} load={loadBuilds} onCompare={onCompare} />}
         </div>
         <div className="map-item-stands">
