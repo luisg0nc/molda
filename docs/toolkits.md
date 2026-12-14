@@ -1109,8 +1109,8 @@ mounts that project, a shared engine of your toolkit too, ends at its close and 
 Where such a build's toolkit, or a toolkit it uses through `host.use`, runs its engines in a container, opening another
 project while it goes on would hand that project's work to engines mounted with the first, so MOLDA asks first, in the
 quit's words with "Open" and "Keep building": "solve is still building (solving, 50%). Open and lose it?". A yes ends
-those builds with no record, and the open goes on; "Keep building" opens nothing. Closing to the Projects room asks
-nothing, and the build goes on. Engines that run on this computer are not asked about.
+those builds with no record, and the open goes on; "Keep building" opens nothing, and so does a window that cannot ask
+or answer (unlike a quit, which then goes on). Closing to the Projects room asks nothing, and the build goes on. Engines that run on this computer are not asked about.
 
 While a long build runs, of the open project or of one that was closed, quitting MOLDA asks the person first, in the
 window, naming each such item with its progress line: "solve is still building (solving, 50%). Quit and lose it?",

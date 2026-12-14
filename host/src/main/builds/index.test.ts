@@ -4079,6 +4079,34 @@ describe('a long build that runs when its project is left', () => {
     expect(builds.awayView(project.id)!.frame('todo')).toEqual(at(2))
   })
 
+  test('a change of the items heard while the project closes, before the leave, loses nothing: the build goes on with its real frames', async () => {
+    const at: Frame = { position: [7, 8, 9], rotation: [0, 0, 0] }
+    let open = true
+    builds = makeBuilds({
+      isOpen: () => open,
+      frameOf: () => {
+        if (!open) throw new Error('no project is open')
+        return at
+      },
+      kindOf: () => kind
+    })
+    const call = await running()
+    // The close has begun: the project is no longer the open one, and its items are listed no more, as `Items` does.
+    open = false
+    const was = listed
+    listed = []
+    for (const fn of itemListeners) fn()
+    await flush()
+    expect(call.signal.aborted).toBe(false)
+    await builds.leave()
+    listed = was
+    expect(builds.awayBuilds()).toEqual([expect.objectContaining({ item: 'todo', number: 2 })])
+    expect(builds.awayView(project.id)!.items.map((item) => item.id)).toEqual(['todo'])
+    expect(builds.awayView(project.id)!.frame('todo')).toEqual(at)
+    await call.end()
+    expect(await onDisk()).toEqual([1, 2])
+  })
+
   test("its run carries its project's mark, which what it calls reads", async () => {
     await running()
     expect(marks.at(-1)).toEqual({ project: { id: project.id, dir: project.dir } })

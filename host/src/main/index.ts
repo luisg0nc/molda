@@ -15,6 +15,7 @@ import { answerElsewhere, BriefStore } from './brief/store'
 import { Builds } from './builds'
 import { awayEndedWords } from '../shared/builds'
 import { type LeaveQuestion, leaveQuestion, lostBuilds } from './builds/lost'
+import { mayOpenOver } from './builds/openAsk'
 import { followGoodBuilds } from './builds/followed'
 import { SessionBuilds } from './builds/hold'
 import { sharedRead } from './builds/sources'
@@ -68,7 +69,7 @@ import { ProjectBook } from './projectFile'
 import { drawnBox } from './refCentre'
 import { unplacedLine } from '../shared/place'
 import { registerSchemes, serveProtocols } from './protocols'
-import { askBeforeQuit, leaveAnswer, leaveOnce, QUIT_LIMIT_MS, quitGate } from './quit'
+import { askBeforeQuit, leaveAnswer, leaveOnce, openAnswer, QUIT_LIMIT_MS, quitGate } from './quit'
 import { SceneDesk } from './sceneContent'
 import { pinOnRef } from './pinRef'
 import { selectionLine, selectionOver, selectionSaid } from './selection'
@@ -95,7 +96,7 @@ import { UiCalls } from './uiCalls'
 import { resolveShow } from './show'
 import { heedSandbox, programPath } from './sandbox'
 import { sceneViews } from './sceneViews'
-import { type AskWindow, ViewDesk, watchRenderer, windowAsker } from './window'
+import { type AskWindow, NotHeard, ViewDesk, watchRenderer, windowAsker } from './window'
 
 // Environment switches:
 //   MOLDA_TEST=1             the window is created hidden and never shown, the profile is a temporary folder, any
@@ -242,17 +243,18 @@ const LEAVE_HEARD_MS = 3000
 const leaving = { answer: true as boolean | 'window', asked: [] as LeaveQuestion[] }
 
 /**
- * The person's yes before a long build is lost (`builds/lost.ts`). A window that cannot take the question (none, a page
- * that is gone or does not respond, or no word in `LEAVE_HEARD_MS` that it has it) stands in nobody's way (`leaveAnswer`).
+ * The person's yes before a long build is lost (`builds/lost.ts`). Before a quit, a window that cannot take the question
+ * (none, a page that is gone or does not respond, or no word in `LEAVE_HEARD_MS` that it has it) stands in nobody's way
+ * (`leaveAnswer`); before an open of another project, it is a no (`openAnswer`).
  */
-async function askLeave(question: LeaveQuestion): Promise<boolean> {
+async function askLeave(question: LeaveQuestion, answerOf: (asking: Promise<boolean>) => Promise<boolean> = leaveAnswer): Promise<boolean> {
   if (isTest) {
     leaving.asked.push(question)
     if (leaving.answer !== 'window') return leaving.answer
   }
-  if (!askWindow) return true
+  if (!askWindow) return answerOf(Promise.reject(new NotHeard('there is no window')))
   const asking = askWindow<{ yes?: unknown }>('leave', { ...question, timeoutMs: LEAVE_ASK_MS }, LEAVE_ASK_MS + 5_000, { heardMs: LEAVE_HEARD_MS })
-  return leaveAnswer(asking.then(({ yes }) => yes === true))
+  return answerOf(asking.then(({ yes }) => yes === true))
 }
 
 /**
@@ -641,7 +643,9 @@ async function start(): Promise<void> {
     namedBy: (projectId, path) => running.namedBy(projectId, path),
     // What a build that goes on in a project that was left is held to: its kind as the loaded toolkit registered it.
     kindOf: (toolkit, kind) => (loader.loaded().some((one) => one.manifest.id === toolkit) ? kindsOf(toolkit, parts).get(kind) : undefined),
-    frameOf: (project, itemId) => items.frame(project, itemId)
+    frameOf: (project, itemId) => items.frame(project, itemId),
+    // From the start of a close, its items can no longer be listed (`Opened.leaving`, then no `current`).
+    isOpen: (project) => opened?.project()?.id === project.id && opened.leaving()?.id !== project.id
   }))
   // A long build that went on after its project was left has ended: the person is told. The person's Cancel tells nothing.
   building.onAwayEnded((build) => notices.notify(`away:${build.projectId}:${build.item}:${build.number}`, awayEndedWords(build)))
@@ -876,26 +880,17 @@ async function start(): Promise<void> {
     // A long build that would go on while another project is open, and reaches an engine in a container: such an engine
     // may be one a toolkit shares, which would be started for that build's project and handed the other's. The person
     // is asked, in the quit's words, and a yes ends those builds with no record. A close to the Projects room asks nothing.
-    mayOpen: async (project) => {
+    mayOpen: (project) => {
       const manifests = new Map(loader.loaded().map((one) => [one.manifest.id, one.manifest]))
-      const ending = building
-        .goingOnWith(project.id)
-        .filter((one) => reachesContainer(one.toolkit, (id) => manifests.get(id)?.dependsOn ?? [], (id) => engineChoice(id) !== null))
-      const question = leaveQuestion(ending, 'open')
-      if (!question) return true
-      const yes = await askLeave(question).catch((e: unknown) => (console.error(e), false))
-      if (!yes) return false
-      for (const one of ending) {
-        try {
-          building.cancel(one.projectId, one.item)
-        } catch (e) {
-          // It has ended meanwhile.
-          console.error(e)
-        }
-      }
-      return true
+      return mayOpenOver(project.id, {
+        goingOnWith: (id) => building.goingOnWith(id),
+        reaches: (toolkit) => reachesContainer(toolkit, (id) => manifests.get(id)?.dependsOn ?? [], (id) => engineChoice(id) !== null),
+        // A window that cannot ask or answer is a no (`openAnswer`), not the quit's yes.
+        ask: (question) => askLeave(question, openAnswer),
+        cancel: (projectId, item) => void building.cancel(projectId, item)
+      })
     },
-    // The builds after the sessions, and waited for: their records are written before the project can be opened again,
+    // The builds before the sessions, and waited for: their records are written before the project can be opened again,
     // but for its long builds, which go on (`Builds.leave`) and are written by the same writer. While it is still the
     // open one: the window can still draw it.
     beforeLeave: (project) => pictures.leaving(project.id),
@@ -908,11 +903,17 @@ async function start(): Promise<void> {
       calls.cancelProject(project.id)
       // Before the builds are waited for: one that ends meanwhile asks for checks, which are refused from here.
       checker.close(project.id)
+      // The builds first, before the sessions are waited for: what goes on is taken as it was followed, with nothing the
+      // sessions' end could change of the items in between.
       try {
-        await running.stopAll()
         await building.leave()
+        await running.stopAll()
       } catch (e) {
-        // The project stays open (`opened.ts`), and is checked again.
+        // The project stays open (`opened.ts`), and is checked again. Its builds come back (`Builds.start`, which takes
+        // back what went on) once `opened` has made it the open one again, which it does as this throws.
+        setImmediate(() => {
+          if (holder.project()?.id === project.id) void building.start(project).catch((e: unknown) => console.error(e))
+        })
         savedExports.open(project.id)
         checker.open(project.id)
         throw e

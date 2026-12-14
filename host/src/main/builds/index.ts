@@ -58,6 +58,11 @@ export interface BuildsDeps {
   kindOf?(toolkit: string, kind: string): KindDef | undefined
   /** Where an item of the open project stands (`Items.frame`), as it is kept for a build that goes on once it is left. */
   frameOf?(project: ProjectInfo, itemId: string): Frame | null
+  /**
+   * Whether the project is still the open one, and not being left. From the moment a close begins until `leave`, the
+   * items can no longer be listed: a change heard then changes nothing of what was followed. Taken as yes where absent.
+   */
+  isOpen?(project: ProjectInfo): boolean
 }
 
 type WithKind = ReturnType<Items['withKinds']>[number]
@@ -604,6 +609,9 @@ export class Builds {
   private async follow(): Promise<void> {
     const running = this.running
     if (!running) return
+    // A close has begun: its items would be listed as none, which would drop every queue, the long build's too, and the
+    // items and frames it is to be answered with. What was followed last stands until the leave.
+    if (this.deps.isOpen && !this.deps.isOpen(running.project)) return
     // First: a folder whose item goes is held back before any build could start in it again.
     this.seeWhoWent(running)
     const wanted = this.builders(running.project)
