@@ -580,6 +580,146 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* ---- The project's panel, under its name in the bar (ui/ProjectPanel.tsx) ---- */
+
+/* Its sections reach its edges, and its body scrolls where the window is short, under the stem that does not. */
+.project-panel {
+  padding: 0;
+}
+
+.project-panel > .popover-stem {
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+}
+
+.popover.project-panel[data-side='below'] > .popover-stem {
+  top: -8px;
+}
+
+.project-panel-body {
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  border-radius: inherit;
+}
+
+.project-panel-section {
+  display: grid;
+  gap: 8px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+}
+
+.project-panel-section:first-child {
+  border-top: 0;
+}
+
+.project-panel h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--font-name);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.project-panel h2 small {
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.project-panel-name,
+.project-panel-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.project-panel-name .molda-field {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  font-size: 15px;
+}
+
+.project-panel-note {
+  flex: 1;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.project-panel-problem {
+  color: var(--fail);
+  overflow-wrap: anywhere;
+}
+
+.project-panel-path {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.project-panel-percent {
+  font-family: var(--font-name);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.project-panel-row .molda-button {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+/* The toolkits' list (rooms.css), with the panel's width: the light's words beside it, and no scroll of its own. */
+.project-panel .project-toolkits {
+  gap: 8px;
+  max-height: none;
+  overflow: visible;
+  font-size: 13px;
+}
+
+.project-panel .project-toolkit {
+  grid-template-columns: 1fr auto auto;
+  column-gap: 2px;
+}
+
+.project-panel .project-toolkit .toolkit-logo {
+  width: 18px;
+  height: 18px;
+}
+
+.project-toolkit-said {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.project-toolkit-said[data-light='warn'] {
+  color: var(--warn);
+}
+
+.project-toolkit-said[data-light='fail'] {
+  color: var(--fail);
+}
+
+.project-panel .project-toolkits-room {
+  justify-self: start;
+  align-self: flex-start;
+  padding-top: 0;
+  border-top: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+
 .confirm {
   display: grid;
   gap: 10px;
