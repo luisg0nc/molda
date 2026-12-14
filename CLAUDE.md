@@ -1361,9 +1361,11 @@ board is in `ui/map/`, and items and links are made on it.
   the key). Remove from list is `projects:forget`, which asks nothing and touches no file. A card whose folder is gone
   has Forget alone. "Show in folder" and the Trash go through the test hook under test (`revealed`, `trashed`).
 - A project starts one way, `createWith` (`main/project.ts`), behind "What are you making?". The words are the brief's
-  first entry and the chat's first prompt, so that entry is marked told as it is sent (`BriefStore.asPrompt`). The toolkits that come with MOLDA and are ready start on
-  (`shared/newProject.ts`); `DEVELOPMENT_TOOLKITS` there names those that start off whatever their readiness. "Open a
-  folder" is the second way. Under test, `MOLDA_TEST_PARENT` answers the dialog for where the folder goes.
+  first entry and the chat's first prompt, so that entry is marked told as it is sent (`BriefStore.asPrompt`). The
+  toolkits that come with MOLDA and are ready start on (`shared/newProject.ts`); `DEVELOPMENT_TOOLKITS` there names
+  those that start off whatever their readiness, and a toolkit whose manifest says `startsOff: true` (SDK 1.4) starts
+  off too. "Open a folder" is the second way. Under test, `MOLDA_TEST_PARENT` answers the dialog for where the folder
+  goes.
 - `main/pictures.ts` keeps `<project>/.molda/pictures/` (ignored in git): `<item>.png` at 320x200 and `project.png`, the
   Assembly, at 480x300. The window takes them as it takes a `look`'s, with no selection and no marks (`bare`): after a
   good build, at most once a minute for a project, and the Assembly again as the project is left (`beforeLeave` of

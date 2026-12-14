@@ -131,6 +131,16 @@ test('states are by name, and a copy of what the loader holds', async () => {
   expect(loader.states()[0]).toMatchObject({ tools: [], readiness: { checks: [] } })
 })
 
+test('a state says startsOff where its manifest does, and nothing otherwise', async () => {
+  await write('quiet', { manifest: { startsOff: true } })
+  await write('usual', { manifest: { startsOff: false } })
+  await write('plain')
+  await loadAll()
+  expect(state('quiet').startsOff).toBe(true)
+  expect(state('usual')).not.toHaveProperty('startsOff')
+  expect(state('plain')).not.toHaveProperty('startsOff')
+})
+
 test('a toolkit with no main is loaded with no code', async () => {
   await write('words', { manifest: { main: undefined, skill: 'skill' }, main: null })
   await loadAll()

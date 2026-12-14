@@ -215,7 +215,8 @@ key that a later 1.y adds and still load on an older one.
   build may answer a picture for it, `card` ([The Map card](#the-map-card)). `BuildRecord` gains `card`, and
   `BuildState` gains `failed`, the newest build when it failed. `--font-name` joins [the tokens](#the-look). In a
   container, `environment()` answers `asked: false` when Docker or Podman gave no answer about the image, and
-  `containerChecks` then says so and offers no pull ([In a container](#in-a-container)).
+  `containerChecks` then says so and offers no pull ([In a container](#in-a-container)). A manifest may say
+  `startsOff`, so that a new project starts with the toolkit switched off ([The manifest](#the-manifest)).
 
 ### Using something newer
 
@@ -254,6 +255,7 @@ be detected by its presence. The exception is a field you pass in, which an olde
 | `description` | yes | 1 to 140 characters on one line. The agent reads it in its system prompt, where it may be cut short if many toolkits are loaded. |
 | `items` | yes, may be `[]` | The kinds of item the toolkit owns, each `{ "kind", "name" }`. A `kind` is small letters, digits or hyphens, a letter first, and appears once. A `name` is 1 to 40 characters on one line. |
 | `dependsOn` | yes, may be `[]` | The ids of the toolkits it needs, each once and never its own. They are loaded first. If one does not load, this toolkit is blocked. It may call [`host.use`](#hostprovide-and-hostuse) for these and no others. |
+| `startsOff` | no | Since 1.4: `true` if a new project is to start with the toolkit switched off, so that the person switches it on where they want it. It matters for a toolkit that comes with MOLDA, which otherwise starts on when it is ready; one the person added starts off anyway. A MOLDA before 1.4 leaves the key out with a warning. |
 | `main` | no | The main module: the relative path of a file inside the toolkit, written with `/`. |
 | `ui` | no | The UI module, which runs in the app's window: a path like `main`. It exports `activate(host)`, which has 10 seconds, with the import, to register the views. Its types are in `@molda/sdk/ui`. |
 | `views` | no | The views the UI module draws of an item, each `{ "id", "kind", "name" }`. An `id` is written as a `kind` is, and is not `scene`, which is MOLDA's own view. The `kind` is one that `items` lists, and each `id` appears once for a kind. A `name` is 1 to 40 characters on one line. |

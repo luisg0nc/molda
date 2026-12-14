@@ -57,6 +57,8 @@ export interface ToolkitState {
   dir: string
   /** It comes with the app. */
   builtIn: boolean
+  /** Its manifest says that a new project starts with it switched off. */
+  startsOff?: boolean
   /** `blocked`: something it depends on is missing or did not load. */
   status: 'loaded' | 'failed' | 'blocked'
   /** Why it is not loaded; one line for each thing that is wrong. */
