@@ -1643,8 +1643,8 @@ module, so the id has to work as one: `from shelf.m3_insert.part import Params a
 ### `host.library`
 
 A library is your toolkit's own catalogue, such as the stock items that come with it. The person
-searches it in the Shelf room, and in the shelf that opens over a project, where each entry has "Use in…" with your
-toolkit's items. Each library is a place of its own there. The
+searches it in the Shelf room, and in the shelf that opens over a project, where a chosen entry has "Use in" for
+each of your toolkit's items. Each library is a place of its own there. The
 agent searches it with the read-only `library` tool, which a toolkit's sub-agent may be given too.
 
 A library is what your toolkit brings, never what the person made. What the person made and kept belongs to the
