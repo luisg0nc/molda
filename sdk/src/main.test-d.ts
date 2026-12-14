@@ -245,7 +245,7 @@ test("a Python module may be asked for with no sync, and the toolkit's environme
   expectTypeOf<MainHost['engine']['python']>().parameters.toEqualTypeOf<[spec: { project: string; module: string; args?: string[]; sync?: boolean; reads?: string[]; writes?: string[] }]>()
   expectTypeOf<MainHost['engine']['python']>().returns.toEqualTypeOf<{ command: string[]; env: Record<string, string>; reads?: string[]; writes?: string[] }>()
   expectTypeOf<MainHost['engine']['environment']>().toEqualTypeOf<
-    () => Promise<{ made: boolean; current: boolean; dir: string; problem?: string; image?: { ref: string; megabytes?: number; bytes?: number } }>
+    () => Promise<{ made: boolean; current: boolean; dir: string; asked?: false; problem?: string; image?: { ref: string; megabytes?: number; bytes?: number } }>
   >()
 })
 

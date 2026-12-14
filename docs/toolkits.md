@@ -213,7 +213,9 @@ key that a later 1.y adds and still load on an older one.
   place in the Assembly, and a stage leaves them out ([A kind that draws nothing](#a-kind-that-draws-nothing)). A kind may give
   its item's card on the Map a line, `cardLine`, which MOLDA asks for and `host.items.cardChanged` asks again, and a
   build may answer a picture for it, `card` ([The Map card](#the-map-card)). `BuildRecord` gains `card`, and
-  `BuildState` gains `failed`, the newest build when it failed. `--font-name` joins [the tokens](#the-look).
+  `BuildState` gains `failed`, the newest build when it failed. `--font-name` joins [the tokens](#the-look). In a
+  container, `environment()` answers `asked: false` when Docker or Podman gave no answer about the image, and
+  `containerChecks` then says so and offers no pull ([In a container](#in-a-container)).
 
 ### Using something newer
 
@@ -2466,6 +2468,10 @@ In a container:
   one up to three folders below it, is current. `problem` says why not, in words for the person, and `image` gives its address, the manifest's `megabytes`
   and, once it is here, its size in `bytes`. Where Docker or Podman could not be asked, `made` and `current` are false
   and `problem` says so.
+- Since 1.4 it also answers `asked: false` when nothing is known of the image: no Docker or Podman was found, it did not
+  answer in time or refused, or what it answered can't be read. `made: false` doesn't mean the image is missing then, so
+  a check of your own says it could not ask, gives `problem`, and offers no action that gets the image. Otherwise the
+  field is left out, as it always is on an older MOLDA, so test `environment.asked === false`.
 - `sync` pulls the image by its digest, passing the runtime's lines to `say`, and rejects if the image that came was
   made from another `uv.lock`. Nothing else pulls an image, not a start and not a build.
 - `dispose()` closes the input and sends SIGTERM as natively, and the runtime passes it on to the engine. In place of
@@ -2525,7 +2531,10 @@ Natively it answers no check. In a container it answers `container`, which passe
 answers, and otherwise fails with a `how` that has the commands to install or start one. Given `imageAction`, it
 answers `image` too. That one is a [first-run step](#first-run-steps) while the image isn't here, and its button says
 "Get the image, about 1,200 MB" where the manifest gives `megabytes`. It fails when the image was made from another
-`uv.lock`. Checks that ask your engine what it finds don't change: the engine answers them from inside the image.
+`uv.lock`. Where `environment()` answers `asked: false` (1.4), `image` fails too, but says that MOLDA could not ask,
+gives the reason, waits for `container` while that one fails, and has no button. The person presses "Check again". The
+SDK is built into your toolkit, so it says this once you pack with SDK 1.4. Checks that ask your engine what it finds
+don't change: the engine answers them from inside the image.
 
 A build's line in its record says where its engines ran, `native` or `container:` and 12 hex of the image's digest.
 Its row in the window says "in a container" when it ran in another one than the newest good build did.

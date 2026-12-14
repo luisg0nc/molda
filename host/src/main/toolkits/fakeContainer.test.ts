@@ -74,6 +74,9 @@ function start(args: string[], more: Record<string, string> = {}): { child: Chil
   return { child, out: () => text }
 }
 
+/** Waits for a run's `up` and for its line in the book: the stand-in writes it after it has started the command. */
+const running = (out: () => string): Promise<void> => until(() => out().includes('up') && read().containers?.['molda-kit-0123abcd'] !== undefined)
+
 test('--version answers as Docker, or as Podman when told', async () => {
   expect((await call(['--version'])).stdout).toMatch(/^Docker version \d+\.\d+\.\d+/)
   expect((await call(['--version'], { MOLDA_FAKE_CONTAINER_AS: 'podman' })).stdout).toMatch(/^podman version \d+\.\d+\.\d+/)
@@ -105,7 +108,7 @@ test("pull says its lines and makes the registry's image present; one the regist
 test('run starts the command with its pipes, keeps the container in the book while it runs, and takes it out at its end', async () => {
   seed({ images: { [REF]: {} } })
   const { child, out } = start(runArgs())
-  await until(() => out().includes('up'))
+  await running(out)
   const container = read().containers!['molda-kit-0123abcd']!
   expect(container).toMatchObject({ labels: { [RUN]: 'r1' }, user: '1000:1000', network: 'none', mounts: [{ source: folder, target: folder, mode: 'ro' }] })
   expect(alive(container.pid)).toBe(true)
@@ -143,7 +146,7 @@ test('Podman takes --userns=keep-id in place of a user, and Docker refuses it', 
   const keepId = runArgs().filter((one, i, a) => one !== '--user' && a[i - 1] !== '--user')
   keepId.splice(1, 0, '--userns=keep-id')
   const podman = start(keepId, { MOLDA_FAKE_CONTAINER_AS: 'podman' })
-  await until(() => podman.out().includes('up'))
+  await running(podman.out)
   expect(read().containers!['molda-kit-0123abcd']).toMatchObject({ userns: 'keep-id', user: null })
   podman.child.stdin!.end()
   await new Promise((done) => podman.child.once('exit', done))
@@ -153,7 +156,7 @@ test('Podman takes --userns=keep-id in place of a user, and Docker refuses it', 
 test("a SIGKILL of the client leaves the container and its command, as a real runtime's does; kill by name ends both", async () => {
   seed({ images: { [REF]: {} } })
   const { child, out } = start(runArgs())
-  await until(() => out().includes('up'))
+  await running(out)
   const { pid } = read().containers!['molda-kit-0123abcd']!
   child.kill('SIGKILL')
   await new Promise((done) => child.once('exit', done))
@@ -168,7 +171,7 @@ test("a SIGKILL of the client leaves the container and its command, as a real ru
 test('a SIGTERM of the client is passed on: the command ends and the container goes', async () => {
   seed({ images: { [REF]: {} } })
   const { child, out } = start(runArgs())
-  await until(() => out().includes('up'))
+  await running(out)
   const { pid } = read().containers!['molda-kit-0123abcd']!
   child.kill('SIGTERM')
   await new Promise((done) => child.once('exit', done))
