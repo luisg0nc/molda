@@ -4,7 +4,7 @@ import { plainText } from '../../../test/plainText'
 import { EntryWords } from './words'
 
 const read = (html: string): string => plainText(html.replace(/<\/(p|span|button|div|li)>/g, ' ')).replace(/\s+/g, ' ').trim()
-const draw = (text: string): string => renderToStaticMarkup(<EntryWords text={text} id="m3" />)
+const draw = (text: string): string => renderToStaticMarkup(<EntryWords text={text} />)
 
 describe('the words of an entry', () => {
   test('are a lede alone, with no "Read all", where there is one paragraph', () => {

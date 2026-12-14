@@ -41,7 +41,7 @@ function BlockOf({ block }: { block: Block }) {
 }
 
 /** The words of an entry's line: the first paragraph, and the rest behind "Read all". The caller keys it by entry, so a new one starts folded. */
-export function EntryWords({ text }: { text: string; id: string }) {
+export function EntryWords({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   const restId = useId()
   const blocks = proseOf(text)

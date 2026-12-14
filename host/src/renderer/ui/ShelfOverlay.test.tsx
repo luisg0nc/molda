@@ -8,6 +8,7 @@ import { plainText } from '../../test/plainText'
 import { Confirm } from './Confirm'
 import { DrawerRows, PutItems, ShelfReplaceQuestion, useOrAsk } from './ShelfOverlay'
 import { ShelfEntryPane, ShelfList, type ShelfListProps } from './ShelfRoom'
+import { ShelfLeaf } from './shelf/Leaf'
 import { NO_FILTER } from './shelf/rules'
 
 const row = (over: Partial<ShelfRow> = {}): ShelfRow => ({
@@ -152,10 +153,31 @@ describe('the Shelf room', () => {
 
 describe('the pane of the chosen entry', () => {
   const props = (over: Partial<Parameters<typeof ShelfEntryPane>[0]> = {}) => ({ entry: row({ problems: ['It has no title.'] }), uses: null, toolkits: [], asking: false, onAsk: () => {}, onRemove: () => {}, ...over })
-  const html = (uses: ShelfUses | null = null): string => renderToStaticMarkup(<>{ShelfEntryPane(props({ uses }))}</>)
+  const html = (uses: ShelfUses | null = null): string => renderToStaticMarkup(<ShelfEntryPane {...props({ uses })} />)
+  /** What is said, with the row of actions left out. */
+  const said = (page: string): string => read(page.replace(/<div class="shelf-leaf-act">.*?<\/div>/, ''))
+  /** The leaf the pane draws, and what it was given to do. */
+  const leafOf = (tree: ReturnType<typeof ShelfEntryPane>) => find(tree, (one) => one.type === ShelfLeaf)
 
-  test('says what the entry is, its whole line and its problems', () => {
-    for (const said of ['M3 insert', 'm3_insert', 'v2', 'Snippet of Example', 'Four holes', 'It has no title.']) expect(read(html())).toContain(said)
+  test('is a leaf: the entry named, what it is, its whole line and its problems', () => {
+    const page = html()
+    expect(page).toContain('<section class="shelf-leaf" aria-label="M3 insert"')
+    expect(said(page)).toContain('M3 insert v2 m3_insert Snippet of Example Four holes It has no title.')
+  })
+
+  test('has no box for a picture where there is none, and its mark is dashed', () => {
+    const page = html()
+    expect(page).not.toContain('<img')
+    expect(page).not.toContain('shelf-leaf-picture')
+    expect(page).toMatch(/<span class="shelf-leaf-mark" data-none=""/)
+  })
+
+  test('has its one action in the row under the head, before the words', () => {
+    const page = html()
+    const act = /<div class="shelf-leaf-act">(.*?)<\/div>/.exec(page)![1]!
+    expect(buttons(act)).toEqual(['Remove from the shelf'])
+    expect(page.indexOf('shelf-leaf-act')).toBeLessThan(page.indexOf('shelf-leaf-body'))
+    expect(page.indexOf('shelf-leaf-top')).toBeLessThan(page.indexOf('shelf-leaf-act'))
   })
 
   test('lists where it is used, with the version held, and says which are behind the shelf', () => {
@@ -168,6 +190,8 @@ describe('the pane of the chosen entry', () => {
     const rows = [...used.matchAll(/<li class="shelf-use"[^>]*>(.*?)<\/li>/g)].map((m) => read(m[1]!))
     expect(rows).toEqual(['lamp box v1 newer on the shelf', 'desk tray v2'])
     expect(read(used)).toContain('Used in')
+    // After the words.
+    expect(used.indexOf('Used in')).toBeGreaterThan(used.indexOf('Four holes'))
   })
 
   test('says when no known project holds a copy, and nothing of use before it is read', () => {
@@ -177,7 +201,7 @@ describe('the pane of the chosen entry', () => {
   })
 
   test('says that nothing is chosen where nothing is', () => {
-    expect(read(renderToStaticMarkup(<>{ShelfEntryPane(props({ entry: null }))}</>))).toContain('Nothing chosen')
+    expect(read(renderToStaticMarkup(<ShelfEntryPane {...props({ entry: null })} />))).toContain('Nothing chosen')
   })
 
   test('removes an entry only after a yes, which says that copies stay', () => {
@@ -195,7 +219,7 @@ describe('the pane of the chosen entry', () => {
     const onRemove = vi.fn()
     const tree = ShelfEntryPane(props({ onAsk, onRemove }))
     expect(elements(tree).some((one) => one.type === Confirm)).toBe(false)
-    named(tree, 'Remove from the shelf').props.onClick()
+    named(leafOf(tree).props.actions, 'Remove from the shelf').props.onClick()
     expect(onAsk).toHaveBeenCalledWith('m3_insert')
     expect(onRemove).not.toHaveBeenCalled()
   })

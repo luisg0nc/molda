@@ -10,7 +10,8 @@ import { composerInsert } from '../../state/composerInsert'
 import { shownWords } from '../../state/home'
 import type { Searching } from '../../state/library'
 import { reason } from '../reason'
-import { type Face, LibraryPicture } from './pictures'
+import { LibraryLeaf } from './Leaf'
+import type { Face } from './pictures'
 
 /**
  * "Use in <item>": the host's sentence into the chat's box, through the code `chat.insert` goes through, and nothing
@@ -167,15 +168,8 @@ export function LibraryEntryWords({ entry, how }: { entry: LibraryRow; how: How 
 
 /** The room's pane for a library, where no project is open: an entry can be read and not used. */
 export function LibraryPane({ section, entry, face, how }: { section: LibrarySection; entry: LibraryRow | null; face: Face | undefined; how: How }) {
-  if (entry === null) return <p className="shelf-none">Nothing chosen.</p>
-  return (
-    <div className="shelf-detail" key={entry.id}>
-      <LibraryPicture section={section} entry={entry} face={face} large />
-      <h2 className="shelf-name">{entry.name}</h2>
-      <LibraryEntryWords entry={entry} how={how} />
-      <p className="shelf-none">Open a project to use it in one of its items.</p>
-    </div>
-  )
+  if (entry === null) return <p className="shelf-none shelf-pane-none">Nothing chosen.</p>
+  return <LibraryLeaf key={entry.id} section={section} entry={entry} face={face} how={how} actions={<p className="shelf-none">Open a project to use it in one of its items.</p>} />
 }
 
 /** What "Use in…" of a library's row opens: each item of the open project that the toolkit's library can be used in. */

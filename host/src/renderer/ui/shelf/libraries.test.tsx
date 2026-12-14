@@ -105,7 +105,8 @@ describe('how to use an entry', () => {
 
   test('stands in the room with the entry named, and says a project is needed to use it', () => {
     const pane = renderToStaticMarkup(<LibraryPane section={section()} entry={row('iso-4762')} face={undefined} how={{ ok: true, words: 'w', use: 'u' }} />)
-    expect(read(pane)).toContain('Entry iso-4762 iso-4762 Line of iso-4762 How to use it w Open a project to use it in one of its items.')
+    expect(pane).toContain('<section class="shelf-leaf" aria-label="Entry iso-4762"')
+    expect(read(pane)).toContain('Entry iso-4762 iso-4762 Screws of Alpha Open a project to use it in one of its items. Line of iso-4762 How to use it w')
     expect(buttons(pane)).toEqual([])
   })
 

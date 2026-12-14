@@ -181,7 +181,6 @@ export function DrawerRows({ entries, chosen, toolkits, uses, menu, busy = false
             <PutButton id={entry.id} name={entry.name} words="Put into…" open={menu === entry.id} onPress={() => onPut(entry.id)} />
             {open && (
               <div className="shelf-open">
-                <ShelfPicture entry={entry} face={face} large />
                 <ShelfEntryWords entry={entry} />
                 {used && <UsedIn uses={used} version={entry.version} />}
               </div>
@@ -226,7 +225,6 @@ function DrawerLibraryRow({ section, entry, face, chosen, menu, how, items, prob
       <PutButton id={entry.id} name={entry.name} words="Use in…" open={menu} onPress={onMenu} />
       {chosen && (
         <div className="shelf-open">
-          <LibraryPicture section={section} entry={entry} face={face} large />
           <LibraryEntryWords entry={entry} how={how} />
         </div>
       )}

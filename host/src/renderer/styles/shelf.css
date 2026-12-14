@@ -21,7 +21,7 @@
 
 .shelf-room {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr) clamp(280px, 30vw, 390px);
+  grid-template-columns: 224px minmax(0, 1fr) clamp(320px, 36vw, 500px);
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
@@ -126,9 +126,12 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px;
   border-left: 1px solid var(--line);
   background: var(--raised);
+}
+
+.shelf-pane-none {
+  padding: 18px;
 }
 
 .shelf-pane:focus-visible {
@@ -306,10 +309,9 @@
   color: var(--ink-2);
 }
 
-.shelf-thumb-large {
-  width: 100%;
-  height: 180px;
-  padding: 10px;
+.shelf-thumb[data-none] {
+  border: 1px dashed var(--line-2);
+  background: transparent;
 }
 
 /* A picture its toolkit made: drawn as given, on the sunk ground, never inline. */
@@ -320,11 +322,6 @@
   min-height: 0;
   object-fit: contain;
   border-radius: 6px;
-}
-
-.shelf-nopicture {
-  color: var(--muted);
-  font-size: 13px;
 }
 
 .shelf-nothing {
@@ -354,16 +351,91 @@
 
 /* ---- What is said of the chosen entry ---- */
 
-.shelf-detail {
+/* The leaf: the head stays where it is while the words scroll in the pane that holds it. */
+
+.shelf-leaf {
+  outline: none;
+}
+
+.shelf-leaf-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--raised);
+}
+
+.shelf-leaf-head {
   display: grid;
-  align-content: start;
-  gap: 10px;
-  justify-items: start;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 16px 18px 12px;
+}
+
+.shelf-leaf-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.shelf-leaf-mark[data-none] {
+  border: 1px dashed var(--line-2);
+}
+
+.shelf-leaf-who {
+  min-width: 0;
 }
 
 .shelf-name {
-  font-size: 21px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  font: 700 25px/1.05 var(--font-name);
   overflow-wrap: anywhere;
+}
+
+.shelf-leaf-who .shelf-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 5px;
+}
+
+.shelf-leaf-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.shelf-leaf-body {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 10px;
+  padding: 16px 18px;
+}
+
+.shelf-leaf-picture {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  justify-self: stretch;
+  height: 210px;
+  overflow: hidden;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--sunk);
 }
 
 .shelf-what,
@@ -440,7 +512,7 @@
 
 .shelf-uses h3,
 .shelf-how {
-  font-size: 15px;
+  font: 600 15px var(--font-name);
 }
 
 .shelf-uses ul {
@@ -542,10 +614,6 @@
   gap: 9px;
   justify-items: start;
   padding: 6px 2px 3px;
-}
-
-.shelf-open .shelf-thumb-large {
-  height: 150px;
 }
 
 .shelf-status {
