@@ -205,6 +205,11 @@ key that a later 1.y adds and still load on an older one.
   the person, by their press ([Changing a source for the person](#changing-a-source-for-the-person)). A `host.call`
   made in the person's press says so to the main module's handler, which is the only place `writeSource` is honoured.
   `cause.by` `person` also covers the build after such a change.
+- **1.4**: a kind may say what its items need, with `needs`, and `host.items.needs` answers it
+  ([What an item needs](#what-an-item-needs)). A kind may say it `drawsNothing`, so that its items have no 3D view and
+  no place in the Assembly ([A kind that draws nothing](#a-kind-that-draws-nothing)). A kind may give its item's card on
+  the Map a line, `cardLine`, which MOLDA asks for and `host.items.cardChanged` asks again, and a build may answer a
+  picture for it, `card` ([The Map card](#the-map-card)). `BuildRecord` gains `card`.
 
 ### Using something newer
 
@@ -357,8 +362,9 @@ host.items.registerKind({
 `create`, `describe` and `scene` are all optional. Each gets the `item` (`id`, `toolkit`, `kind` and its folder, `dir`)
 and may be async. A note is built, so the example has no `scene`. A kind whose items are built has `sources` and
 `build`, described under [Builds](#builds), and may have [`atOnce`](#how-many-run-at-once),
-[`lasting`](#what-build-answers) and [`diff`](#compare). Any kind may have [`forget`](#when-an-item-goes) and
-[`features`](#features-of-a-ref).
+[`lasting`](#what-build-answers) and [`diff`](#compare). Any kind may have [`forget`](#when-an-item-goes),
+[`features`](#features-of-a-ref), [`needs`](#what-an-item-needs) and [`cardLine`](#the-map-card), and may
+[draw nothing](#a-kind-that-draws-nothing).
 
 - `create(item, { project, input })` returns the first files of a new item, as paths inside its folder, written with
   `/`, each with its text or bytes. For `input`, see [Items made with input](#items-made-with-input). The folder (`item.dir`) is empty when MOLDA calls it, and MOLDA does the writing. A kind with
@@ -372,7 +378,8 @@ and may be async. A note is built, so the example has no `scene`. A kind whose i
   is switched off or whose item has lost its folder. You have 10 seconds. A prompt that names a selected ref waits 1
   second for the label, then gives the ref alone.
 - `scene(item, { project })` returns what the 3D views draw of the item, or `null` for nothing yet. You have 30
-  seconds. See [Scene content](#scene-content). A kind with `scene` or `build` gets a "3D" view on its item's page.
+  seconds. See [Scene content](#scene-content). A kind with `scene` or `build` gets a "3D" view on its item's page,
+  unless it [draws nothing](#a-kind-that-draws-nothing).
 
 The agent makes an item with `mcp__molda__item_new`. What happens then depends on the chat's mode:
 
@@ -728,6 +735,150 @@ again before you change it.` It names no build, since one that began before the 
 
 Both members are optional. On a MOLDA before 1.3 they aren't there: test for them
 ([Using something newer](#using-something-newer)) and don't offer the control.
+
+#### What an item needs
+
+Since 1.4, a kind may say what one of its items needs: things to buy, things to order made, things to make. MOLDA asks
+the kind and gives the answer, checked, to whoever asks, such as another toolkit's kind that gathers the needs of the
+items it reads. MOLDA draws no list of its own and keeps no total.
+
+The kind answers `needs(item, { project, build, signal })` with a list of lines. `build` is one good build of the item
+(`number` and its folder, `out`), and the lines come from that folder alone, so the same build always says the same.
+This is the example's tally, whose lines are the ones it added up in its own build:
+
+```ts
+needs: async (_item, { build, signal }) =>
+  (await linesOf(build.out, signal)).map((line): Need => ({
+    key: line.id,
+    group: line.group,
+    count: line.count,
+    name: line.name
+  }))
+```
+
+A line, `Need`, has these fields:
+
+| Field | What it is |
+|---|---|
+| `key` | What the line is, for your own use. 1 to 100 printable ASCII characters with no space, and each key once in an answer. |
+| `same` | Optional. A word for the thing itself, written as `key` is. See below. |
+| `ref` | Optional. A ref below the item that the line is about, such as `todo/title`. It has to be one your kind's [`lasting`](#what-build-answers) keeps, since a ref that does not last would name something else in the next build. |
+| `group` | `buy`, `order` or `make`. |
+| `count` | How many: a number above 0 and at most 1e9. |
+| `unit` | Optional. What `count` counts, one line of 1 to 20 characters. Leave it out for pieces. |
+| `name` | What it is, one line of 1 to 120 characters. |
+| `words` | Optional. More about it, at most 2000 characters. |
+| `supplier` | Optional. `{ name, id?, url? }`: where it comes from. `name` and `id` are one line of 1 to 120 characters each, and `url` an http or https address of at most 2000 characters. |
+
+**`same`.** A key is yours, so two toolkits' keys mean nothing to each other. `same` is a word for the thing itself that
+means the same in any item of any toolkit, formed `<namespace>:<id>`, such as `example:bolt`. Whoever gathers the needs of
+several items may add up the lines that share one. MOLDA reads no meaning into it: it doesn't compare, merge or list
+them. Choose a namespace that is yours, and an id that you would use in every item. Leave `same` out for a line that is
+only this item's, and the gatherer keeps it apart by its key and the item.
+
+**What MOLDA leaves out.** It never takes a line at its word. A line is left out whole, and counted, for an entry that is
+no object, a bad `key`, a `key` that came before in the answer, a `group` of another value, a `count` that breaks the
+rule, or a `name` that is empty once it is made one line. A line keeps the rest of itself where one of its optional
+fields is the fault: a bad `same` or `ref` is dropped from it, a `unit`, `name`, `words` and a supplier's `name` and
+`id` are cut (a supplier with no name is dropped whole), and a `url` that isn't http or https, or is too long, is dropped. MOLDA keeps at
+most 500 lines, in the order you gave them. The ones past that count as left out without being read.
+
+`host.items.needs(project, itemId, build?)` asks for them. It answers `{ build, needs, leftOut? }`: the number of the
+good build asked, the lines MOLDA kept, and how many it left out, absent when none. Without `build` it is the item's
+newest good build. It answers `null` for a kind with no `needs`, and rejects, in words that name the item, for:
+
+- a project that isn't open, an item that isn't there, and an item that isn't ready (its toolkit missing, failed or
+  switched off in the project, or its folder gone);
+- an item with no good build, and a `build` that isn't a good build whose folder is kept;
+- a kind that throws, takes more than 5 seconds (`signal` aborts then, when your toolkit is released and when the
+  project closes), or answers what is no list.
+
+MOLDA keeps an answer by project, item, build number and your toolkit's version, so it asks your kind once for each. Two
+asks at the same time share one call. A rejection is kept for no time: the next ask makes the call again. It keeps the
+newest 500 answers, and lets go of a toolkit's at its release and of a project's when it closes.
+
+`host.items.needs` is optional, so a MOLDA before 1.4 has none. Test for it
+([Using something newer](#using-something-newer)) and say so in the build's verdict, as the example's tally does:
+
+```ts
+const needs = host.items.needs
+if (!needs) return { ok: false, verdict: 'A tally needs a MOLDA whose SDK is 1.4 or later.' }
+```
+
+A gatherer that reads another item's needs reads them from the build that item had when it was handed
+(`ctx.reads[id].number`), and says `reads` for it, so that it is built again when the item changes
+([Items that read other items](#items-that-read-other-items)).
+
+#### A kind that draws nothing
+
+Some items have nothing to look at: a list, a tally, a sheet of numbers. Say so, and MOLDA stops looking for a drawing:
+
+```ts
+host.items.registerKind({ kind: 'tally', name: 'Tally', drawsNothing: true, /* … */ })
+```
+
+`drawsNothing` is `true` or absent. The manifest has to give the kind a view of its own in `views`, since the item's page
+has no 3D view to open: the example's `sum` view is a plain list. `registerKind` throws for any other value, for a kind
+with a `scene`, and for a kind with no view.
+
+An item of such a kind:
+
+- has no 3D view and no place in the Assembly. It is never listed as "Not placed yet", it has no frame, and nothing can
+  stand on it or stand with it: a `placedWith` that names one, or that such a kind answers, counts as none;
+- is refused by `item_place` and `host.items.place`: "<id> draws nothing, so it has no place in the Assembly.";
+- has no picture taken of it, and the Map's card draws its [card picture](#the-map-card) when its build answers one;
+- is built, checked, read and exported as any item is, and its page has the views and panels you give it.
+
+A build of such a kind that answers a `scene`, or alternates, fails, and its verdict says why. A good build with no
+scene is normal for it, and the window doesn't call it empty.
+
+#### The Map card
+
+An item's card on the Map shows its name, its kind, a picture and how it stands. Since 1.4 a kind may add a line to it
+and may choose the picture.
+
+**The line.** `cardLine(item, { project, signal })` answers one line, or `null`, for what the person should see of the
+item at a glance: a count, a state. MOLDA draws it as a chip on the card. It cuts whitespace down to one space, trims it
+and keeps 60 characters, the last being `…` where it cut. `null` and an empty line are no line.
+
+```ts
+cardLine: async (item, { project }) => {
+  const good = newestGood(host, project, item.id)
+  return good ? things((await linesOf(good.out)).length) : null
+}
+```
+
+**MOLDA asks; a toolkit never pushes a line.** It asks of an item:
+
+- when the project opens, for each item of a kind with `cardLine`, once its toolkit is ready and switched on;
+- when your toolkit is loaded, or switched on in the open project;
+- after each build of the item ends, whatever its status, a cancelled one too;
+- after `host.items.cardChanged(project, itemId)`.
+
+So a kind never says its line again at an open or after a build. It calls `cardChanged` when what the line shows
+changes outside a build, such as a person's tick that your toolkit keeps under its [storage](#hoststorage). It throws
+for a project that isn't open, an item that isn't there, an item of another toolkit and a kind with no `cardLine`. Like
+`needs`, it is missing on a MOLDA before 1.4.
+
+Asks of one item never overlap. A reason that comes while one is under way makes one more ask after it, and no more than
+one waits. You have 2 seconds, and `signal` aborts then, when your toolkit is released and when the project closes. A
+throw, a slow answer or one that is no string or `null` is no line: MOLDA logs it once for the kind and tells the person
+nothing. It keeps the line in memory, tells the window only when it changes, and lets it go when your toolkit is
+released or switched off, when the project closes, and when the item leaves `molda.json`.
+
+**The picture.** By default a card shows the picture MOLDA takes of the item's 3D view, or your toolkit's logo where
+there is none. A build may answer its own, `card`: the whole path of a `.png` or `.svg` file inside `out`.
+
+```ts
+return { ok: true, verdict, card: join(out, 'card.svg') }
+```
+
+The file is at most 1 MiB, its extension is in lower case, and its first bytes are the type the extension says. Anything
+else fails the build, with why in its verdict: a path outside `out`, a file that isn't plain, a link, a file that is too
+big, or bytes of another type. MOLDA keeps the path inside the build's folder in the record (`BuildRecord.card`), and the
+card draws the picture of the newest good build in place of the one it took. A picture that can't be loaded gives way to
+what the card would show with none. An `<img>` can't use the app's colours or fonts, so draw a card that holds its own
+and needs no other file or address.
 
 ### Scene content
 
@@ -1105,6 +1256,7 @@ A `BuildAnswer` has these fields:
 | `problems` | Optional. See [Problems](#problems). MOLDA keeps 100, and 2000 characters of each message. |
 | `scene` | Optional. The [scene content](#scene-content) of this build. Both files are inside `out`. |
 | `alternates` | Optional. At most 8 [alternates](#alternates), each a content with its files inside `out`. |
+| `card` | Optional. The path of a PNG or SVG inside `out`, at most 1 MiB, for the item's [card on the Map](#the-map-card). |
 | `output` | Optional. What the build printed. MOLDA keeps the last 8 KB, in memory, until the item's next build. |
 | `data` | Optional. What you want to know about this build later, as JSON of at most 64 KB. MOLDA keeps it in the record and doesn't read it. |
 
@@ -3163,6 +3315,8 @@ A name in capitals is the constant in MOLDA's source. A later 1.y may make a lim
 | `show`, or a toolkit's `host.scene.show`, for the window's answer | 10 s |
 | `look`, or a toolkit's `host.scene.look`, the whole of it | 15 s |
 | A kind's `features` (`FEATURES_TIMEOUT_MS`) | 10 s |
+| A kind's `needs` (`NEEDS_TIMEOUT_MS`) | 5 s |
+| A kind's `cardLine` (`CARD_LINE_TIMEOUT_MS`) | 2 s |
 | A toolkit's requirement check (`CHECK_TIMEOUT_MS`) | 20 s |
 | An export's `pieces`, and its `advice` (`EXPORT_ASK_TIMEOUT_MS`) | 10 s |
 | The `export` tool's wait, after which what it started runs on (`EXPORT_WAIT_MS`) | 120 s |
