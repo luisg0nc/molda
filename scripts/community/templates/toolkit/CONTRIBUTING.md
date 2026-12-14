@@ -14,8 +14,7 @@ For anything bigger than a small fix, open an issue first, so that we can agree 
 
 1. Make your branch from `dev` and open the pull request into `dev`. `main` holds the last release. Dependabot's
    version updates go into `dev` too. Its security updates go to the default branch.
-2. Set up and test as the [README](README.md) says under "Work on it". Run the engine's tests too if you changed the
-   engine.
+2. Set up and test as the [README](README.md) says under "Work on it".{{engineTests}}
 3. Add a test for what you change.
 4. If you change a dependency, commit the lock file with it. Leave `three` and `@types/three` as they are: MOLDA hands
    a toolkit its own copy of three.js, and that version is part of the SDK's contract.

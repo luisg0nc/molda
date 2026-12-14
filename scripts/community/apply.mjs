@@ -55,9 +55,15 @@ function ecosystem(name, directory, group, ignored = []) {
   return lines.join('\n')
 }
 
+/** A toolkit may have no engine: the folder's own `engine/pyproject.toml` says. */
+const hasEngine = (target) => existsSync(join(target, 'engine', 'pyproject.toml'))
+
+/** What CONTRIBUTING.md says of an engine's tests, after how to test: nothing where there is none. */
+const ENGINE_TESTS = " Run the engine's tests too if you changed the\n   engine."
+
 function ecosystems(target, profile) {
   const entries = [ecosystem('npm', '/', 'npm', IGNORED[profile])]
-  if (existsSync(join(target, 'engine', 'pyproject.toml'))) entries.push(ecosystem('uv', '/engine', 'uv'))
+  if (hasEngine(target)) entries.push(ecosystem('uv', '/engine', 'uv'))
   entries.push(ecosystem('github-actions', '/', 'actions'))
   return entries.join('\n')
 }
@@ -105,7 +111,12 @@ async function apply(target, profile, force) {
   const repos = JSON.parse(await readFile(new URL('repos.json', import.meta.url), 'utf8'))
   if (!Object.hasOwn(repos, name)) throw new Error(`repos.json has no "${name}"`)
   if ((name === 'molda') !== (profile === 'molda')) throw new Error(`${name} does not take the ${profile} profile`)
-  const values = { name, site: repos[name].website, ecosystems: ecosystems(target, profile) }
+  const values = {
+    name,
+    site: repos[name].website,
+    ecosystems: ecosystems(target, profile),
+    engineTests: hasEngine(target) ? ENGINE_TESTS : ''
+  }
 
   // Every file is looked at before the first is written.
   const writes = []

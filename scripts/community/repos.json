@@ -37,5 +37,13 @@
     "pages": "https://tunel.luisg.me",
     "languages": ["javascript-typescript", "python", "actions"],
     "checks": ["Unit, typecheck, pack", "Engine", "Dependency review"]
+  },
+  "guia": {
+    "description": "guia for MOLDA: a project's booklet of what to buy, order and make, and the steps to put it together",
+    "topics": ["molda-toolkit", "bill-of-materials", "assembly-instructions", "3d-printing", "typescript"],
+    "website": "https://molda.luisg.me/guia/",
+    "pages": "https://guia.luisg.me",
+    "languages": ["javascript-typescript", "actions"],
+    "checks": ["Unit, typecheck, pack", "Dependency review"]
   }
 }

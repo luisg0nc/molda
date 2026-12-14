@@ -7,6 +7,7 @@ import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const APPLY = fileURLToPath(new URL('apply.mjs', import.meta.url))
+const HELD = fileURLToPath(new URL('workflows.test.mjs', import.meta.url))
 const made = []
 after(() => Promise.all(made.map((dir) => rm(dir, { recursive: true, force: true }))))
 
@@ -76,10 +77,68 @@ test('tunel gets the common files and no workflow for the Mac', async () => {
   assert.match(await readFile(join(dir, 'CONTRIBUTING.md'), 'utf8'), /https:\/\/molda\.luisg\.me\/tunel\//)
 })
 
+// guia is TypeScript alone: no engine, so no workflow for the Mac, no uv for Dependabot and no engine's tests to ask for.
+test('a toolkit with no engine gets the common files, and is asked for no tests of an engine', async () => {
+  const dir = await repo('molda-toolkit-guia')
+  const run = apply(dir, 'toolkit')
+  assert.equal(run.status, 0, run.stderr)
+  assert.deepEqual(await tree(dir), [...WRITTEN, 'package.json'].sort())
+  assert.doesNotMatch(await readFile(join(dir, '.github/dependabot.yml'), 'utf8'), /package-ecosystem: uv/)
+  const contributing = await readFile(join(dir, 'CONTRIBUTING.md'), 'utf8')
+  assert.doesNotMatch(contributing, /engine/)
+  assert.match(contributing, /says under "Work on it"\.\n3\. Add a test/)
+  assert.match(contributing, /https:\/\/molda\.luisg\.me\/guia\//)
+})
+
+test('a toolkit with an engine is asked to run its tests after a change to it', async () => {
+  const dir = await repo('molda-toolkit-torno', { engine: true })
+  assert.equal(apply(dir, 'toolkit').status, 0)
+  assert.match(
+    await readFile(join(dir, 'CONTRIBUTING.md'), 'utf8'),
+    /says under "Work on it"\. Run the engine's tests too if you changed the\n {3}engine\.\n3\. Add a test/
+  )
+})
+
+/** The ci.yml of a toolkit with no engine, which no template writes: every toolkit's is its own. */
+const CI_WITH_NO_ENGINE = `name: CI
+on:
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    name: Unit, typecheck, pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: pnpm test
+`
+
+test('what apply writes for a toolkit with no engine, beside its ci.yml, is what a public repository must hold', async () => {
+  const dir = await repo('molda-toolkit-guia')
+  assert.equal(apply(dir, 'toolkit').status, 0)
+  await writeFile(join(dir, '.github/workflows/ci.yml'), CI_WITH_NO_ENGINE)
+  const env = { ...process.env }
+  // Set by the `node --test` around this one, it would make the inner run report to nobody.
+  delete env.NODE_TEST_CONTEXT
+  delete env.COMMUNITY_TARGET
+  const held = () => spawnSync(process.execPath, [HELD, dir], { encoding: 'utf8', env })
+  const whole = held()
+  assert.equal(whole.status, 0, whole.stdout + whole.stderr)
+  assert.match(whole.stdout, /✔ a toolkit with no engine has no image\.yml/)
+
+  await writeFile(join(dir, '.github/workflows/ci.yml'), `${CI_WITH_NO_ENGINE}      - run: uv run pytest -q\n`)
+  const tested = held()
+  assert.notEqual(tested.status, 0, tested.stdout)
+  assert.match(tested.stdout, /ci\.yml: there is no engine/)
+})
+
 // A page in site/ is published by the workflow every toolkit's site has, and only where there is one.
 test('a toolkit with a page in site/ gets the workflow that publishes it, and one without none', async () => {
-  for (const id of ['torno', 'pino', 'limite', 'tunel']) {
-    const dir = await repo(`molda-toolkit-${id}`, { engine: true })
+  for (const id of ['torno', 'pino', 'limite', 'tunel', 'guia']) {
+    const dir = await repo(`molda-toolkit-${id}`, { engine: id !== 'guia' })
     await mkdir(join(dir, 'site'))
     await writeFile(join(dir, 'site', 'index.html'), '<!DOCTYPE html>')
     const run = apply(dir, 'toolkit')
