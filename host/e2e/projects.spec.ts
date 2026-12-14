@@ -1,11 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { barName, closeToolkitList, needsWebGL, newSession, openFolder, readConfig, rooms as roomLinks, screen, sizeOf, status, toolkitList, tree, turn } from './helpers'
+import { barName, closeToolkitList, needsWebGL, newSession, openFolder, readConfig, rooms as roomLinks, screen, sizeOf, status, toolkitList, tree, turn, closeProject, projectPanel } from './helpers'
 import { launch, tempFolder, tempProject } from './launch'
 
 const rows = (page: Page) => page.locator('.project-row')
-const closeProject = (page: Page) => page.getByRole('button', { name: 'Close project', exact: true }).click()
 
 test('a folder is opened, closed and listed; once it is gone the list says so, until it is forgotten', async () => {
   const dir = tempProject('desk-lamp')
@@ -265,12 +264,12 @@ test("a project is renamed at its head and in the room: molda.json's name, which
   const { app, page } = await launch({ project: dir, agent: true })
   try {
     const renameAs = async (from: string, to: string, inRoom = false): Promise<void> => {
-      // In the room, Rename is a choice of the card's menu.
+      // In the room, Rename is a choice of the card's menu; at the head, the name's panel has it.
       if (inRoom) {
         await page.getByRole('button', { name: `Menu of ${from}`, exact: true }).click()
         await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
-      } else await page.getByRole('button', { name: `Rename ${from}`, exact: true }).click()
-      const card = page.getByRole('dialog', { name: `Rename ${from}` })
+      }
+      const card = inRoom ? page.getByRole('dialog', { name: `Rename ${from}` }) : await projectPanel(page)
       await card.getByRole('textbox', { name: 'Name of the project' }).fill(to)
       await card.getByRole('textbox', { name: 'Name of the project' }).press('Enter')
       await expect(card).toHaveCount(0)

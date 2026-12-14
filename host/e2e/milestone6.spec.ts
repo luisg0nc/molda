@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { barName, holds, newSession, openFolder, say, screen, status, toolkitList, turn } from './helpers'
+import { barName, holds, newSession, openFolder, say, screen, status, toolkitList, turn, closeProject } from './helpers'
 import { exampleToolkitAlone, launch, tempFolder, tempProject } from './launch'
 
 const ORIGIN = { position: [0, 0, 0], rotation: [0, 0, 0] }
@@ -29,7 +29,6 @@ const mapOf = (page: Page): Locator => page.getByRole('region', { name: 'Items' 
 const slipsOf = (page: Page): Locator => page.getByRole('region', { name: 'Waiting for you' })
 /** The chat's card of what Claude asks. */
 const askCard = (page: Page): Locator => screen(page).getByRole('region', { name: 'Request from Claude Code' })
-const closeProject = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close project', exact: true }).click()
 
 /** The lines the last prompt was told. */
 async function told(page: Page): Promise<string> {

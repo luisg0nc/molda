@@ -1,4 +1,5 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { SessionStatus, StartResult } from '../../shared/bridge'
 import type { ProjectInfo } from '../../shared/project'
 import { chatWidthShown } from '../../shared/chatWidth'
@@ -17,6 +18,8 @@ import { connectJobs } from '../state/jobs'
 import { connectMapZoom, mapZoomActions, useMapZoom } from '../state/mapZoom'
 import { markActions, useMarks } from '../state/marks'
 import { connectPictures, usePictures } from '../state/pictures'
+import { projectPanelActions, useProjectPanel } from '../state/projectPanel'
+import { projects } from '../state/projects'
 import { connectNav, navActions, useNav } from '../state/nav'
 import { actions, store, useStore } from '../state/store'
 import { AssemblyPage } from './AssemblyPage'
@@ -37,6 +40,8 @@ import { ListedToolkits } from './Rooms'
 import { MapPage } from './MapPage'
 import { MarksList } from './MarksList'
 import { Popover } from './Popover'
+import { ProjectPanel } from './ProjectPanel'
+import type { ProjectToolkitsProps } from './ProjectToolkits'
 import { ToolkitsButton } from './ToolkitsButton'
 import { QuestionCard } from './QuestionCard'
 import { reason } from './reason'
@@ -151,6 +156,19 @@ export function ProjectScreen({ project }: { project: ProjectInfo }) {
     if (session) window.molda.session.stop(session.sessionId).catch((e: unknown) => setProblem(reason(e)))
   }
 
+  /** What the list of toolkits is drawn from, at the head of the chat and in the project's panel. */
+  const toolkitList: ProjectToolkitsProps | null = toolkits.list && {
+    toolkits: toolkits.list,
+    busy: toolkits.busy || starting,
+    problem: toolkits.problem,
+    offerRestart: toolkits.restart && live,
+    onSet: (id, on) => void projectToolkitActions.set(id, on),
+    onRestart: () => void start(true),
+    onNewChat: () => void start(false),
+    onOpen: navActions.showToolkit,
+    onRoom: navActions.showToolkits
+  }
+
   return (
     <main className="project-screen" style={{ '--chat-width': `${chatWidth}px` } as CSSProperties}>
       <div className="project-page">
@@ -163,20 +181,7 @@ export function ProjectScreen({ project }: { project: ProjectInfo }) {
           <h1 className="session-title">
             <AgentMark replaced={agentReplaced} />
           </h1>
-          {toolkits.list && (
-            <ToolkitsButton
-              toolkits={toolkits.list}
-              busy={toolkits.busy || starting}
-              problem={toolkits.problem}
-              offerRestart={toolkits.restart && live}
-              onSet={(id, on) => void projectToolkitActions.set(id, on)}
-              onRestart={() => void start(true)}
-              onNewChat={() => void start(false)}
-              onOpen={navActions.showToolkit}
-              onRoom={navActions.showToolkits}
-              onShow={() => void projectToolkitActions.refresh()}
-            />
-          )}
+          {toolkitList && <ToolkitsButton {...toolkitList} onShow={() => void projectToolkitActions.refresh()} />}
           <span className="spacer" />
           {session && chat && chat.models.length > 0 && (
             <ModelButton sessionId={session.sessionId} model={chat.meta.model} models={chat.models} mode={chat.meta.permissionMode} effort={chat.meta.effort} live={live} />
@@ -206,7 +211,38 @@ export function ProjectScreen({ project }: { project: ProjectInfo }) {
         </div>
         <ShowOffer offer={offer} onShow={() => void navActions.accept().catch((e: unknown) => setProblem(reason(e)))} onNotNow={navActions.dismiss} />
       </section>
+      <Settings project={project} toolkits={toolkitList} />
     </main>
+  )
+}
+
+/** The project's panel, while it is open, in the place the bar keeps for it after the name. */
+function Settings({ project, toolkits }: { project: ProjectInfo; toolkits: ProjectToolkitsProps | null }) {
+  const { dir, name } = project
+  const { slot, button } = useProjectPanel((s) => s)
+  const busy = useStore((s) => s.busy)
+  const zoom = useMapZoom(dir)
+  const open = button !== null
+  // What it says of the toolkits is asked for anew as it opens.
+  useEffect(() => {
+    if (open) void projectToolkitActions.refresh()
+  }, [open])
+  if (!button || !slot) return null
+  return createPortal(
+    <ProjectPanel
+      anchor={button}
+      name={name}
+      dir={dir}
+      rename={(next) => projects.rename(dir, next)}
+      onReveal={() => void projects.reveal(dir)}
+      toolkits={toolkits}
+      zoom={zoom ?? 1}
+      onFullZoom={() => mapZoomActions.keep(dir, 1)}
+      busy={busy}
+      onCloseProject={() => void projects.close()}
+      onClose={projectPanelActions.close}
+    />,
+    slot
   )
 }
 

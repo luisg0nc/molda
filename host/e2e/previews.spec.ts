@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
-import { calls, goToRoom, needsWebGL, openFolder, type ToolResult } from './helpers'
+import { calls, goToRoom, needsWebGL, openFolder, type ToolResult, closeProject } from './helpers'
 import { exampleToolkitAlone, launch, tempFolder, tempProject } from './launch'
 
 const said = (result: ToolResult): string => result.content.map((one) => one.text ?? '').join('')
@@ -23,7 +23,7 @@ async function shelved(page: Page, app: Parameters<typeof calls>[0], dir: string
     const put = await tool('shelf_put', { item: 'a', folder: id, id, name: `Snippet ${id}` })
     expect(put.isError, said(put)).toBeFalsy()
   }
-  await page.getByRole('button', { name: 'Close project', exact: true }).click()
+  await closeProject(page)
   await goToRoom(page, 'Shelf')
 }
 

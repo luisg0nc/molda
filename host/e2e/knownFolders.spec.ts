@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
-import { newSession, openFolder, screen, tree, turn } from './helpers'
+import { newSession, openFolder, screen, tree, turn, closeProject } from './helpers'
 import { exampleToolkitAlone, launch, tempProject } from './launch'
 
 const OFFERS = resolve(__dirname, '../test/fixtures/toolkits/offers')
@@ -67,7 +67,7 @@ test('the offer says what it takes and leaves; "Open it empty" writes nothing, a
     expect(tree(dir)).toEqual(before)
 
     // Opened again, it has no molda.json still, and is offered again.
-    await page.getByRole('button', { name: 'Close project', exact: true }).click()
+    await closeProject(page)
     await openFolder(page, dir)
     await offer(page).getByRole('button', { name: 'Make them items', exact: true }).click()
     await expect(offer(page)).toHaveCount(0)
