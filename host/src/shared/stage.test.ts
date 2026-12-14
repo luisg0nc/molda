@@ -147,7 +147,7 @@ describe('what a stage draws', () => {
     expect(out.drawn[0]!.frame).not.toBe(a.frame)
   })
 
-  test('leaves out, in words, an item that is not placed, is gone, is not ready or draws nothing', () => {
+  test('leaves out, in words, an item that is not placed, is gone, is not ready or has no 3D view', () => {
     const items = [
       a,
       item('free', { frame: null }),
@@ -162,15 +162,15 @@ describe('what a stage draws', () => {
       { id: 'gone', problem: 'gone' },
       { id: 'broken', problem: 'it failed to start' },
       { id: 'off', problem: 'not ready' },
-      { id: 'flat', problem: 'draws nothing' }
+      { id: 'flat', problem: 'has no 3D view' }
     ])
   })
 
-  test('says the first thing that is wrong: gone, then not ready, then draws nothing, then not placed', () => {
+  test('says the first thing that is wrong: gone, then not ready, then no 3D view, then not placed', () => {
     const bad = item('x', { state: 'toolkit-off', views: [], frame: null })
     expect(stagedScene([bad], { items: ['x'] }).notDrawn).toEqual([{ id: 'x', problem: 'not ready' }])
     const flatAndFree = item('x', { views: [], frame: null })
-    expect(stagedScene([flatAndFree], { items: ['x'] }).notDrawn).toEqual([{ id: 'x', problem: 'draws nothing' }])
+    expect(stagedScene([flatAndFree], { items: ['x'] }).notDrawn).toEqual([{ id: 'x', problem: 'has no 3D view' }])
   })
 
   test('draws a reference that is named', () => {

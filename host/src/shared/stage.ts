@@ -130,7 +130,7 @@ export interface Staged {
 function notDrawnWhy(item: ItemState | undefined): string | null {
   if (!item) return 'gone'
   if (item.state !== 'ready') return item.problem ?? 'not ready'
-  if (!item.views.some((view) => view.id === 'scene')) return 'draws nothing'
+  if (!item.views.some((view) => view.id === 'scene')) return 'has no 3D view'
   if (!item.frame) return 'not placed'
   return null
 }
