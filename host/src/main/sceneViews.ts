@@ -6,6 +6,7 @@ import { controlsProblem } from '../shared/controls'
 import { LOOK_TIMEOUT_MS, tooSlow } from '../shared/look'
 import type { ProjectInfo } from '../shared/project'
 import { MAX_REF } from '../shared/ref'
+import { cameraProblem, sizeProblem, stageProblem } from '../shared/stage'
 import { said, within } from '../shared/within'
 import { type LookDeps, picture } from './mcp/hostTools'
 import { resolveShow, type ShowDeps } from './show'
@@ -46,14 +47,43 @@ export function sceneViews(deps: SceneViewsDeps): SceneViews {
     return structuredClone(Object.fromEntries(entries)) as Record<string, Partial<SceneControls>>
   }
 
+  /** What a spec says of the stage, the camera and the size, once each is held to the rules; a copy, since a toolkit may change its own. */
+  const stagingOf = async (project: ProjectInfo, spec: Spec, on: ReadonlySet<string> | undefined) => {
+    const { stage, camera, size } = spec
+    if (stage !== undefined) {
+      const items = await deps.items.list(project, on)
+      const problem = stageProblem(stage, items)
+      if (problem !== null) throw new Error(`The stage: ${problem}.`)
+    }
+    if (camera !== undefined) {
+      const problem = cameraProblem(camera)
+      if (problem !== null) throw new Error(`The camera: ${problem}.`)
+    }
+    if (size !== undefined) {
+      const problem = sizeProblem(size)
+      if (problem !== null) throw new Error(`The size: ${problem}.`)
+    }
+    return {
+      ...(stage === undefined ? {} : { stage: structuredClone(stage) }),
+      ...(camera === undefined ? {} : { camera: structuredClone(camera) }),
+      ...(size === undefined ? {} : { box: { width: size.width, height: size.height } })
+    }
+  }
+
   return {
     async look(project, spec) {
       const asked = read(spec)
+      if (spec.stage !== undefined) {
+        if (asked.view !== 'assembly') throw new Error('A stage is of the Assembly: give the view assembly.')
+        if (spec.controls !== undefined) throw new Error('Give a stage or controls, not both.')
+      }
       const deadline = Date.now() + LOOK_TIMEOUT_MS
       let name = asked.view
       const taken = async () => {
-        const controls = await controlsOf(project, spec.controls, deps.sessionToolkits?.(project.id))
-        return picture(deps, project, asked, deadline, (resolved) => (name = resolved), controls)
+        const on = deps.sessionToolkits?.(project.id)
+        const controls = await controlsOf(project, spec.controls, on)
+        const staging = await stagingOf(project, spec, on)
+        return picture(deps, project, { ...asked, ...staging }, deadline, (resolved) => (name = resolved), controls)
       }
       const done = await within(taken(), LOOK_TIMEOUT_MS)
       if (!done) throw new Error(tooSlow(name))

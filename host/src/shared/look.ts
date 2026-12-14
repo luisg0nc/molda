@@ -1,7 +1,7 @@
 // What `look` asks of the window and is answered: the size a picture is taken at, and the one rule for what is passed on
 // as a picture. The window holds a capture to it before it sends it, and main again, which takes no window at its word.
 
-import type { SceneControls, Vec3 } from '@molda/sdk'
+import type { SceneControls, Stage, Vec3 } from '@molda/sdk'
 import { APP_TITLE } from './app'
 import { ITEM_ID } from './ref'
 
@@ -41,6 +41,11 @@ export interface LookRequest {
    * id. An item it does not name has none, whatever the window has.
    */
   controls?: Record<string, Partial<SceneControls>>
+  /**
+   * Of the Assembly, a toolkit's (`host.scene.look`): the picture is of this stage alone, with its own `camera` and `size`
+   * and none of the person's switches, Explode, selection or marks. Main has held it to `stageProblem`. Never with `controls`.
+   */
+  stage?: Stage
   /** Of an item's 3D view, the agent's: the name of the alternate that is pictured; none for the main content. */
   alternate?: string
   /** Of a picture of a 3D view that the app takes for itself: drawn with no selection and no marks. */
