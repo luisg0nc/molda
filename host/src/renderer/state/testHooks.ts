@@ -1,6 +1,7 @@
 // Only under test (`?test=1`, which main sets under MOLDA_TEST=1): what the e2e specs read, and the ways to open a
 // folder and to add a toolkit that need no dialog.
 
+import type { Vec3 } from '@molda/sdk'
 import { APP } from '../../shared/app'
 import type { SceneStatus } from '../scene/content'
 import type { Scene } from '../scene/Scene'
@@ -11,8 +12,19 @@ import { toolkitActions } from './toolkits'
 import { underTest } from './underTest'
 
 /** What a scene draws, as the specs read it. */
-export type SceneReport = SceneStatus & { problem: string | null; layers: Record<string, number>; highlighted: string[]; pins: number; covered: string[]; faded: Record<string, number>; alternates: string[] }
-export type PicturedScene = SceneReport & { view: string }
+export type SceneReport = SceneStatus & {
+  problem: string | null
+  layers: Record<string, number>
+  highlighted: string[]
+  pins: number
+  covered: string[]
+  faded: Record<string, number>
+  alternates: string[]
+  /** Where each item drawn stands: the position of its frame. */
+  frames: Record<string, Vec3>
+}
+/** A picture of a stage says so, and the texts of the labels it painted. */
+export type PicturedScene = SceneReport & { view: string; staged?: true; labels?: string[] }
 
 /** The scene on show, with its canvas. */
 let onShow: { scene: Scene; canvas: HTMLCanvasElement } | null = null
@@ -40,9 +52,9 @@ export function registerScene(scene: Scene, canvas: HTMLCanvasElement, side?: 'f
 /** What the last picture of a 3D view drew, as it stood when it was read. */
 let pictured: PicturedScene | null = null
 
-/** A scene off the screen is about to be read as a picture. Kept only under test. */
-export function notePicture(view: string, scene: Scene): void {
-  if (underTest()) pictured = { view, ...whatItDraws(scene) }
+/** A scene off the screen is about to be read as a picture; of a stage, with the texts of its labels. Kept only under test. */
+export function notePicture(view: string, scene: Scene, labels?: string[]): void {
+  if (underTest()) pictured = { view, ...whatItDraws(scene), ...(labels ? { staged: true as const, labels } : {}) }
 }
 
 function whatItDraws(scene: Scene): SceneReport {
@@ -55,7 +67,8 @@ function whatItDraws(scene: Scene): SceneReport {
     pins: scene.pins().length,
     covered: scene.covered(),
     faded: scene.faded(),
-    alternates: scene.alternates().map(({ item, name }) => `${item} ${name}`)
+    alternates: scene.alternates().map(({ item, name }) => `${item} ${name}`),
+    frames: scene.framesDrawn()
   }
 }
 

@@ -565,6 +565,14 @@ describe('the scene', () => {
     expect(clicked(one, 'todo/title').ref).toBe('todo/title')
   })
 
+  test('says where each item it draws stands, and none that draws nothing', async () => {
+    const one = await scene(item('todo'), item('ideas', [60, 5, 0]), item('box', [9, 9, 9], { content: null, problem: 'the .glb is not a glTF binary' }))
+    expect(one.framesDrawn()).toEqual({ todo: [0, 0, 0], ideas: [60, 5, 0] })
+    one.setItems([item('todo', [1, 2, 3])])
+    await one.settled()
+    expect(one.framesDrawn()).toEqual({ todo: [1, 2, 3] })
+  })
+
   test('is said to be busy from a press to its release, and not after it is disposed', async () => {
     const one = await scene(item('todo'))
     const busy = vi.fn()

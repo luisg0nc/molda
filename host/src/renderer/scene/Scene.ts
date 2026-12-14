@@ -651,6 +651,11 @@ export class Scene {
     )
   }
 
+  /** Where each item that draws stands, by item id: the position of its frame. */
+  framesDrawn(): Record<string, Vec3> {
+    return Object.fromEntries(this.items.all().flatMap(({ item, root }) => (root ? [[item.id, [...item.frame.position] as Vec3]] : [])))
+  }
+
   /** Answers once each item draws or says why not: what a picture waits for. */
   settled(): Promise<void> {
     return this.items.settled()
