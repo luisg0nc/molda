@@ -1,6 +1,6 @@
-// The list of a project's toolkits, which the button at the head of the chat opens (`ToolkitsButton.tsx`): each a
-// switch, on or off for the open project, beside it a light that says how it stands, and under it what the chat that
-// runs holds of it where that is something else.
+// The list of a project's toolkits, which the button at the head of the chat opens (`ToolkitsButton.tsx`) and the
+// project's panel holds (`ProjectPanel.tsx`): each a switch, on or off for the open project, beside it a light that
+// says how it stands, and under it what the chat that runs holds of it where that is something else.
 
 import type { ProjectToolkit } from '../../shared/toolkits'
 import { Button } from './kit/Button'
@@ -42,13 +42,22 @@ export interface ProjectToolkitsProps {
   onOpen: (id: string) => void
   /** The link to the Toolkits room. */
   onRoom: () => void
+  /** Where there is the width for it: the light's words beside it, and how many are switched on at the head. */
+  said?: boolean
 }
 
-export function ProjectToolkits({ toolkits, busy, problem, offerRestart, onSet, onRestart, onNewChat, onOpen, onRoom }: ProjectToolkitsProps) {
+export function ProjectToolkits({ toolkits, busy, problem, offerRestart, onSet, onRestart, onNewChat, onOpen, onRoom, said = false }: ProjectToolkitsProps) {
   const differs = toolkits.some((t) => t.chat !== undefined)
+  const on = toolkits.filter((t) => t.on).length
   return (
     <section className="project-toolkits" aria-label="Toolkits">
-      <h2>Toolkits</h2>
+      {said ? (
+        <h2>
+          Toolkits <small>{`${on || 'none'} switched on`}</small>
+        </h2>
+      ) : (
+        <h2>Toolkits</h2>
+      )}
       <ul>
         {toolkits.map((t) => (
           <li key={t.id} className="project-toolkit" data-toolkit={t.id}>
@@ -58,6 +67,12 @@ export function ProjectToolkits({ toolkits, busy, problem, offerRestart, onSet, 
               <span>{t.name}</span>
             </label>
             <Light toolkit={t} onOpen={() => onOpen(t.id)} />
+            {said && (
+              // The light says it already, by its name.
+              <span className="project-toolkit-said" data-light={t.light} aria-hidden="true">
+                {lightWords(t)}
+              </span>
+            )}
             {t.chat && <p className="project-toolkit-chat">{IN_CHAT[t.chat]}</p>}
           </li>
         ))}

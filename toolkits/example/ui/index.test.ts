@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Mark, SceneControls, Selection } from '@molda/sdk'
+import type { Mark, SceneControls, Selection, Stage, StageCamera } from '@molda/sdk'
 import { THEME_TOKENS, type Layer, type LayerContext, type LayerPointer, type SceneToolDef, type SceneToolOffer, type SceneToolState, type UiHost, type ViewContext, type ViewDef } from '@molda/sdk/ui'
 import { describe, expect, test, vi } from 'vitest'
 import manifest from '../toolkit.json'
@@ -121,7 +121,35 @@ const ctx = {
   compare: null
 } as ViewContext
 
-function activated(call: UiHost['call']) {
+/** A staged view as the host hands one: what it was asked to draw, the camera it was set to, and whether it is gone. */
+function fakeStage() {
+  const drawn: Array<{ el: unknown; stage: Stage; options: unknown }> = []
+  const set: StageCamera[] = []
+  const hearing = new Set<(camera: StageCamera) => void>()
+  const state = { disposed: 0 }
+  const stage: NonNullable<UiHost['scene']['stage']> = (el, wanted, options) => {
+    drawn.push({ el, stage: wanted, options })
+    return {
+      set: () => {},
+      camera: {
+        get: () => ({ position: [1, 2, 3], target: [0, 0, 0] }),
+        set: (camera) => {
+          set.push(camera)
+          for (const fn of hearing) fn(camera)
+        },
+        on: (fn) => (hearing.add(fn), () => void hearing.delete(fn))
+      },
+      dispose: () => void (state.disposed += 1)
+    }
+  }
+  /** The person turns the view: the host tells each listener. */
+  const turn = (camera: StageCamera) => {
+    for (const fn of hearing) fn(camera)
+  }
+  return { stage, drawn, set, state, turn, listening: () => hearing.size }
+}
+
+function activated(call: UiHost['call'], more: { stage?: ReturnType<typeof fakeStage>; items?: string[] } = {}) {
   const views: Array<{ kind: string; id: string; view: ViewDef }> = []
   const set = vi.fn()
   const insert = vi.fn()
@@ -155,10 +183,12 @@ function activated(call: UiHost['call']) {
     selection: { set, get: () => selection, on: (fn: (s: Selection) => void) => (listening.add(fn), () => void listening.delete(fn)) },
     chat: { insert },
     views: { register: (kind: string, id: string, view: ViewDef) => void views.push({ kind, id, view }) },
+    items: { list: () => (more.items ?? ['todo', 'lamp']).map((id) => ({ id, toolkit: 'example', kind: 'note' })) },
     scene: {
       three,
       tools: tools.handed,
       alternates: shown.handed,
+      ...(more.stage ? { stage: more.stage.stage } : {}),
       layers: { register: (kind: string, layer: { attach: (typeof layers)[number]['attach'] }) => void layers.push({ kind, attach: layer.attach }) }
     }
   } as unknown as UiHost)
@@ -391,6 +421,68 @@ test('on the title laid apart the layer draws no ring, which would lie where the
 test('activate registers the views the manifest lists, and no other', () => {
   const { views } = activated(vi.fn())
   expect(views.map(({ kind, id }) => ({ kind, id }))).toEqual(manifest.views.map(({ kind, id }) => ({ kind, id })))
+})
+
+describe("the stage view, which draws the Assembly with this note lifted (SDK 1.4)", () => {
+  const stageView = (made: ReturnType<typeof activated>) => made.views[1]!.view
+  const mounted = (made: ReturnType<typeof activated>) => stageView(made).mount(made.el as unknown as HTMLElement, ctx)
+
+  test('it is the note\'s second view, named in the manifest', () => {
+    const made = activated(vi.fn())
+    expect(made.views.map(({ kind, id }) => [kind, id])).toEqual([['note', 'text'], ['note', 'stage']])
+    expect(manifest.views[1]).toEqual({ id: 'stage', kind: 'note', name: 'Stage' })
+  })
+
+  test('it draws the Assembly staged: every item of the project, this note lifted, emphasised, a node hidden and labelled', () => {
+    const fake = fakeStage()
+    const made = activated(vi.fn(), { stage: fake, items: ['todo', 'lamp'] })
+    mounted(made)
+    expect(fake.drawn).toHaveLength(1)
+    expect(fake.drawn[0]!.stage).toEqual({
+      items: ['todo', 'lamp'],
+      moves: { todo: [0, 0, 30] },
+      emphasis: ['todo'],
+      hidden: ['todo/hole'],
+      labels: [{ ref: 'todo', text: 'todo' }]
+    })
+    // It fills an element of its own inside the view's.
+    expect(made.el.all()).toContain(fake.drawn[0]!.el)
+  })
+
+  test('"From above" sets the camera above the note, and the output says where the camera is on each change', () => {
+    const fake = fakeStage()
+    const made = activated(vi.fn(), { stage: fake })
+    mounted(made)
+    const button = made.el.all().find((one) => one.tag === 'button')!
+    expect([button.textContent, button.className]).toEqual(['From above', 'molda-button example-from-above'])
+    const output = made.el.all().find((one) => one.tag === 'output')!
+    expect(output.className).toBe('example-camera')
+    button.onclick!()
+    expect(fake.set).toEqual([{ position: [30, 0, 400], target: [30, 0, 0] }])
+    expect(output.textContent).toBe('30, 0, 400')
+    fake.turn({ position: [10.4, -20.6, 99.5], target: [0, 0, 0] })
+    expect(output.textContent).toBe('10, -21, 100')
+  })
+
+  test('at its unmount it stops listening and disposes the staged view', () => {
+    const fake = fakeStage()
+    const made = activated(vi.fn(), { stage: fake })
+    const unmount = mounted(made)
+    expect(fake.listening()).toBe(1)
+    expect(fake.state.disposed).toBe(0)
+    unmount()
+    expect(fake.state.disposed).toBe(1)
+    expect(fake.listening()).toBe(0)
+    expect(made.el.children).toEqual([])
+  })
+
+  test('a host that cannot stage gets the words and nothing more', () => {
+    const made = activated(vi.fn())
+    const unmount = mounted(made)
+    expect(made.el.children.map((child) => [child.tag, child.textContent])).toEqual([['p', 'This MOLDA cannot stage the Assembly.']])
+    unmount()
+    expect(made.el.children).toEqual([])
+  })
 })
 
 test('activate registers the panels the manifest lists, and no other', () => {

@@ -2,7 +2,7 @@
 // goes to the window manager, never to the page. Playwright sends its presses and keys straight into the page, so
 // typing here would work with a field that no person can press: what the page computes is asked too.
 import { expect, test, type Locator } from '@playwright/test'
-import { barName, toolkitList } from './helpers'
+import { barName, toolkitList, closeProject, projectPanel } from './helpers'
 import { launch, tempProject } from './launch'
 
 /** What of a card and all in it is not said to be out of the drag region, by tag and class. */
@@ -13,17 +13,17 @@ const notOutOfDrag = (card: Locator): Promise<string[]> =>
       .map((one) => `${one.tagName.toLowerCase()}.${one.getAttribute('class') ?? ''}`)
   )
 
-test('"Rename" has the keys as it opens, at the head and in the room: what is typed with no press goes in the field', async () => {
+test('the name to write has the keys as it opens, at the head and in the room: what is typed with no press goes in the field', async () => {
   const { app, page } = await launch({ project: tempProject('desk-lamp') })
   try {
     await expect(barName(page)).toHaveText('desk-lamp')
     const typedInto = async (called: string, typed: string, inRoom = false): Promise<void> => {
-      // In the room, Rename is a choice of the card's menu.
+      // In the room, Rename is a choice of the card's menu; at the head, the name's panel has it.
       if (inRoom) {
         await page.getByRole('button', { name: `Menu of ${called}`, exact: true }).click()
         await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
-      } else await page.getByRole('button', { name: `Rename ${called}`, exact: true }).click()
-      const field = page.getByRole('dialog', { name: `Rename ${called}` }).getByRole('textbox', { name: 'Name of the project' })
+      } else await barName(page).click()
+      const field = page.getByRole('dialog', { name: inRoom ? `Rename ${called}` : `Settings of ${called}` }).getByRole('textbox', { name: 'Name of the project' })
       await expect(field).toBeFocused()
       await page.keyboard.press('End')
       await page.keyboard.type(typed)
@@ -32,7 +32,7 @@ test('"Rename" has the keys as it opens, at the head and in the room: what is ty
     }
     await typedInto('desk-lamp', ' two')
     await expect(barName(page)).toHaveText('desk-lamp two')
-    await page.getByRole('button', { name: 'Close project', exact: true }).click()
+    await closeProject(page)
     await typedInto('desk-lamp two', ' of 3', true)
     await expect(page.locator('.project-row .project-name')).toHaveText('desk-lamp two of 3')
   } finally {
@@ -40,7 +40,7 @@ test('"Rename" has the keys as it opens, at the head and in the room: what is ty
   }
 })
 
-test('no card that opens in or from the bar is part of the window’s drag region, and "Rename" is typed in', async () => {
+test('no card that opens in or from the bar is part of the window’s drag region, and the panel is typed in', async () => {
   const { app, page } = await launch({ project: tempProject('desk-lamp') })
   try {
     await expect(barName(page)).toHaveText('desk-lamp')
@@ -49,11 +49,10 @@ test('no card that opens in or from the bar is part of the window’s drag regio
     // The name's tooltip is the folder, which shows only where the page hears the pointer.
     expect(await barName(page).evaluate((one) => getComputedStyle(one).getPropertyValue('-webkit-app-region'))).toBe('no-drag')
 
-    await page.getByRole('button', { name: 'Rename desk-lamp', exact: true }).click()
-    const rename = page.getByRole('dialog', { name: 'Rename desk-lamp' })
-    const field = rename.getByRole('textbox', { name: 'Name of the project' })
+    const panel = await projectPanel(page)
+    const field = panel.getByRole('textbox', { name: 'Name of the project' })
     await expect(field).toBeVisible()
-    expect(await notOutOfDrag(rename)).toEqual([])
+    expect(await notOutOfDrag(panel)).toEqual([])
     await field.click()
     await page.keyboard.press('ControlOrMeta+a')
     await page.keyboard.type('Lamp for the desk')

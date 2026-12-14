@@ -8,7 +8,7 @@
   "dependsOn": [],
   "main": "dist/main.js",
   "ui": "dist/ui.js",
-  "views": [{ "id": "text", "kind": "note", "name": "Text" }],
+  "views": [{ "id": "text", "kind": "note", "name": "Text" }, { "id": "stage", "kind": "note", "name": "Stage" }],
   "panels": [{ "id": "lines", "kind": "note", "name": "Lines" }],
   "skill": "skill",
   "agents": "agents",

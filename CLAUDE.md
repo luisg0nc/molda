@@ -360,9 +360,10 @@ answers a session asks `SessionSwitches.of`, not the file. A call to a tool of a
 words only in a session that was not given the toolkit: a session keeps the tools it started with until it ends (what
 such a call then asks of the host that goes by the file, such as `host.jobs.run`, is refused).
 
-The switches are in one button at the head of the chat (`ui/ToolkitsButton.tsx`): the count switched on and the worst
-light of those, both in its accessible name. A press opens the list (`ui/ProjectToolkits.tsx`), which Escape and a
-press outside put away; specs open it with `toolkitList` (`e2e/helpers.ts`). While a chat holds something else than the
+The switches are in one list (`ui/ProjectToolkits.tsx`), opened from two places: the button at the head of the chat
+(`ui/ToolkitsButton.tsx`: the count switched on and the worst light of those, both in its accessible name), and the
+project's panel ("The project's panel"), where the list says each light's words beside it too (`said`). Escape and a
+press outside put either away (`ui/dismiss.ts`); specs open the chat's with `toolkitList` (`e2e/helpers.ts`). While a chat holds something else than the
 file, the list says so under the switch, as main works it out against `SessionSwitches.of` (`ProjectToolkit.chat`),
 and offers "New chat". Beside each switch is one light (`stateLight` in `states.ts`), whose words are its accessible
 name and tooltip (`<name>, <state>`), which is how specs find a state. A press on one that is not green, and the link
@@ -676,13 +677,17 @@ newest good ones as they change, a side of Compare its side's, a picture's the n
   root daemon cannot enter (`containerCopy.ts`, `APPDIR`), the open project ro, its `.molda/<id>/` rw, its cache rw with the container's `HOME` in
   `_home`, the previews' working folder rw, the shelf ro, then `reads` ro and `writes` rw). `python` gives
   `/opt/venv/bin/python -m`, `environment()` is the image (`image inspect`: here for this platform, and its label
-  `me.luisg.molda.lock` the SHA-256 of the project's `uv.lock`), and `sync` is the one pull, after which
+  `me.luisg.molda.lock` the SHA-256 of the project's `uv.lock`; before any call has named the project, of any `uv.lock`
+  in the toolkit's folder or up to three folders below it (2000 entries at most), since a toolkit's first check asks before
+  that; an inspect that fails or is slow says that the runtime could not be asked, and a start then runs nothing), and `sync` is the one pull, after which
   `<envs>/<id>/molda-container.json` names the project. `dispose` kills by name in place of the SIGKILL, `killAll` fires
   a kill by name for each, a project's close ends the containers that mount it (`projectClosed`) and an open those that
   mount none or another (`projectOpened`); both answer whose they ended, and those toolkits are checked again
   (`ReadinessBook.runAgain`), since an open can end the probe of a check under way and leave it failed. The shelf's
   folder is made before it is mounted, and a start where any
-  `engineIn` is set removes the containers of another run's label (`sweep`, 10 s). A build's record line says `where`
+  `engineIn` is set removes the containers of another run's label (`sweep`, 10 s). What the runtime adds around the
+  error of a run it refused is left out of a contained engine's `stderrTail()` (`withoutRuntimeHint`), since a toolkit
+  quotes its last line. A build's record line says `where`
   (`native` or `container:<12 hex>`), and its row says "in a container" where it differs from the newest good build.
   A container is no sandbox, and the docs say so.
 - `host.provide` is taken before `activate` returns, and `host.use` answers only for a toolkit in `dependsOn`.
@@ -955,7 +960,22 @@ project has opened. A project made by "What are you making?" is not.
   heard by its layer alone, and each ends with one `up` or `cancel`.
 - Scene controls (`SceneControls`: a clip plane, node offsets, hidden refs) change what is drawn and nothing else. Their
   rules are `shared/controls.ts`; `main/sceneViews.ts` is `host.scene.look` and `show`. A `show` is heard only while a
-  tool of that toolkit runs.
+  tool of that toolkit runs. `look` also takes a `stage`, a `camera` and a `size` (SDK 1.4, below), and is called from an
+  export's `make`, a job and a tool's run alike.
+- **A staged Assembly** (SDK 1.4, `Stage`): the Assembly as a toolkit stages it, which the toolkit asks for as plain
+  JSON, a `stage` of items, moves, hidden refs, emphasis and labels, and never as a three.js object. Its rules and
+  limits are `shared/stage.ts` (`stagedScene` works out what is drawn; 200 items, 500 refs for each of `hidden`,
+  `moves` and `emphasis`, 50 labels of 60 characters), the window's scene `renderer/scene/staged.ts`, and a toolkit's
+  view of it `renderer/toolkits/uiParts/stage.ts` (`host.scene.stage`), at most 4 live at once for a toolkit (one more
+  throws). A view is a second `Scene` with its own canvas in the toolkit's element; a `look` with a stage draws the
+  same into a picture (`renderer/scene/picture.ts`, `view` `assembly`, no `controls`, `size` 400 to 2000). It reads and
+  writes none of the person's state: not `assemblySwitches`, `assemblyExplode`, the selection, the marks or
+  `sceneControls`; it has no legends, picks nothing and has no scene tools. Moves are millimetres in the project's frame,
+  a ref's turned into the item's frame, and what is placed with an item moves with it. Only the items named are drawn
+  (the newest good build of each); one not placed, gone, not ready or of a kind that draws nothing is said as not drawn, and a
+  look rejects only where nothing can be drawn. An older host ignores `stage`, `camera` and `size` in `look`, so a toolkit that passes any
+  of them says `^1.4.0`; `host.scene.stage` is found by its presence. `e2e/staged.spec.ts` holds it, with the example's `stage`
+  view and `staged` export.
 - A ref below an item that its kind's `lasting` doesn't keep is of one build, which the host notes beside it: in the
   selection, a mark's anchor and a requirement's check (`main/carry.ts`). For a pick in the window (the selection and a
   pin) that is the build the window says it drew; an older one than the newest good is carried at once, and the
@@ -1255,7 +1275,8 @@ board is in `ui/map/`, and items and links are made on it.
   word of a full card is 12 px (`SMALLEST_TEXT`): a smaller one on a card breaks the 10 px rule
   (`e2e/map.spec.ts`).
 - The zoom is this computer's, `zoom` in the known project's entry of `config.json`, absent at 100 %
-  (`shared/mapZoom.ts`). A project opens at it, never at "Fit all". The pan is not kept.
+  (`shared/mapZoom.ts`). A project opens at it, never at "Fit all". The pan is not kept. The project's panel says it and
+  puts it back to 100 %, which a board on show takes about its middle (`zoomedElsewhere` of `ui/map/view.ts`).
 - In the page the cards come by column then down, then those joined to nothing, the ghost card, and the tags the same
   way, which is the order Tab takes. A card's handle and the "…" buttons of cards and tags are not in it: the `board.*`
   keys of making and joining (`boardKeys.ts`) do their work, each only where it means something: `board.new` with the
@@ -1268,7 +1289,7 @@ board is in `ui/map/`, and items and links are made on it.
 - A project is called by `molda.json`'s `name` (`shownName` of `shared/projectName.ts`: one line, cut at 64), and by
   its folder's where the file has none or cannot be read. Of the open project only its `ProjectBook` sets
   `ProjectInfo.name`, on the one object everyone holds, and `Opened.onRename` tells the window; of one that is not
-  open, `main/nameIn.ts` reads it. "Rename" (the room and the project's head, `main/rename.ts`) writes that key alone,
+  open, `main/nameIn.ts` reads it. "Rename" (the room and the project's panel, `main/rename.ts`) writes that key alone,
   through a book, and never renames the folder: the id, the known list and the agent's history hang on the path. It
   makes no `molda.json` for a project that is not open, nor while a folder's offer waits, either of which would end the
   offer. Two projects may share a name; the room shows the folder where the two differ.
@@ -1296,6 +1317,20 @@ board is in `ui/map/`, and items and links are made on it.
   once the window says which view of the project it shows: a request sent before that is lost. A build that lands
   sooner waits for it. An item's picture is of `<item>/scene`, the 3D view every kind with `scene` or `build` has. No item is called `project` (`RESERVED_IDS`),
   so `project.png` is no item's.
+
+## The project's panel
+
+What is set about the open project, under its name in the bar (`ui/ProjectPanel.tsx`): the name with "Rename", the
+folder with "Show in folder", the toolkits, the zoom the Map opens at with "Back to 100 %", and "Close project". Neither
+"Rename" nor "Close project" is in the bar.
+
+- The name is a button, opened by a press or by `project.panel`, which is not heard while something is typed or chosen
+  from a list, nor over another dialog. Escape and a press outside put it away, and the focus goes in and comes back to
+  the name (`ui/dismiss.ts`). It is not modal, and stays up where the focus moves on.
+- The bar draws the name and keeps a place after it (`state/projectPanel.ts`); `ProjectScreen`, which holds what the
+  list of toolkits needs, draws the panel there, so it is the next stop after the name by Tab.
+- "Rename" goes by the Projects room's rules (`useRenaming` of `ui/RenameProject.tsx`), and a name taken closes the
+  panel. Specs open it with `projectPanel` and close the project with `closeProject` (`e2e/helpers.ts`).
 
 ## The bar's row of items
 

@@ -6,7 +6,7 @@ import type {
   Adopted, Alternate, BriefEntry,BuildAnswer, BuildContext, BuildProblem, BuildRecord, BuildState, CheckBuild, CheckResult, Engine,
   EntryCheck, EntryKind, EntryScope, ExportDef, Feature, FolderOffer, Frame, ItemInfo, JobEnd, KindDef, Legend,
   LibraryDef, LibraryEntry, MainHost, Mark, MarkAnchor, Picture, Plane, Preview, ProjectRef, ReadinessCheck, Reads, Ref, RequirementCheckDef, SceneContent,
-  SceneControls, SessionPart, ShelfEntry, ShelfKindDef, ToolDef, Vec3, Verdict
+  SceneControls, SessionPart, ShelfEntry, ShelfKindDef, Stage, StageCamera, ToolDef, Vec3, Verdict
 } from './index'
 import type { containerChecks } from './index'
 
@@ -470,7 +470,15 @@ test('a toolkit places its own items, asks where one stands, pictures a view and
   expectTypeOf<MainHost['items']['place']>().toEqualTypeOf<(project: ProjectRef, itemId: string, frame: Frame) => Promise<void>>()
   expectTypeOf<MainHost['items']['frame']>().toEqualTypeOf<(project: ProjectRef, itemId: string) => Frame | null>()
   type Spec = { view: string; ref?: Ref; controls?: Record<string, Partial<SceneControls>> }
-  expectTypeOf<MainHost['scene']['look']>().toEqualTypeOf<(project: ProjectRef, spec: Spec) => Promise<Picture>>()
+  type LookSpec = {
+    view: string
+    ref?: Ref
+    controls?: Record<string, Partial<SceneControls>>
+    stage?: Stage
+    camera?: StageCamera
+    size?: { width: number; height: number }
+  }
+  expectTypeOf<MainHost['scene']['look']>().toEqualTypeOf<(project: ProjectRef, spec: LookSpec) => Promise<Picture>>()
   expectTypeOf<MainHost['scene']['show']>().toEqualTypeOf<(project: ProjectRef, spec: Spec) => Promise<void>>()
   expectTypeOf<Plane>().toEqualTypeOf<{ at: Vec3; normal: Vec3 }>()
   expectTypeOf<SceneControls>().toEqualTypeOf<{ clip: Plane | null; offsets: Record<Ref, Vec3>; hidden: Ref[] }>()
@@ -532,4 +540,14 @@ test("a toolkit's library is searched for entries and describes one; it may make
   // @ts-expect-error a library has a search and a describe
   const noDescribe: LibraryDef = { id: 'a', name: 'A', search: async () => ({ entries: [] }) }
   expectTypeOf(noDescribe).toExtend<LibraryDef>()
+})
+
+test('a look may be staged, with a camera and a size, and a show may not', () => {
+  type Look = Parameters<MainHost['scene']['look']>[1]
+  expectTypeOf<{ view: 'assembly'; stage: { items: string[]; moves: Record<string, Vec3> }; camera: StageCamera; size: { width: number; height: number } }>().toExtend<Look>()
+  expectTypeOf<{ view: 'assembly'; stage: { items: number } }>().not.toExtend<Look>()
+  expectTypeOf<{ view: 'assembly'; size: { width: number } }>().not.toExtend<Look>()
+  expectTypeOf<Look['stage']>().toEqualTypeOf<Stage | undefined>()
+  expectTypeOf<Look['camera']>().toEqualTypeOf<StageCamera | undefined>()
+  expectTypeOf<Parameters<MainHost['scene']['show']>[1]>().not.toHaveProperty('stage')
 })

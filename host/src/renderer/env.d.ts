@@ -1,6 +1,6 @@
 import type { Bridge, OpenResult } from '../shared/bridge'
 import type { AddResult, AddSource } from '../shared/toolkits'
-import type { ComparedScene, PicturedScene, SceneReport } from './state/testHooks'
+import type { ComparedScene, PicturedScene, SceneReport, StagedReport } from './state/testHooks'
 import type { Pick } from './scene/Scene'
 import type { AppState } from './state/store'
 
@@ -23,6 +23,8 @@ declare global {
       compared(): ComparedScene[]
       /** What the last picture of a 3D view drew; null while none was taken. */
       pictured(): PicturedScene | null
+      /** Each staged view of a toolkit's that is alive (`UiHost.scene.stage`), as it draws now. */
+      staged(): StagedReport[]
       /** Draws the scene on show, and answers how many pixels of it something is on. */
       painted(): number
       /** Where the middle of a ref is in the scene on show, in the pixels of its canvas from the top left. */

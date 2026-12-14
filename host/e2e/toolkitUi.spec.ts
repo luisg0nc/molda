@@ -3,7 +3,7 @@
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { calls, goToRoom, newItem, newSession, say, status } from './helpers'
+import { calls, goToRoom, newItem, newSession, say, status, closeProject } from './helpers'
 import { exampleToolkitAlone, launch, tempFolder, tempProject } from './launch'
 
 const items = (page: Page): Locator => page.getByRole('region', { name: 'Items' })
@@ -308,7 +308,7 @@ test("a view and its main side call each other, a mount that throws says why, an
     await openItem(page, 'two')
     await expect(view(page, 'two')).toHaveText('Its views did not load: no paint today')
 
-    await page.getByRole('button', { name: 'Close project', exact: true }).click()
+    await closeProject(page)
     await goToRoom(page, 'Toolkits')
     await expect(page.locator('.toolkit-row[data-toolkit="odd"]')).toContainText('Its views did not load: no paint today')
     await expect(page.locator('.toolkit-row[data-toolkit="live"]')).not.toContainText('Its views did not load')

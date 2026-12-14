@@ -21,11 +21,11 @@ export interface PopoverAt {
 }
 
 /**
- * Where a popover of `size` stands for an `anchor`: on the side asked for, centred on the anchor and kept inside
- * the window `view`; on the other side when this one has no room and that one has more. The stem is where the anchor
+ * Where a popover of `size` stands for an `anchor`: on the side asked for, centred on the anchor, or from its left edge
+ * (`align` 'start'), and kept inside the window `view`; on the other side when this one has no room and that one has more. The stem is where the anchor
  * is, along the edge it comes out of.
  */
-export function placePopover(anchor: Rect, size: { w: number; h: number }, view: { w: number; h: number }, side: 'below' | 'above'): PopoverAt {
+export function placePopover(anchor: Rect, size: { w: number; h: number }, view: { w: number; h: number }, side: 'below' | 'above', align: 'centre' | 'start' = 'centre'): PopoverAt {
   const roomBelow = view.h - (anchor.y + anchor.h) - GAP - MARGIN
   const roomAbove = anchor.y - GAP - MARGIN
   const chosen = side === 'below' ? (roomBelow >= size.h || roomBelow >= roomAbove ? 'below' : 'above') : roomAbove >= size.h || roomAbove >= roomBelow ? 'above' : 'below'
@@ -33,7 +33,7 @@ export function placePopover(anchor: Rect, size: { w: number; h: number }, view:
   // Where neither side has the room, or the anchor has been moved out of the window, the card is still all in it.
   const y = Math.max(MARGIN, Math.min(beside, view.h - MARGIN - size.h))
   const centre = anchor.x + anchor.w / 2
-  const x = Math.max(MARGIN, Math.min(centre - size.w / 2, view.w - MARGIN - size.w))
+  const x = Math.max(MARGIN, Math.min(align === 'start' ? anchor.x : centre - size.w / 2, view.w - MARGIN - size.w))
   const stem = Math.max(STEM_EDGE, Math.min(centre - x, size.w - STEM_EDGE))
   return { x, y, side: chosen, stem }
 }

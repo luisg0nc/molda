@@ -4,7 +4,7 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test'
-import { holds, newSession, openFolder, screen, turn } from './helpers'
+import { barName, closeProject, holds, newSession, openFolder, screen, turn } from './helpers'
 import { launch, tempFolder, tempProject } from './launch'
 
 const FIXTURE = resolve(__dirname, '../test/fixtures/toolkits/reader')
@@ -131,7 +131,7 @@ test('a quit that would lose a long build asks first, of the open project or of 
 
   // A close asks nothing, though the hook would say no: the build goes on, and a quit asks of it in the same words.
   await answerLeaving(app, false)
-  await page.getByRole('button', { name: 'Close project' }).click()
+  await closeProject(page)
   await expect(page.getByRole('main', { name: 'Projects' })).toBeVisible()
   expect(await leavingAsked(app)).toEqual([QUIT, QUIT])
   await quitAsAPerson(app)
@@ -152,7 +152,7 @@ test('a close leaves the long build going: its card shows it with Cancel, and op
   try {
     const status = page.locator('[data-region="status"]')
     await expect(status).toContainText('solving (50%)')
-    await page.getByRole('button', { name: 'Close project' }).click()
+    await closeProject(page)
     const lamp = card(page, 'lamp')
     await expect(lamp.locator('.project-away')).toHaveText('solve #1 is still building: solving (50%)')
     await expect(lamp.getByRole('button', { name: 'Cancel the build of solve' })).toBeVisible()
@@ -178,7 +178,7 @@ test('a long build that ends while its project is closed writes its record, and 
   const { app, page } = await launch({ project: dir, env: { MOLDA_TOOLKITS: toolkits } })
   try {
     await expect(page.locator('[data-region="status"]')).toContainText('solving (50%)')
-    await page.getByRole('button', { name: 'Close project' }).click()
+    await closeProject(page)
     const lamp = card(page, 'lamp')
     await expect(lamp.locator('.project-away')).toHaveText('solve #1 is still building: solving (50%)')
     writeFileSync(join(dir, 'solve', 'finish'), '')
@@ -189,8 +189,8 @@ test('a long build that ends while its project is closed writes its record, and 
 
     // Opened, the mark has been seen: it is gone, and nothing is built again.
     await lamp.locator('.project-open').click()
-    await expect(page.getByRole('button', { name: 'Close project' })).toBeVisible()
-    await page.getByRole('button', { name: 'Close project' }).click()
+    await expect(barName(page)).toBeVisible()
+    await closeProject(page)
     await expect(lamp).toBeVisible()
     await expect(lamp.locator('.project-away')).toHaveCount(0)
     expect(lines(dir)).toHaveLength(1)
@@ -214,7 +214,7 @@ test('a long build that asks for another item, where it stands and the folder of
   try {
     await expect(page.locator('[data-region="status"]')).toContainText('solving (50%)')
     await expect.poll(() => lines(dir, 'part')).toEqual([expect.objectContaining({ number: 1, status: 'ok' })])
-    await page.getByRole('button', { name: 'Close project' }).click()
+    await closeProject(page)
     const lamp = card(page, 'lamp')
     await expect(lamp.locator('.project-away')).toHaveText('solve #1 is still building: solving (50%)')
     writeFileSync(join(dir, 'solve', 'finish'), '')
@@ -232,7 +232,7 @@ test("Cancel on the card stops the build that goes on, with no record", async ()
   const { app, page } = await launch({ project: dir, env: { MOLDA_TOOLKITS: toolkits } })
   try {
     await expect(page.locator('[data-region="status"]')).toContainText('solving (50%)')
-    await page.getByRole('button', { name: 'Close project' }).click()
+    await closeProject(page)
     const lamp = card(page, 'lamp')
     await lamp.getByRole('button', { name: 'Cancel the build of solve' }).click()
     await expect(lamp.locator('.project-away')).toHaveCount(0)
@@ -250,7 +250,7 @@ test('a build of the same kind in the next project waits behind the one that goe
   try {
     const status = page.locator('[data-region="status"]')
     await expect(status).toContainText('solving (50%)')
-    await page.getByRole('button', { name: 'Close project' }).click()
+    await closeProject(page)
     await expect(card(page, 'lamp').locator('.project-away')).toBeVisible()
     await openFolder(page, desk.dir)
     await expect(status).toContainText('wing waits for solve, still building in lamp')
