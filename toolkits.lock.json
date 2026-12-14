@@ -2,14 +2,14 @@
   "format": 1,
   "toolkits": {
     "torno": {
-      "version": "1.2.0",
+      "version": "1.2.1",
       "archive": {
-        "url": "https://github.com/luisg0nc/torno/releases/download/v1.2.0/torno-1.2.0.tgz",
-        "sha256": "4ca30b965f3a4ef7ba7f53ab66c85b302d4ad864f33df074b6055f5234a248f3"
+        "url": "https://github.com/luisg0nc/torno/releases/download/v1.2.1/torno-1.2.1.tgz",
+        "sha256": "892e0af81f451c62b31d94f6cc6d8df52dcdb8276e19ffb828d3efc97512880c"
       },
       "test": {
-        "url": "https://github.com/luisg0nc/torno/releases/download/v1.2.0/torno-1.2.0.test.tgz",
-        "sha256": "ab1ebc67a98ed9564f4e8d60e9842503fa85028958be02f721c0a8b6ab750fe7"
+        "url": "https://github.com/luisg0nc/torno/releases/download/v1.2.1/torno-1.2.1.test.tgz",
+        "sha256": "84d5175c013b24c3b293e93a3751131b8ef171088d4158d45ee281dc9b8f9760"
       }
     },
     "pino": {
