@@ -31,6 +31,7 @@ import {
   inAppImage,
   type MountPlaces,
   mountsFor,
+  NO_REASON,
   platformOf,
   RUN_LABEL,
   type Runtime,
@@ -61,6 +62,9 @@ const LOCK = 'uv.lock'
 const UV_MS = 3000
 /** The lines of what uv said that a failed sync keeps, the newest. */
 const KEPT_LINES = 4
+/** How far a toolkit's folder is searched for its `uv.lock` files: folders below it, and entries looked at in all. */
+const LOCK_SEARCH_DEPTH = 3
+const LOCK_SEARCH_ENTRIES = 2000
 
 /** The file in an environment's folder that says which Python project the toolkit's image was pulled for. */
 const CONTAINER_MARKER = `${APP.name}-container.json`
@@ -295,20 +299,31 @@ const hashOf = (path: string): string | null => {
 }
 
 /**
- * The hash of each `uv.lock` the toolkit carries, following no link. What `node_modules` and a hidden folder hold is not
- * its own.
+ * The hash of each `uv.lock` the toolkit carries: of its folder and of the folders below it, `LOCK_SEARCH_DEPTH` down,
+ * of which `LOCK_SEARCH_ENTRIES` entries are looked at. They are gone through level by level, so that what one folder
+ * holds hides no other beside it. A folder behind a link is not gone into, nor is `node_modules` or a hidden one. A
+ * lock that is a link is read, as `lockOf` reads it.
  */
-function locksIn(folder: string): string[] {
-  let entries: Dirent[]
-  try {
-    entries = readdirSync(folder, { withFileTypes: true })
-  } catch {
-    return []
+function locksIn(toolkitDir: string): string[] {
+  const folders = [{ path: toolkitDir, depth: 0 }]
+  let left = LOCK_SEARCH_ENTRIES
+  // The list grows as it is gone through.
+  for (const { path, depth } of folders) {
+    if (depth === LOCK_SEARCH_DEPTH || left === 0) continue
+    let entries: Dirent[]
+    try {
+      entries = readdirSync(path, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries.slice(0, left)) {
+      if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name.startsWith('.')) continue
+      folders.push({ path: join(path, entry.name), depth: depth + 1 })
+    }
+    left -= Math.min(left, entries.length)
   }
-  return entries.flatMap((entry) => {
-    const path = join(folder, entry.name)
-    if (entry.isDirectory()) return entry.name === 'node_modules' || entry.name.startsWith('.') ? [] : locksIn(path)
-    const hash = entry.isFile() && entry.name === LOCK ? hashOf(path) : null
+  return folders.flatMap(({ path }) => {
+    const hash = hashOf(join(path, LOCK))
     return hash === null ? [] : [hash]
   })
 }
@@ -465,7 +480,7 @@ function askRuntimeNow(command: string[], args: string[], env: Record<string, st
 }
 
 /** What the runtime said of a question it did not answer, for the person. */
-const whyOf = (said: Said): string => runtimeWords(said.stderr.trim() || said.stdout) || 'it gave no reason'
+const whyOf = (said: Said): string => runtimeWords(said.stderr.trim() || said.stdout) || NO_REASON
 
 /** What `info` is asked: a word that says whether the containers run as the person. */
 const INFO_FORMAT: Record<Runtime['kind'], string> = { docker: '{{json .SecurityOptions}}', podman: '{{.Host.Security.Rootless}}' }
@@ -646,11 +661,12 @@ export class Engines {
   }
 
   /**
-   * Why `owner`'s image must not run its engine: it is here and was made from another `uv.lock` than the one of the
-   * project a call last named, in the words of the `image` check. Null where it matches, and where there is nothing to
-   * compare: no project named, no lock, or an image the runtime says nothing of (`--pull never` then says why). It holds
-   * the app for one `image inspect`, as `runtimeNow` does, the first time an image and a lock meet in a run: a match and a
-   * mismatch are both kept for the run by the image's digest and the lock's hash, since neither can change under them.
+   * Why `owner`'s image must not run its engine, in the words of the `image` check: it is here and was made from another
+   * `uv.lock` than the one of the project a call last named, or the runtime could not be asked about it. Null where it
+   * matches, where there is nothing to compare (no project named, no lock), and where the runtime says the image is not
+   * here (`--pull never` then says why). It holds the app for one `image inspect`, as `runtimeNow` does, the first time
+   * an image and a lock meet in a run: a match and a mismatch are both kept for the run by the image's digest and the
+   * lock's hash, since neither can change under them. An inspect that failed is not kept.
    */
   private staleImage(owner: string, offer: ContainerOffer, toolkitDir: string, runtime: Runtime): string | null {
     const named = this.projects.get(owner) ?? this.markedProject(owner)
@@ -660,7 +676,7 @@ export class Engines {
     if (this.matched.has(key)) return null
     if (this.mismatched.has(key)) return this.mismatched.get(key) ?? null
     const said = askRuntimeNow(runtime.command, ['image', 'inspect', offer.ref], this.inherited(), this.askMs)
-    if (!said.ok) return null
+    if (!said.ok) return saysNoImage(said.stderr, offer.ref) ? null : this.notAsked(runtime, said)
     const verdict = imageVerdict(said.stdout, this.platform(), [lock])
     if (verdict.made && !verdict.current) {
       this.mismatched.set(key, verdict.problem ?? null)
@@ -668,6 +684,12 @@ export class Engines {
     }
     if (verdict.current) this.matched.add(key)
     return null
+  }
+
+  /** What is said of an `image inspect` that was not answered. */
+  private notAsked(runtime: Runtime, said: Said): string {
+    const why = said.timedOut ? `it did not answer within ${this.askMs / 1000} s` : whyOf(said)
+    return `MOLDA could not ask ${RUNTIME_WORDS[runtime.kind]} about the image: ${why}`
   }
 
   /** Kills a container by its name, and waits for at most `askMs`. */
@@ -796,8 +818,7 @@ export class Engines {
     if (!runtime) return { made: false, current: false, dir: IMAGE_ENV, problem: NO_RUNTIME, image }
     const said = await askRuntime(runtime.command, ['image', 'inspect', offer.ref], this.inherited(), this.askMs)
     if (!said.ok && !saysNoImage(said.stderr, offer.ref)) {
-      const why = said.timedOut ? `it did not answer within ${this.askMs / 1000} s` : whyOf(said)
-      return { made: false, current: false, dir: IMAGE_ENV, problem: `MOLDA could not ask ${RUNTIME_WORDS[runtime.kind]} about the image: ${why}`, image }
+      return { made: false, current: false, dir: IMAGE_ENV, problem: this.notAsked(runtime, said), image }
     }
     const lock = named === undefined ? null : lockOf(toolkitDir, named)
     const locks = named === undefined ? locksIn(toolkitDir) : lock === null ? [] : [lock]

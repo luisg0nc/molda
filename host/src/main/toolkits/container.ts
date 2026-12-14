@@ -232,12 +232,13 @@ export function runArgs(spec: RunSpec): string[] {
 
 /**
  * Lines a runtime writes around its error that say nothing of it: its hint to run `--help` and the usage line before it,
- * an old Docker's word on the container it was waiting for, and the line `info --format` ends a failure with.
+ * an old Docker's word that it stopped waiting for the container (that reason alone: any other may be the error), and
+ * the line `info --format` ends a failure with.
  */
 const RUNTIME_NOISE = [
   /^(Run|See) '(docker|podman) [^']*--help'( for more information)?\.?$/,
   /^Usage:\s+(docker|podman) /,
-  /^(ERRO\[\d+\]|time=\S+ level=error msg=").*error waiting for container/,
+  /^(ERRO\[\d+\] |time=\S+ level=error msg=")error waiting for container: context canceled"?$/,
   /^errors pretty printing info$/
 ]
 
@@ -246,14 +247,19 @@ const isNoise = (line: string): boolean => RUNTIME_NOISE.some((noise) => noise.t
 /** How many of the lines a runtime said are quoted to the person. */
 const QUOTED_LINES = 3
 
+/** What is said where the runtime gave no line that says why. */
+export const NO_REASON = 'it gave no reason'
+
 /**
  * The last lines of a container's run without what the runtime adds around its error, and without empty lines at the
- * end: a toolkit says why its engine did not start by the last line, which has to be the error.
+ * end: a toolkit says why its engine did not start by the last line, which has to be the error. Where all that was said
+ * is left out, that no reason was given. Where nothing was said, nothing: a toolkit then says how the engine ended.
  */
 export function withoutRuntimeHint(tail: string): string {
-  const lines = tail.split('\n').filter((line) => !isNoise(line))
+  const all = tail.split('\n')
+  const lines = all.filter((line) => !isNoise(line))
   while (lines.length > 0 && lines.at(-1)!.trim() === '') lines.pop()
-  return lines.join('\n')
+  return lines.length === 0 && all.some(isNoise) ? NO_REASON : lines.join('\n')
 }
 
 /** What a runtime said of a failure, for the person: its last few lines that say something, in one. */

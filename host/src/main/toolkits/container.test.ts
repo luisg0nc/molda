@@ -202,6 +202,20 @@ describe("what a runtime says around its error", () => {
     expect(withoutRuntimeHint(said).replace(/\.$/, '')).toBe(DAEMON)
   })
 
+  test('an old Docker waiting for the container is left out only where it says it was cancelled', () => {
+    expect(withoutRuntimeHint(`${DAEMON}\ntime="2026-01-02T03:04:05Z" level=error msg="error waiting for container: context canceled"`)).toBe(DAEMON)
+    for (const reason of ['ERRO[0000] error waiting for container: unexpected EOF', 'ERRO[0000] error waiting for container: context canceled while the disk was full', 'time="2026-01-02T03:04:05Z" level=error msg="error waiting for container: invalid character"']) {
+      expect(withoutRuntimeHint(`starting\n${reason}`)).toBe(`starting\n${reason}`)
+      expect(runtimeWords(reason)).toBe(reason)
+    }
+  })
+
+  test('lines that were all noise are answered with the words for no reason, and none with none', () => {
+    expect(withoutRuntimeHint("\nRun 'docker run --help' for more information")).toBe('it gave no reason')
+    expect(withoutRuntimeHint('')).toBe('')
+    expect(withoutRuntimeHint('\n\n')).toBe('')
+  })
+
   test("an engine's own lines are left as they are, but for empty ones at the end", () => {
     const own = "starting\n\nUsage: kit [--help]\nRun 'kit --help' for more information"
     expect(withoutRuntimeHint(`${own}\n\n`)).toBe(own)

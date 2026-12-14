@@ -640,8 +640,8 @@ newest good ones as they change, a side of Compare its side's, a picture's the n
   `_home`, the previews' working folder rw, the shelf ro, then `reads` ro and `writes` rw). `python` gives
   `/opt/venv/bin/python -m`, `environment()` is the image (`image inspect`: here for this platform, and its label
   `me.luisg.molda.lock` the SHA-256 of the project's `uv.lock`; before any call has named the project, of any `uv.lock`
-  in the toolkit's folder, since a toolkit's first check asks before that; an inspect that fails or is slow says that the
-  runtime could not be asked), and `sync` is the one pull, after which
+  in the toolkit's folder or up to three folders below it (2000 entries at most), since a toolkit's first check asks before
+  that; an inspect that fails or is slow says that the runtime could not be asked, and a start then runs nothing), and `sync` is the one pull, after which
   `<envs>/<id>/molda-container.json` names the project. `dispose` kills by name in place of the SIGKILL, `killAll` fires
   a kill by name for each, a project's close ends the containers that mount it (`projectClosed`) and an open those that
   mount none or another (`projectOpened`); both answer whose they ended, and those toolkits are checked again

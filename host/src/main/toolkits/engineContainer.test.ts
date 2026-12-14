@@ -95,6 +95,16 @@ if (process.argv[2] === 'deaf') { process.on('SIGTERM', () => {}); setInterval((
 else process.stdin.pipe(process.stdout)
 `
 
+// A runtime that is Docker, and whose run fails with its hint and nothing else.
+const HINT_ALONE = `
+const verb = process.argv[1]
+if (verb === '--version') console.log('Docker version 27.3.1')
+else if (verb !== 'info') {
+  process.stderr.write("\\nRun 'docker run --help' for more information\\n")
+  process.exit(125)
+}
+`
+
 const hello = (engine: Engine): Promise<{ pid: number; cwd: string; env: Record<string, string> }> =>
   new Promise((done) => {
     let heard = ''
@@ -222,6 +232,13 @@ describe('start in a container', () => {
     const engine = serve('echo', {}, own)
     expect((await engine.exited).code).toBe(125)
     expect(engine.stderrTail()).toBe(`docker: Error response from daemon: error while creating mount source path '${toolkit}': mkdir ${toolkit}: file exists`)
+  })
+
+  test('a run that says nothing but the hint is not answered with an empty line', async () => {
+    const own = enginesWith({ runtimeCommand: [process.execPath, '-e', HINT_ALONE, '--'] })
+    const engine = serve('echo', {}, own)
+    await engine.exited
+    expect(engine.stderrTail()).toBe('it gave no reason')
   })
 
   test("a runtime that does not answer is quoted by what it said, not by its last line alone", async () => {
@@ -403,6 +420,45 @@ describe('the image', () => {
     expect(await current(outside)).toBe(false)
   })
 
+  const lockIn = async (folder: string, text: string): Promise<string> => {
+    await mkdir(folder, { recursive: true })
+    await writeFile(join(folder, 'uv.lock'), text)
+    return createHash('sha256').update(text).digest('hex')
+  }
+  const currentWith = async (of: string): Promise<boolean> => {
+    await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: of } } } })
+    return (await engines.environmentOf('kit', toolkit)).current
+  }
+  const many = async (folder: string, count: number): Promise<void> => {
+    await mkdir(folder, { recursive: true })
+    for (let at = 0; at < count; at++) writeFileSync(join(folder, `a${at}`), '')
+  }
+
+  test('they are looked for three folders down and no further', async () => {
+    expect(await currentWith(await lockIn(join(toolkit, 'a', 'b', 'c'), 'third'))).toBe(true)
+    expect(await currentWith(await lockIn(join(toolkit, 'a', 'b', 'c', 'd'), 'fourth'))).toBe(false)
+  })
+
+  test('at most 2000 entries are looked at', async () => {
+    await many(toolkit, 2000)
+    expect(await currentWith(await lockIn(join(toolkit, 'zz'), 'beyond'))).toBe(false)
+  })
+
+  // The folders are gone through level by level, so what one of them holds hides no other beside it.
+  test("a folder full of data hides no other folder's uv.lock", async () => {
+    await many(join(toolkit, 'data'), 2500)
+    expect(await currentWith(lock)).toBe(true)
+  })
+
+  test('a uv.lock that is a link is read, with no project named as with one', async () => {
+    await writeFile(join(root, 'the-lock'), 'linked\n')
+    await mkdir(join(toolkit, 'linked-lock'))
+    symlinkSync(join(root, 'the-lock'), join(toolkit, 'linked-lock', 'uv.lock'))
+    const linked = createHash('sha256').update('linked\n').digest('hex')
+    expect(await currentWith(linked)).toBe(true)
+    expect((await engines.environmentOf('kit', toolkit, 'linked-lock')).current).toBe(true)
+  })
+
   test('once a project is named, only its uv.lock counts', async () => {
     await mkdir(join(toolkit, 'other'))
     await writeFile(join(toolkit, 'other', 'uv.lock'), 'other\n')
@@ -446,18 +502,35 @@ describe('the image', () => {
       expect(await asking({ MOLDA_FAKE_CONTAINER_INSPECT_FAILS: `image "${REF}": not found` })).toMatchObject({ made: false, problem: expect.stringMatching(/not here yet/) })
     })
 
-    // Nothing was compared, so nothing is kept against the image: the next start asks again.
-    test('at a start refuses nothing and is not remembered', async () => {
+    // An image that could not be checked does not run, and nothing is kept against it: the next start asks again.
+    test('at a start refuses the run, in the same words, and is not remembered', async () => {
       await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: 'b'.repeat(64) } } } })
       const env: Record<string, string | undefined> = { ...process.env, MOLDA_FAKE_CONTAINER_BOOK: book, MOLDA_FAKE_CONTAINER_INSPECT_FAILS: 'no answer' }
       const own = enginesWith({ env })
       const spec = own.python('kit', toolkit, { project: 'engine', module: 'm' })
-      await own.start('kit', spec, toolkit).exited
-      expect((read().calls ?? []).some((call) => call[0] === 'run')).toBe(true)
+      const refused = own.start('kit', spec, toolkit)
+      expect((await refused.exited).code).toBeNull()
+      expect(refused.stderrTail()).toBe('MOLDA could not ask Docker about the image: no answer')
+      expect((read().calls ?? []).some((call) => call[0] === 'run')).toBe(false)
       delete env.MOLDA_FAKE_CONTAINER_INSPECT_FAILS
       const next = own.start('kit', spec, toolkit)
       await next.exited
       expect(next.stderrTail()).toMatch(/^The image was made from another uv\.lock/)
+    })
+
+    test('at a start that waited too long refuses the run too', async () => {
+      await seed({ images: { [REF]: { labels: { [LOCK_LABEL]: lock } } } })
+      const own = enginesWith({ askMs: 1500, env: { ...process.env, MOLDA_FAKE_CONTAINER_BOOK: book, MOLDA_FAKE_CONTAINER_INSPECT_MS: '20000' } })
+      const refused = own.start('kit', own.python('kit', toolkit, { project: 'engine', module: 'm' }), toolkit)
+      await refused.exited
+      expect(refused.stderrTail()).toBe('MOLDA could not ask Docker about the image: it did not answer within 1.5 s')
+      expect((read().calls ?? []).some((call) => call[0] === 'run')).toBe(false)
+    }, 15_000)
+
+    test('at a start of an image that is not here lets the run say so', async () => {
+      const engine = engines.start('kit', engines.python('kit', toolkit, { project: 'engine', module: 'm' }), toolkit)
+      expect((await engine.exited).code).toBe(125)
+      expect(engine.stderrTail()).toBe(`docker: Error response from daemon: No such image: ${REF}`)
     })
   })
 
