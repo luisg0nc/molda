@@ -44,7 +44,9 @@ const answer = z.object({
   // Taken as they come: their rules are `alternatesProblem`'s, whose words the failed build says (`alternatesRefusal`).
   alternates: z.custom<Alternate[]>().optional(),
   output: z.string().optional(),
-  data: z.unknown().optional()
+  data: z.unknown().optional(),
+  // A whole path: its file is looked at once the build has ended (`cardProblem`).
+  card: z.string().min(1).optional()
 })
 
 export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, VERDICT_LIMIT)

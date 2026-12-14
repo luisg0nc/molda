@@ -54,6 +54,13 @@ describe('the Map: the items of a project', () => {
     expect(lamp).not.toContain('map-card-line')
   })
 
+  test('an item whose newest good build answered a card picture draws it, by its address under the project', () => {
+    const html = draw({ items: [item('box'), item('lamp')], builds: { box: { item: 'box', status: 'ok', number: 3, stale: false, good: 3, card: 'example/builds/box/3/card.svg' } } })
+    const [box, lamp] = tagsOf(html, 'box', 'lamp')
+    expect(box).toContain('src="molda-project://p1/example/builds/box/3/card.svg"')
+    expect(lamp).not.toContain('example/builds')
+  })
+
   test('one that stands on another is listed right after it, whatever the order main lists them in', () => {
     const html = draw({ items: [item('bracket'), item('lid'), item('s1', { placedWith: 'bracket', reads: ['bracket'] })] })
     expect([...html.matchAll(/data-item="([^"]*)"/g)].map((m) => m[1])).toEqual(['bracket', 's1', 'lid'])

@@ -29,3 +29,17 @@ describe("a build's scene", () => {
     expect(readAnswer({ ok: true, verdict: 'Made', reads: { a: 1 } })?.answer).not.toHaveProperty('reads')
   })
 })
+
+describe("a build's card", () => {
+  test('is kept as it was answered', () => {
+    expect(readAnswer({ ok: true, verdict: 'Made', card: '/out/card.svg' })?.answer.card).toBe('/out/card.svg')
+  })
+
+  test('is none when the answer has none', () => {
+    expect(readAnswer({ ok: true, verdict: 'Made' })?.answer).not.toHaveProperty('card')
+  })
+
+  test('is a path that is not empty', () => {
+    expect(readAnswer({ ok: true, verdict: 'Made', card: '' })).toBeNull()
+  })
+})

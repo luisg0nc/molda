@@ -12,6 +12,24 @@ describe("an item's picture", () => {
     expect(renderToStaticMarkup(<ItemPicture {...props} />).replace(/<link rel="preload"[^>]*\/>/g, '')).toBe('<div class="map-pic"><img alt="" src="molda-project://p1/pictures/box.png?v=3" draggable="false"/></div>')
   })
 
+  test('is the card picture of the build when there is one, before the kept picture', () => {
+    const html = renderToStaticMarkup(<ItemPicture {...props} card="kit/builds/box/2/pics/card one.svg" />).replace(/<link rel="preload"[^>]*\/>/g, '')
+    expect(html).toBe('<div class="map-pic"><img alt="" src="molda-project://p1/kit/builds/box/2/pics/card%20one.svg" draggable="false"/></div>')
+  })
+
+  test('is the card picture even where no kept picture is told of', () => {
+    expect(renderToStaticMarkup(<ItemPicture {...props} version={undefined} card="kit/builds/box/2/card.png" />)).toContain('src="molda-project://p1/kit/builds/box/2/card.png"')
+  })
+
+  test('is the kept picture when the card picture does not come, and then the logo', () => {
+    drive(ItemPicture, { ...props, card: 'kit/builds/box/2/card.svg' }, [
+      (tree) => find(tree, (one) => one.type === 'img').props.onError(),
+      (tree) => expect(find(tree, (one) => one.type === 'img').props.src).toBe('molda-project://p1/pictures/box.png?v=3'),
+      (tree) => find(tree, (one) => one.type === 'img').props.onError(),
+      (tree) => expect(find(tree, (one) => one.type === ToolkitLogo).props).toMatchObject({ name: 'Example', size: 32 })
+    ])
+  })
+
   test('is not asked for while main has told of none: its toolkit’s logo is there', () => {
     const html = renderToStaticMarkup(<ItemPicture {...props} version={undefined} />)
     expect(html).not.toContain('pictures/')
