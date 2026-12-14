@@ -80,7 +80,8 @@ export function sceneViews(deps: SceneViewsDeps): SceneViews {
       const deadline = Date.now() + LOOK_TIMEOUT_MS
       let name = asked.view
       const taken = async () => {
-        const on = deps.sessionToolkits?.(project.id)
+        // A staged look goes by the items as the window draws them, which `molda.json`'s switches say: not the chat's start.
+        const on = spec.stage === undefined ? deps.sessionToolkits?.(project.id) : undefined
         const controls = await controlsOf(project, spec.controls, on)
         const staging = await stagingOf(project, spec, on)
         return picture(deps, project, { ...asked, ...staging }, deadline, (resolved) => (name = resolved), controls)

@@ -161,6 +161,25 @@ describe('a staged picture a toolkit asks for', () => {
     expect(looked[0]).toMatchObject({ camera, size })
     expect(looked[0]).not.toHaveProperty('stage')
   })
+
+  test('takes a size of a 3D view or the Assembly alone, as it takes a camera', async () => {
+    const views = sceneViews(deps({ look: async (request) => (looked.push(request), { picture: { data: pngOf(800, 500), mimeType: 'image/png', width: 800, height: 500 } }) }))
+    await views.look(project, { view: 'a/scene', size })
+    expect(looked[0]).toMatchObject({ view: 'a/scene', size })
+    await expect(views.look(project, { view: 'a/text', size })).rejects.toThrow('a/text is not a 3D view: it takes no size.')
+    await expect(views.look(project, { view: 'a/text', camera })).rejects.toThrow('a/text is not a 3D view: it takes no ref and no camera.')
+    expect(looked).toHaveLength(1)
+  })
+
+  test('is of the items as the window draws them, whatever the chat was started with', async () => {
+    // A chat started before `example` was switched on is given no toolkit: it sees no item. The window draws by `molda.json`.
+    const list = vi.fn(async (_project: ProjectInfo, on?: ReadonlySet<string>) => (on ? [] : [item('a'), item('b')]))
+    const views = sceneViews(deps({ items: { list, knows: async () => true }, sessionToolkits: () => new Set(['other']) }))
+    await expect(views.look(project, { view: 'assembly', stage })).resolves.toMatchObject({ width: 1280 })
+    expect(looked).toEqual([expect.objectContaining({ stage })])
+    // A look with no stage keeps what it was given.
+    await expect(views.look(project, { view: 'a/scene' })).rejects.toThrow('There is no item "a"')
+  })
 })
 
 describe('what a toolkit shows', () => {

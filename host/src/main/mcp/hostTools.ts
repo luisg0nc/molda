@@ -191,7 +191,8 @@ export async function picture(
   resolved: (view: string) => void,
   controls?: LookRequest['controls']
 ): Promise<Reply> {
-  const given = deps.sessionToolkits?.(project.id)
+  // A staged look is of the items as the window draws them, by `molda.json`'s switches: the chat's start does not limit it.
+  const given = stage ? undefined : deps.sessionToolkits?.(project.id)
   const items = await deps.items.list(project, given)
   const named = items.map((item) => ({ id: item.id, views: item.views.map((one) => one.id) }))
   // An item that is not ready may have no views to name: why it is not ready is what there is to say.
@@ -211,6 +212,7 @@ export async function picture(
   if (alternate !== undefined && ofItem === null) return refused(`${view} is not an item's 3D view: only that draws an alternate.`)
   if (alternate !== undefined && ref !== undefined) return refused('An alternate has no refs: give no ref.')
   if (!is3d && (ref !== undefined || camera !== undefined)) return refused(`${view} is not a 3D view: it takes no ref and no camera.`)
+  if (!is3d && box !== undefined) return refused(`${view} is not a 3D view: it takes no size.`)
   if (!is3d && controls) return refused(`${view} is not a 3D view: it takes no controls.`)
   if (ref !== undefined && camera !== undefined) return refused('Give a ref to frame or a camera, not both.')
   if (camera && camera.position.every((at, i) => at === camera.target[i])) return refused("The camera's position and its target are the same point.")
