@@ -22,7 +22,7 @@ const download = 'molda uv torno pino limite'
     <p>Take these from the <a href={RELEASES}>latest release</a>. You need <code>SHA256SUMS</code> and the one file for your computer that you want.</p>
     <table>
       <tr><th>File</th><th>What it is</th></tr>
-      <tr><td><code>{appImage}</code></td><td>Linux: the app in one file. torno, pino, limite and uv are inside.</td></tr>
+      <tr><td><code>{appImage}</code></td><td>Linux: the app in one file. torno, pino, limite, tunel, guia and uv are inside.</td></tr>
       <tr><td><code>{archive}</code></td><td>Linux: the same app as a folder to unpack, for when the AppImage won't start.</td></tr>
       <tr><td><code>{dmg}</code></td><td>Apple silicon Mac: a disk image with the app.</td></tr>
       <tr><td><code>{zip}</code></td><td>Apple silicon Mac: the same app as a zip.</td></tr>
@@ -65,6 +65,8 @@ const download = 'molda uv torno pino limite'
       <tr><td><a href="/torno/">torno</a></td><td>About 900 MB</td><td>Nothing</td></tr>
       <tr><td><a href="/pino/">pino</a></td><td>Python, if you have none new enough</td><td>KiCad 10 with its symbol and footprint libraries</td></tr>
       <tr><td><a href="/limite/">limite</a></td><td>gmsh, about 100 MB</td><td>CalculiX 2.20 or later, the <code>ccx</code> command</td></tr>
+      <tr><td><a href="/tunel/">tunel</a></td><td>gmsh, about 100 MB</td><td>OpenFOAM from ESI, v2406 or later</td></tr>
+      <tr><td><a href="/guia/">guia</a></td><td>Nothing: it has no engine</td><td>Nothing</td></tr>
     </table>
     <p>On Linux, install KiCad and CalculiX the way your distribution does, then press <b>Check again</b>. On a Mac, use the commands under <a href="#on-macos">On macOS</a>, then quit MOLDA and open it again. You only need them for the toolkit that uses them.</p>
     <p class="next"><a class="btn primary" href="/first-run/">Next: First run</a></p>

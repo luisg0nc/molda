@@ -34,7 +34,8 @@ override in `pnpm-workspace.yaml` links the example itself to the repository's `
 For a toolkit that [builds](#builds) its items, read [torno](https://github.com/luisg0nc/torno), where a part is a Python
 model, or [pino](https://github.com/luisg0nc/pino), where an item is a circuit board that KiCad builds. For one that builds
 on another toolkit's items, read [limite](https://github.com/luisg0nc/limite), which checks how strong a torno part is, or
-[tunel](https://github.com/luisg0nc/tunel), which studies the flow of air round one. See
+[tunel](https://github.com/luisg0nc/tunel), which studies the flow of air round one. For one that gathers what every
+item needs, read [guia](https://github.com/luisg0nc/guia). See
 [The toolkits that come with MOLDA](#the-toolkits-that-come-with-molda).
 
 ```
@@ -64,8 +65,16 @@ handed. The example imports only types from `@molda/sdk`.
 
 ## The toolkits that come with MOLDA
 
-torno, pino, limite and tunel each have a repository of their own. MOLDA's `toolkits.lock.json` pins a release of each, and
-`pnpm install` in MOLDA's repository fetches them into `toolkits/`.
+torno, pino, limite, tunel and guia each have a repository of their own. MOLDA's `toolkits.lock.json` pins a release of
+each, and `pnpm install` in MOLDA's repository fetches them into `toolkits/`.
+
+[guia](https://github.com/luisg0nc/guia) builds no shape. Its booklet [draws nothing](#a-kind-that-draws-nothing), has no
+engine and is written in TypeScript alone. It [reads](#items-that-read-other-items) other items as a
+[reader that waits](#a-reader-that-waits-to-be-asked), asks each [what it needs](#what-an-item-needs), and adds it up into
+one list. Its page draws [a staged Assembly](#a-staged-assembly) for each step, changes its own file
+[for the person](#changing-a-source-for-the-person), puts a line and a picture on its [card](#the-map-card) and
+[exports](#exports) a web page. Its manifest says `startsOff`. Read it if your toolkit works over the whole project
+rather than one shape.
 
 torno and pino both build items from Python files and draw them in the shared scene, but they use the SDK differently.
 limite builds on torno's parts: a study names one, what holds it and what pushes on it, and its build meshes the part

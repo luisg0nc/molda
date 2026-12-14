@@ -21,7 +21,7 @@ allows that for MOLDA alone, the second for every program. Both need sudo, so MO
 then close MOLDA and start it again. If you turned the sandbox off yourself with --no-sandbox or
 ELECTRON_DISABLE_SANDBOX, take that away instead.
 
-1. Only MOLDA: an AppArmor profile for this AppImage, at /path/to/MOLDA-1.3.1-x86_64.AppImage. The profile names that
+1. Only MOLDA: an AppArmor profile for this AppImage, at /path/to/MOLDA-1.4.0-x86_64.AppImage. The profile names that
 one path. If the file moves or gets another name, as a new version does, run these again with the new path.
 
 ```sh
@@ -29,7 +29,7 @@ sudo tee /etc/apparmor.d/molda >/dev/null <<'EOF'
 abi <abi/4.0>,
 include <tunables/global>
 
-profile molda "/path/to/MOLDA-1.3.1-x86_64.AppImage" flags=(unconfined) {
+profile molda "/path/to/MOLDA-1.4.0-x86_64.AppImage" flags=(unconfined) {
   userns,
 }
 EOF
@@ -52,7 +52,7 @@ sudo sysctl --system
 The `.tar.gz` has no launcher script, so nothing adds `--no-sandbox` for you. Where the sandbox can't be set up, the
 window's engine, Chromium, stops before any of MOLDA runs, because it won't go on without a sandbox unless it is told
 to. It prints an error in the terminal, and you get no window and no notice. The same two ways fix it. For the first
-one, the profile names the `molda` program in the folder you unpacked, such as `/path/to/MOLDA-1.3.1-x86_64/molda`.
+one, the profile names the `molda` program in the folder you unpacked, such as `/path/to/MOLDA-1.4.0-x86_64/molda`.
 
 ### Require the sandbox
 
@@ -91,13 +91,13 @@ It runs on Apple silicon Macs with macOS 13 or later. An Intel Mac cannot run it
 
 ### Download it
 
-From the [latest release](https://github.com/luisg0nc/molda/releases/latest), take `MOLDA-1.3.1-arm64.dmg` and
-`SHA256SUMS`. `MOLDA-1.3.1-arm64.zip` is the same app, if you prefer a zip. In the folder you downloaded to, print the
+From the [latest release](https://github.com/luisg0nc/molda/releases/latest), take `MOLDA-1.4.0-arm64.dmg` and
+`SHA256SUMS`. `MOLDA-1.4.0-arm64.zip` is the same app, if you prefer a zip. In the folder you downloaded to, print the
 hash of the file you took, and the release's hashes for the Mac files (if you took the zip, put its name in the first
 command):
 
 ```sh
-shasum -a 256 MOLDA-1.3.1-arm64.dmg
+shasum -a 256 MOLDA-1.4.0-arm64.dmg
 grep arm64 SHA256SUMS
 ```
 
@@ -129,7 +129,7 @@ xattr -dr com.apple.quarantine /Applications/MOLDA.app
 
 ### What you install
 
-uv, torno, pino and limite come inside the app. You bring these:
+uv, torno, pino, limite, tunel and guia come inside the app. tunel was not run on a Mac. You bring these:
 
 - [Claude Code](https://code.claude.com/docs), installed and signed in with your own account.
 - For pino, KiCad 10, with [Homebrew](https://brew.sh):
@@ -151,7 +151,7 @@ uv, torno, pino and limite come inside the app. You bring these:
   The last command prints "This is Version 2.24". CalculiX gets an environment of its own, and limite finds the linked
   `ccx` with no environment activated.
 
-torno needs nothing from you. If MOLDA was open while you installed any of these, quit it and open it again.
+torno and guia need nothing from you. If MOLDA was open while you installed any of these, quit it and open it again.
 
 On a Mac with 8 GB of memory a torno part builds, but trying other values beside it may be refused until you close a
 project. torno wants about 4 GiB free for that.
