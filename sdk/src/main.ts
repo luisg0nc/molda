@@ -971,7 +971,7 @@ export interface MainHost {
      * that project closes. One started with no project open, or for another project than the one that opens, is ended
      * when a project opens; start it again when you next need it. An engine started in an image that was made from
      * another `uv.lock` than the project's your last `python` or `sync` named runs nothing: it ends at once, and
-     * `stderrTail()` says why.
+     * `stderrTail()` says why. So does one whose image the runtime could not be asked about.
      */
     start(spec: { command: string[]; cwd?: string; env?: Record<string, string>; reads?: string[]; writes?: string[] }): Engine
     /**
@@ -1007,7 +1007,9 @@ export interface MainHost {
      *
      * In a container (SDK 1.2) it is the image: `made` while it is here for this computer's platform, `current` while it
      * was made from the `uv.lock` of the project the last `sync` or `python` named (its label `me.luisg.molda.lock`), and
-     * `dir` is `/opt/venv`, inside it. `problem` says why it is not, and `image` what it is.
+     * `dir` is `/opt/venv`, inside it. Where neither has named a project yet, as at a first check in a new profile, an
+     * image made from a `uv.lock` in the toolkit's folder, or in one up to three folders below it, is current. `problem` says why it is not, and `image` what it
+     * is. Where the runtime could not be asked, `made` and `current` are false and `problem` says that.
      */
     environment(): Promise<{
       made: boolean
