@@ -489,6 +489,21 @@
   color: var(--muted);
 }
 
+/* "Read all": a chevron that points down while the rest is folded, and up once it is open. */
+.shelf-read-all {
+  gap: 6px;
+}
+
+.shelf-read-all .chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.shelf-read-all[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+}
+
 .shelf-fade {
   position: relative;
   max-height: 62px;

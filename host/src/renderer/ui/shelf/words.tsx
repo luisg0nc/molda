@@ -4,6 +4,7 @@ import { useId, useState } from 'react'
 import { hint } from '../../state/keys'
 import type { ShelfRow, ShelfUse } from '../../../shared/shelf'
 import { shownAt } from '../../state/home'
+import { Chevron } from '../Chevron'
 import { Chip } from '../kit/Chip'
 import { Field } from '../kit/Field'
 import { ToolkitLogo } from '../ToolkitLogo'
@@ -47,7 +48,8 @@ export function EntryWords({ text }: { text: string }) {
             ))}
           </div>
           {folding && (
-            <button type="button" className="molda-button molda-button-quiet" aria-expanded={open} aria-controls={restId} onClick={() => setOpen(!open)}>
+            <button type="button" className="molda-button molda-button-quiet shelf-read-all" aria-expanded={open} aria-controls={restId} onClick={() => setOpen(!open)}>
+              <Chevron />
               {open ? 'Show less' : 'Read all'} <span className="shelf-none">{proseSize(text, blocks)}</span>
             </button>
           )}

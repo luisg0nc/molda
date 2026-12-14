@@ -20,7 +20,7 @@ describe('the words of an entry', () => {
     expect(html).toMatch(/<p class="shelf-lede selectable">First\.<\/p>/)
     expect(html).toMatch(/<div id="[^"]+" class="shelf-rest shelf-fade"[^>]*>/)
     expect(html).toContain('<ul class="selectable"><li>a</li><li>b</li></ul>')
-    expect(html).toMatch(/<button type="button"[^>]*aria-expanded="false"[^>]*>Read all/)
+    expect(html).toMatch(/<button type="button" class="[^"]*shelf-read-all[^"]*"[^>]*aria-expanded="false"[^>]*><svg class="chevron"[^>]*aria-hidden="true"[^>]*>.*?<\/svg>Read all/)
     expect(html).toMatch(/aria-controls="([^"]+)"/)
     expect(html.match(/aria-controls="([^"]+)"/)![1]).toBe(html.match(/<div id="([^"]+)" class="shelf-rest/)![1])
     expect(read(html)).toContain('Read all 180 characters, 3 paragraphs and a list')
