@@ -63,7 +63,10 @@ export class CardAsks {
 
   /** A build of an item has ended with a record, any status. */
   recorded(projectId: string, item: string): void {
-    if (this.deps.project()?.id === projectId) this.ask(undefined, item)
+    if (this.deps.project()?.id !== projectId) return
+    // The record is told before the state leaves `building`: that change asks nothing more.
+    this.building.delete(item)
+    this.ask(undefined, item)
   }
 
   /** A build that is cancelled or stopped leaves no record: its state leaves `building` with none. */

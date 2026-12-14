@@ -103,6 +103,13 @@ describe('CardAsks', () => {
     expect(asked).toEqual(['p1/a-one'])
   })
 
+  test('a build that leaves a record is asked about once: the state that follows the record asks nothing more', () => {
+    asks.built({ item: 'a-one', status: 'building' })
+    asks.recorded('p1', 'a-one')
+    asks.built({ item: 'a-one', status: 'ok' })
+    expect(asked).toEqual(['p1/a-one'])
+  })
+
   test('a build that leaves no record asks when it leaves building, whatever its state then: a cancel, a stop, a failure', () => {
     for (const status of ['cancelled', 'idle', 'ok', 'failed'] as const) {
       asked = []

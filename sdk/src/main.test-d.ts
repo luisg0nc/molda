@@ -128,7 +128,7 @@ test('what a build answers', () => {
     problems?: BuildProblem[]
     scene?: SceneContent | null
     alternates?: Alternate[]
-    card?: string
+    card?: string | null
     output?: string
     data?: unknown
   }>()
@@ -571,7 +571,7 @@ test('the Map card has a line the host asks of a kind and a picture a build answ
   const number: KindDef = { kind: 'a', name: 'A', cardLine: async () => 3 }
   expectTypeOf(number).toExtend<KindDef>()
   expectTypeOf<MainHost['items']['cardChanged']>().toEqualTypeOf<((project: ProjectRef, itemId: string) => void) | undefined>()
-  expectTypeOf<BuildAnswer['card']>().toEqualTypeOf<string | undefined>()
+  expectTypeOf<BuildAnswer['card']>().toEqualTypeOf<string | null | undefined>()
   expectTypeOf<BuildRecord['card']>().toEqualTypeOf<string | undefined>()
   const answer: BuildAnswer = { ok: true, verdict: 'made', card: '/x/card.svg' }
   expectTypeOf(answer).toExtend<BuildAnswer>()

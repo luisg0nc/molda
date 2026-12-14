@@ -815,7 +815,7 @@ export class ItemQueue {
       ...(answer.scene === undefined ? {} : { scene: answer.scene }),
       ...(answer.alternates === undefined ? {} : { alternates: answer.alternates }),
       ...(answer.data === undefined ? {} : { data: answer.data }),
-      ...(answer.card === undefined ? {} : { card: answer.card }),
+      ...(typeof answer.card === 'string' ? { card: answer.card } : {}),
       ...(backTo === undefined ? {} : { backTo }),
       cause: causeOfRun(run, theirs),
       ...changed,

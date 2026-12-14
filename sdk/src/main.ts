@@ -181,7 +181,7 @@ export interface BuildAnswer {
    * the build's folder in the record (`BuildRecord.card`), and draws the card of the newest good build; where it cannot
    * be loaded the card shows what it would show with none. Absent or null is no card. Since 1.4.
    */
-  card?: string
+  card?: string | null
   /** What the build printed, for the agent. The host keeps the last 8 KB, in memory, until the item's next build. */
   output?: string
   /** What the toolkit wants of this build later: kept in its record, read only by the toolkit. JSON, at most 64 KB; more, or what is not JSON, fails the build. */
