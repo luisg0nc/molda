@@ -3,32 +3,31 @@ import { useEffect, useRef, useState } from 'react'
 import mark from '../../assets/molda-16.svg'
 import { APP_TITLE } from '../../shared/app'
 import { hint } from '../state/keys'
+import { asksForProjectPanel, PANEL, projectPanelActions, useProjectPanel } from '../state/projectPanel'
 import { useBrief } from '../state/brief'
 import { useBuilds } from '../state/builds'
 import { shownAt } from '../state/home'
 import { useItems } from '../state/items'
 import { navActions, useNav } from '../state/nav'
 import { isMac } from '../state/platform'
-import { projects } from '../state/projects'
 import { actions, useStore } from '../state/store'
 import { questionsOn } from './brief/applies'
 import { ThemeToggle } from './kit/ThemeToggle'
+import { Chevron } from './Chevron'
 import { ProjectNav } from './ProjectNav'
-import { RenameProject } from './RenameProject'
 import { RoomsNav } from './Rooms'
 import { asksForShelf } from './shelf/keys'
 import { ShelfOverlay } from './ShelfOverlay'
 import { WindowControls } from './WindowControls'
 
 /**
- * The window's bar, across the top (a drag region; every control and link in it is no-drag, and the project's name,
- * whose tooltip is its folder): MOLDA's mark and name,
- * then the three rooms, or the open project's name and its pages; at the right "Close project", the theme's button and
- * the window controls. A Mac draws its own controls at the left, where the bar leaves their room.
+ * The window's bar, across the top (a drag region; every control and link in it is no-drag): MOLDA's mark and name,
+ * then the three rooms, or the open project's name, which opens its panel and whose tooltip says its folder, and its
+ * pages; at the right the shelf, the theme's button and the window controls. A Mac draws its own controls at the left,
+ * where the bar leaves their room.
  */
 export function TitleBar() {
   const project = useStore((s) => s.project)
-  const busy = useStore((s) => s.busy)
   const mac = isMac()
   return (
     <header className={mac ? 'title-row title-row-mac' : 'title-row'} data-region="title">
@@ -40,10 +39,7 @@ export function TitleBar() {
       </span>
       {project ? (
         <>
-          <span className="title-project" title={shownAt(project.dir)}>
-            {project.name}
-          </span>
-          <RenameProject key={project.id} className="title-rename" name={project.name} rename={(name) => projects.rename(project.dir, name)} />
+          <ProjectName key={project.id} name={project.name} dir={project.dir} />
           <Pages />
         </>
       ) : (
@@ -54,14 +50,49 @@ export function TitleBar() {
         </>
       )}
       {project && <ShelfButton key={project.id} projectId={project.id} />}
-      {project && (
-        <button type="button" className="molda-button molda-button-quiet title-close" disabled={busy} onClick={() => void projects.close()}>
-          Close project
-        </button>
-      )}
       <ThemeToggle />
       {!mac && <WindowControls />}
     </header>
+  )
+}
+
+/**
+ * The open project's name. A press, or its key, opens the project's panel under it, which `ProjectScreen` draws in the
+ * place kept after the name.
+ */
+function ProjectName({ name, dir }: { name: string; dir: string }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const open = useProjectPanel((s) => s.button !== null)
+  useEffect(() => {
+    const keyed = (e: KeyboardEvent): void => {
+      const dialog = document.querySelector(`:is([role="dialog"], [role="alertdialog"], [aria-modal="true"]):not(${PANEL})`)
+      if (!asksForProjectPanel(e, dialog)) return
+      e.preventDefault()
+      projectPanelActions.toggle(button.current)
+    }
+    window.addEventListener('keydown', keyed)
+    return () => {
+      window.removeEventListener('keydown', keyed)
+      // No panel of this project outlives its name.
+      projectPanelActions.close()
+    }
+  }, [])
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="title-project"
+        title={`${shownAt(dir)} (${hint('project.panel')})`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => projectPanelActions.toggle(button.current)}
+      >
+        <span className="title-project-name">{name}</span>
+        <Chevron />
+      </button>
+      <span ref={projectPanelActions.slot} className="title-panel" />
+    </>
   )
 }
 

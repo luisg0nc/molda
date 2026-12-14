@@ -2,7 +2,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
-import { goToRoom, openFolder } from './helpers'
+import { goToRoom, openFolder, closeProject } from './helpers'
 import { exampleToolkitAlone, launch, tempFolder } from './launch'
 
 /** The page's words and tooltips. */
@@ -22,7 +22,7 @@ test('the rooms and the bar show the home as ~', async () => {
     await expect(bar.locator('.title-project')).toHaveAttribute('title', '~/work/lamp')
     expect(await shown(page)).not.toContain(home)
 
-    await page.getByRole('button', { name: 'Close project', exact: true }).click()
+    await closeProject(page)
     await expect(page.getByRole('main', { name: 'Projects' }).locator('.project-open')).toHaveAttribute('title', '~/work/lamp')
     expect(await shown(page)).not.toContain(home)
 

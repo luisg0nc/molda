@@ -85,18 +85,6 @@ describe("the project's panel", () => {
     expect(rename).not.toHaveBeenCalled()
   })
 
-  test('goes with the focus where it leaves for something else, and not where it is only dropped', () => {
-    const onClose = vi.fn()
-    const anchor = {} as HTMLElement
-    const inside = {}
-    const leave = (relatedTarget: object | null) => (tree: any) =>
-      find(tree, (one) => one.props.className === 'project-panel-body').props.onBlur({ relatedTarget, currentTarget: { contains: (one: unknown) => one === inside } })
-    drive(ProjectPanel, props({ onClose, anchor }), [(tree) => void [null, inside, anchor].forEach((to) => leave(to)(tree))])
-    expect(onClose).not.toHaveBeenCalled()
-    drive(ProjectPanel, props({ onClose, anchor }), [leave({})])
-    expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
   test('closes before it closes the project, so that a question of a long build stands alone', () => {
     const said: string[] = []
     drive(ProjectPanel, props({ onClose: () => said.push('shut'), onCloseProject: () => said.push('close') }), [(tree) => named(tree, 'Close project').props.onClick()])

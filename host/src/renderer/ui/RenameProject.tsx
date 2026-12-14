@@ -1,12 +1,11 @@
-// "Rename" of a project, in the Projects room and at the project's head: a button, and a card with the name to write.
-// It changes what the project is called (`molda.json`), never its folder.
+// "Rename" of a project: its rules, which the project's panel goes by too, and the form the Projects room writes a
+// name in. It changes what the project is called (`molda.json`), never its folder.
 
 import { useEffect, useRef, useState } from 'react'
 import type { RenameResult } from '../../shared/bridge'
 import { displayNameProblem, MAX_PROJECT_NAME } from '../../shared/projectName'
 import { shownWords } from '../state/home'
 import { Button } from './kit/Button'
-import { Popover } from './Popover'
 import { reason } from './reason'
 
 export interface RenameFormProps {
@@ -76,30 +75,5 @@ export function RenameForm({ name, rename, onDone }: RenameFormProps) {
         </Button>
       </div>
     </form>
-  )
-}
-
-export function RenameProject({ name, rename, className }: { name: string; rename: RenameFormProps['rename']; className?: string }) {
-  const [shown, setShown] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
-  return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        className={`molda-button molda-button-quiet${className ? ` ${className}` : ''}`}
-        aria-haspopup="dialog"
-        aria-expanded={shown}
-        aria-label={`Rename ${name}`}
-        onClick={() => setShown(!shown)}
-      >
-        Rename
-      </button>
-      {shown && (
-        <Popover anchor={button.current} width={290} aria-label={`Rename ${name}`} onClose={() => setShown(false)}>
-          <RenameForm name={name} rename={rename} onDone={() => setShown(false)} />
-        </Popover>
-      )}
-    </>
   )
 }

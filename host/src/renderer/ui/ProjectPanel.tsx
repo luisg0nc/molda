@@ -34,7 +34,7 @@ export function ProjectPanel({ anchor, name, dir, rename, onReveal, toolkits, zo
   const body = useRef<HTMLDivElement>(null)
   // Not `autoFocus`: the popover is still hidden then, where nothing takes the focus.
   useEffect(() => field.current?.focus({ preventScroll: true }), [])
-  useDismiss(true, body, () => anchor, onClose)
+  useDismiss(true, body, () => anchor, onClose, true)
   const percent = Math.round(zoom * 100)
 
   /** The panel goes before what takes the window, or the page, from it. */
@@ -45,15 +45,7 @@ export function ProjectPanel({ anchor, name, dir, rename, onReveal, toolkits, zo
 
   return (
     <Popover anchor={anchor} width={410} align="start" className="project-panel" aria-label={`Settings of ${name}`} onClose={onClose}>
-      <div
-        ref={body}
-        className="project-panel-body"
-        // The focus gone to something else puts it away; dropped on nothing, as by a press on its ground, it stays.
-        onBlur={(e) => {
-          const to = e.relatedTarget
-          if (to && to !== anchor && !e.currentTarget.contains(to)) onClose()
-        }}
-      >
+      <div ref={body} className="project-panel-body">
         <form
           className="project-panel-section"
           onSubmit={(e: FormEvent) => {

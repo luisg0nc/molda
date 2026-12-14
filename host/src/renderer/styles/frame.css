@@ -106,7 +106,7 @@
   margin-right: 0;
 }
 
-/* The project's name too: its tooltip is the folder, and a drag region hears no pointer. */
+/* The project's name too: it opens the project's panel, its tooltip is the folder, and a drag region hears no pointer. */
 .title-row button,
 .title-row a,
 .title-row nav,
@@ -133,20 +133,51 @@
   letter-spacing: 0.045em;
 }
 
-/* The open project, in a pill of its own before its pages. */
+/* The open project, in a pill of its own before its pages, which opens the project's panel. */
 .title-project {
+  display: inline-flex;
   flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
   min-width: 80px;
   max-width: 240px;
-  overflow: hidden;
   padding: 4px 16px;
   border: 1px solid var(--line-2);
   border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
   font-family: var(--font-name);
   font-size: 19px;
   font-weight: 700;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.title-project:hover,
+.title-project[aria-expanded='true'] {
+  background: var(--sunk);
+}
+
+.title-project[aria-expanded='true'] {
+  border-color: var(--ink);
+}
+
+.title-project-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.title-project .chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.8;
+}
+
+/* Where the panel is drawn, after the name: it takes no room of its own. */
+.title-panel {
+  display: contents;
 }
 
 .title-grow {
@@ -155,13 +186,7 @@
   margin-left: -24px;
 }
 
-.title-rename {
-  flex: none;
-  height: 30px;
-  margin-left: -12px;
-}
-
-.title-close {
+.title-shelf {
   flex: none;
   height: 30px;
   margin-right: -12px;
