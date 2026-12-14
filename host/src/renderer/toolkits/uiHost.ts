@@ -23,6 +23,7 @@ import { controlsPart } from './uiParts/controls'
 import { itemsPart } from './uiParts/items'
 import type { UiPartContext } from './uiParts/part'
 import { sceneToolsPart } from './uiParts/sceneTools'
+import { stagePart } from './uiParts/stage'
 import { goodBuild, uiViews } from './views'
 
 /** One name of a path, which can only lead one step down. */
@@ -81,6 +82,7 @@ export function makeUiHost(toolkit: ToolkitState, violated: (reason: string) => 
     controls: controlsPart(part),
     alternates: alternatesPart(part),
     tools: sceneToolsPart(part),
+    stage: stagePart(part),
     layers: {
       register: (kind, layer) => {
         check()

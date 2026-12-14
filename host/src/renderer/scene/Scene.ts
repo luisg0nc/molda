@@ -130,6 +130,8 @@ export class Scene {
   private isBusy = false
   private disposed = false
   private readonly busyListeners = new Set<(busy: boolean) => void>()
+  private readonly renderedListeners = new Set<() => void>()
+  private readonly cameraListeners = new Set<(camera: CameraState) => void>()
   private readonly changeListeners = new Set<() => void>()
   private readonly clickListeners = new Set<(pick: Pick) => void>()
   private readonly offDom: Array<() => void> = []
@@ -176,6 +178,8 @@ export class Scene {
       this.lens()
       this.invalidate()
     })
+    // The person lets go of a turn, a pan or a zoom: the camera is where they left it.
+    controls.addEventListener('end', () => this.cameraSet())
     // The person takes the camera: it is theirs from where it is.
     controls.addEventListener('start', () => {
       this.move.drop()
@@ -500,6 +504,19 @@ export class Scene {
     this.fitted = null
     this.put(camera)
     this.invalidate()
+    this.cameraSet()
+  }
+
+  /** Told after the camera is put somewhere (`setCamera`) and after the person lets go of a turn, a pan or a zoom. */
+  onCamera(fn: (camera: CameraState) => void): () => void {
+    this.cameraListeners.add(fn)
+    return () => void this.cameraListeners.delete(fn)
+  }
+
+  private cameraSet(): void {
+    if (this.disposed) return
+    const camera = this.camera()
+    for (const listener of [...this.cameraListeners]) listener(camera)
   }
 
   get projection(): Projection {
@@ -694,6 +711,13 @@ export class Scene {
     this.marks.scaleBy(this.eye === this.flat ? this.eye.position.distanceTo(this.target) / this.flat.zoom : 1)
     aimKeyLight(this.lights.key, this.eye, this.target)
     this.renderer.render(this.world, this.eye)
+    for (const listener of [...this.renderedListeners]) listener()
+  }
+
+  /** Told each time the scene has been drawn. */
+  onRendered(fn: () => void): () => void {
+    this.renderedListeners.add(fn)
+    return () => void this.renderedListeners.delete(fn)
   }
 
   /** Draws it at the next frame: nothing is drawn unless something changed. */
@@ -889,6 +913,8 @@ export class Scene {
     this.busyListeners.clear()
     this.changeListeners.clear()
     this.clickListeners.clear()
+    this.renderedListeners.clear()
+    this.cameraListeners.clear()
     this.projectionListeners.clear()
     this.highlight.clear()
     this.marks.dispose()

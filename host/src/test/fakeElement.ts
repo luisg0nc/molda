@@ -6,8 +6,12 @@ export class FakeElement {
   readonly style: Record<string, string> = {}
   readonly attributes: Record<string, string> = {}
   parent: FakeElement | null = null
+  hidden = false
+  /** What a laid-out element measures. */
+  clientWidth = 800
+  clientHeight = 600
   private own = ''
-  readonly ownerDocument = { createElement: (): FakeElement => new FakeElement() }
+  readonly ownerDocument = { createElement: (): FakeElement => new FakeElement(), defaultView: { devicePixelRatio: 1 } }
 
   get textContent(): string {
     return this.own + this.children.map((child) => child.textContent).join('')

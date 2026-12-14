@@ -1,8 +1,9 @@
 // Only under test (`?test=1`, which main sets under MOLDA_TEST=1): what the e2e specs read, and the ways to open a
 // folder and to add a toolkit that need no dialog.
 
-import type { Vec3 } from '@molda/sdk'
+import type { StageCamera, Vec3 } from '@molda/sdk'
 import { APP } from '../../shared/app'
+import type { NotDrawn } from '../../shared/look'
 import type { SceneStatus } from '../scene/content'
 import type { Scene } from '../scene/Scene'
 import { pacedFrames } from './pacedFrames'
@@ -25,6 +26,31 @@ export type SceneReport = SceneStatus & {
 }
 /** A picture of a stage says so, and the texts of the labels it painted. */
 export type PicturedScene = SceneReport & { view: string; staged?: true; labels?: string[] }
+
+/** What a staged view of a toolkit's draws, as the specs read it. */
+export interface StagedReport {
+  toolkit: string
+  /** The items drawn, and where each stands. */
+  drawn: string[]
+  frames: Record<string, Vec3>
+  /** The refs hidden, by item drawn. */
+  hidden: Record<string, string[]>
+  highlighted: string[]
+  /** Each label of the stage whose item is drawn, and whether the view has it over a point now. */
+  labels: Array<{ ref: string; text: string; shown: boolean }>
+  notDrawn: NotDrawn[]
+  camera: StageCamera
+  problem: string | null
+}
+
+/** The staged views a toolkit's UI has made and has not let go of. */
+const stagedViews = new Set<{ toolkit: string; report(): Omit<StagedReport, 'toolkit'> }>()
+
+/** A staged view that is alive from now on. Returns what says it is no more. */
+export function registerStaged(view: { toolkit: string; report(): Omit<StagedReport, 'toolkit'> }): () => void {
+  stagedViews.add(view)
+  return () => void stagedViews.delete(view)
+}
 
 /** The scene on show, with its canvas. */
 let onShow: { scene: Scene; canvas: HTMLCanvasElement } | null = null
@@ -103,6 +129,7 @@ if (underTest()) {
     },
     scene: () => (onShow ? whatItDraws(onShow.scene) : null),
     pictured: () => pictured,
+    staged: () => [...stagedViews].map((view) => ({ toolkit: view.toolkit, ...view.report() })),
     compared: () => [...sides].map(([side, one]) => ({ side, ...whatItDraws(one.scene), painted: painted(one) })),
     painted: () => (onShow ? painted(onShow) : 0),
     point: (ref) => onShow?.scene.screenPoint(ref) ?? null,

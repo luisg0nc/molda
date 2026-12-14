@@ -573,6 +573,36 @@ describe('the scene', () => {
     expect(one.framesDrawn()).toEqual({ todo: [1, 2, 3] })
   })
 
+  test('tells of the camera after it is set, each time, and no more once it is stopped or the scene is disposed', async () => {
+    const one = await scene(item('todo'))
+    const heard = vi.fn()
+    const off = one.onCamera(heard)
+    const set = { position: [0, -300, 100] as Vec3, target: [0, 0, 0] as Vec3, fov: FOV }
+    one.setCamera(set)
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(heard).toHaveBeenLastCalledWith(one.camera())
+    one.setCamera({ ...set, position: [0, -400, 100] })
+    expect(heard).toHaveBeenCalledTimes(2)
+    off()
+    one.setCamera(set)
+    expect(heard).toHaveBeenCalledTimes(2)
+    const again = vi.fn()
+    one.onCamera(again)
+    one.dispose()
+    one.setCamera(set)
+    expect(again).not.toHaveBeenCalled()
+  })
+
+  test('gives a way to hear each drawing, which is none while there is no WebGL to draw with', async () => {
+    const one = await scene(item('todo'))
+    const drawn = vi.fn()
+    const off = one.onRendered(drawn)
+    one.render()
+    expect(drawn).not.toHaveBeenCalled()
+    expect(off).toBeTypeOf('function')
+    off()
+  })
+
   test('is said to be busy from a press to its release, and not after it is disposed', async () => {
     const one = await scene(item('todo'))
     const busy = vi.fn()

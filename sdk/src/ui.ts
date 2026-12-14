@@ -8,7 +8,7 @@
 // three.js, at `THREE_VERSION`, and no other name of three.js resolves.
 
 import type * as THREE from 'three'
-import type { BriefEntry, BuildProblem, BuildState, ItemInfo, Mark, MarkAnchor, Picture, ProjectRef, Ref, SceneControls, Selection, Vec3 } from './common'
+import type { BriefEntry, BuildProblem, BuildState, ItemInfo, Mark, MarkAnchor, Picture, ProjectRef, Ref, SceneControls, Selection, Stage, StageCamera, Vec3 } from './common'
 
 export type { Picture } from './common'
 
@@ -331,6 +331,40 @@ export interface SceneToolDef {
  * registered, stops what it listens to through this host, and every call on it throws. What is handed out of the
  * project (marks, the selection, entries, states) is a copy.
  */
+/**
+ * A staged view of the Assembly (`UiHost.scene.stage`): the host's own 3D scene, drawn in an element of the toolkit's.
+ *
+ * Since 1.4.
+ */
+export interface StagedView {
+  /**
+   * Draws this stage in place of the one before, whole. The camera stays where it is. It throws, in words, for a stage
+   * that breaks a rule of `Stage` for the project's items as they are now, and once the view has been disposed or the
+   * host has released the toolkit. An item named that leaves the project later is not drawn and is said so in the
+   * view, and nothing throws.
+   */
+  set(stage: Stage): void
+  camera: {
+    /** Where the view is looked at from now, as the person last left it or `set` put it: the toolkit's own copy. */
+    get(): StageCamera
+    /**
+     * Moves the camera to here, at once, with the host's field of view. It throws, in words, for a camera that breaks a
+     * rule of `StageCamera`. `on` is told of it.
+     */
+    set(camera: StageCamera): void
+    /**
+     * Calls `fn` after the person lets go of a turn, a pan or a zoom, and after `set`, with where the camera is then.
+     * Returns what stops it.
+     */
+    on(fn: (camera: StageCamera) => void): () => void
+  }
+  /**
+   * Takes the view out of its element and frees what it holds. The view calls it at its unmount: a view that is not
+   * disposed keeps one of the toolkit's four places. A second call does nothing; every other call after it throws.
+   */
+  dispose(): void
+}
+
 export interface UiHost {
   /** This toolkit's id and version, as its manifest has them. */
   readonly toolkit: { id: string; version: string }
@@ -473,6 +507,24 @@ export interface UiHost {
       /** Calls `fn` with the choice each time it changes, whoever changed it. Returns what stops it. */
       on(itemId: string, fn: (name: string | null) => void): () => void
     }
+    /**
+     * Draws the host's Assembly, staged as `stage` says (`Stage`), filling `el`, which the toolkit owns and sizes: the
+     * newest good build of each item named, drawn as the builds land, with the host's own labels and highlight. The
+     * person can turn, pan and zoom it; a click in it selects nothing. It draws what the stage says and nothing of the
+     * person's own view of the Assembly: it follows none of the switches, the explode, the selection, the marks and the
+     * scene controls, and changes none of them. The toolkit is handed no object of the scene, only `options.camera` and
+     * what `StagedView.camera` gives and takes, which are JSON. With no camera given the scene is framed on what it
+     * draws, as the Assembly is at first. The toolkit's own layers (`layers.register`) are attached to its items in it.
+     * With no WebGL the host says so in `el` in words.
+     *
+     * It throws, in words, for a stage or a camera that breaks a rule of `Stage` or `StageCamera`, with no project open,
+     * and when this toolkit already has 4 staged views that are not disposed. The view calls `StagedView.dispose` at its
+     * unmount. The host disposes what is left when it releases the toolkit or the open project changes, after which each
+     * call of the view throws.
+     *
+     * Absent on a host before 1.4: a toolkit that uses it checks `host.scene.stage` for presence. Since 1.4.
+     */
+    stage?(el: HTMLElement, stage: Stage, options?: { camera?: StageCamera }): StagedView
     layers: {
       /**
        * A layer for every item of this toolkit's of this kind, in every scene that draws it (the Assembly, the item's
