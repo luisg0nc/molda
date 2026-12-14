@@ -452,7 +452,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
         if (!open) throw new Error(`${APP_TITLE} has no items to give: no project ${JSON.stringify(project?.id)} is open.`)
         const item = parts.items(open).find((one) => one.id === itemId)
         if (!item) throw new Error(`The project ${open.name} has no item ${JSON.stringify(itemId)}.`)
-        if (item.toolkit !== id) throw new Error(`${itemId} is ${name}'s: a toolkit has the line of its own items asked again.`)
+        if (item.toolkit !== id) throw new Error(`${itemId} is not ${name}'s: a toolkit has the line of its own items asked again.`)
         if (typeof mine.kinds.get(item.kind)?.cardLine !== 'function') throw new Error(`${itemId} has no card line: ${name} registered no cardLine for its kind ${JSON.stringify(item.kind)}.`)
         if (!parts.cardLines) throw new Error(`${APP_TITLE} answers no card lines yet.`)
         parts.cardLines.ask(open.id, itemId)

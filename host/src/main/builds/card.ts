@@ -30,8 +30,9 @@ async function realInside(out: string, path: string): Promise<boolean> {
 
 /** The path as it is kept, inside `out` and with `/`, or why the toolkit called `name` is refused. Never rejects. */
 export async function cardProblem(out: string, path: string, name: string): Promise<{ card: string } | { problem: string }> {
-  if (!insideOut(out, path)) return { problem: `${name} named a card picture outside the build's folder.` }
   const refused = { problem: `${name} answered a card picture that is no PNG or SVG of 1 MiB or less.` }
+  if (path === '') return refused
+  if (!insideOut(out, path)) return { problem: `${name} named a card picture outside the build's folder.` }
   const extension = extname(path)
   if (extension !== '.png' && extension !== '.svg') return refused
   if (!(await realInside(out, path))) return { problem: `${name} named a card picture outside the build's folder.` }

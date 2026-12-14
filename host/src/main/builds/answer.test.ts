@@ -39,7 +39,17 @@ describe("a build's card", () => {
     expect(readAnswer({ ok: true, verdict: 'Made' })?.answer).not.toHaveProperty('card')
   })
 
-  test('is a path that is not empty', () => {
-    expect(readAnswer({ ok: true, verdict: 'Made', card: '' })).toBeNull()
+  test('null is none, as an absent one is', () => {
+    const read = readAnswer({ ok: true, verdict: 'Made', card: null })
+    expect(read).not.toBeNull()
+    expect(read?.answer).not.toHaveProperty('card')
+  })
+
+  test('an empty one is read, for the build to refuse in the card words', () => {
+    expect(readAnswer({ ok: true, verdict: 'Made', card: '' })?.answer.card).toBe('')
+  })
+
+  test('a path that is no text is no answer', () => {
+    expect(readAnswer({ ok: true, verdict: 'Made', card: 3 })).toBeNull()
   })
 })

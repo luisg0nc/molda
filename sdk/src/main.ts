@@ -177,7 +177,7 @@ export interface BuildAnswer {
    * A picture for the item's card on the Map, in place of the picture the host takes of the item's scene: the whole path
    * of a `.png` or `.svg` file (lower case extension) inside `BuildContext.out`, at most 1 MiB, whose first bytes are
    * the type its extension says. The build fails, with why in its verdict, for a path outside `out`, one that is no
-   * plain file or is a link, a file over 1 MiB, or bytes that are not that type. The host keeps the file's path inside
+   * plain file or is a link, an empty path, a file over 1 MiB, or bytes that are not that type. The host keeps the file's path inside
    * the build's folder in the record (`BuildRecord.card`), and draws the card of the newest good build; where it cannot
    * be loaded the card shows what it would show with none. Absent or null is no card. Since 1.4.
    */

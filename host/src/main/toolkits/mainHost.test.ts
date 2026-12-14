@@ -322,7 +322,7 @@ describe('the host a toolkit is handed', () => {
       withLines.items.registerKind({ kind: 'note', name: 'Note', cardLine: () => 'x' })
       expect(() => withLines.items.cardChanged!({ ...project, id: 'p999' }, 'todo')).toThrow('no project "p999" is open')
       expect(() => withLines.items.cardChanged!(project, 'nothing')).toThrow('has no item "nothing"')
-      expect(() => withLines.items.cardChanged!(project, 'desk')).toThrow("desk is Example's: a toolkit has the line of its own items asked again.")
+      expect(() => withLines.items.cardChanged!(project, 'desk')).toThrow("desk is not Example's: a toolkit has the line of its own items asked again.")
       const plain = makeMainHost(manifest, dir, { ...parts, cardLines: { ask: () => undefined, release: () => undefined } })
       plain.items.registerKind({ kind: 'note', name: 'Note' })
       expect(() => plain.items.cardChanged!(project, 'todo')).toThrow('has no card line')

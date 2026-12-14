@@ -766,7 +766,7 @@ export class ItemQueue {
   /** What the card picture a good answer names comes to, now that the build has ended; undefined where it names none. It does not reject. */
   private async cardOf(run: Run, outcome: Outcome | null): Promise<CardLook | undefined> {
     const answer = outcome !== null && 'answer' in outcome ? (outcome.answer as { ok?: unknown; card?: unknown } | null) : null
-    if (answer === null || typeof answer !== 'object' || answer.ok !== true || typeof answer.card !== 'string' || answer.card === '') return undefined
+    if (answer === null || typeof answer !== 'object' || answer.ok !== true || typeof answer.card !== 'string') return undefined
     return cardProblem(run.out ?? '', answer.card, this.deps.toolkitName(run.item.toolkit))
   }
 

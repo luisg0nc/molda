@@ -874,7 +874,7 @@ return { ok: true, verdict, card: join(out, 'card.svg') }
 ```
 
 The file is at most 1 MiB, its extension is in lower case, and its first bytes are the type the extension says. Anything
-else fails the build, with why in its verdict: a path outside `out`, a file that isn't plain, a link, a file that is too
+else fails the build, with why in its verdict: a path outside `out`, an empty path, a file that isn't plain, a link, a file that is too
 big, or bytes of another type. MOLDA keeps the path inside the build's folder in the record (`BuildRecord.card`), and the
 card draws the picture of the newest good build in place of the one it took. A picture that can't be loaded gives way to
 what the card would show with none. An `<img>` can't use the app's colours or fonts, so draw a card that holds its own

@@ -45,11 +45,16 @@ interface Held {
   projectId: string
   stop: AbortController
   answer: Promise<ItemNeeds | null>
+  /** It has answered, or been refused: it is no longer under way. */
+  settled: boolean
 }
 
 export class NeedsDesk {
   /** In the order they were made, so that the oldest is the first. */
   private readonly kept = new Map<string, Held>()
+  /** When a project was closed and a toolkit released last, by a count, for an ask that was finding its item. */
+  private readonly endedAt = new Map<string, number>()
+  private ends = 0
 
   constructor(private readonly deps: NeedsDeps) {}
 
@@ -58,9 +63,14 @@ export class NeedsDesk {
    * naming the item. Two asks of one key at once share one call.
    */
   async ask(project: ProjectInfo, itemId: string, build?: number): Promise<ItemNeeds | null> {
+    const since = this.ends
     const found = await this.deps.find(project, itemId)
     if ('problem' in found) throw new Error(`${itemId} is not ready to say what it needs: ${found.problem}.`)
     const { item, kind } = found
+    // Closed or released while it was being found: that end could not name this ask, and nothing would stop its call.
+    if (Math.max(this.endedAt.get(`project:${project.id}`) ?? 0, this.endedAt.get(`toolkit:${item.toolkit}`) ?? 0) > since) {
+      throw new Error(`${this.deps.toolkitName(item.toolkit)} was unloaded, or its project closed, while it said what ${itemId} needs.`)
+    }
     if (typeof kind.needs !== 'function') return null
     const good = this.deps.good(project, itemId, build)
     if ('problem' in good) throw new Error(good.problem)
@@ -69,7 +79,11 @@ export class NeedsDesk {
     if (!held) {
       held = this.start(key, project, item, kind, good)
       this.kept.set(key, held)
-      while (this.kept.size > MOST_NEEDS_KEPT) this.kept.delete(this.kept.keys().next().value as string)
+      // The oldest that is no longer under way: one that is has to stay where a release or a close finds it.
+      for (const [old, one] of this.kept) {
+        if (this.kept.size <= MOST_NEEDS_KEPT) break
+        if (one.settled) this.kept.delete(old)
+      }
     }
     // A copy, so that what a toolkit does with its answer changes nothing that is kept.
     return structuredClone(await held.answer)
@@ -77,11 +91,13 @@ export class NeedsDesk {
 
   /** The toolkit is released: its calls under way are told to stop, and its answers are dropped. */
   release(toolkit: string): void {
+    this.endedAt.set(`toolkit:${toolkit}`, ++this.ends)
     this.end((held) => held.toolkit === toolkit, 'released')
   }
 
   /** The project is closed: the same for what was asked of its items. */
   closed(projectId: string): void {
+    this.endedAt.set(`project:${projectId}`, ++this.ends)
     this.end((held) => held.projectId === projectId, 'closed')
   }
 
@@ -102,12 +118,16 @@ export class NeedsDesk {
   }
 
   private start(key: string, project: ProjectInfo, item: ItemInfo, kind: KindDef, build: CheckBuild): Held {
-    const held: Held = { toolkit: item.toolkit, projectId: project.id, stop: new AbortController(), answer: undefined as never }
-    held.answer = this.call(held, project, item, kind, build).catch((e: unknown) => {
-      // Only answers are kept: this one's place is another's if the key was made again meanwhile.
-      if (this.kept.get(key) === held) this.kept.delete(key)
-      throw e
-    })
+    const held: Held = { toolkit: item.toolkit, projectId: project.id, stop: new AbortController(), answer: undefined as never, settled: false }
+    held.answer = this.call(held, project, item, kind, build).then(
+      (answer) => ((held.settled = true), answer),
+      (e: unknown) => {
+        held.settled = true
+        // Only answers are kept: this one's place is another's if the key was made again meanwhile.
+        if (this.kept.get(key) === held) this.kept.delete(key)
+        throw e
+      }
+    )
     return held
   }
 
@@ -119,8 +139,15 @@ export class NeedsDesk {
     const gone = (): Error => new Error(`${wording} was unloaded, or its project closed, while it said what ${item.id} needs.`)
     const ended = new Promise<never>((_, reject) => held.stop.signal.addEventListener('abort', () => reject(gone()), { once: true }))
     let done: { value: unknown } | null
+    let read: ReturnType<typeof readNeeds> = null
     try {
       done = await Promise.race([within((async () => kind.needs!(item, { project: { ...project }, build: { ...build }, signal }))(), limit), ended])
+      if (done && !held.stop.signal.aborted) {
+        // Inside the same refusal: what a toolkit answers may throw as it is read, a getter or a proxy.
+        let lasting: ((rest: string) => boolean) | undefined
+        if (typeof kind.lasting === 'function') lasting = (rest) => kind.lasting!(rest)
+        read = readNeeds(done.value, item.id, lasting)
+      }
     } catch (e) {
       if (held.stop.signal.aborted) throw gone()
       this.log(item.toolkit, `what ${item.id} needs could not be said: ${said(e)}`)
@@ -131,11 +158,7 @@ export class NeedsDesk {
       this.log(item.toolkit, `what ${item.id} needs was not said within ${limit / 1000} s`)
       throw new Error(`${wording} did not say what ${item.id} needs within ${limit / 1000} s.`)
     }
-    const answer = done.value
     if (held.stop.signal.aborted) throw gone()
-    let lasting: ((rest: string) => boolean) | undefined
-    if (typeof kind.lasting === 'function') lasting = (rest) => kind.lasting!(rest)
-    const read = readNeeds(answer, item.id, lasting)
     if (read === null) {
       this.log(item.toolkit, `what ${item.id} needs was no list`)
       throw new Error(`${wording} answered what is no list of needs for ${item.id}.`)

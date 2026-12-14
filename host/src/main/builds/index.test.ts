@@ -3078,6 +3078,24 @@ describe("a build's card picture", () => {
     expect(builds.states(project.id)[0]).not.toHaveProperty('card')
   })
 
+  test('null is no card: the build is good and has none', async () => {
+    await opened('todo')
+    await save('todo')
+    await flush(300)
+    await ending(calls[0], { ...good(), card: null })
+    expect(records().at(-1)).toMatchObject({ status: 'ok' })
+    expect(records().at(-1)).not.toHaveProperty('card')
+    expect(builds.states(project.id)[0]).not.toHaveProperty('card')
+  })
+
+  test('an empty path fails the build with the card words, not as an answer that could not be read', async () => {
+    await opened('todo')
+    await save('todo')
+    await flush(300)
+    await ending(calls[0], { ...good(), card: '' })
+    expect(records().at(-1)).toMatchObject({ status: 'failed', verdict: WORDS })
+  })
+
   test('a type its extension does not say fails the build', async () => {
     expect(await answered('card.png')).toMatchObject({ status: 'failed', verdict: WORDS })
   })

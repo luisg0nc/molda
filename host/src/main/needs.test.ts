@@ -87,6 +87,16 @@ describe('what is refused, in words', () => {
     expect(logged).toEqual(['example: what a needs could not be said: no price list'])
   })
 
+  test('a getter that throws in what the kind answered is a refusal in words, not a raw throw', async () => {
+    const hostile = { get key(): string { throw new Error('boom') }, group: 'buy', count: 1, name: 'x' }
+    needs.mockResolvedValue([hostile] as unknown as Need[])
+    await expect(desk().ask(project, 'a')).rejects.toThrow('Example could not say what a needs: boom')
+    expect(logged).toEqual(['example: what a needs could not be said: boom'])
+    const proxy = new Proxy([], { get() { throw new Error('proxy') } })
+    needs.mockResolvedValue(proxy as unknown as Need[])
+    await expect(desk().ask(project, 'a')).rejects.toThrow('Example could not say what a needs: proxy')
+  })
+
   test('an answer that is no list is refused', async () => {
     needs.mockResolvedValue({ key: 'a' } as never)
     await expect(desk().ask(project, 'a')).rejects.toThrow('Example answered what is no list of needs for a.')
@@ -202,6 +212,38 @@ describe('release and close', () => {
     d.closed(project.id)
     expect(signals[0]!.aborted).toBe(true)
     await failed
+  })
+
+  test("a project closed while the item is being found is not asked, and nothing is kept for it", async () => {
+    let found!: () => void
+    const d = desk({ find: () => new Promise((resolve) => (found = () => resolve({ item, kind }))) })
+    const asked = d.ask(project, 'a')
+    const failed = expect(asked).rejects.toThrow('was unloaded, or its project closed')
+    d.closed(project.id)
+    found()
+    await failed
+    expect(needs).not.toHaveBeenCalled()
+  })
+
+  test('a toolkit released while the item is being found is not asked either', async () => {
+    let found!: () => void
+    const d = desk({ find: () => new Promise((resolve) => (found = () => resolve({ item, kind }))) })
+    const asked = d.ask(project, 'a')
+    const failed = expect(asked).rejects.toThrow('was unloaded, or its project closed')
+    d.release('example')
+    found()
+    await failed
+    expect(needs).not.toHaveBeenCalled()
+  })
+
+  test('a project closed after more than the most kept were asked still aborts every call that is under way', async () => {
+    const { signals } = hang()
+    const d = desk()
+    const asks = Array.from({ length: MOST_NEEDS_KEPT + 1 }, (_, n) => d.ask(project, 'a', n + 1).catch(() => 'ended'))
+    await vi.waitFor(() => expect(signals).toHaveLength(MOST_NEEDS_KEPT + 1))
+    d.closed(project.id)
+    expect(signals.every((signal) => signal.aborted)).toBe(true)
+    expect(new Set(await Promise.all(asks))).toEqual(new Set(['ended']))
   })
 
   test('an answer that comes after the release is not kept', async () => {

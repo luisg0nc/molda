@@ -1244,14 +1244,14 @@ board is in `ui/map/`, and items and links are made on it.
   outside its card, as "Go back" is, is a portal: the board is transformed and clips.
 - **A card's line and picture** (SDK 1.4). A kind's `cardLine` is pulled, never pushed (`main/cardLines.ts`,
   `CARD_LINE_LIMIT` 60, `CARD_LINE_TIMEOUT_MS` 2 s): asked for each item of such a kind when the project opens, when its
-  toolkit is loaded or switched on in the open project, after each build of the item ends (a cancel too) and at
+  toolkit is loaded or switched on in the open project (`main/cardAsks.ts` holds those moments), after each build of the item ends (a cancel or a stop too) and at
   `host.items.cardChanged`, which a toolkit calls when what its line shows changes outside a build and which throws for
   a project not open, no such item, another toolkit's item and a kind with no `cardLine`. Asks of one item never
   overlap, and one waits at most. A throw, a slow answer or what is no string or null is no line, logged once for the
   toolkit and kind, no notice. The line is one line, cut to 60 with `…`, kept in memory by project and item, told to
-  the window (`ItemState.cardLine`, `items.changed()`) only when it differs, and dropped at the toolkit's release, its
+  the window (`ItemState.cardLine`, `items.shown()`, which lists the items again and follows no build) only when it differs, and dropped at the toolkit's release, its
   switch off, the project's close and when the item leaves `molda.json`. The card draws it as a chip under its facts
-  (`ui/map/ItemCard.tsx`), wrapping where it must, far out too. The card's picture is `BuildState.card`, the card of the
+  (`ui/map/ItemCard.tsx`), wrapping where it must; it sits with the facts, so far out it is not drawn. The card's picture is `BuildState.card`, the card of the
   newest good build (its path under `.molda/`), loaded over `molda-project://` by `ItemPicture`, before the kept scene
   picture and the toolkit's logo, each in turn where one fails to load.
 - **Far out**, under `FAR_UNDER` (10/12), a card keeps its name, kind, light and picture and a tag its words and
