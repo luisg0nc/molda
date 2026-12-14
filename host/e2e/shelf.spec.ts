@@ -261,6 +261,9 @@ test('a snippet is put, put again and used into items, and the shelf is kept in 
   }
 })
 
+/** A second paragraph long enough that the rest is folded behind "Read all": a short rest is shown whole. */
+const MORE = 'More words, as many as a fold needs: the rest of an entry is folded only where it is longer than a few lines, and these words, a good many of them, make it so.'
+
 test("a snippet's paragraphs and list reach the leaf: the first paragraph, the rest behind Read all, and the agent's tool says them with their breaks", async () => {
   const dir = tempProject()
   const { app, page } = await launch({ env: { MOLDA_TOOLKITS: exampleToolkitAlone(), MOLDA_TEST_SHELF: tempFolder('shelf') } })
@@ -269,10 +272,10 @@ test("a snippet's paragraphs and list reach the leaf: the first paragraph, the r
     const tool = await calls(app, page)
     expect((await tool('item_new', { toolkit: 'example', kind: 'note', id: 'a' })).isError).toBeFalsy()
     mkdirSync(join(dir, 'a', 'words'))
-    writeFileSync(join(dir, 'a', 'words', 'snippet.md'), '# Words\n\nFirst words.\n\nMore words.\n\nIt sets:\n- one\n- two\n')
+    writeFileSync(join(dir, 'a', 'words', 'snippet.md'), `# Words\n\nFirst words.\n\n${MORE}\n\nIt sets:\n- one\n- two\n`)
     const put = await tool('shelf_put', { item: 'a', folder: 'words', id: 'words', name: 'Words' })
     expect(put.isError, said(put)).toBeFalsy()
-    expect(said(await tool('shelf', { entry: 'words' }))).toContain('First words.\n\nMore words.\n\nIt sets:\n- one\n- two')
+    expect(said(await tool('shelf', { entry: 'words' }))).toContain(`First words.\n\n${MORE}\n\nIt sets:\n- one\n- two`)
 
     await shelfButton(page).click()
     await overlay(page).locator('[data-entry="words"] .shelf-row-choose').click()
@@ -283,7 +286,7 @@ test("a snippet's paragraphs and list reach the leaf: the first paragraph, the r
     await more.click()
     await expect(leaf.getByRole('button', { name: /^Show less/ })).toHaveAttribute('aria-expanded', 'true')
     await expect(leaf.locator('.shelf-rest ul > li')).toHaveText(['one', 'two'])
-    await expect(leaf.locator('.shelf-rest p')).toHaveText(['More words.', 'It sets:'])
+    await expect(leaf.locator('.shelf-rest p')).toHaveText([MORE, 'It sets:'])
   } finally {
     await app.close()
   }
