@@ -418,7 +418,8 @@ send one: the window's sandbox off ("The package"), a `.molda` (or a folder unde
 project is open, a `molda.json` that will not be written over or was changed outside MOLDA, a `marks.json` that
 cannot be read or written, a `brief.json` that cannot be read whole (one with entries that are kept and not shown too) or was changed outside MOLDA, what failed
 after a new project's folder was made, a folder's offer (one refused, and what an adoption brought over and left
-out), and a `.gone-*` copy of a toolkit that a start could not put back. Toolkits have no way to send one.
+out), a `.gone-*` copy of a toolkit that a start could not put back, and the end of a long build that went on after
+its project was left ("Builds"). Toolkits have no way to send one.
 
 ## The window's two protocols
 
@@ -521,8 +522,10 @@ one the record before read. A row names the toolkit's version that made its buil
 project opened", though it also covers an item that is new to the host while the project is open.
 
 **Turns** (`queue.ts`, `Turns`). A kind's `atOnce` caps its items' turns, counted by toolkit and kind over all projects.
-A build and a `host.builds.hold` each take one; a cancelled build keeps its until `build` returns. What waits starts in
-the order it joined the line, and a change sends a waiting build to its back. A kind's `forget` is called once its
+A build and a `host.builds.hold` each take one; a cancelled build keeps its until `build` returns, and a long build that
+goes on in a project that was left keeps its until it ends. A build that waits behind one of those says so
+(`BuildState.waitsAway`, `waitsAwayWords`: "waits for solve, still building in lamp"). What waits starts in the order it
+joined the line, and a change sends a waiting build to its back. A kind's `forget` is called once its
 item's build has ended, and nothing starts in that folder until it returns or is given up on.
 
 **Reads** (`reads.ts`, `KindDef.reads`). `ReadsGraph` holds what each item's kind last said it reads; the queue asks
@@ -583,12 +586,30 @@ build of what it reads) or its kind is followed anew; the next prompt says it wa
 A build has `BUILD_TIMEOUT_MS` (10 min), or a long kind's `limitMinutes` (SDK 1.1, a whole number from 10 to 720;
 `registerKind` refuses it without `long`), as `limitOf` of `queue.ts` says, and its failure's words say those minutes.
 
-**Before a long build is lost** (`builds/lost.ts`, pure). While one runs, a quit (the window's `close`, and on a Mac
-`before-quit` too, through `askBeforeQuit` of `quit.ts`) and a close of its project, or an open of another folder (`OpenedDeps.mayLeave`
-of `opened.ts`), ask first, in the window's own dialog (`view:ask` kind `leave`, `ui/LeaveAsk.tsx`, heard whatever the
-window shows): "solve is still building (solving, 50%). Quit and lose it?", "Quit" or "Close" and "Keep building". A no
-keeps everything as it was (`projects:close` answers false, an open throws `KeptOpen`); a yes goes on as before, and
-after a yes to a quit no other attempt asks. No answer in 5 min is a no. A window that cannot ask is none, and what it
+**A long build goes on after its project is left** (`Builds.leave`, which a close and an open of another folder call;
+`stop` is the quit's, and ends them too). The queue of an item whose long build runs `goAway`s: the build keeps its
+engine, its folder and its records' writer, and its record is written as any other's; nothing else of the project
+starts (no build that waited, no reader's, no check, carry or picture: `landed` tells nobody), the watcher closes, a
+change at its return (`moved`) cancels it with nothing after, and its kind's `forget('closed')` waits for its end. What
+else runs is dropped as `stop` drops it. The project's `Running` stays in `Builds.away` until it is opened again, ended
+or not, so that its records have one writer in a run: `start` takes it back (`comeBack`), the build that runs is the open
+project's again, with its progress and Cancel, and is never started a second time. A build that went on and ended is
+dropped from its queue, so the open looks at its item as at any other. `awayBuilds` lists each (running, with progress,
+or ended: `ok`, `failed`, or `stopped` with why) for the Projects room's card (`ui/projects/ProjectTag.tsx`, with
+`builds:away`, `builds:cancelAway` and `builds:awayChange`), and `onAwayEnded` sends a notice
+(`away:<project>:<item>:<number>`, `awayEndedWords`). The person's Cancel there, or a stop of its toolkit's builds,
+leaves no mark. A kind no longer registered (`kindOf`, a toolkit unloaded) stops it. Of a left project, `stillBuilds`
+asks `kindOf`, and shared files are read with the item folders last listed (`Running.dirs`). A container that mounts such
+a project is ended neither at its close nor at another's open (`projectOpened`'s `keep`), but once its last such build
+ends while it is not open. What a toolkit asks of the project meanwhile is refused as for any project not open, in
+words that say its long build goes on (`HostParts.away`). A job is no build: jobs end at a close.
+
+**Before a long build is lost** (`builds/lost.ts`, pure). While one runs, of the open project or one that goes on in a
+project that was left (`awayLost`), a quit (the window's `close`, and on a Mac `before-quit` too, through
+`askBeforeQuit` of `quit.ts`) asks first, in the window's own dialog (`view:ask` kind `leave`, `ui/LeaveAsk.tsx`, heard
+whatever the window shows): "solve is still building (solving, 50%). Quit and lose it?", "Quit" and "Keep building". A
+close or an open of another folder asks nothing. A no keeps everything as it was; a yes goes on as before, and after a
+yes to a quit no other attempt asks. No answer in 5 min is a no. A window that cannot ask is none, and what it
 held goes on (`leaveAnswer`, `NotHeard` of `window.ts`): no window, or one whose page is gone or does not respond
 (`watchRenderer`), or whose page has not said it has the question (`view:heard`) within 3 s. On Linux what comes to
 `before-quit` asks nothing and is never held: there a person quits by the window's close, and the rest are SIGTERM,
@@ -1238,6 +1259,9 @@ board is in `ui/map/`, and items and links are made on it.
 - The room reads each known project from its folder without opening it (`main/brief/summary.ts`): only reads, no link
   followed, 2 s for a project and 8 at once. It reads `brief.json` and never `brief-state.json`. An answer given there
   goes the way every answer does, into a project that is not open too.
+- Under a card, a long build of the project that goes on after it was left says its item, number and progress, with a
+  Cancel (`builds:cancelAway`), and one that has ended since says how, until the project is opened again
+  (`state/awayBuilds.ts`, "Builds").
 - Each card whose folder is there has a menu (`ui/projects/ProjectMenu.tsx`: its "…", a right press, `projects.menu`):
   Rename, Show in folder, Archive or "Put back", Remove from list, and "Move to Trash…". Archive is `archived: true` on
   the known entry in `config.json` (`knownArchived` of `main/known.ts`), and nothing in the folder changes; an archived

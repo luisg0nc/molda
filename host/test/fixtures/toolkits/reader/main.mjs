@@ -1,6 +1,7 @@
 // A toolkit for the tests whose items read other items. A note's `reads.txt` names the items it reads, one id to a
-// line, and its build writes down the number of each build it was handed. A slow item's builds are long: each says
-// what it is doing and ends only when its signal aborts.
+// line, and its build writes down the number of each build it was handed. A slow item's builds are long, one at a time:
+// each says what it is doing, and ends when its signal aborts, or well once a file `finish` is in the item's folder.
+import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -14,12 +15,21 @@ export function activate(host) {
     kind: 'slow',
     name: 'Slow item',
     long: true,
+    atOnce: 1,
     sources: ['slow.txt'],
     create: () => ({ 'slow.txt': '' }),
-    build(_item, { signal, progress }) {
+    build(item, { signal, progress }) {
       progress('solving', 0.5)
-      return new Promise((_resolve, reject) => {
-        const stopped = () => reject(new Error('Stopped.'))
+      return new Promise((resolve, reject) => {
+        const look = setInterval(() => {
+          if (!existsSync(join(item.dir, 'finish'))) return
+          clearInterval(look)
+          resolve({ ok: true, verdict: 'Solved.' })
+        }, 100)
+        const stopped = () => {
+          clearInterval(look)
+          reject(new Error('Stopped.'))
+        }
         if (signal.aborted) stopped()
         else signal.addEventListener('abort', stopped, { once: true })
       })

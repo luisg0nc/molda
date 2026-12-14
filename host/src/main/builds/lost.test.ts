@@ -4,7 +4,7 @@ import type { UnderWay } from './queue'
 
 const since = '2026-03-01T10:00:00.000Z'
 
-describe('the builds a quit or a close would lose', () => {
+describe('the builds a quit would lose', () => {
   test("are the running builds of long kinds alone, with their progress", () => {
     const underWay: UnderWay[] = [
       { item: 'solve', number: 3, startedAt: since, long: true, progress: { line: 'solving', fraction: 0.5, since } },
@@ -20,25 +20,16 @@ describe('the builds a quit or a close would lose', () => {
 
   test('none is no question', () => {
     expect(lostBuilds([{ item: 'quick', number: 2, startedAt: since }])).toEqual([])
-    expect(leaveQuestion([], 'quit')).toBeNull()
+    expect(leaveQuestion([])).toBeNull()
   })
 })
 
 describe('the question before they are lost', () => {
   test('names the one build with its progress line, for a quit', () => {
-    expect(leaveQuestion([{ item: 'solve', number: 3, progress: { line: 'solving', fraction: 0.5, since } }], 'quit')).toEqual({
+    expect(leaveQuestion([{ item: 'solve', number: 3, progress: { line: 'solving', fraction: 0.5, since } }])).toEqual({
       label: 'solve is still building (solving, 50%). Quit and lose it?',
       lines: [],
       accept: 'Quit',
-      cancel: 'Keep building'
-    })
-  })
-
-  test('for a close, says Close', () => {
-    expect(leaveQuestion([{ item: 'solve', number: 3 }], 'close')).toEqual({
-      label: 'solve is still building. Close and lose it?',
-      lines: [],
-      accept: 'Close',
       cancel: 'Keep building'
     })
   })
@@ -48,8 +39,7 @@ describe('the question before they are lost', () => {
       [
         { item: 'solve', number: 3, progress: { line: 'meshing', since } },
         { item: 'wing', number: 1 }
-      ],
-      'quit'
+      ]
     )
     expect(question).toEqual({
       label: 'solve and wing are still building. Quit and lose them?',

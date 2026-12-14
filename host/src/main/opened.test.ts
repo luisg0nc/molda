@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { ProjectInfo } from '../shared/project'
-import { KeptOpen, openedHolder } from './opened'
+import { openedHolder } from './opened'
 import type { ProjectBook } from './projectFile'
 import { ProjectRefused } from './project'
 
@@ -222,87 +222,21 @@ test('a project about to be left is told while it is still the open one, and is 
   expect(seen).toEqual(['leaving a, open a', 'closing a, open none', 'leaving b, open b', 'closing b, open none'])
 })
 
-describe('a project whose long build would be lost', () => {
-  /** A holder whose `mayLeave` answers as the test says, and what it was asked of. */
-  const asking = () => {
-    const seen: string[] = []
-    const answer = { yes: false }
-    const opened = openedHolder({
-      openBook: async () => ({}) as ProjectBook,
-      mayLeave: async (p) => {
-        seen.push(`asked of ${p.name}, open ${opened.project()?.name}`)
-        return answer.yes
-      },
-      beforeLeave: async (p) => void seen.push(`leaving ${p.name}`),
-      beforeClose: async (p) => void seen.push(`closing ${p.name}`)
-    })
-    return { opened, seen, answer }
-  }
-
-  test('a no to the question keeps it open, and nothing of a close is done', async () => {
-    const { a } = folders()
-    const { opened, seen } = asking()
-    const first = await opened.open(a)
-    await expect(opened.close()).resolves.toBe(false)
-    expect(opened.project()).toBe(first)
-    expect(seen).toEqual(['asked of a, open a'])
-  })
-
-  test('a yes closes it, as with no question', async () => {
-    const { a } = folders()
-    const { opened, seen, answer } = asking()
-    await opened.open(a)
-    answer.yes = true
-    await expect(opened.close()).resolves.toBe(true)
-    expect(opened.project()).toBeNull()
-    expect(seen).toEqual(['asked of a, open a', 'leaving a', 'closing a'])
-  })
-
-  test('opening another folder asks too, and a no refuses it in words with the project left open', async () => {
-    const { a, b } = folders()
-    const { opened, seen, answer } = asking()
-    const first = await opened.open(a)
-    await expect(opened.open(b)).rejects.toThrow(KeptOpen)
-    await expect(opened.open(b)).rejects.toThrow('a was kept open, so that its long build goes on.')
-    expect(opened.project()).toBe(first)
-    // The one that is open is not left, and is asked nothing.
-    await opened.open(a)
-    expect(seen).toEqual(['asked of a, open a', 'asked of a, open a'])
-    answer.yes = true
-    await opened.open(b)
-    expect(opened.project()?.name).toBe('b')
-  })
-
-  test('with nothing open, nothing is asked', async () => {
-    const { opened, seen } = asking()
-    await expect(opened.close()).resolves.toBe(true)
-    expect(seen).toEqual([])
-  })
-})
-
 describe('the project being left', () => {
-  test('is said from the question to the end of the close, and to a no, and not after either', async () => {
+  test('is said through the close, and not after it', async () => {
     const { a } = folders()
     const seen: Array<string | null> = []
-    const answer = { yes: false }
     const opened = openedHolder({
       openBook: async () => ({}) as ProjectBook,
-      mayLeave: async () => {
-        seen.push(opened.leaving()?.name ?? null)
-        return answer.yes
-      },
       beforeLeave: async () => void seen.push(opened.leaving()?.name ?? null),
       beforeClose: async () => void seen.push(opened.leaving()?.name ?? null)
     })
     expect(opened.leaving()).toBeNull()
     await opened.open(a)
     expect(opened.leaving()).toBeNull()
-    await opened.close()
+    await expect(opened.close()).resolves.toBe(true)
     expect(opened.leaving()).toBeNull()
-    answer.yes = true
-    await opened.close()
-    expect(opened.leaving()).toBeNull()
-    expect(seen).toEqual(['a', 'a', 'a', 'a'])
+    expect(seen).toEqual(['a', 'a'])
   })
 
   test('is not said once a close that failed has kept the project open', async () => {

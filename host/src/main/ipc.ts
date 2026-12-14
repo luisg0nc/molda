@@ -66,12 +66,12 @@ import type { ViewDesk } from './window'
 //            toolkits:list, toolkits:check, toolkits:setEngineIn, toolkits:add, toolkits:addFrom (under test only), toolkits:remove,
 //            toolkits:removeOther, toolkits:cancelDownload,
 //            toolkits:action, toolkits:cancelAction,
-//            items:list, items:kinds, items:create, items:createFor, items:place, items:removal, items:remove, builds:state, builds:request, builds:cancel, builds:list, builds:compare, jobs:list, jobs:cancel, toolkit:call,
+//            items:list, items:kinds, items:create, items:createFor, items:place, items:removal, items:remove, builds:state, builds:request, builds:cancel, builds:list, builds:compare, builds:away, builds:cancelAway, jobs:list, jobs:cancel, toolkit:call,
 //            view:selectShown, view:resolveShow, builds:problems, goBack:plan, goBack:go, and those of `ipc/exports.ts`,
 //            which sends exports:change
 //   sent:    chat:answer, view:answer, view:heard, view:looking, toolkits:answer, toolkit:uiState, notices:listen, window:minimize, window:toggleMaximize, window:close
 //   to the window: projects:change, session:status, chat:item, chat:meta, chat:capabilities,
-//            toolkits:change, toolkits:ask, toolkits:actionLine, toolkits:download, builds:change, jobs:change, toolkit:event, scene:changed, selection:change, marks:change, brief:change, links:change, pictures:change, items:change, notices:notice, window:state (whoever makes the window tells it), view:ask (`window.ts`)
+//            toolkits:change, toolkits:ask, toolkits:actionLine, toolkits:download, builds:change, builds:awayChange, jobs:change, toolkit:event, scene:changed, selection:change, marks:change, brief:change, links:change, pictures:change, items:change, notices:notice, window:state (whoever makes the window tells it), view:ask (`window.ts`)
 // What the window names (a project, a session) is not taken at its word: a project must be the one that is open.
 
 export interface IpcDeps {
@@ -127,7 +127,7 @@ export interface IpcDeps {
   /** Removing an item, which the window asks after the person's yes (`itemRemoval.ts`). */
   itemRemoval: Pick<ItemRemoval, 'removal' | 'remove'>
   /** The builds of the open project. */
-  builds: Pick<Builds, 'states' | 'request' | 'cancel' | 'onChange' | 'latest' | 'versionOf' | 'whereOf'>
+  builds: Pick<Builds, 'states' | 'request' | 'cancel' | 'onChange' | 'latest' | 'versionOf' | 'whereOf' | 'awayBuilds' | 'onAway'>
   /** Two builds of an item of the open project, and what changed between them. */
   compare(project: ProjectInfo, ask: CompareAsk): Promise<CompareAnswer>
   /** Go back, which is the person's alone. */
@@ -538,6 +538,13 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
   })
   // The person's alone: no tool cancels a build. It rejects, in words, for one that cannot be cancelled.
   handle('builds:cancel', (id: unknown, itemId: unknown) => builds.cancel(mustBeOpen(id).id, String(itemId)))
+  // Of a project that was closed while its long build went on: the Projects room's Cancel, the person's alone too.
+  handle('builds:away', () => builds.awayBuilds())
+  handle('builds:cancelAway', (id: unknown, itemId: unknown) => {
+    const goesOn = builds.awayBuilds().some((one) => one.projectId === id && one.item === itemId && !one.ended)
+    if (!goesOn) throw new Error(`No build of ${String(itemId)} is running.`)
+    builds.cancel(String(id), String(itemId))
+  })
   // All that is kept of them: the newest few hundred, and the newest good one beside them.
   handle('builds:list', async (id: unknown, itemId: unknown) => {
     const project = mustBeOpen(id)
@@ -562,6 +569,7 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
     mustBeOpen(id)
     return buildProblems(builds, String(itemId), buildNumber(number) ?? 0)
   })
+  builds.onAway(() => broadcast('builds:awayChange', builds.awayBuilds()))
   // Builds are of the open project alone.
   builds.onChange((state) => {
     const project = opened.project()

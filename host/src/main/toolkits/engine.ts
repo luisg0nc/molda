@@ -657,10 +657,11 @@ export class Engines {
    * Ends the containers that mount no project or another than the one in `dir`, which has just opened: a container's
    * mounts are fixed when it starts, so such an engine would not see it. The toolkit starts a new one when it next asks.
    * It answers whose they were, as `projectClosed` does: one may have been under a readiness check, which is then run
-   * again, since the host cannot tell such an engine from one that is kept.
+   * again, since the host cannot tell such an engine from one that is kept. Those that mount a project in `keep` stay:
+   * a long build of it goes on after it was left.
    */
-  projectOpened(dir: string): Promise<string[]> {
-    return this.endMounting((project) => project !== dir)
+  projectOpened(dir: string, keep: readonly string[] = []): Promise<string[]> {
+    return this.endMounting((project) => project !== dir && !(project !== null && keep.includes(project)))
   }
 
   /** Ends the containers that mount the project in `dir`: one is started for the project that is open. */

@@ -41,6 +41,11 @@ export interface BuildState {
   waitsFor?: string[]
   /** Why the item is not built now, for a cause outside it (the SDK's `BuildState.blocked`); no build is on its way. */
   blocked?: string
+  /**
+   * Of a build that is due and waits for a turn of its kind (`KindDef.atOnce`): one of the builds that hold those turns,
+   * when it is a build that goes on in a project that was left (`AwayBuild`).
+   */
+  waitsAway?: { item: string; project: string }
   /** Of a build that runs, of a kind whose builds are long (the SDK's `KindDef.long`): the person may cancel it. */
   long?: true
   /** Of a build that runs, when it has said what it is doing (the SDK's `BuildState.progress`). */
@@ -57,7 +62,48 @@ export interface BuildProgressNote {
 }
 
 /**
- * What main asks the window before a quit of MOLDA or a close of the project loses a build of a long kind (`view:ask`,
+ * A long build that goes on after its project was left (a close, or the open of another), until it ends; and, until the
+ * project is opened again, one that has ended so. The Projects room shows each on its project's card.
+ */
+export interface AwayBuild {
+  projectId: string
+  /** The project's folder, by which the Projects room knows it. */
+  dir: string
+  /** The project's name as it was left. */
+  project: string
+  item: string
+  number: number
+  startedAt: string
+  /** What it said last, while it runs. */
+  progress?: BuildProgressNote
+  /**
+   * Once it has ended: `ok` and `failed` are its record's, and `stopped` is one that left none, with `why` (a source
+   * changed while it built, or its toolkit went). One the person cancelled is no longer listed.
+   */
+  ended?: { at: string; status: 'ok' | 'failed' | 'stopped'; verdict?: string; why?: string }
+}
+
+/** `waits for solve, still building in lamp`: a build that waits for a turn an away build holds. */
+export const waitsAwayWords = ({ item, project }: { item: string; project: string }): string => `waits for ${item}, still building in ${project}`
+
+/** What the Projects room says of a build that goes on, or has ended since its project was left. */
+export function awayWords({ item, number, progress, ended }: Pick<AwayBuild, 'item' | 'number' | 'progress' | 'ended'>): string {
+  if (!ended) return `${item} #${number} is still building${progress ? `: ${progressWords(progress)}` : ''}`
+  if (ended.status === 'ok') return `${item} #${number} built: ${ended.verdict ?? 'ok'}`
+  if (ended.status === 'failed') return `${item} #${number} failed: ${ended.verdict ?? ''}`
+  return `${item} stopped with no record: ${ended.why ?? 'it was stopped'}`
+}
+
+/** The notice when a build that went on has ended, while its project is not open. */
+export function awayEndedWords(build: Pick<AwayBuild, 'item' | 'number' | 'project' | 'ended'>): string {
+  const { item, number, project, ended } = build
+  if (ended?.status === 'ok') return `${item} in ${project} has built #${number}: ${ended.verdict ?? 'ok'}`
+  if (ended?.status === 'failed') return `${item} in ${project} failed, #${number}: ${ended.verdict ?? ''}`
+  return `${item} in ${project} stopped with no record: ${ended?.why ?? 'it was stopped'}. It builds again when ${project} is opened, if it needs to.`
+}
+
+/**
+ * What main asks the window before a quit of MOLDA loses a build of a long kind (`view:ask`,
  * kind `leave`): the question, a line for each build where there are several, and the two answers, `accept` losing
  * them. The window answers `{ yes }`.
  */

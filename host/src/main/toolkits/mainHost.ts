@@ -51,6 +51,8 @@ export interface HostParts {
   cacheOf(id: string): string
   /** The open project of this id, if there is one. */
   project(id: string): ProjectInfo | undefined
+  /** Whether a project of this id was closed while a long build of it goes on (`Builds.leave`). */
+  away?(id: string): boolean
   /** All the items of the open project, as `molda.json` lists them. */
   items(project: ProjectInfo): ItemInfo[]
   /** Where an item of the open project stands; null for one not placed, or not there. */
@@ -347,6 +349,9 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
     })
   }
 
+  /** Why nothing is given of a project that is not open, in words: one whose long build goes on is said as such. */
+  const notOpen = (project: { id: string } | undefined): string =>
+    `no project ${JSON.stringify(project?.id)} is open${typeof project?.id === 'string' && parts.away?.(project.id) ? ' (it was closed, and only its long build goes on)' : ''}`
   const isItemId = (itemId: unknown): void => {
     if (typeof itemId !== 'string' || !ITEM_ID.test(itemId)) throw new Error(`${JSON.stringify(itemId)} is not an item id`)
   }
@@ -357,7 +362,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
   const openFor = (what: 'builds' | 'items' | 'brief', project: { id: string }): ProjectInfo => {
     // Thrown, not answered with nothing: no records would read as none made, and a toolkit that clears away what no record names would take all.
     const open = parts.project(project?.id as string)
-    if (!open) throw new Error(`${APP_TITLE} has no ${what} to give: no project ${JSON.stringify(project?.id)} is open.`)
+    if (!open) throw new Error(`${APP_TITLE} has no ${what} to give: ${notOpen(project)}.`)
     return open
   }
   /** The same for the builds of one item, which the project must have. */
@@ -374,7 +379,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
     isItemId(itemId)
     const open = parts.project(project?.id as string)
     if (!open) {
-      parts.log(id, `${what} of "${itemId}" is not passed on: no project ${JSON.stringify(project?.id)} is open`)
+      parts.log(id, `${what} of "${itemId}" is not passed on: ${notOpen(project)}`)
       return null
     }
     hasItem(open, itemId)
@@ -387,7 +392,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
   const ownSource = (project: { id: string }, itemId: string): { open: ProjectInfo; item: ItemInfo; kind: KindDef; sources: NonNullable<HostParts['sources']> } => {
     isItemId(itemId)
     const open = parts.project(project?.id as string)
-    if (!open) throw new Error(`${APP_TITLE} has no source to give: no project ${JSON.stringify(project?.id)} is open.`)
+    if (!open) throw new Error(`${APP_TITLE} has no source to give: ${notOpen(project)}.`)
     const item = parts.items(open).find((one) => one.id === itemId)
     if (!item) throw new Error(`The project ${open.name} has no item ${JSON.stringify(itemId)}.`)
     if (item.toolkit !== id) throw new Error(`${itemId} is not ${name}'s: a toolkit reads and changes the sources of its own items alone.`)
@@ -533,7 +538,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
         const itemId = spec?.item
         isItemId(itemId)
         const open = parts.project(project?.id as string)
-        if (!open) throw new Error(`${APP_TITLE} runs no job: no project ${JSON.stringify(project?.id)} is open.`)
+        if (!open) throw new Error(`${APP_TITLE} runs no job: ${notOpen(project)}.`)
         hasItem(open, itemId)
         // A session started before the switch has the toolkit's tools still, and no more starts than a build would.
         if (!parts.switchedOn(open, id)) throw new Error(`${name} is switched off in this project.`)
@@ -594,7 +599,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
         // The ref is the toolkit's word: only the folder of a project that is open is written into.
         const no = (why: string): Error => new Error(`${APP_TITLE} gives the toolkit ${id} no folder: ${why}.`)
         const open = parts.project(project?.id as string)
-        if (!open) throw no(`no project ${JSON.stringify(project?.id)} is open`)
+        if (!open) throw no(notOpen(project))
         if (project.dir !== open.dir) throw no(`${JSON.stringify(project.dir)} is not the folder of the project ${open.name}`)
         // A toolkit may name folders by its items' ids: the builds' folders are not to be had by any name of its own.
         if (inside[0] === BUILDS_FOLDER) throw no(BUILDS_ARE_THE_HOSTS)

@@ -2,7 +2,7 @@ import { leaveAskActions, useLeaveAsk } from '../state/leaveAsk'
 import { Confirm } from './Confirm'
 
 /**
- * The yes before a quit or a close loses a long build: it stands from what the person pressed to leave, whatever the
+ * The yes before a quit loses a long build: it stands from what the person pressed to leave, whatever the
  * window shows. The yes is in the failure's colour, since the build is lost.
  */
 export function LeaveAsk() {

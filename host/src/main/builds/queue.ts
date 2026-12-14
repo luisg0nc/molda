@@ -77,6 +77,11 @@ export interface QueueDeps {
   returned(items: string[]): void
   /** The item's state, or whether a build of it is on its way, may be another: what reads it may stand otherwise. */
   moved(item: string): void
+  /**
+   * Of the builds that hold the turns of the item's kind, one that goes on in a project that was left, if any: what a
+   * build that waits for a turn says it waits for.
+   */
+  awayTurn?(item: ItemInfo): { item: string; project: string } | undefined
 }
 
 /**
@@ -182,6 +187,11 @@ export class Turns {
     return !this.holds.has(dir) && (atOnce === undefined || (this.running.get(kind) ?? 0) < atOnce)
   }
 
+  /** Whether every turn of this kind is taken. */
+  full(kind: string, atOnce: number): boolean {
+    return (this.running.get(kind) ?? 0) >= atOnce
+  }
+
   began(kind: string): void {
     this.running.set(kind, (this.running.get(kind) ?? 0) + 1)
   }
@@ -276,6 +286,13 @@ export class ItemQueue {
   private stopped = false
   private printed: string | undefined
   private told: string
+  /**
+   * Its project was left while its long build ran, which goes on (`goAway`): nothing else starts, and a change cancels
+   * that build and starts nothing.
+   */
+  private away = false
+  /** Of a build that goes on: why it was cancelled without the person's Cancel, once it was. */
+  private lost: string | undefined
 
   constructor(
     private readonly id: string,
@@ -325,6 +342,7 @@ export class ItemQueue {
   /** Nothing builds the item now: what runs is aborted and nothing is started. */
   drop(): void {
     this.kind = null
+    this.away = false
     clearTimeout(this.settling)
     this.settling = undefined
     this.asking = undefined
@@ -351,6 +369,7 @@ export class ItemQueue {
    * by the time of its turn. One that runs by then has its signal aborted, and its turn until it ends.
    */
   hold<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    if (this.away) return Promise.reject(new Error(`${this.id} is not built here any more, so its turn was not held.`))
     return new Promise<T>((resolve, reject) => {
       const waiting: WaitingHold = {
         mayStart: () => this.free(),
@@ -365,9 +384,58 @@ export class ItemQueue {
     })
   }
 
+  /**
+   * The project is being left. A long build that runs goes on, and true is answered: nothing else of the item starts,
+   * and what waited is let go. Anything else is dropped, and false is answered.
+   */
+  goAway(): boolean {
+    const run = this.live()
+    if (!run?.kind.long) {
+      this.drop()
+      return false
+    }
+    this.away = true
+    this.lost = undefined
+    clearTimeout(this.settling)
+    this.settling = undefined
+    this.asking = undefined
+    this.due = false
+    this.why = undefined
+    this.deps.turns.leave(this)
+    this.cancelled = null
+    this.release(this.past.splice(0))
+    for (const hold of this.holds) {
+      this.deps.turns.leave(hold)
+      hold.refuse()
+    }
+    this.holds.clear()
+    return true
+  }
+
+  /** Its project is open again: what goes on is the open project's build. */
+  comeBack(): void {
+    this.away = false
+  }
+
+  /** Whether its build goes on in a project that was left. */
+  get goesOn(): boolean {
+    return this.away && this.live() !== null
+  }
+
+  /** Why a build that went on was cancelled without the person's Cancel; undefined for none. */
+  get lostWhy(): string | undefined {
+    return this.lost
+  }
+
   /** The sources have changed, for `cause`: what runs is stale, and a build starts once they have settled. */
   change(cause: BuildCause): void {
     if (!this.kind) return
+    if (this.away) {
+      // Of a project that was left, nothing starts: the build that goes on is cancelled, and the next open looks again.
+      if (this.live()) this.lost = 'a source changed while it built'
+      this.abort()
+      return
+    }
     this.stopped = false
     this.why = cause
     // At once: what has just landed is not pruned before this.
@@ -390,7 +458,7 @@ export class ItemQueue {
 
   /** Builds at once, unless a build is on its way, or runs and has not been aborted, or the person cancelled one. */
   open(by: 'open' | 'reads'): void {
-    if (this.stopped || this.due || this.settling !== undefined || this.asking || (this.run && !this.run.controller.signal.aborted)) return
+    if (this.away || this.stopped || this.due || this.settling !== undefined || this.asking || (this.run && !this.run.controller.signal.aborted)) return
     this.why = this.deps.cause(by)
     this.holdPast()
     this.due = true
@@ -455,11 +523,18 @@ export class ItemQueue {
     const gate = this.due ? this.gate() : null
     // Not on its way: what the records say, and why it is not built.
     if (gate && 'blocked' in gate) return { ...recorded(this.deps.records, item), blocked: gate.blocked }
-    const waits = gate && 'waits' in gate ? { waitsFor: gate.waits } : {}
+    const waits = gate && 'waits' in gate ? { waitsFor: gate.waits } : gate === null ? this.waitsAway() : {}
     if (this.cancelled) return { item, status: 'cancelled', ...this.cancelled, stale, ...waits }
     const live = this.live()
     if (live) return { item, status: 'building', number: live.number, startedAt: live.startedAt, stale, ...this.doing(live) }
     return { ...recorded(this.deps.records, item), ...waits }
+  }
+
+  /** `{ waitsAway }` of a build that is due and waits for a turn of its kind that an away build holds; nothing else. */
+  private waitsAway(): Pick<BuildState, 'waitsAway'> {
+    if (!this.due || !this.kind || this.kind.atOnce === undefined || !this.deps.turns.full(turnKey(this.item), this.kind.atOnce)) return {}
+    const holder = this.deps.awayTurn?.(this.item)
+    return holder ? { waitsAway: holder } : {}
   }
 
   /** The build that runs or is on its way; null for none, for an item nothing builds, and for one that is blocked. */

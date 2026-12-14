@@ -1,33 +1,46 @@
-// A long build, with the fixture toolkit whose slow item says what it is doing and ends only when it is cancelled
-// (`pnpm build` first) and the stand-in agent: never the real claude.
+// A long build, with the fixture toolkit whose slow item says what it is doing, builds one at a time and ends when it is
+// cancelled, or well once a file `finish` is in its folder (`pnpm build` first), and the stand-in agent: never the real
+// claude.
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { type ElectronApplication, expect, test } from '@playwright/test'
-import { holds, newSession, screen, turn } from './helpers'
+import { type ElectronApplication, expect, type Page, test } from '@playwright/test'
+import { holds, newSession, openFolder, screen, turn } from './helpers'
 import { launch, tempFolder, tempProject } from './launch'
 
 const FIXTURE = resolve(__dirname, '../test/fixtures/toolkits/reader')
 
-/** A project with one slow item, `solve`, of the fixture toolkit, which is the one toolkit there is. */
-function slowProject(): { dir: string; toolkits: string } {
-  const toolkits = tempFolder('toolkits')
-  cpSync(FIXTURE, join(toolkits, 'reader'), { recursive: true })
+/**
+ * A project called `name` with one slow item, `item`, of the fixture toolkit, which is the one toolkit there is: in the
+ * toolkits folder given, or a new one.
+ */
+function slowProject(name = 'lamp', item = 'solve', toolkits?: string): { dir: string; toolkits: string } {
+  if (!toolkits) {
+    toolkits = tempFolder('toolkits')
+    cpSync(FIXTURE, join(toolkits, 'reader'), { recursive: true })
+  }
   const dir = tempProject()
-  mkdirSync(join(dir, 'solve'))
-  writeFileSync(join(dir, 'solve', 'slow.txt'), 'first')
-  const item = { id: 'solve', toolkit: 'reader', kind: 'slow', folder: 'solve' }
-  writeFileSync(join(dir, 'molda.json'), JSON.stringify({ format: 1, name: 'lamp', toolkits: ['reader'], items: [item], links: [] }))
+  mkdirSync(join(dir, item))
+  writeFileSync(join(dir, item, 'slow.txt'), 'first')
+  const entry = { id: item, toolkit: 'reader', kind: 'slow', folder: item }
+  writeFileSync(join(dir, 'molda.json'), JSON.stringify({ format: 1, name, toolkits: ['reader'], items: [entry], links: [] }))
   return { dir, toolkits }
 }
 
-/** The records of `solve`'s builds on disk; none while there is no file. */
-function records(dir: string): string {
+/** The records of the item's builds on disk; none while there is no file. */
+function records(dir: string, item = 'solve'): string {
   try {
-    return readFileSync(join(dir, '.molda', 'builds', 'solve.jsonl'), 'utf8')
+    return readFileSync(join(dir, '.molda', 'builds', `${item}.jsonl`), 'utf8')
   } catch {
     return ''
   }
 }
+
+/** The lines of those records. */
+const lines = (dir: string, item = 'solve'): Array<{ number: number; status: string; verdict: string }> =>
+  records(dir, item).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
+
+/** The project's card in the Projects room. */
+const card = (page: Page, name: string) => page.getByRole('main', { name: 'Projects' }).locator('.project-row', { hasText: name })
 
 test('a long build shows its progress with Cancel, holds no turn past the wait, and Cancel leaves no record', async () => {
   test.setTimeout(90_000)
@@ -91,23 +104,18 @@ function endsWithin(app: ElectronApplication, ms: number): Promise<boolean> {
 const leavingAsked = (app: ElectronApplication): Promise<string[]> =>
   app.evaluate(() => (globalThis as unknown as { __moldaMain: { leaving: { asked: Array<{ label: string }> } } }).__moldaMain.leaving.asked.map(({ label }) => label))
 
-test('a quit or a close that would lose a long build asks first: a no keeps it building, a yes goes on', async () => {
+test('a quit that would lose a long build asks first, of the open project or of one that goes on after a close', async () => {
   test.setTimeout(90_000)
   const { dir, toolkits } = slowProject()
   const { app, page } = await launch({ project: dir, env: { MOLDA_TOOLKITS: toolkits } })
   const status = page.locator('[data-region="status"]')
-  const closeProject = page.getByRole('button', { name: 'Close project' })
   const QUIT = 'solve is still building (solving, 50%). Quit and lose it?'
-  const CLOSE = 'solve is still building (solving, 50%). Close and lose it?'
   await expect(status).toContainText('solving (50%)')
 
-  // The test hook says no: the project stays open, and MOLDA with it, and the build runs on.
+  // The test hook says no: MOLDA stays open, and the build runs on.
   await answerLeaving(app, false)
-  await closeProject.click()
-  await expect.poll(() => leavingAsked(app)).toEqual([CLOSE])
-  await expect(closeProject).toBeVisible()
   await quitAsAPerson(app)
-  await expect.poll(() => leavingAsked(app)).toEqual([CLOSE, QUIT])
+  await expect.poll(() => leavingAsked(app)).toEqual([QUIT])
   await expect(status).toContainText('Building solve #1')
   await expect(status).toContainText('solving (50%)')
 
@@ -121,18 +129,112 @@ test('a quit or a close that would lose a long build asks first: a no keeps it b
   await expect(question).toHaveCount(0)
   await expect(status).toContainText('solving (50%)')
 
-  // "Close" closes the project, and the build is lost with no record.
-  await closeProject.click()
-  const closing = page.getByRole('alertdialog', { name: CLOSE })
-  await closing.getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(page.getByRole('main', { name: 'Projects' })).toBeVisible()
-  expect(records(dir)).toBe('')
-
-  // With no long build running, a quit asks nothing, though the hook would say no.
+  // A close asks nothing, though the hook would say no: the build goes on, and a quit asks of it in the same words.
   await answerLeaving(app, false)
-  const asked = (await leavingAsked(app)).length
-  expect(asked).toBe(4)
-  await app.close()
+  await page.getByRole('button', { name: 'Close project' }).click()
+  await expect(page.getByRole('main', { name: 'Projects' })).toBeVisible()
+  expect(await leavingAsked(app)).toEqual([QUIT, QUIT])
+  await quitAsAPerson(app)
+  await expect.poll(() => leavingAsked(app)).toEqual([QUIT, QUIT, QUIT])
+  await expect(card(page, 'lamp').locator('.project-away')).toHaveText('solve #1 is still building: solving (50%)')
+
+  // A yes quits, and the build is lost with no record.
+  await answerLeaving(app, true)
+  await quitAsAPerson(app)
+  expect(await endsWithin(app, 15_000)).toBe(true)
+  expect(records(dir)).toBe('')
+})
+
+test('a close leaves the long build going: its card shows it with Cancel, and opened again it is the same build', async () => {
+  test.setTimeout(90_000)
+  const { dir, toolkits } = slowProject()
+  const { app, page } = await launch({ project: dir, env: { MOLDA_TOOLKITS: toolkits } })
+  try {
+    const status = page.locator('[data-region="status"]')
+    await expect(status).toContainText('solving (50%)')
+    await page.getByRole('button', { name: 'Close project' }).click()
+    const lamp = card(page, 'lamp')
+    await expect(lamp.locator('.project-away')).toHaveText('solve #1 is still building: solving (50%)')
+    await expect(lamp.getByRole('button', { name: 'Cancel the build of solve' })).toBeVisible()
+    expect(await leavingAsked(app)).toEqual([])
+    expect(records(dir)).toBe('')
+
+    // Opened again: the build that runs is found, with its progress and Cancel, and is not started a second time.
+    await lamp.locator('.project-open').click()
+    await expect(status).toContainText('Building solve #1')
+    await expect(status).toContainText('solving (50%)')
+    await expect(status.getByRole('button', { name: 'Cancel the build of solve' })).toBeVisible()
+    writeFileSync(join(dir, 'solve', 'finish'), '')
+    await expect(status).not.toContainText('solving')
+    await expect.poll(() => lines(dir)).toEqual([expect.objectContaining({ number: 1, status: 'ok', verdict: 'Solved.' })])
+  } finally {
+    await app.close()
+  }
+})
+
+test('a long build that ends while its project is closed writes its record, and says so in a notice and on the card', async () => {
+  test.setTimeout(90_000)
+  const { dir, toolkits } = slowProject()
+  const { app, page } = await launch({ project: dir, env: { MOLDA_TOOLKITS: toolkits } })
+  try {
+    await expect(page.locator('[data-region="status"]')).toContainText('solving (50%)')
+    await page.getByRole('button', { name: 'Close project' }).click()
+    const lamp = card(page, 'lamp')
+    await expect(lamp.locator('.project-away')).toHaveText('solve #1 is still building: solving (50%)')
+    writeFileSync(join(dir, 'solve', 'finish'), '')
+    await expect(lamp.locator('.project-away')).toHaveText('solve #1 built: Solved.')
+    await expect(lamp.getByRole('button', { name: 'Cancel the build of solve' })).toHaveCount(0)
+    await expect(page.locator('.notice-text', { hasText: 'solve in lamp has built #1: Solved.' })).toBeVisible()
+    await expect.poll(() => lines(dir)).toEqual([expect.objectContaining({ number: 1, status: 'ok', verdict: 'Solved.' })])
+
+    // Opened, the mark has been seen: it is gone, and nothing is built again.
+    await lamp.locator('.project-open').click()
+    await expect(page.getByRole('button', { name: 'Close project' })).toBeVisible()
+    await page.getByRole('button', { name: 'Close project' }).click()
+    await expect(lamp).toBeVisible()
+    await expect(lamp.locator('.project-away')).toHaveCount(0)
+    expect(lines(dir)).toHaveLength(1)
+  } finally {
+    await app.close()
+  }
+})
+
+test("Cancel on the card stops the build that goes on, with no record", async () => {
+  test.setTimeout(60_000)
+  const { dir, toolkits } = slowProject()
+  const { app, page } = await launch({ project: dir, env: { MOLDA_TOOLKITS: toolkits } })
+  try {
+    await expect(page.locator('[data-region="status"]')).toContainText('solving (50%)')
+    await page.getByRole('button', { name: 'Close project' }).click()
+    const lamp = card(page, 'lamp')
+    await lamp.getByRole('button', { name: 'Cancel the build of solve' }).click()
+    await expect(lamp.locator('.project-away')).toHaveCount(0)
+    expect(records(dir)).toBe('')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a build of the same kind in the next project waits behind the one that goes on, and says for what and where', async () => {
+  test.setTimeout(90_000)
+  const { dir, toolkits } = slowProject()
+  const desk = slowProject('desk', 'wing', toolkits)
+  const { app, page } = await launch({ project: dir, env: { MOLDA_TOOLKITS: toolkits } })
+  try {
+    const status = page.locator('[data-region="status"]')
+    await expect(status).toContainText('solving (50%)')
+    await page.getByRole('button', { name: 'Close project' }).click()
+    await expect(card(page, 'lamp').locator('.project-away')).toBeVisible()
+    await openFolder(page, desk.dir)
+    await expect(status).toContainText('wing waits for solve, still building in lamp')
+    // Its turn comes when that one ends.
+    writeFileSync(join(dir, 'solve', 'finish'), '')
+    await expect(status).toContainText('Building wing #1')
+    await expect(page.locator('.notice-text', { hasText: 'solve in lamp has built #1: Solved.' })).toBeVisible()
+    expect(lines(dir)).toHaveLength(1)
+  } finally {
+    await app.close()
+  }
 })
 
 test('a signal ends MOLDA while a long build runs, and asks nothing', async () => {

@@ -186,8 +186,8 @@ export interface BuildContext {
   number: number
   /**
    * Aborts when the host cancels the build (newer changes make it stale, the item is deleted, the toolkit is switched
-   * off or unloaded, the project is closed, the app quits, an item it reads lands a new good build, or the person
-   * cancels a long one) and when its time is up (10 minutes, or a long kind's `limitMinutes`), which records it as failed. For a cancelled build the host
+   * off or unloaded, the project is closed (but for a long kind's build, which goes on to its end), the app quits, an
+   * item it reads lands a new good build, or the person cancels a long one) and when its time is up (10 minutes, or a long kind's `limitMinutes`), which records it as failed. For a cancelled build the host
    * still waits for `build` to return before it starts the item's next one; for one out of time it waits no longer. A
    * source that changed while `build` ran, which the host looks for when it returns, cancels it then too, after it has
    * answered: a toolkit that holds what a build made lets it go when this aborts. An answer may also be recorded as
@@ -392,7 +392,10 @@ export interface KindDef {
    * ended holds the next turn, as any failed build not yet answered does. The window offers Cancel beside it. A
    * person's Cancel leaves no record and no number, and the item is not built again until one of its sources changes,
    * an item it reads lands a good build, `builds.request` or the project is opened again. A build has 10 minutes, unless
-   * `limitMinutes` says otherwise.
+   * `limitMinutes` says otherwise. One that runs when its project is closed, or another is opened, goes on to its end
+   * and is recorded as any other; nothing else of that project starts meanwhile, and what asks of a project that is not
+   * open (`items`, `builds`, `brief`, `jobs`, `storage`) throws or only logs, so a build asks what it needs of the
+   * project before its long work. A quit still ends it, after the person's yes.
    */
   long?: true
   /**
@@ -403,8 +406,9 @@ export interface KindDef {
   limitMinutes?: number
   /**
    * Called once when the item is removed, its toolkit switched off in the project, or the project closed, after any
-   * build of the item has ended, whether or not anything was built. Until it returns, or its 5 s are up, no build or
-   * hold starts in the item's folder. At a quit it is called and not waited for, and at an unload not at all: a
+   * build of the item has ended, whether or not anything was built. A long build goes on after a close: `closed` comes
+   * when it ends, and not at all when the project has been opened again by then. Until it returns, or its 5 s are up,
+   * no build or hold starts in the item's folder. At a quit it is called and not waited for, and at an unload not at all: a
    * toolkit ends its processes in `deactivate` too.
    */
   forget?(item: ItemInfo, why: 'removed' | 'off' | 'closed'): void | Promise<void>
@@ -968,8 +972,9 @@ export interface MainHost {
      * Since 1.2. One of those that is not there, is a link or is the home folder or holds
      * it makes `start` throw before anything runs, in words that name it by its place in the list. Natively both are
      * passed over. A container's engine is mounted with the project that was open when it started, so MOLDA ends it when
-     * that project closes. One started with no project open, or for another project than the one that opens, is ended
-     * when a project opens; start it again when you next need it. An engine started in an image that was made from
+     * that project closes, or when a long build of it that goes on after the close has ended. One started with no
+     * project open, or for another project than the one that opens, is ended when a project opens, unless a long build
+     * of its project goes on; start it again when you next need it. An engine started in an image that was made from
      * another `uv.lock` than the project's your last `python` or `sync` named runs nothing: it ends at once, and
      * `stderrTail()` says why.
      */

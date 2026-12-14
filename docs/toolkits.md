@@ -195,7 +195,8 @@ key that a later 1.y adds and still load on an older one.
 - **1.1**: a long kind may set its own time limit, `limitMinutes` ([Long builds](#long-builds)); a reader may answer
   `onChange: 'wait'`, and `BuildState.behind` names what it is behind ([A reader that waits to be
   asked](#a-reader-that-waits-to-be-asked)). MOLDA with SDK 1.1 also asks the person before a quit or a close loses a
-  long build, which needs nothing of a toolkit.
+  long build, which needs nothing of a toolkit. A later MOLDA asks only at a quit: a close leaves the long build going
+  ([Long builds](#long-builds)), with no change to the SDK.
 - **1.2**: a toolkit's engines may run in a container image the manifest names, `container`, where the person chooses
   that in the Toolkits room ([In a container](#in-a-container)). `host.engine` gains `where()` and `runtime()`,
   `python` and `start` take `reads` and `writes`, and `environment()` may answer `problem` and `image`. A readiness
@@ -636,7 +637,8 @@ the cables dashed.
 If you keep something for an item, such as a process with its model loaded, a kind's `forget(item, why)` tells you when
 to let it go. `why` is `removed` when the item has left `molda.json`, `off` when your toolkit has been switched off in
 the project, and `closed` when the project closes. MOLDA calls it once each time, after any build of the item has
-ended, whether or not you built anything for the item. Until it returns, no build or [hold](#holding-an-items-turn)
+ended, whether or not you built anything for the item. For a [long build](#long-builds) that goes on after the close,
+that is when it ends, and only if the project hasn't been opened again by then. Until it returns, no build or [hold](#holding-an-items-turn)
 starts in that folder. If it throws, MOLDA logs it. If it takes more than 5 seconds, MOLDA logs that and stops
 waiting.
 
@@ -1048,7 +1050,7 @@ Builds run whether or not your [readiness checks](#hostreadiness) pass. If a bui
 one that says why.
 
 `signal` also aborts when the item is deleted, when the toolkit is switched off or unloaded, when the project is
-closed and when the app quits. Stop your work when it does. MOLDA still waits for your `build` to return before it
+closed (but for a [long build](#long-builds), which goes on) and when the app quits. Stop your work when it does. MOLDA still waits for your `build` to return before it
 starts the item's next one. A cancelled build leaves no record and takes no number, whatever it answers or throws.
 
 A build has 10 minutes, unless its kind is [long](#long-builds) and sets `limitMinutes`. After that its `signal`
@@ -1059,8 +1061,10 @@ aborts, and it is recorded as failed with "The build did not finish in 10 minute
 `atOnce` is the most builds of your kind's items that run at the same time, a whole number of at least 1. Without it
 there is no limit. Set it if your kind has a single engine or a tool too heavy to run twice. The other builds wait, and
 start in the order they became ready, which is 300 ms after the last change to each. A change to a waiting item sends
-it to the back of the line. The count covers every project, and two kinds of place add to it: a cancelled build keeps
-its place until your `build` returns, and so does a [hold](#holding-an-items-turn) while it runs.
+it to the back of the line. The count covers every project, and three kinds of place add to it: a cancelled build keeps
+its place until your `build` returns, so does a [hold](#holding-an-items-turn) while it runs, and so does a long build
+that goes on after its project was closed. A build that waits behind such a one says so in the window, naming its item
+and project.
 
 torno sets none. It keeps an engine for each item it has built. pino sets 1, since one engine builds its boards.
 
@@ -1077,11 +1081,25 @@ a source changes, and the next prompt tells the agent. MOLDA doesn't build the i
 changes, an item it [reads](#items-that-read-other-items) gets a new good build, or `host.builds.request` asks for it.
 Opening the project again builds it too, if it still needs a build.
 
-While a long build runs, quitting MOLDA and closing its project ask the person first, in the window, naming each such
-item with its progress line: "solve is still building (solving, 50%). Quit and lose it?", with "Quit" and "Keep
-building". A yes goes on as it would have, and the build is lost, with no record. A failed exit and a crash ask
-nothing, and nor does a window that cannot ask (its page is gone or does not respond). On Linux a signal (as at a
-logout) quits without asking.
+Closing the project, or opening another, doesn't stop a long build that runs. It goes on to its end while the person
+works elsewhere, and its record is written as any other's. The Projects room shows it on the project's card, with its
+progress and a Cancel, and once it has ended, how it came out, until the project is opened again. MOLDA tells the
+person in a notice when it ends. Nothing else of that project starts meanwhile: no build that waited, no reader's build
+and no check. Those catch up when the project is opened, as at any open. The sources are read again when your `build`
+returns, as always, so a file changed meanwhile cancels the build and leaves no record. Opening the project while the
+build runs finds that build, with its progress, and never starts it a second time.
+
+Such a build may use what its `build` was handed (`out`, `progress`, `signal`, `reads`), `host.engine` and
+`host.cache`. What asks of a project that isn't open throws or only logs, as before, and its words say the project was
+closed while its long build goes on: `host.items`, `host.builds`, `host.brief`, `host.jobs` and `host.storage`. So ask
+what you need of the project before the long part of the work. A container's engine that the build started stays until
+the build ends, though the project was closed or another was opened.
+
+While a long build runs, of the open project or of one that was closed, quitting MOLDA asks the person first, in the
+window, naming each such item with its progress line: "solve is still building (solving, 50%). Quit and lose it?",
+with "Quit" and "Keep building". A yes goes on as it would have, and the build is lost, with no record. A failed exit
+and a crash ask nothing, and nor does a window that cannot ask (its page is gone or does not respond). On Linux a
+signal (as at a logout) quits without asking.
 
 A long build has 10 minutes too, unless the kind sets `limitMinutes`: a whole number of minutes from 10 to 720, such as
 `limitMinutes: 240` for a solve that may take hours. `registerKind` throws for another value, and for `limitMinutes`
@@ -2296,8 +2314,9 @@ Name anything else at the call. `python` and `start` take `reads` and `writes`, 
 mounted read-only and read-write. MOLDA refuses a path with a colon or with a link anywhere on the way, the home folder
 and a folder that holds it.
 Natively the two lists do nothing. For the engine, a path outside the mounts isn't there. An engine started while a
-project is open is mounted with that project, and MOLDA ends it when the project closes. One started with no project
-open, or for another project, ends when a project opens, so start it again when you next need it. The engine has no
+project is open is mounted with that project, and MOLDA ends it when the project closes, or once a long build of the
+project that goes on after the close has ended. One started with no project open, or for another project, ends when a
+project opens, unless a long build of its project goes on, so start it again when you next need it. The engine has no
 display and no GPU, and no network unless the manifest says `network`.
 
 MOLDA registers no readiness check for your toolkit. In a container your check stops asking about uv and asks about

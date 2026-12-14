@@ -1292,6 +1292,19 @@ describe('the host a toolkit is handed', () => {
     for (const dir of [process.cwd(), other, project.dir]) expect(existsSync(join(dir, '.molda'))).toBe(false)
   })
 
+  test('what asks of a project that was closed while its long build goes on says so', async () => {
+    const left = { ...project, id: 'p222222222222' }
+    parts.away = (id) => id === left.id
+    const why = 'no project "p222222222222" is open (it was closed, and only its long build goes on)'
+    await expect(host.storage.dir(left, 'cache')).rejects.toThrow(`MOLDA gives the toolkit example no folder: ${why}.`)
+    expect(() => host.builds.latest(left, 'todo')).toThrow(`MOLDA has no builds to give: ${why}.`)
+    expect(() => host.items.list(left)).toThrow(`MOLDA has no items to give: ${why}.`)
+    await expect(host.items.readSource!(left, 'todo', 'a.txt')).rejects.toThrow(`MOLDA has no source to give: ${why}.`)
+    await expect(host.jobs.run(left, { item: 'todo', label: 'x' }, async () => ({ ok: true }) as never)).rejects.toThrow(`MOLDA runs no job: ${why}.`)
+    // Of any other, as before.
+    await expect(host.storage.dir({ ...project, id: 'p333333333333' })).rejects.toThrow('no project "p333333333333" is open.')
+  })
+
   test("storage.dir refuses a folder that is not the open project's, and makes nothing", async () => {
     const other = join(root, 'other')
     await mkdir(other)

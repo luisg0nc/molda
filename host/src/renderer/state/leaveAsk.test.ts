@@ -28,7 +28,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('the question before a quit or a close loses a long build', () => {
+describe('the question before a quit loses a long build', () => {
   test('is held until the person answers, and answered once', () => {
     const stop = connectLeaveAsk()
     ask({ id: 4, kind: 'leave', request: request() })

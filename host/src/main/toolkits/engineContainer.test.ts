@@ -321,6 +321,15 @@ describe('ending a container', () => {
     expect(containers()[0]!.mounts.map((m) => m.source)).toContain(project)
   })
 
+  test('opening another project keeps the containers of a project whose long build goes on', async () => {
+    await seed({ images: { [REF]: {} } })
+    await hello(serve())
+    expect(await engines.projectOpened(join(root, 'another'), [project])).toEqual([])
+    expect(containers()).toHaveLength(1)
+    expect(await engines.projectOpened(join(root, 'another'))).toEqual(['kit'])
+    expect(containers()).toHaveLength(0)
+  })
+
   test("a shelf folder that is not there yet is made before it is mounted, so the engine sees what is put on it later", async () => {
     await seed({ images: { [REF]: {} } })
     const shelf = join(root, 'shelf-to-be')
