@@ -922,7 +922,22 @@ project has opened. A project made by "What are you making?" is not.
   heard by its layer alone, and each ends with one `up` or `cancel`.
 - Scene controls (`SceneControls`: a clip plane, node offsets, hidden refs) change what is drawn and nothing else. Their
   rules are `shared/controls.ts`; `main/sceneViews.ts` is `host.scene.look` and `show`. A `show` is heard only while a
-  tool of that toolkit runs.
+  tool of that toolkit runs. `look` also takes a `stage`, a `camera` and a `size` (SDK 1.4, below), and is called from an
+  export's `make`, a job and a tool's run alike.
+- **A staged Assembly** (SDK 1.4, `Stage`): the Assembly as a toolkit stages it, which the toolkit asks for as plain
+  JSON, a `stage` of items, moves, hidden refs, emphasis and labels, and never as a three.js object. Its rules and
+  limits are `shared/stage.ts` (`stagedScene` works out what is drawn; 200 items, 500 refs for each of `hidden`,
+  `moves` and `emphasis`, 50 labels of 60 characters), the window's scene `renderer/scene/staged.ts`, and a toolkit's
+  view of it `renderer/toolkits/uiParts/stage.ts` (`host.scene.stage`), at most 4 live at once for a toolkit (one more
+  throws). A view is a second `Scene` with its own canvas in the toolkit's element; a `look` with a stage draws the
+  same into a picture (`renderer/scene/picture.ts`, `view` `assembly`, no `controls`, `size` 400 to 2000). It reads and
+  writes none of the person's state: not `assemblySwitches`, `assemblyExplode`, the selection, the marks or
+  `sceneControls`; it has no legends, picks nothing and has no scene tools. Moves are millimetres in the project's frame,
+  a ref's turned into the item's frame, and what is placed with an item moves with it. Only the items named are drawn
+  (the newest good build of each); one not placed, gone, not ready or of a kind that draws nothing is said as not drawn, and a
+  look rejects only where nothing can be drawn. An older host ignores `stage`, `camera` and `size` in `look`, so a toolkit that passes any
+  of them says `^1.4.0`; `host.scene.stage` is found by its presence. `e2e/staged.spec.ts` holds it, with the example's `stage`
+  view and `staged` export.
 - A ref below an item that its kind's `lasting` doesn't keep is of one build, which the host notes beside it: in the
   selection, a mark's anchor and a requirement's check (`main/carry.ts`). For a pick in the window (the selection and a
   pin) that is the build the window says it drew; an older one than the newest good is carried at once, and the
