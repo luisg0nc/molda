@@ -682,6 +682,63 @@ describe('an item placed with another', () => {
   })
 })
 
+describe('a kind that draws nothing', () => {
+  const frame = { position: [60, 0, 0] as [number, number, number], rotation: [0, 0, 90] as [number, number, number] }
+  const listedAs = async (id: string) => (await items.list(project)).find((one) => one.id === id)!
+
+  beforeEach(() => {
+    note({ drawsNothing: true, build: async () => ({ ok: true, verdict: 'x' }), sources: ['*.md'], create: (item) => ({ 'note.md': `# ${item.id}\n` }) })
+  })
+
+  test('has no 3D view, no frame whatever molda.json says, and says it draws nothing', async () => {
+    await make('sum')
+    await book!.change((file) => ({ ...file, items: file.items.map((one) => ({ ...one, frame })) }))
+    expect(await listedAs('sum')).toMatchObject({ views: [{ id: 'text', name: 'Text' }], drawsNothing: true, frame: null, placedWith: null })
+  })
+
+  test('an item of any other kind says nothing of it, and keeps its 3D view', async () => {
+    note({ build: async () => ({ ok: true, verdict: 'x' }), sources: ['*.md'], create: () => ({ 'note.md': '' }) })
+    await make('sum')
+    expect(await listedAs('sum')).not.toHaveProperty('drawsNothing')
+    expect((await listedAs('sum')).views.map((view) => view.id)).toEqual(['scene', 'text'])
+  })
+
+  test('is never among the items not placed, and the others are', async () => {
+    kinds.get('kit')!.set('bare', { kind: 'bare', name: 'Bare thing', create: () => ({ 'bare.md': '' }) })
+    await make('sum')
+    await make('lid', { kind: 'bare' })
+    expect(items.unplaced(project)).toEqual(['lid'])
+  })
+
+  test('is refused a place, in words, and molda.json is not written', async () => {
+    await make('sum')
+    const before = fileText()
+    await expect(items.place(project, 'sum', frame)).rejects.toThrow('sum draws nothing, so it has no place in the Assembly.')
+    await expect(items.place(project, 'sum', frame, 'kit')).rejects.toThrow('sum draws nothing, so it has no place in the Assembly.')
+    expect(fileText()).toBe(before)
+  })
+
+  test('is placed with nothing, and nothing is placed with it', async () => {
+    kinds.get('kit')!.set('bare', { kind: 'bare', name: 'Bare thing', create: () => ({ 'bare.md': '' }) })
+    await make('sum')
+    await make('lid', { kind: 'bare' })
+    standsWith = { sum: 'lid' }
+    expect(items.placedWithOf(project.id, 'sum')).toBeNull()
+    standsWith = { lid: 'sum' }
+    expect(items.placedWithOf(project.id, 'lid')).toBeNull()
+    expect(await listedAs('lid')).toMatchObject({ placedWith: null })
+    expect(items.unplaced(project)).toEqual(['lid'])
+  })
+
+  test('an item whose kind says placedWith another that draws something stands with it', async () => {
+    kinds.get('kit')!.set('bare', { kind: 'bare', name: 'Bare thing', create: () => ({ 'bare.md': '' }) })
+    await make('a', { kind: 'bare' })
+    await make('b', { kind: 'bare' })
+    standsWith = { b: 'a' }
+    expect(items.placedWithOf(project.id, 'b')).toBe('a')
+  })
+})
+
 describe('a toolkit placing its items', () => {
   const frame = { position: [1, 2, 3] as [number, number, number], rotation: [0, 0, 90] as [number, number, number] }
 

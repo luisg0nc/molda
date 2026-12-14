@@ -14,6 +14,8 @@ export interface ItemState {
   frame: Frame | null
   /** The item it is placed with and moves with, whose place `frame` follows; null for one that stands by itself. */
   placedWith: string | null
+  /** `true` where its kind draws nothing (`KindDef.drawsNothing`): no 3D view, no place in the Assembly. Absent otherwise. */
+  drawsNothing?: true
   /** `true` for a reference (`ItemInfo.reference`): something that exists and is not made here. Absent otherwise. */
   reference?: true
   /** The items of the project its build reads, as its kind says; absent when it reads none. */

@@ -3097,6 +3097,53 @@ describe("a build's card picture", () => {
   })
 })
 
+describe('a kind that draws nothing', () => {
+  const WORDS = 'Kit draws nothing for note, and its build answered a scene.'
+  const ended = async (answer: (out: string) => unknown): Promise<BuildRecord> => {
+    kind.drawsNothing = true
+    await list('todo')
+    await builds.start(project)
+    await flush()
+    await calls[0].end(answer(calls[0].out) as BuildAnswer)
+    return records().at(-1)!
+  }
+
+  test('a good build that answers no scene is good, and the window is not told it is empty', async () => {
+    expect(await ended(() => ({ ok: true, verdict: 'counted' }))).toMatchObject({ status: 'ok', verdict: 'counted' })
+    expect(builds.states(project.id)[0]).toMatchObject({ status: 'ok', good: 1 })
+    expect(builds.states(project.id)[0]).not.toHaveProperty('empty')
+    expect(states.at(-1)).not.toHaveProperty('empty')
+  })
+
+  test('a scene of null is none', async () => {
+    expect(await ended(() => ({ ok: true, verdict: 'counted', scene: null }))).toMatchObject({ status: 'ok' })
+  })
+
+  test('one that answers a scene fails, in words, and keeps none', async () => {
+    const record = await ended(() => good())
+    expect(record).toMatchObject({ status: 'failed', verdict: WORDS })
+    expect(record).not.toHaveProperty('scene')
+  })
+
+  test('one that answers alternates fails the same way', async () => {
+    const record = await ended((out) => ({
+      ok: true,
+      verdict: 'x',
+      alternates: [{ name: 'flat', label: 'As printed', content: { glb: join(out, 'flat.glb'), version: 'flat' } }]
+    }))
+    expect(record).toMatchObject({ status: 'failed', verdict: WORDS })
+    expect(record).not.toHaveProperty('alternates')
+  })
+
+  test('a kind that draws something still has its good build told empty when it answers no scene', async () => {
+    await list('todo')
+    await builds.start(project)
+    await flush()
+    await calls[0].end({ ok: true, verdict: 'x' })
+    expect(builds.states(project.id)[0]).toMatchObject({ status: 'ok', empty: true })
+  })
+})
+
 describe('an item whose build reads other items', () => {
   /** What each reader reads, by its id. */
   let readsOf: Map<string, string[]>

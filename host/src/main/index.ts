@@ -779,6 +779,10 @@ async function start(): Promise<void> {
     },
     open: () => opened?.project() ?? null,
     up: (projectId) => mainWindow !== null && views.looking(projectId) !== null,
+    draws: (projectId, itemId) => {
+      const project = opened?.project()
+      return project?.id !== projectId || items.withKinds(project).find((one) => one.item.id === itemId)?.kind.drawsNothing !== true
+    },
     log: (line) => console.error(`[${APP.name}] ${line}`)
   })
   // What the toolkits know of a folder with no project file, which the person may take.

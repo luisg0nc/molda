@@ -741,6 +741,11 @@ export class ItemQueue {
     if (!read) return { answer: { ok: false, verdict: `${name} gave no answer ${APP_TITLE} could read.` } }
     const { output } = read.answer
     const refused = (verdict: string): { answer: BuildAnswer } => ({ answer: { ok: false, verdict, ...(output === undefined ? {} : { output }) } })
+    // A kind that draws nothing has no scene to keep: a good build that answers one, or alternates of one, is not taken.
+    const { scene: sceneAnswered, alternates: alternatesAnswered } = read.answer
+    if (run.kind.drawsNothing && read.answer.ok && (sceneAnswered || (alternatesAnswered?.length ?? 0) > 0)) {
+      return refused(`${name} draws nothing for ${run.kind.kind}, and its build answered a scene.`)
+    }
     const legend = legendRefusal(read.answer) ?? alternatesRefusal(read.answer, name)
     if (legend !== null) return refused(legend)
     const { data: answered, ...answer } = read.answer

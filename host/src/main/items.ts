@@ -191,11 +191,11 @@ export class Items {
 
   /**
    * The ids of the items that are not placed; none for a project that is not open. One that stands on another is never
-   * among them, since it is not placed by itself: the one it stands on is.
+   * among them, since it is not placed by itself: the one it stands on is. Nor is one whose kind draws nothing.
    */
   unplaced(project: ProjectInfo): string[] {
     return (
-      this.deps.book(project)?.get().items.flatMap(({ id }) => (standingFrame(this, project.id, id) || standsOn(this, project.id, id) ? [] : [id])) ?? []
+      this.deps.book(project)?.get().items.flatMap((entry) => (this.drawsNothing(entry) || standingFrame(this, project.id, entry.id) || standsOn(this, project.id, entry.id) ? [] : [entry.id])) ?? []
     )
   }
 
@@ -353,7 +353,17 @@ export class Items {
   placedWithOf(projectId: string, id: string): string | null {
     const other = this.deps.placedWith?.(projectId, id) ?? null
     if (other === null) return null
-    return this.deps.book({ id: projectId })?.get().items.some((item) => item.id === other) ? other : null
+    const listed = this.deps.book({ id: projectId })?.get().items
+    const mine = listed?.find((item) => item.id === id)
+    const theirs = listed?.find((item) => item.id === other)
+    // Nothing is placed with an item that draws nothing, and such an item is placed with nothing.
+    if (!theirs || (mine && this.drawsNothing(mine)) || this.drawsNothing(theirs)) return null
+    return other
+  }
+
+  /** Whether the item's kind draws nothing (`KindDef.drawsNothing`): it has no 3D view and no place in the Assembly. */
+  private drawsNothing({ toolkit, kind }: Pick<ItemEntry, 'toolkit' | 'kind'>): boolean {
+    return this.deps.kinds(toolkit).get(kind)?.drawsNothing === true
   }
 
   /**
@@ -366,8 +376,9 @@ export class Items {
     // A file fixed since it was refused may be the one that lists the item.
     await book.readAgain()
     const check = (file: ProjectFile): void => {
-      const { toolkit } = this.entryOf(file, id)
-      if (of !== undefined && toolkit !== of) throw new Error(`${id} is not an item of ${of}`)
+      const entry = this.entryOf(file, id)
+      if (of !== undefined && entry.toolkit !== of) throw new Error(`${id} is not an item of ${of}`)
+      if (this.drawsNothing(entry)) throw new Error(`${id} draws nothing, so it has no place in the Assembly.`)
       const other = standsOn(this, project.id, id)
       if (other !== null) throw new Error(`${id} stands on ${other} and moves with it: move ${other} instead.`)
     }
@@ -549,9 +560,11 @@ export class Items {
 
   private async stateOf(project: ProjectInfo, file: ProjectFile, entry: ItemEntry): Promise<ItemState> {
     const { id, toolkit, kind } = entry
-    const frame = standingFrame(this, project.id, id)
+    // One whose kind draws nothing has no place in the Assembly, whatever `molda.json` holds.
+    const drawsNothing = this.drawsNothing(entry)
+    const frame = drawsNothing ? null : standingFrame(this, project.id, id)
     // What it is placed with, which the window lists it under; none for one that stands by itself.
-    const placedWith = standsOn(this, project.id, id) === null ? null : this.placedWithOf(project.id, id)
+    const placedWith = drawsNothing || standsOn(this, project.id, id) === null ? null : this.placedWithOf(project.id, id)
     const reads = (this.deps.reads?.(project.id, id) ?? []).filter((read) => file.items.some((one) => one.id === read))
     const found = this.deps.toolkits.states().find((one) => one.id === toolkit)
     const kindName = found?.items.find((one) => one.kind === kind)?.name
@@ -559,12 +572,13 @@ export class Items {
     const manifest = found?.status === 'loaded' ? this.deps.toolkits.loaded().find((one) => one.manifest.id === toolkit)?.manifest : undefined
     const stands = (state: ItemState['state'], problem?: string, cardLine?: string): ItemState => ({
       id, toolkit, kind, kindName: kindName ?? kind, frame, placedWith, state,
+      ...(drawsNothing ? { drawsNothing: true as const } : {}),
       ...(cardLine === undefined ? {} : { cardLine }),
       ...(entry.reference ? { reference: true as const } : {}),
       ...(reads.length > 0 ? { reads } : {}),
       owner: this.faceOf(toolkit),
       ...(problem === undefined ? {} : { problem }),
-      views: this.viewsOf(kind, manifest),
+      views: this.viewsOf(kind, manifest, drawsNothing),
       ...this.panelsOf(kind, manifest)
     })
     if (!found) return stands('toolkit-missing', `The toolkit ${JSON.stringify(toolkit)} is not here.`)
@@ -579,11 +593,11 @@ export class Items {
     return stands('ready', undefined, cardLine)
   }
 
-  private viewsOf(kind: string, manifest: ToolkitManifest | undefined): ItemState['views'] {
+  private viewsOf(kind: string, manifest: ToolkitManifest | undefined, drawsNothing: boolean): ItemState['views'] {
     if (!manifest?.items.some((one) => one.kind === kind)) return []
     const def = this.deps.kinds(manifest.id).get(kind)
     // A kind that builds is drawn by what its builds answer.
-    const scene = def?.scene || def?.build ? [{ id: 'scene', name: '3D' }] : []
+    const scene = !drawsNothing && (def?.scene || def?.build) ? [{ id: 'scene', name: '3D' }] : []
     return [...scene, ...manifest.views.filter((view) => view.kind === kind).map(({ id, name }) => ({ id, name }))]
   }
 

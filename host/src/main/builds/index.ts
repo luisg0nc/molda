@@ -444,7 +444,9 @@ export class Builds {
       ...(card === null ? {} : { card })
     }
     // An `ok` state's build is the newest ok one.
-    return state.status === 'ok' && good && !good.scene ? { ...told, empty: true } : told
+    // A kind that draws nothing has no scene to be empty of.
+    const draws = this.running?.queues.get(state.item)?.following?.drawsNothing !== true
+    return state.status === 'ok' && good && !good.scene && draws ? { ...told, empty: true } : told
   }
 
   /** The card picture of a kept build, by its path under the project's `.molda/`; null where its folder is gone. */
