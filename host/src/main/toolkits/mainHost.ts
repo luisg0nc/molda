@@ -25,6 +25,7 @@ import { registerLibrary, releaseLibraries } from '../library/registry'
 import { fullName, type ToolRegistry } from '../mcp/registry'
 import { refused, type Reply, text } from '../mcp/reply'
 import { ownFolder } from '../own'
+import type { NeedsDesk } from '../needs'
 import type { SceneViews } from '../sceneViews'
 import type { UiCalls } from '../uiCalls'
 import { asker, asking, pressedIn } from './asker'
@@ -82,6 +83,8 @@ export interface HostParts {
   previews?: { release(id: string): void }
   /** The libraries' desk: a toolkit that is released has its searches and descriptions that run stopped. */
   libraries?: { release(id: string): void }
+  /** What an item needs, asked of its kind (`needs.ts`): a toolkit that is released has its calls under way stopped and its answers dropped. */
+  needs?: Pick<NeedsDesk, 'ask' | 'release'>
   /**
    * A source of a toolkit's own item, read, and changed for the person (`sourceEdit.ts`). The host has asked first who
    * calls, and that the item and its kind are the toolkit's. Without it, neither is there yet.
@@ -174,6 +177,19 @@ function checkPick({ createInput, createPick }: KindDef): void {
 }
 
 /** A kind builds with its sources named, or has neither, and shares files only with them. */
+/**
+ * The members of SDK 1.4: a kind's `needs` and `cardLine` are functions, and `drawsNothing` is `true` alone, with no
+ * `scene`, on a kind the manifest gives a view of its own (`hasView`).
+ */
+function checkNewMembers({ needs, cardLine, drawsNothing, scene }: KindDef, hasView: boolean): void {
+  if (needs !== undefined && typeof needs !== 'function') throw new Error("a kind's needs is a function")
+  if (cardLine !== undefined && typeof cardLine !== 'function') throw new Error("a kind's cardLine is a function")
+  if (drawsNothing === undefined) return
+  if (drawsNothing !== true) throw new Error("a kind's drawsNothing is true, or not there")
+  if (scene !== undefined) throw new Error('a kind that draws nothing has no scene')
+  if (!hasView) throw new Error('a kind that draws nothing needs a view of its own in toolkit.json')
+}
+
 function checkBuilds({ sources, shared, build }: KindDef): void {
   const named = Array.isArray(sources) && sources.length > 0 && sources.every((glob) => typeof glob === 'string' && glob !== '')
   if (build !== undefined && !named) throw new Error('a kind that builds names its sources')
@@ -414,6 +430,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
           if (!(Number.isSafeInteger(limitMinutes) && limitMinutes >= 10 && limitMinutes <= 720)) throw new Error("a kind's limitMinutes is a whole number from 10 to 720")
           if (def.long !== true) throw new Error("a kind's limitMinutes is for a long kind alone")
         }
+        checkNewMembers(def, manifest.views.some((view) => view.kind === kind))
         mine.kinds.set(kind, def)
       },
       get: (project, itemId) => {
@@ -690,6 +707,7 @@ export function release(id: string, parts: HostParts): void {
   releaseLibraries(id, parts)
   parts.previews?.release(id)
   parts.libraries?.release(id)
+  parts.needs?.release(id)
   releaseRecognizer(id, parts)
   parts.jobs.cancelOwner(id)
   parts.calls.cancelOwner(id)

@@ -49,6 +49,7 @@ import { libraryTool } from './mcp/libraryTool'
 import { shelfTools } from './mcp/shelfTools'
 import { LibraryDesk } from './library/desk'
 import { librariesOf } from './library/registry'
+import { goodBuild, NeedsDesk } from './needs'
 import { forgetWhenReadinessChanges } from './previews/again'
 import { PREVIEWS, WORKING } from './previews/cache'
 import { Previews } from './previews/queue'
@@ -822,6 +823,15 @@ async function start(): Promise<void> {
     log: (id, line) => toolkitLog(id, line)
   })
   parts.libraries = libraries
+  // What an item needs, asked of its kind and kept by project, item, build and the toolkit's version.
+  const needs = new NeedsDesk({
+    find: (project, itemId) => items.find(project, itemId),
+    good: (_project, itemId, number) => goodBuild(building, itemId, number),
+    toolkitName: toolkitNameOf,
+    toolkitVersion: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.version,
+    log: (id, line) => toolkitLog(id, line)
+  })
+  parts.needs = needs
   // The sections are another when a toolkit loads or unloads, and when what a library needs is found otherwise.
   loader.onChange(() => libraries.changed())
   readiness.onChange(() => libraries.changed())
@@ -869,6 +879,7 @@ async function start(): Promise<void> {
     beforeClose: async (project) => {
       // First: no export that waits for a job starts as the jobs are cancelled.
       savedExports.close(project.id)
+      needs.closed(project.id)
       // Not waited for: one that does not heed its signal is given up on by itself.
       jobs.cancelProject(project.id)
       // Before the sessions are asked to go, so that a tool that heeds its signal does not hold one up.
