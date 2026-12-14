@@ -4228,6 +4228,19 @@ describe('a long build that runs when its project is left', () => {
     expect(builds.awayView(project.id)).toBeUndefined()
   })
 
+  test('how an item stands as it was left says its newest record that failed, while the next build goes on (SDK 1.4)', async () => {
+    builds = makeBuilds({ kindOf: () => kind })
+    const first = await running()
+    await first.end({ ok: false, verdict: 'did not converge' })
+    await save('todo')
+    await flush(SETTLE_MS)
+    const call = calls.shift()!
+    await builds.leave()
+    const failed = { number: 2, verdict: 'did not converge' }
+    expect(builds.awayView(project.id)!.standing('todo')).toMatchObject({ status: 'building', number: 3, failed })
+    await call.end(good())
+  })
+
   test('the frames it reads were read while the project was open, as they stood after its last change, not at the leave', async () => {
     const at = (x: number): Frame => ({ position: [x, 0, 0], rotation: [0, 0, 0] })
     let open = true
