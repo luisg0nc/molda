@@ -124,7 +124,8 @@ test('what apply writes for a toolkit with no engine, beside its ci.yml, is what
   // Set by the `node --test` around this one, it would make the inner run report to nobody.
   delete env.NODE_TEST_CONTEXT
   delete env.COMMUNITY_TARGET
-  const held = () => spawnSync(process.execPath, [HELD, dir], { encoding: 'utf8', env })
+  // The reporter is named: Node 22 and Node 26 write a piped run differently when none is.
+  const held = () => spawnSync(process.execPath, ['--test-reporter=spec', HELD, dir], { encoding: 'utf8', env })
   const whole = held()
   assert.equal(whole.status, 0, whole.stdout + whole.stderr)
   assert.match(whole.stdout, /✔ a toolkit with no engine has no image\.yml/)
