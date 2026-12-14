@@ -130,9 +130,28 @@ interface Held {
  */
 type Outcome = { answer: unknown } | { error: unknown } | { none: true } | { fault: string }
 
-/** Whether the kind threw, or answered a failure; not of one out of time. */
-const failedOutcome = (outcome: Outcome | null): boolean =>
-  outcome !== null && ('error' in outcome || ('answer' in outcome && (outcome.answer as { ok?: unknown } | null)?.ok !== true))
+/**
+ * Whether the kind's failure is the host's refusal: what it threw, or an error that caused it, says the refusal's words,
+ * or its answer failed with them in its verdict or a problem. A refusal the toolkit caught and a failure of its own after
+ * it are not. Never of one out of time.
+ */
+function failedWith(outcome: Outcome | null, words: string): boolean {
+  if (outcome === null) return false
+  const says = (text: unknown): boolean => typeof text === 'string' && text.includes(words)
+  if ('error' in outcome) {
+    let error: unknown = outcome.error
+    for (let depth = 0; depth < 8 && error !== undefined && error !== null; depth++) {
+      if (says(error instanceof Error ? error.message : error)) return true
+      error = error instanceof Error ? error.cause : undefined
+    }
+    return false
+  }
+  if (!('answer' in outcome)) return false
+  const answer = outcome.answer as { ok?: unknown; verdict?: unknown; problems?: unknown } | null
+  if (answer?.ok === true) return false
+  const problems = Array.isArray(answer?.problems) ? (answer.problems as Array<{ message?: unknown } | null>) : []
+  return says(answer?.verdict) || problems.some((one) => says(one?.message))
+}
 
 /** A build that runs, or one that is on its way: its changes settle, or it waits for a cancelled one to end. */
 export interface UnderWay {
@@ -423,6 +442,11 @@ export class ItemQueue {
     this.away = false
   }
 
+  /** The mark of the run that is live, once its kind is called. */
+  get liveMark(): BuildMark | undefined {
+    return this.live()?.mark
+  }
+
   /** Whether its build goes on in a project that was left. */
   get goesOn(): boolean {
     return this.away && this.live() !== null
@@ -709,9 +733,11 @@ export class ItemQueue {
     // A change nothing has told of yet: it is heard now, and cancels the run as one that was told of does.
     const moved = ran && !run.controller.signal.aborted ? await this.moved(run) : null
     if (moved) this.change(this.deps.filesCause(moved))
-    // A failure after the host refused the build something of its project, which it does only while that is not open,
-    // is the close's doing, not the build's: it is cancelled, as the close cancels any other, though it was opened since.
-    const refused = !run.controller.signal.aborted && run.mark?.refused !== undefined && failedOutcome(outcome)
+    // A failure that is the host's refusal of something of the build's project, which it refuses only while that is not
+    // open, is the close's doing, not the build's: it is cancelled, as the close cancels any other, though it was opened
+    // since. A failure of the build's own after a refusal it caught is recorded as any other.
+    const words = run.mark?.refused
+    const refused = !run.controller.signal.aborted && words !== undefined && failedWith(outcome, words)
     if (refused) this.lost = `it asked of the project what is given only while it is open (${run.mark!.refused})`
     // Looked at before the signal of one out of time is aborted: that one is not cancelled.
     const cancelled = run.controller.signal.aborted || refused

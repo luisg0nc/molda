@@ -199,7 +199,7 @@ test('a long build that ends while its project is closed writes its record, and 
   }
 })
 
-test('a long build that asks for another item and the folder of its build after the close is answered, and ends well', async () => {
+test('a long build that asks for another item, where it stands and the folder of its build after the close is answered, and ends well', async () => {
   test.setTimeout(90_000)
   const { dir, toolkits } = slowProject()
   mkdirSync(join(dir, 'part'))
@@ -207,7 +207,7 @@ test('a long build that asks for another item and the folder of its build after 
   writeFileSync(join(dir, 'solve', 'asks.txt'), 'part')
   const items = [
     { id: 'solve', toolkit: 'reader', kind: 'slow', folder: 'solve' },
-    { id: 'part', toolkit: 'reader', kind: 'note', folder: 'part' }
+    { id: 'part', toolkit: 'reader', kind: 'note', folder: 'part', frame: { position: [10, 20, 30], rotation: [0, 0, 0] } }
   ]
   writeFileSync(join(dir, 'molda.json'), JSON.stringify({ format: 1, name: 'lamp', toolkits: ['reader'], items, links: [] }))
   const { app, page } = await launch({ project: dir, env: { MOLDA_TOOLKITS: toolkits } })
@@ -218,8 +218,9 @@ test('a long build that asks for another item and the folder of its build after 
     const lamp = card(page, 'lamp')
     await expect(lamp.locator('.project-away')).toHaveText('solve #1 is still building: solving (50%)')
     writeFileSync(join(dir, 'solve', 'finish'), '')
-    await expect(lamp.locator('.project-away')).toHaveText('solve #1 built: Solved with part #1.')
-    await expect.poll(() => lines(dir)).toEqual([expect.objectContaining({ number: 1, status: 'ok', verdict: 'Solved with part #1.' })])
+    // Its place is the one molda.json gives, read while the project was open: none would be read after the close.
+    await expect(lamp.locator('.project-away')).toHaveText('solve #1 built: Solved with part #1 at 10, 20, 30.')
+    await expect.poll(() => lines(dir)).toEqual([expect.objectContaining({ number: 1, status: 'ok', verdict: 'Solved with part #1 at 10, 20, 30.' })])
   } finally {
     await app.close()
   }

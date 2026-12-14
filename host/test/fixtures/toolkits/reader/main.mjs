@@ -1,7 +1,8 @@
 // A toolkit for the tests whose items read other items. A note's `reads.txt` names the items it reads, one id to a
 // line, and its build writes down the number of each build it was handed. A slow item's builds are long, one at a time:
 // each says what it is doing, and ends when its signal aborts, or well once a file `finish` is in the item's folder. Then,
-// where its `asks.txt` names another item, it asks the host for that item and the folder of its newest build first.
+// where its `asks.txt` names another item, it asks the host for that item, where it stands and the folder of its newest
+// build first.
 import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -29,7 +30,8 @@ export function activate(host) {
         const [last] = host.builds.latest(project, id)
         const out = last ? host.builds.out(project, id, last.number) : null
         if (!other || !out || !existsSync(out)) return { ok: false, verdict: `${id} has no build to read.` }
-        return { ok: true, verdict: `Solved with ${other.id} #${last.number}.` }
+        const frame = host.items.frame(project, id)
+        return { ok: true, verdict: `Solved with ${other.id} #${last.number} at ${frame ? frame.position.join(', ') : 'no place'}.` }
       }
       return new Promise((resolve, reject) => {
         const look = setInterval(() => {

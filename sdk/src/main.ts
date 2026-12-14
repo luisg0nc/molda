@@ -395,8 +395,10 @@ export interface KindDef {
    * `limitMinutes` says otherwise. One that runs when its project is closed, or another is opened, goes on to its end
    * and is recorded as any other; nothing else of that project starts meanwhile. From within its run what only reads
    * (`items.get`, `list`, `frame`, `builds.latest`, `state`, `current`, `out`, `storage.dir`) is answered as if the
-   * project were open; what starts or writes throws or only logs, and a failure after such a refusal is a cancel, with
-   * no record. A quit still ends it, after the person's yes.
+   * project were open; what starts or writes throws or only logs, and a failure that is such a refusal (its error, a
+   * cause of it, or its verdict or a problem says the refusal's words) is a cancel, with no record. What a build leaves
+   * running keeps its mark while a build of that project goes on. A quit still ends it, after the person's yes, and so
+   * does the open of another project where its toolkit, or one it uses, runs its engines in a container.
    */
   long?: true
   /**

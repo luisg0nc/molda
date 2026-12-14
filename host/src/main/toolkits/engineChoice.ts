@@ -62,3 +62,17 @@ export function engineChoice(deps: EngineChoiceDeps) {
     }
   }
 }
+
+/**
+ * Whether the toolkit runs its engines in a container, or one it uses through `host.use` (its `dependsOn`, and theirs)
+ * does: what a long build of it may reach that is mounted with one project alone.
+ */
+export function reachesContainer(id: string, dependsOn: (id: string) => readonly string[], contained: (id: string) => boolean): boolean {
+  const seen = new Set<string>()
+  const reaches = (one: string): boolean => {
+    if (seen.has(one)) return false
+    seen.add(one)
+    return contained(one) || dependsOn(one).some(reaches)
+  }
+  return reaches(id)
+}

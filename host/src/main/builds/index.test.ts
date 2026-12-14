@@ -4057,16 +4057,62 @@ describe('a long build that runs when its project is left', () => {
     expect(builds.awayView(project.id)).toBeUndefined()
   })
 
+  test('the frames it reads were read while the project was open, as they stood after its last change, not at the leave', async () => {
+    const at = (x: number): Frame => ({ position: [x, 0, 0], rotation: [0, 0, 0] })
+    let open = true
+    let x = 1
+    builds = makeBuilds({
+      frameOf: () => {
+        // As `Items.frame` does once the project has been dropped, which it has by the leave.
+        if (!open) throw new Error('no project is open')
+        return at(x)
+      },
+      kindOf: () => kind
+    })
+    await running()
+    // Placed again: the items' change is heard.
+    x = 2
+    for (const fn of itemListeners) fn()
+    await flush()
+    open = false
+    await builds.leave()
+    expect(builds.awayView(project.id)!.frame('todo')).toEqual(at(2))
+  })
+
   test("its run carries its project's mark, which what it calls reads", async () => {
     await running()
     expect(marks.at(-1)).toEqual({ project: { id: project.id, dir: project.dir } })
   })
 
-  test('a failure after the host refused it what it asked of its closed project is a cancel: no record, and the mark says why', async () => {
+  test('the long builds that an open of another project would leave going, with their toolkits', async () => {
+    await running()
+    const other = { id: 'p9', dir: join(temp, 'desk'), name: 'desk' }
+    expect(builds.goingOnWith(other.id)).toEqual([expect.objectContaining({ projectId: project.id, item: 'todo', number: 2, toolkit: 'kit', progress: expect.objectContaining({ line: 'solving' }) })])
+    // Opening the open one again leaves nothing.
+    expect(builds.goingOnWith(project.id)).toEqual([])
+    await builds.leave()
+    expect(builds.goingOnWith(other.id)).toEqual([expect.objectContaining({ projectId: project.id, item: 'todo', number: 2, toolkit: 'kit' })])
+    // Opening the project it goes on in takes it back.
+    expect(builds.goingOnWith(project.id)).toEqual([])
+  })
+
+  test('whether a build goes on under a mark: of a build that goes on in a project that was left, and no other', async () => {
+    const call = await running()
+    const mark = marks.at(-1)!
+    expect(builds.goesOnUnder(mark)).toBe(false)
+    await builds.leave()
+    expect(builds.goesOnUnder(mark)).toBe(true)
+    expect(builds.goesOnUnder(marks[0]!)).toBe(false)
+    expect(builds.goesOnUnder({ project: { ...mark.project } })).toBe(false)
+    await call.end(good())
+    expect(builds.goesOnUnder(mark)).toBe(false)
+  })
+
+  test('a failure that is the host\'s refusal of what it asked of its closed project is a cancel: no record, and the mark says why', async () => {
     const call = await running()
     await builds.leave()
     marks.at(-1)!.refused = 'no project "p0" is open'
-    await call.end({ ok: false, verdict: 'No items to read.' })
+    await call.end({ ok: false, verdict: 'MOLDA has no items to give: no project "p0" is open.' })
     expect(await onDisk()).toEqual([1])
     expect(builds.awayBuilds()).toEqual([
       expect.objectContaining({ item: 'todo', number: 2, ended: expect.objectContaining({ status: 'stopped', why: 'it asked of the project what is given only while it is open (no project "p0" is open)' }) })
@@ -4078,24 +4124,44 @@ describe('a long build that runs when its project is left', () => {
     await builds.leave()
     marks.at(-1)!.refused = 'no project "p0" is open'
     await builds.start(project)
-    await call.end({ ok: false, verdict: 'No items to read.' })
+    await call.end({ ok: false, verdict: 'Solve failed: no project "p0" is open.' })
     await flush()
     expect(await onDisk()).toEqual([1])
     expect(calls.map((one) => one.number)).toEqual([2])
   })
 
-  test('so is one that threw; one that failed with nothing refused is recorded as failed', async () => {
+  test('so is one that threw it, or an error caused by it, or a problem that says it', async () => {
+    const refusal = new Error('MOLDA has no builds to give: no project "p0" is open.')
+    const failures: Array<(call: Call) => Promise<void>> = [
+      (call) => call.fail(refusal),
+      (call) => call.fail(new Error('The part could not be read.', { cause: refusal })),
+      (call) => call.end({ ok: false, verdict: 'The part could not be read.', problems: [{ severity: 'error', message: refusal.message }] })
+    ]
+    for (const fail of failures) {
+      const call = calls.shift() ?? (await running())
+      await builds.leave()
+      marks.at(-1)!.refused = 'no project "p0" is open'
+      await fail(call)
+      expect(await onDisk()).toEqual([1])
+      await builds.start(project)
+      await flush()
+    }
+  })
+
+  test('a refusal the toolkit caught, followed by a failure of its own, is a failed record as any other', async () => {
     let call = await running()
     await builds.leave()
     marks.at(-1)!.refused = 'no project "p0" is open'
-    await call.fail(new Error('no items'))
-    expect(await onDisk()).toEqual([1])
-    await builds.start(project)
-    await flush()
-    call = calls.shift()!
-    await builds.leave()
     await call.end({ ok: false, verdict: 'It did not converge.' })
     expect(await onDisk()).toEqual([1, 2])
+    await builds.start(project)
+    await save('todo')
+    await flush(SETTLE_MS)
+    call = calls.shift()!
+    await builds.leave()
+    marks.at(-1)!.refused = 'no project "p0" is open'
+    await call.fail(new Error('the solver crashed'))
+    expect(await onDisk()).toEqual([1, 2, 3])
   })
 
   test('the project is told to be over once its last build that went on has ended, by its end or a Cancel, and not when it is opened again', async () => {

@@ -29,6 +29,9 @@ export interface Opened {
   onRename(cb: (p: ProjectInfo) => void): void
 }
 
+/** The person kept a long build going, when opening another project would have ended it. */
+export class KeptBuilding extends Error {}
+
 export interface OpenedDeps {
   /** Reads the file of a project that is about to be the open one. It does not reject. */
   openBook(p: ProjectInfo): Promise<ProjectBook>
@@ -37,6 +40,12 @@ export interface OpenedDeps {
    * it is asked here (`folders.ts`).
    */
   ask?(p: ProjectInfo): void
+  /**
+   * Asked first of a project about to be opened in the place of whatever is open, or of nothing: whether it may be, as
+   * when the person's yes is needed before a long build that would lose its engines is ended. A no refuses the open,
+   * and nothing of it, or of a leave, is done. A close asks nothing.
+   */
+  mayOpen?(p: ProjectInfo): Promise<boolean>
   /**
    * Told of a project that is about to be left while it is still the open one, and waited for: what needs it open is
    * done here. It is left whatever becomes of that.
@@ -122,6 +131,7 @@ export function openedHolder(deps: OpenedDeps): Opened {
         const next = await projectOf(dir)
         // The one that is open: its session goes on.
         if (current?.id === next.id) return current
+        if (deps.mayOpen && !(await deps.mayOpen(next))) throw new KeptBuilding('Nothing was opened, so that the long build goes on.')
         await leave()
         // Read after the last one is left, and before anyone is told: whoever hears of the project finds its file read.
         const read = await deps.openBook(next)

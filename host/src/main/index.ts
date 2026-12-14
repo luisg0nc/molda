@@ -81,7 +81,7 @@ import { KnownModels } from './sessions/models'
 import { makeTestProfile, removeTestProfileAfterExit } from './testProfile'
 import { ToolCalls } from './toolkits/calls'
 import { chosenContainer, type ContainerOffer, containerOf, type MountPlaces, platformOf, runtimeCommandOf } from './toolkits/container'
-import { engineChoice as choosingEngines } from './toolkits/engineChoice'
+import { engineChoice as choosingEngines, reachesContainer } from './toolkits/engineChoice'
 import { Engines } from './toolkits/engine'
 import { Loader, type LoaderDeps } from './toolkits/loader'
 import { locate } from './toolkits/locate'
@@ -873,6 +873,28 @@ async function start(): Promise<void> {
     },
     // Not waited for: the project is open whatever the toolkits know of its folder.
     ask: (project) => void folders.ask(project).catch((e: unknown) => console.error(e)),
+    // A long build that would go on while another project is open, and reaches an engine in a container: such an engine
+    // may be one a toolkit shares, which would be started for that build's project and handed the other's. The person
+    // is asked, in the quit's words, and a yes ends those builds with no record. A close to the Projects room asks nothing.
+    mayOpen: async (project) => {
+      const manifests = new Map(loader.loaded().map((one) => [one.manifest.id, one.manifest]))
+      const ending = building
+        .goingOnWith(project.id)
+        .filter((one) => reachesContainer(one.toolkit, (id) => manifests.get(id)?.dependsOn ?? [], (id) => engineChoice(id) !== null))
+      const question = leaveQuestion(ending, 'open')
+      if (!question) return true
+      const yes = await askLeave(question).catch((e: unknown) => (console.error(e), false))
+      if (!yes) return false
+      for (const one of ending) {
+        try {
+          building.cancel(one.projectId, one.item)
+        } catch (e) {
+          // It has ended meanwhile.
+          console.error(e)
+        }
+      }
+      return true
+    },
     // The builds after the sessions, and waited for: their records are written before the project can be opened again,
     // but for its long builds, which go on (`Builds.leave`) and are written by the same writer. While it is still the
     // open one: the window can still draw it.
@@ -895,8 +917,9 @@ async function start(): Promise<void> {
         checker.open(project.id)
         throw e
       }
-      // A container mounts the project it was started for: its engine goes with it, but while a long build of it goes on.
-      if (!building.awayDirs().includes(project.dir)) checkAgain(await engines.projectClosed(project.dir))
+      // A container mounts the project it was started for: its engine goes with it, but one a long build of it that goes
+      // on started under its mark.
+      checkAgain(await engines.projectClosed(project.dir, (mark) => building.goesOnUnder(mark)))
     }
   }))
   // Before `registerIpc`, so that a selection is cleared before the window is told of another project.
@@ -954,7 +977,7 @@ async function start(): Promise<void> {
   holder.onChange((project) => {
     if (!project) return
     // A container's mounts are fixed when it starts: one started with no project, or another, does not see this one.
-    void engines.projectOpened(project.dir, building.awayDirs()).then(checkAgain).catch((e: unknown) => console.error(e))
+    void engines.projectOpened(project.dir, (mark) => building.goesOnUnder(mark)).then(checkAgain).catch((e: unknown) => console.error(e))
     // The checks once each item has been looked at: before that no build is known. Not for a project left meanwhile.
     void building.start(project).then(() => {
       if (holder.project()?.id !== project.id) return

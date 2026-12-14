@@ -8,7 +8,7 @@ import { basename, join, resolve } from 'node:path'
 import type { Engine } from '@molda/sdk'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { alive } from '../../test/processes'
-import { inBuild } from './asker'
+import { type BuildMark, inBuild } from './asker'
 import { type ContainerOffer, LOCK_LABEL } from './container'
 import { Engines, type EnginesOptions } from './engine'
 
@@ -327,13 +327,17 @@ describe('ending a container', () => {
     const left = join(root, 'left')
     await mkdir(left)
     const own = enginesWith({ goesOn: (dir) => dir === left })
-    await inBuild({ id: 'p1', dir: left }, () => hello(serve('echo', {}, own)))
+    const mark = await inBuild({ id: 'p1', dir: left }, async (mark) => {
+      await hello(serve('echo', {}, own))
+      return mark
+    })
     const sources = containers()[0]!.mounts.map((m) => m.source)
     expect(sources).toContain(left)
     expect(sources).not.toContain(project)
     expect(existsSync(join(left, '.molda', 'kit'))).toBe(true)
-    // It is that project's: its close ends it, another's open does not while the build goes on.
-    expect(await own.projectOpened(project, [left])).toEqual([])
+    // It is that build's: while it goes on, neither another's open nor a close of its project ends it; then a close does.
+    expect(await own.projectOpened(project, (one) => one === mark)).toEqual([])
+    expect(await own.projectClosed(left, (one) => one === mark)).toEqual([])
     expect(await own.projectClosed(left)).toEqual(['kit'])
   })
 
@@ -350,11 +354,22 @@ describe('ending a container', () => {
     expect(containers()[0]!.mounts.map((m) => m.source)).toContain(project)
   })
 
-  test('opening another project keeps the containers of a project whose long build goes on', async () => {
+  test("of a project whose long build goes on, only the containers started under that build's mark are kept", async () => {
     await seed({ images: { [REF]: {} } })
+    // A toolkit's shared engine, started outside any build, and one the long build started.
     await hello(serve())
-    expect(await engines.projectOpened(join(root, 'another'), [project])).toEqual([])
+    const mark = await inBuild({ id: 'p0', dir: project }, async (mark) => {
+      await hello(serve())
+      return mark
+    })
+    const goesOn = (one: BuildMark): boolean => one === mark
+    expect(containers()).toHaveLength(2)
+    // The shared one ends at the close, as before; the build's stays, through another project's open too.
+    expect(await engines.projectClosed(project, goesOn)).toEqual(['kit'])
     expect(containers()).toHaveLength(1)
+    expect(await engines.projectOpened(join(root, 'another'), goesOn)).toEqual([])
+    expect(containers()).toHaveLength(1)
+    // Once nothing goes on under it, the next open ends it.
     expect(await engines.projectOpened(join(root, 'another'))).toEqual(['kit'])
     expect(containers()).toHaveLength(0)
   })

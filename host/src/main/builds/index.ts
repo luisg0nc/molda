@@ -10,13 +10,13 @@ import { ITEM_ID } from '../../shared/ref'
 import { said, within } from '../../shared/within'
 import type { Items } from '../items'
 import { sceneProblem } from '../sceneContent'
-import { unmarked } from '../toolkits/asker'
+import { type BuildMark, unmarked } from '../toolkits/asker'
 import { oneLine } from './answer'
 import { causeWith, filesCause, noteOf } from './cause'
 import { keepSources } from './history'
 import { BuildProgress } from './progress'
 import { type Gate, ItemQueue, READS_CODE, readNumbers, recorded, Turns, type UnderWay } from './queue'
-import type { LostBuild } from './lost'
+import { type LostBuild, lostBuilds } from './lost'
 import { ReadsGraph } from './reads'
 import { BuildRecords, MOST_RECORDS } from './records'
 import { readSources, sameSources, type SharedRead, sharedRead } from './sources'
@@ -88,7 +88,7 @@ interface Running {
   dirs: string[]
   /** The project's items, as they were last listed: what a build that goes on once it is left reads of them. */
   items: ItemInfo[]
-  /** Where each of those stood as the project was left, for such a build. */
+  /** Where each of those stood, as last read while it was open, for such a build. */
   frames?: Map<string, Frame | null>
   /** Set while the project has been left and long builds of it go on, or have ended since (`leave`). */
   away?: Away
@@ -230,8 +230,6 @@ export class Builds {
     const goesOn = new Set(kept.map(([id]) => id))
     for (const [id, had] of leaving.had) if (!goesOn.has(id)) this.letGo(leaving, had, 'closed')
     for (const [id] of leaving.queues) if (!goesOn.has(id)) leaving.reads.forget(leaving.project.id, id)
-    // Read now, while it is still open: what the builds that go on are told of where things stand.
-    leaving.frames = new Map(leaving.items.map((item) => [item.id, this.frameOf(leaving.project, item.id)]))
     const token = {}
     const builds = leaving.away?.builds ?? new Map<string, AwayBuild>()
     leaving.away = { token, builds, cancelled: new Set(), stoppedWhy: new Map() }
@@ -617,6 +615,9 @@ export class Builds {
     }
     running.items = this.listed(running.project)
     running.dirs = running.items.map((item) => item.dir)
+    // Read while it is open, at each change of the items, a place among them: by the time it is left, it can no longer
+    // be. What a build that goes on after the leave is told of where things stand.
+    running.frames = new Map(running.items.map((item) => [item.id, this.frameOf(running.project, item.id)]))
     running.watch.set(wanted.map(({ item, kind }) => ({ item: item.id, dir: item.dir, globs: kind.sources!, ...(kind.shared?.length ? { shared: kind.shared } : {}) })), running.dirs)
     const queues = wanted.map(({ item, kind }) => {
       let queue = running.queues.get(item.id)
@@ -938,7 +939,8 @@ export class Builds {
 
   /**
    * What a build that goes on in a project that was left reads of it (`host.items` and `host.builds`, from within its own
-   * run): the project as it was left, its items and where they stood then, and its records as they are now. Undefined
+   * run): the project, its items as last listed and where they stood as last read while it was open, and its records as
+   * they are now. Undefined
    * for a project of which no build goes on.
    */
   awayView(projectId: string): AwayView | undefined {
@@ -994,6 +996,45 @@ export class Builds {
       this.log(`where ${itemId} stands could not be read: ${said(e)}`)
       return null
     }
+  }
+
+  /**
+   * The long builds that run and would go on if the project of this id were opened in the place of the open one: the
+   * open one's, and those that go on in projects that were left, but that project's own, which the open takes back.
+   */
+  goingOnWith(projectId: string): Array<LostBuild & { projectId: string; toolkit: string }> {
+    const open = this.running
+    const here =
+      open && open.project.id !== projectId
+        ? lostBuilds(this.underWay(open.project.id)).flatMap((lost) => {
+            const toolkit = open.had.get(lost.item)?.item.toolkit
+            return toolkit === undefined ? [] : [{ ...lost, projectId: open.project.id, toolkit }]
+          })
+        : []
+    const away = [...this.away.values()]
+      .filter((gone) => gone.project.id !== projectId)
+      .flatMap((gone) =>
+        this.awayLostOf(gone).flatMap((lost) => {
+          const toolkit = gone.had.get(lost.item)?.item.toolkit
+          return toolkit === undefined ? [] : [{ ...lost, projectId: gone.project.id, toolkit }]
+        })
+      )
+    return [...here, ...away]
+  }
+
+  /** Of a project that was left, its builds that go on, as a quit would lose them. */
+  private awayLostOf(gone: Running): LostBuild[] {
+    return [...(gone.away?.builds.values() ?? [])].flatMap(({ item, number }) => {
+      if (!this.goingOn(gone.project.id, item)) return []
+      const progress = this.progress.of(gone.project.id, item)
+      return [{ item, number, ...(progress ? { progress } : {}) }]
+    })
+  }
+
+  /** Whether the build whose run has this mark goes on in a project that was left: what it started is kept for it. */
+  goesOnUnder(mark: BuildMark): boolean {
+    const gone = this.away.get(mark.project.id)
+    return [...(gone?.away?.builds.keys() ?? [])].some((id) => this.goingOn(gone!.project.id, id) && gone!.queues.get(id)?.liveMark === mark)
   }
 
   /** The folders of the projects that were left while a long build of them goes on. */

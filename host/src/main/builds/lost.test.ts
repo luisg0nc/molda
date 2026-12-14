@@ -34,6 +34,16 @@ describe('the question before they are lost', () => {
     })
   })
 
+  test('before an open of another project, in the same words, with Open', () => {
+    expect(leaveQuestion([{ item: 'solve', number: 3, progress: { line: 'solving', fraction: 0.5, since } }], 'open')).toEqual({
+      label: 'solve is still building (solving, 50%). Open and lose it?',
+      lines: [],
+      accept: 'Open',
+      cancel: 'Keep building'
+    })
+    expect(leaveQuestion([{ item: 'solve', number: 3 }, { item: 'wing', number: 1 }], 'open')?.label).toBe('solve and wing are still building. Open and lose them?')
+  })
+
   test('names each of several on a line of its own', () => {
     const question = leaveQuestion(
       [

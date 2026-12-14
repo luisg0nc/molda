@@ -599,15 +599,21 @@ or ended: `ok`, `failed`, or `stopped` with why) for the Projects room's card (`
 `builds:away`, `builds:cancelAway` and `builds:awayChange`), and `onAwayEnded` sends a notice
 (`away:<project>:<item>:<number>`, `awayEndedWords`). The person's Cancel there, or a stop of its toolkit's builds,
 leaves no mark. A kind no longer registered (`kindOf`, a toolkit unloaded) stops it. Of a left project, `stillBuilds`
-asks `kindOf`, and shared files are read with the item folders last listed (`Running.dirs`). A container that mounts such
-a project is ended neither at its close nor at another's open (`projectOpened`'s `keep`), but once its last such build
-ends while it is not open. A build's run carries a mark of its project (`inBuild` and `buildMark` of `toolkits/asker.ts`, which the
+asks `kindOf`, and shared files are read with the item folders last listed (`Running.dirs`). A container a build that goes on
+started under its mark is ended neither at its project's close nor at another's open, but once its project's last such
+build ends while it is not open (`onAwayOver`). A build's run carries a mark of its project (`inBuild` and `buildMark` of `toolkits/asker.ts`, which the
 queue sets): from within it, what a toolkit only reads of such a project is answered from `Builds.awayView` (the items
-and their frames as it was left, the records as they are), and so is `storage.dir` of its own folder; what starts or
+as last listed and their frames as last read while it was open, the records as they are), and so is `storage.dir` of its own folder; what starts or
 writes is refused as for any project not open, in words that say its long build goes on (`HostParts.away`), and the
-refusal is noted on the mark, so that a failure after it is a cancel with no record. An engine started within the run is
-mounted with that project (`EnginesOptions.goesOn`), and refused in words where the project is neither open nor going
-on. A record written while it is away prunes no folder until it is opened again and the carry has run (`owed`). Once
+refusal is noted on the mark, so that a failure that carries its words (the error, a cause of it, the verdict or a
+problem: `failedWith` of `queue.ts`) is a cancel with no record; a caught refusal and a failure of the build's own is a
+failed record. An engine started within the run is mounted with that project (`EnginesOptions.goesOn`), and refused in
+words where the project is neither open nor going on. The frames are read at each `follow`, as the items are: by the
+`leave`, `Items.frame` can no longer read the project. Of the containers that mount such a project, only those started under the
+mark of a build that goes on (`Builds.goesOnUnder`) are kept at its close and at another's open; every other one ends.
+Where such a build's toolkit, or one it reaches through `host.use` (`reachesContainer`), runs its engines in a container,
+an open of another project asks first (`OpenedDeps.mayOpen`, `leaveQuestion(lost, 'open')`: "Open and lose it?", "Open"
+and "Keep building"); a yes cancels them (`Builds.goingOnWith`), a no throws `KeptBuilding`. A close asks nothing. A record written while it is away prunes no folder until it is opened again and the carry has run (`owed`). Once
 nothing of it goes on and its records are written, nothing is held of it (`letAwayGo`); `onAwayOver` then ends its
 containers, after a Cancel too. A job is no build: jobs end at a close.
 
@@ -615,7 +621,7 @@ containers, after a Cancel too. A job is no build: jobs end at a close.
 project that was left (`awayLost`), a quit (the window's `close`, and on a Mac `before-quit` too, through
 `askBeforeQuit` of `quit.ts`) asks first, in the window's own dialog (`view:ask` kind `leave`, `ui/LeaveAsk.tsx`, heard
 whatever the window shows): "solve is still building (solving, 50%). Quit and lose it?", "Quit" and "Keep building". A
-close or an open of another folder asks nothing. A no keeps everything as it was; a yes goes on as before, and after a
+close asks nothing, and an open of another folder only as above, where a container is reached. A no keeps everything as it was; a yes goes on as before, and after a
 yes to a quit no other attempt asks. No answer in 5 min is a no. A window that cannot ask is none, and what it
 held goes on (`leaveAnswer`, `NotHeard` of `window.ts`): no window, or one whose page is gone or does not respond
 (`watchRenderer`), or whose page has not said it has the question (`view:heard`) within 3 s. On Linux what comes to

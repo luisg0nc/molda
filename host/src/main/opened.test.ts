@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { ProjectInfo } from '../shared/project'
-import { openedHolder } from './opened'
+import { KeptBuilding, openedHolder } from './opened'
 import type { ProjectBook } from './projectFile'
 import { ProjectRefused } from './project'
 
@@ -220,6 +220,49 @@ test('a project about to be left is told while it is still the open one, and is 
   await opened.close()
   expect(opened.project()).toBeNull()
   expect(seen).toEqual(['leaving a, open a', 'closing a, open none', 'leaving b, open b', 'closing b, open none'])
+})
+
+describe('before another project opens while a long build would lose its engines', () => {
+  /** A holder whose `mayOpen` says what it is asked and answers `answer.yes`. */
+  const asking = () => {
+    const seen: string[] = []
+    const answer = { yes: false }
+    const opened = openedHolder({
+      openBook: async () => ({}) as ProjectBook,
+      mayOpen: async (p) => {
+        seen.push(`asked of ${p.name}, open ${opened.project()?.name ?? 'none'}`)
+        return answer.yes
+      },
+      beforeLeave: async (p) => void seen.push(`leaving ${p.name}`),
+      beforeClose: async (p) => void seen.push(`closing ${p.name}`)
+    })
+    return { opened, seen, answer }
+  }
+
+  test('a no refuses it in words, with the open project as it was and nothing of a leave done', async () => {
+    const { a, b } = folders()
+    const { opened, seen, answer } = asking()
+    answer.yes = true
+    const first = await opened.open(a)
+    answer.yes = false
+    seen.length = 0
+    await expect(opened.open(b)).rejects.toThrow(KeptBuilding)
+    await expect(opened.open(b)).rejects.toThrow('Nothing was opened, so that the long build goes on.')
+    expect(opened.project()).toBe(first)
+    expect(seen).toEqual(['asked of b, open a', 'asked of b, open a'])
+  })
+
+  test('a yes opens it as with no question; the one open is asked nothing; a close asks nothing', async () => {
+    const { a, b } = folders()
+    const { opened, seen, answer } = asking()
+    answer.yes = true
+    await opened.open(a)
+    await opened.open(a)
+    await opened.open(b)
+    expect(opened.project()?.name).toBe('b')
+    await opened.close()
+    expect(seen).toEqual(['asked of a, open none', 'asked of b, open a', 'leaving a', 'closing a', 'leaving b', 'closing b'])
+  })
 })
 
 describe('the project being left', () => {

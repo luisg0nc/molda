@@ -23,7 +23,7 @@ import { APP, APP_TITLE } from '../../shared/app'
 import { environmentsDir } from '../paths'
 import { withoutSession } from '../sessions/agentEnv'
 import { said, within } from '../../shared/within'
-import { buildMark } from './asker'
+import { type BuildMark, buildMark } from './asker'
 import {
   type ContainerOffer,
   containerName,
@@ -476,8 +476,11 @@ export class Engines {
   private readonly syncedListeners = new Set<(owner: string) => void>()
   /** The runtime found, kept for the run once there is one. */
   private found?: Runtime
-  /** The project of each owner's container that a mount names, for a project's close. */
-  private readonly mounting = new Map<Running, string | null>()
+  /**
+   * The project of each owner's container that a mount names, for a project's close, and the mark of the build whose run
+   * started it, if one did: a long build that goes on after its project was left keeps its own containers alone.
+   */
+  private readonly mounting = new Map<Running, { project: string | null; mark?: BuildMark }>()
   /** The Python project of each owner's engine, as a call named it last. */
   private readonly projects = new Map<string, string>()
   /** Each image and lock hash found to match at a start: an image by its digest never changes, so it is asked once a run. */
@@ -537,7 +540,8 @@ export class Engines {
     if (!given) throw new Error('no engine runs in a container here')
     // Started from within a build's run: mounted with that build's project, which is no longer the open one where it
     // was closed while its long build goes on. Where it is neither, there is no project to mount, and none is guessed.
-    const build = buildMark()?.project.dir
+    const mark = buildMark() ?? undefined
+    const build = mark?.project.dir
     if (build !== undefined && build !== given.project && !this.opts.goesOn?.(build)) {
       throw new Error('This engine is for a build of a project that is not open, and no build of it goes on: it is not started.')
     }
@@ -614,7 +618,7 @@ export class Engines {
       killNow: () => this.killByNameDetached(runtime, name)
     })
     this.keep(owner, started)
-    this.mounting.set(started, places.project)
+    this.mounting.set(started, { project: places.project, ...(mark ? { mark } : {}) })
     void started.closed.then(() => this.mounting.delete(started))
     return started.engine
   }
@@ -670,20 +674,23 @@ export class Engines {
    * Ends the containers that mount no project or another than the one in `dir`, which has just opened: a container's
    * mounts are fixed when it starts, so such an engine would not see it. The toolkit starts a new one when it next asks.
    * It answers whose they were, as `projectClosed` does: one may have been under a readiness check, which is then run
-   * again, since the host cannot tell such an engine from one that is kept. Those that mount a project in `keep` stay:
-   * a long build of it goes on after it was left.
+   * again, since the host cannot tell such an engine from one that is kept. Those started under the mark of a build that
+   * `goesOn` says goes on after its project was left stay; every other one, a toolkit's shared engine too, ends.
    */
-  projectOpened(dir: string, keep: readonly string[] = []): Promise<string[]> {
-    return this.endMounting((project) => project !== dir && !(project !== null && keep.includes(project)))
+  projectOpened(dir: string, goesOn: (mark: BuildMark) => boolean = () => false): Promise<string[]> {
+    return this.endMounting(({ project, mark }) => project !== dir && !(mark !== undefined && project === mark.project.dir && goesOn(mark)))
   }
 
-  /** Ends the containers that mount the project in `dir`: one is started for the project that is open. */
-  projectClosed(dir: string): Promise<string[]> {
-    return this.endMounting((project) => project === dir)
+  /**
+   * Ends the containers that mount the project in `dir`: one is started for the project that is open. Those started
+   * under the mark of a build of it that goes on (`goesOn`) stay, as at another's open.
+   */
+  projectClosed(dir: string, goesOn: (mark: BuildMark) => boolean = () => false): Promise<string[]> {
+    return this.endMounting(({ project, mark }) => project === dir && !(mark !== undefined && mark.project.dir === dir && goesOn(mark)))
   }
 
-  private async endMounting(which: (project: string | null) => boolean): Promise<string[]> {
-    const ended = [...this.mounting].filter(([, project]) => which(project)).map(([running]) => running)
+  private async endMounting(which: (mounted: { project: string | null; mark?: BuildMark }) => boolean): Promise<string[]> {
+    const ended = [...this.mounting].filter(([, mounted]) => which(mounted)).map(([running]) => running)
     const owners: string[] = []
     for (const [owner, owned] of this.running) {
       for (const running of ended) if (owned.delete(running) && !owners.includes(owner)) owners.push(owner)

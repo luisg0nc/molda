@@ -1081,7 +1081,8 @@ a source changes, and the next prompt tells the agent. MOLDA doesn't build the i
 changes, an item it [reads](#items-that-read-other-items) gets a new good build, or `host.builds.request` asks for it.
 Opening the project again builds it too, if it still needs a build.
 
-Closing the project, or opening another, doesn't stop a long build that runs. It goes on to its end while the person
+Closing the project, or opening another, doesn't stop a long build that runs (for an open, unless its engines run in a
+container: see below). It goes on to its end while the person
 works elsewhere, and its record is written as any other's. The Projects room shows it on the project's card, with its
 progress and a Cancel, and once it has ended, how it came out, until the project is opened again. MOLDA tells the
 person in a notice when it ends. Nothing else of that project starts meanwhile: no build that waited, no reader's build
@@ -1091,14 +1092,25 @@ build runs finds that build, with its progress, and never starts it a second tim
 
 Such a build may use what its `build` was handed (`out`, `progress`, `signal`, `reads`), `host.engine` and
 `host.cache`. From within its own run, and from what it calls (another toolkit's provided API too), what only reads is
-answered as if the project were still open: `items.get`, `items.list` and `items.frame` as the project was left, and
+answered as if the project were still open: `items.get`, `items.list` and `items.frame` as they last stood while it was
+open, and
 `builds.latest`, `builds.state`, `builds.current` and `builds.out` from its records as they are now, with
 `storage.dir` of your own folder in it. What starts or writes something is refused, in words that say the project was
 closed while its long build goes on: `builds.request` (logged, not thrown), `builds.hold`, `jobs.run`, `items.place`,
-`items.readSource`, `brief` and `scene`. Outside the build's run, a timer it left behind or an engine's event, nothing
-of the project is read. A build that fails after such a refusal is cancelled, with no record, as the close would have
-cancelled any other: the card says why. An engine the build starts is mounted with its own project, whichever is open,
-and stays until the build ends, though the project was closed or another was opened.
+`items.readSource`, `brief` and `scene`. What the build leaves running (a timer, a promise, an engine's event) keeps its
+run's mark while a build of that project goes on; what began outside the run, such as an engine's event of an engine
+started before it, reads nothing of the project. A build whose failure is such a refusal (what it threw, or the error
+that caused it, says the refusal's words, or its failed answer says them in its verdict or a problem) is cancelled, with
+no record, as the close would have cancelled any other: the card says why. A refusal you catch, followed by a failure of
+your own, is recorded as failed, as any other. An engine the build starts is mounted with its own project, whichever is
+open, and stays until the build ends, though the project was closed or another was opened. Every other container that
+mounts that project, a shared engine of your toolkit too, ends at its close and at another project's open, as before.
+
+Where such a build's toolkit, or a toolkit it uses through `host.use`, runs its engines in a container, opening another
+project while it goes on would hand that project's work to engines mounted with the first, so MOLDA asks first, in the
+quit's words with "Open" and "Keep building": "solve is still building (solving, 50%). Open and lose it?". A yes ends
+those builds with no record, and the open goes on; "Keep building" opens nothing. Closing to the Projects room asks
+nothing, and the build goes on. Engines that run on this computer are not asked about.
 
 While a long build runs, of the open project or of one that was closed, quitting MOLDA asks the person first, in the
 window, naming each such item with its progress line: "solve is still building (solving, 50%). Quit and lose it?",
@@ -2321,8 +2333,9 @@ and a folder that holds it.
 Natively the two lists do nothing. For the engine, a path outside the mounts isn't there. An engine started while a
 project is open is mounted with that project, and one started from within a build's run with that build's project
 (where that project is neither open nor has a long build going on, the start throws). MOLDA ends it when the project
-closes, or once a long build of the project that goes on after the close has ended. One started with no project open, or for another project, ends when a
-project opens, unless a long build of its project goes on, so start it again when you next need it. The engine has no
+closes. One started with no project open, or for another project, ends when a project opens, so start it again when you
+next need it. The exception is a container a long build started from within its own run, which goes on after its
+project is closed: it is kept, through a close and another project's open, until that build ends. The engine has no
 display and no GPU, and no network unless the manifest says `network`.
 
 MOLDA registers no readiness check for your toolkit. In a container your check stops asking about uv and asks about
