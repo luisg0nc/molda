@@ -33,6 +33,29 @@ export function cutWords(text: string, most: number): string {
   return `${(at > 0 ? head.slice(0, at) : head.slice(0, most - 1)).trimEnd()}…`
 }
 
+/**
+ * The line a shelf kind says, shaped to be kept: blank lines between paragraphs and lines that begin with `- ` are kept
+ * (`\n\n` between paragraphs, `\n` between list items), any other run of whitespace is one space. Cut to
+ * `MAX_SHELF_LINE_KEPT`.
+ */
+export function keptLine(text: string): string {
+  const paragraphs = text
+    .replace(/\r\n?/g, '\n')
+    .split(/\n[ \t\f\v]*(?:\n[ \t\f\v]*)+/)
+    .map((paragraph) => {
+      const lines: string[] = []
+      for (const raw of paragraph.split('\n')) {
+        const one = raw.replace(/[ \t\f\v]+/g, ' ').trim()
+        if (one === '') continue
+        if (one.startsWith('- ') || lines.length === 0) lines.push(one)
+        else lines[lines.length - 1] += ` ${one}`
+      }
+      return lines.join('\n')
+    })
+    .filter((paragraph) => paragraph !== '')
+  return cutWords(paragraphs.join('\n\n'), MAX_SHELF_LINE_KEPT)
+}
+
 const shelfFile = z.object({
   format: z.literal(SHELF_FORMAT),
   id: z.string().regex(SHELF_ENTRY_ID),

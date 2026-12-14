@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest'
 import {
   COPY_FILE,
   innerFolder,
+  keptLine,
+  MAX_SHELF_LINE_KEPT,
   MAX_SHELF_ENTRY_BYTES,
   MOST_SHELF_ENTRIES,
   olderWords,
@@ -77,4 +79,13 @@ describe('a folder inside an item', () => {
 
 test('an older copy is said beside the version on the shelf', () => {
   expect(olderWords(2, 'a', 1)).toBe('v2 on the shelf, a has v1')
+})
+
+describe('a kept line', () => {
+  test('keeps its paragraphs and its "- " lists, and nothing else of its whitespace', () => {
+    expect(keptLine('  One\r\ntwo  three\n\n\n\nFour')).toBe('One two three\n\nFour')
+    expect(keptLine('Sets:\n- a\n-  b\n  - c\n-d')).toBe('Sets:\n- a\n- b\n- c -d')
+    expect(keptLine('\t\n\n')).toBe('')
+    expect(keptLine(`${'word '.repeat(500)}`).length).toBeLessThanOrEqual(MAX_SHELF_LINE_KEPT)
+  })
 })

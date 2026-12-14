@@ -33,7 +33,7 @@ const problemWords = (problems: string[]): string => problems.map((one) => ` Pro
 /** An entry in a line of the answer; with `whole`, all of the line its kind says, as far as it is kept. */
 function rowLine({ id, version, name, kindName, toolkitName, line, items, problems }: ShelfRow, whole = false): string {
   const copies = items.flatMap(({ item, has }) => (has === null ? [] : [`${item} has v${has}`]))
-  const said = line === '' ? '' : ` ${sentence(whole ? line : cutWords(line, MAX_SHELF_LINE_LISTED))}`
+  const said = line === '' ? '' : ` ${sentence(whole ? line : cutWords(line.replace(/\s+/g, ' '), MAX_SHELF_LINE_LISTED))}`
   return `- ${id} v${version}, ${JSON.stringify(name)}: ${kindName} of ${toolkitName}.${said} ${copies.length ? `Copies: ${copies.join(', ')}.` : 'No item holds a copy.'}${problemWords(problems)}`
 }
 

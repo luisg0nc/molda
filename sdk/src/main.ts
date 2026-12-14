@@ -557,7 +557,8 @@ export interface ShelfKindDef {
    * What the entry in `dir` is, or null for a folder that is none of this kind; `problems` are shown, not refused. 10 s,
    * and `signal` aborts then. When a folder is put on the shelf, the host asks about its copy, kind by kind in the
    * order registered, and the first that answers takes it. The entry's name is the one it was put by, not `name`; the
-   * host keeps 2000 characters of `line`, 300 of each problem, and 10 problems.
+   * host keeps 2000 characters of `line`, with its blank lines between paragraphs and its lines that begin with `- ` as a
+   * list (any other run of whitespace is one space), 300 of each problem, and 10 problems.
    */
   read(dir: string, ctx: { signal: AbortSignal }): Promise<{ name: string; line: string; problems: string[] } | null>
   /**

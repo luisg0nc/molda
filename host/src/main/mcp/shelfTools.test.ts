@@ -160,6 +160,13 @@ describe('shelf', () => {
     expect(shelf.list).toHaveBeenCalledWith(project, on)
   })
 
+  test('lists a line of paragraphs and a list on one line, and says it with its breaks for one entry', async () => {
+    const line = 'One\n\nTwo\n- a'
+    const { call } = made({ list: async () => ({ dir: '/s', entries: [row({ line, items: [] })] }) })
+    expect((await call('shelf')).text).toContain('Snippet of Example. One Two - a. No item')
+    expect((await call('shelf', { entry: 'm3_insert' })).text).toContain('Snippet of Example. One\n\nTwo\n- a. No item')
+  })
+
   test('refuses an entry that is not on the shelf', async () => {
     expect(await made().call('shelf', { entry: 'nothing' })).toEqual({ text: 'There is no entry nothing on the shelf.', refused: true })
   })
