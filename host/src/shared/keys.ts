@@ -23,7 +23,8 @@
  * - `board`: with the focus on the Map's board, or on something on it that is no field.
  * - `builds`: with the focus in the open strip of builds at an item page's foot.
  * - `export`: with the focus on a row of the Export page's table, or in the item under it (`ui/exportKeys.ts`).
- * - `project`: anywhere in a project, but not while something is typed in a field other than the item picker's.
+ * - `project`: anywhere in a project, but not while something is typed in a field other than that of what the key
+ *   brings up (the item picker, the project's panel).
  *   `picker`: in that field.
  * - `entry`: with the focus on an entry of the brief, or on something on it that is no field and no list.
  *   `brief`: on the Brief page, outside a field, a list, a menu and a dialog. `form`: in the form of a new entry.
@@ -47,6 +48,7 @@ interface Row<Id extends string> {
 const row = <Id extends string>(id: Id, keys: readonly string[], does: string, scope: KeyScope, mac?: readonly string[]): Row<Id> => ({ id, keys, does, scope, ...(mac ? { mac } : {}) })
 
 const ROWS = [
+  row('project.panel', ['Ctrl+Shift+P'], "In a project: its panel, under its name in the bar; again, put it away", 'project', ['Cmd+Shift+P']),
   row('picker.open', ['Ctrl+P'], 'In a project: go to an item, in the picker; again, put it away', 'project', ['Cmd+P']),
   row('picker.next', ['Down'], 'Item picker, and "Link to…": the next item', 'picker'),
   row('picker.previous', ['Up'], 'Item picker, and "Link to…": the one before', 'picker'),

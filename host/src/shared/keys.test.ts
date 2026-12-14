@@ -83,6 +83,15 @@ it("has the shelf's keys, in the room and in the drawer, with the rail's own and
   expect(typed('Cmd+Shift+S')).toBe(false)
 })
 
+it("opens the project's panel by a chord that is no field's own, on Linux and on a Mac", () => {
+  expect(KEYS.find((r) => r.id === 'project.panel')!.scope).toBe('project')
+  expect(pressed({ key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true }, 'project.panel', 'linux')).toBe(true)
+  expect(pressed({ key: 'p', code: 'KeyP', metaKey: true, shiftKey: true }, 'project.panel', 'darwin')).toBe(true)
+  // Without Shift it is the picker's.
+  expect(pressed({ key: 'p', code: 'KeyP', ctrlKey: true }, 'project.panel', 'linux')).toBe(false)
+  expect([typed('Ctrl+Shift+P'), typed('Cmd+Shift+P')]).toEqual([false, false])
+})
+
 it('says which key of a row was pressed', () => {
   expect(which({ key: 'ArrowRight' }, 'menu.next', 'linux')).toBe(1)
   expect(which({ key: 'x' }, 'menu.next', 'linux')).toBe(-1)
@@ -100,6 +109,7 @@ it('knows what typing would take', () => {
 
 it('on linux every row reads as before', () => {
   expect(KEYS.map((r) => `${r.id} [${r.scope}]: ${r.keys.map((_, i) => hint(r.id, i, 'linux')).join(' ')}`)).toEqual([
+    'project.panel [project]: Ctrl+Shift+P',
     'picker.open [project]: Ctrl+P',
     'picker.next [picker]: Down',
     'picker.previous [picker]: Up',
@@ -183,6 +193,7 @@ it('on darwin Ctrl+P is Cmd+P', () => {
 it('on darwin each row that has Ctrl on Linux says its own form', () => {
   const held = KEYS.filter((r) => r.keys.some((key) => key.includes('Ctrl+')))
   expect(held.map((r) => [r.id, keysOn(r, 'darwin').join(' ')])).toEqual([
+    ['project.panel', 'Cmd+Shift+P'],
     ['picker.open', 'Cmd+P'],
     // Cmd+C is copy.
     ['chat.stop', 'Esc Ctrl+C'],
