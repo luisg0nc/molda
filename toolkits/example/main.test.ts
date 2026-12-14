@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
-import type { BuildAnswer, Engine, ExportDef,ItemInfo, JobEnd, KindDef, LibraryDef, MainHost, ReadinessCheck, RequirementCheckDef, SessionPart, ShelfKindDef, ToolDef } from '@molda/sdk'
+import type { BuildAnswer, Engine, ExportDef,ItemInfo, JobEnd, KindDef, LibraryDef, MainHost, Picture, ReadinessCheck, RequirementCheckDef, SessionPart, ShelfKindDef, ToolDef } from '@molda/sdk'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { z, type ZodRawShape } from 'zod'
 import { activate, deactivate, withTitle } from './main/index'
@@ -108,11 +108,15 @@ function recording() {
     throw new Error('the example does not use this')
   }
   const exported: ExportDef<any>[] = []
+  /** What the host answers of the project's items, and what `look` was asked, which answers a picture whose bytes are known. */
+  const listed: ItemInfo[] = [{ id: 'todo', toolkit: 'example', kind: 'note', dir: '/projects/lamp/todo' }, { id: 'lamp', toolkit: 'other', kind: 'part', dir: '/projects/lamp/lamp' }]
+  const looks: unknown[][] = []
+  const picture: Picture = { data: new Uint8Array([137, 80, 78, 71, 1, 2, 3]), mimeType: 'image/png', width: 800, height: 500 }
   const host: MainHost = {
     toolkit: { id: 'example', dir: __dirname, version: manifest.version },
     exports: { register: (def) => void exported.push(def) },
-    items: { registerKind: (kind) => void kinds.push(kind), get: unused, list: unused },
-    scene: { changed: unused },
+    items: { registerKind: (kind) => void kinds.push(kind), get: unused, list: () => listed },
+    scene: { changed: unused, look: async (...asked) => (looks.push(asked), picture) },
     ui: { handle: (op, fn) => void handlers.set(op, fn), send: unused },
     views: { captureOptions: (kind, viewId, input) => void captures.push({ kind, viewId, input }) },
     readiness: { register: (check) => void checks.push(check), onAction: unused },
@@ -135,13 +139,13 @@ function recording() {
     log: () => {}
   }
   const tool = (name: string) => tools.find((t) => t.name === name)!
-  return { host, kinds, captures, handlers, checks, tools, parts, started, engine, provided, requirements, exported, shelfKinds, libraries, recognizers, tool }
+  return { host, looks, picture, kinds, captures, handlers, checks, tools, parts, started, engine, provided, requirements, exported, shelfKinds, libraries, recognizers, tool }
 }
 
 test('it exports a note\'s words as note.txt, and a file for each section it has', async () => {
   const seen = recording()
   activate(seen.host)
-  expect(seen.exported.map((def) => [def.id, def.kind, def.name])).toEqual([['words', 'note', 'Words'], ['sections', 'note', 'Sections']])
+  expect(seen.exported.map((def) => [def.id, def.kind, def.name])).toEqual([['words', 'note', 'Words'], ['sections', 'note', 'Sections'], ['staged', 'note', 'Staged picture']])
   const [words, sections] = seen.exported
   const root = mkdtempSync(join(tmpdir(), 'molda-example-'))
   try {
@@ -161,6 +165,42 @@ test('it exports a note\'s words as note.txt, and a file for each section it has
     expect(await sections!.pieces!(item, ctx)).toEqual([{ id: 'wood', name: 'Wood' }, { id: 'glue-and-screws', name: 'Glue and screws' }])
     expect(await sections!.make(item, {}, { ...make, pieces: ['glue-and-screws'] })).toEqual({ verdict: 'Wrote 1 section.', files: ['glue-and-screws.txt'] })
     expect(readFileSync(join(into, 'glue-and-screws.txt'), 'utf8')).toBe('Glue and screws\nFew.\n')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("it exports a picture of the Assembly with the note lifted, which `look` takes staged, as staged.png", async () => {
+  const seen = recording()
+  activate(seen.host)
+  const staged = seen.exported.find((def) => def.id === 'staged')!
+  expect([staged.kind, staged.name, staged.line, Object.keys(staged.options), staged.advice, staged.pieces]).toEqual([
+    'note',
+    'Staged picture',
+    'A picture of the Assembly with this note lifted',
+    [],
+    undefined,
+    undefined
+  ])
+  const root = mkdtempSync(join(tmpdir(), 'molda-example-'))
+  try {
+    const item: ItemInfo = { id: 'todo', toolkit: 'example', kind: 'note', dir: join(root, 'todo') }
+    const into = join(root, 'set')
+    mkdirSync(into)
+    const made = await staged.make(item, {}, { project, build: { number: 1, out: root }, out: into, signal: new AbortController().signal, say: () => {}, pieces: [] })
+    expect(made).toEqual({ verdict: 'Took a staged picture.', files: ['staged.png'] })
+    expect(seen.looks).toEqual([
+      [
+        project,
+        {
+          view: 'assembly',
+          stage: { items: ['todo', 'lamp'], moves: { todo: [0, 0, 30] }, emphasis: ['todo'], hidden: ['todo/hole'], labels: [{ ref: 'todo', text: 'todo' }] },
+          camera: { position: [180, -240, 180], target: [30, 0, 0] },
+          size: { width: 800, height: 500 }
+        }
+      ]
+    ])
+    expect([...readFileSync(join(into, 'staged.png'))]).toEqual([...seen.picture.data])
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
