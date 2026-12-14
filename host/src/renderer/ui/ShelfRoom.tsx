@@ -14,9 +14,10 @@ import { Confirm } from './Confirm'
 import { ToolkitLogo } from './ToolkitLogo'
 import { FILTER, rowIn, shelfKey } from './shelf/keys'
 import { asked, type How, LibraryList, LibraryPane, type LibraryPlace, listedBy, NEW_PLACE, useDescribed } from './shelf/libraries'
+import { ShelfLeaf } from './shelf/Leaf'
 import { type Face, LibraryPicture, ShelfPicture } from './shelf/pictures'
 import { chosenOf, entriesShown, type Filter, NO_FILTER, placeAt, placeKey, placesOf, SHELF_PLACE } from './shelf/rules'
-import { FilterField, NoMatch, ShelfEntryWords, ShelfFilter, UsedIn } from './shelf/words'
+import { FilterField, NoMatch, ShelfFilter } from './shelf/words'
 
 export function ShelfEntryPane({ entry, uses, toolkits, asking, onAsk, onRemove }: {
   entry: ShelfRow | null
@@ -28,17 +29,20 @@ export function ShelfEntryPane({ entry, uses, toolkits, asking, onAsk, onRemove 
   onAsk: (id: string | null) => void
   onRemove: (id: string) => void
 }) {
-  if (entry === null) return <p className="shelf-none">Nothing chosen.</p>
-  const used = uses?.[entry.id]
+  if (entry === null) return <p className="shelf-none shelf-pane-none">Nothing chosen.</p>
   return (
-    <div className="shelf-detail" key={entry.id}>
-      <ShelfPicture entry={entry} face={toolkits.find((one) => one.id === entry.toolkit)} large />
-      <h2 className="shelf-name">{entry.name}</h2>
-      <ShelfEntryWords entry={entry} />
-      {used && <UsedIn uses={used} version={entry.version} />}
-      <button type="button" className="molda-button molda-button-quiet shelf-remove" onClick={() => onAsk(entry.id)}>
-        Remove from the shelf
-      </button>
+    <>
+      <ShelfLeaf
+        key={entry.id}
+        entry={entry}
+        face={toolkits.find((one) => one.id === entry.toolkit)}
+        uses={uses}
+        actions={
+          <button type="button" className="molda-button molda-button-quiet shelf-remove" onClick={() => onAsk(entry.id)}>
+            Remove from the shelf
+          </button>
+        }
+      />
       {asking && (
         <Confirm
           label={`Remove ${entry.name} from the shelf?`}
@@ -53,7 +57,7 @@ export function ShelfEntryPane({ entry, uses, toolkits, asking, onAsk, onRemove 
           Copies in projects stay.
         </Confirm>
       )}
-    </div>
+    </>
   )
 }
 
