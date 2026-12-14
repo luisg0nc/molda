@@ -106,8 +106,18 @@ else if (verb !== 'info') {
 }
 `
 
-const hello = (engine: Engine): Promise<{ pid: number; cwd: string; env: Record<string, string> }> =>
-  new Promise((done) => {
+interface Hello {
+  pid: number
+  cwd: string
+  env: Record<string, string>
+}
+
+/**
+ * What the engine says as it starts, and, of one in a container, once the book lists it: the stand-in starts the command
+ * before it writes it down, so what the engine says can arrive first. Natively there is no book.
+ */
+const hello = async (engine: Engine): Promise<Hello> => {
+  const said = await new Promise<Hello>((done) => {
     let heard = ''
     const hear = (chunk: Buffer): void => {
       heard += chunk.toString()
@@ -117,6 +127,9 @@ const hello = (engine: Engine): Promise<{ pid: number; cwd: string; env: Record<
     }
     engine.stdout.on('data', hear)
   })
+  if (existsSync(book)) await until(() => containers().some(({ pid }) => pid === said.pid))
+  return said
+}
 
 const until = async (what: () => boolean, ms = 8000): Promise<void> => {
   const end = Date.now() + ms
