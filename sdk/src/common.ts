@@ -135,7 +135,10 @@ export const NO_CONTROLS: Readonly<SceneControls> = Object.freeze({
  * Since 1.4.
  */
 export interface StageLabel {
-  /** What the label stands at: an item, or a ref below one, as the item's ref map names it. */
+  /**
+   * What the label stands at: an item, or a ref below one, as the item's ref map names it. A ref the map does not name
+   * is the item's: the label stands at the middle of the item.
+   */
   ref: Ref
   text: string
 }

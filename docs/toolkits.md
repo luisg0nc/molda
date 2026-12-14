@@ -206,16 +206,16 @@ key that a later 1.y adds and still load on an older one.
   made in the person's press says so to the main module's handler, which is the only place `writeSource` is honoured.
   `cause.by` `person` also covers the build after such a change.
 - **1.4**: `host.scene.stage`, in a toolkit's UI, draws the Assembly as the toolkit stages it, and `host.scene.look`
-  takes a `stage`, a `camera` and a `size` ([A staged Assembly](#a-staged-assembly)). A toolkit that passes a stage to
-  `look` says `^1.4.0`.
+  takes a `stage`, a `camera` and a `size` ([A staged Assembly](#a-staged-assembly)). A toolkit that passes any of them
+  to `look` says `^1.4.0`.
 
 ### Using something newer
 
 If your toolkit can't work without something that came in a later version, say so in its range, such as `^1.2.0`, and
 older versions won't load it. To work on several 1.y versions and use what each one has, test that the newer thing is
 there: `typeof host.x?.y === 'function'` for a method, or whether a field is present. Nearly everything a 1.y adds can
-be detected by its presence. The exception is a field you pass in, which an older MOLDA ignores: `stage` in `look`
-([A staged Assembly](#a-staged-assembly)). Say `^1.4.0` for that. MOLDA doesn't tell a toolkit which SDK version it has.
+be detected by its presence. The exception is a field you pass in, which an older MOLDA ignores: `stage`, `camera` and
+`size` in `look` ([A staged Assembly](#a-staged-assembly)). Say `^1.4.0` for any of them. MOLDA doesn't tell a toolkit which SDK version it has.
 
 ## The manifest
 
@@ -941,8 +941,9 @@ From your main module:
   three fields. An item is drawn with the fields you give and none of the others, and an item you don't name has no
   controls, whatever the window has. They apply to that picture only, and the person's view and its controls stay as
   they are. Only a 3D view takes controls. A layer in the picture gets these controls in its
-  [context](#layers-and-hostscenethree). Since 1.4 the spec also takes `stage`, `camera` and `size`, which picture
-  the Assembly as a toolkit stages it: see [A staged Assembly](#a-staged-assembly).
+  [context](#layers-and-hostscenethree). Since 1.4 the spec also takes `stage`, which pictures the Assembly as a toolkit
+  stages it, and `camera` and `size`, which any 3D view takes, the Assembly or an item's `scene` view: see
+  [A staged Assembly](#a-staged-assembly).
 - `await host.scene.show(project, { view, ref?, controls? })` takes the person to a view as the agent's `show` does,
   and sets the controls in the window. Each item you name gets the same controls that `look` would draw it with, and the
   others keep theirs. It works only while one of your [tools](#hosttools) is running in the session, and rejects at any
@@ -2986,7 +2987,7 @@ moved, some lit, with words over them. The ask is a `Stage`, plain JSON:
 | `hidden` | Refs of nodes not drawn, each below one of those items. |
 | `moves` | By ref, how far to draw it moved, in millimetres in the project's frame. A key that is an item moves it, and what is [placed with it](#placed-with-another-item) moves too. A key that is a ref below an item moves that node. |
 | `emphasis` | Items and refs drawn in MOLDA's highlight. |
-| `labels` | Words over refs: `{ ref, text }`. MOLDA draws them, as chips over a view and in a picture. |
+| `labels` | Words over refs: `{ ref, text }`. MOLDA draws them, as chips over a view and in a picture, at the middle of the ref. A ref your ref map does not name is the item's: its label stands at the middle of the item. |
 
 Every ref is an item of `items` or one below it. A number is finite and no further than 1e9 mm from zero. MOLDA refuses
 a stage that breaks a rule, in words, and draws nothing of it.
@@ -3029,14 +3030,16 @@ and your toolkit works on both.
 rejects in words when there is none. It takes up to 15 seconds. You can call it from an export's `make`, from a job and
 from a tool's run.
 
-- `view` is `assembly`, and `controls` is not given. `ref` and `camera` are not both given.
+- With a `stage`, `view` is `assembly`, and `controls` is not given. `ref` and `camera` are not both given.
 - `camera` is as above. With none, the picture is framed on what it draws.
 - `size` is the picture's width and height, and the picture has exactly that size.
+- `stage` is of the Assembly alone. `camera` and `size` are of any 3D view, the Assembly or an item's `scene` view, with
+  a stage or without one. For a view that is not a 3D view, `look` rejects them, in words.
 - It rejects only where nothing in the stage can be drawn. An item that cannot be drawn is left out, and the `Picture`
   does not list it.
 
-A MOLDA before 1.4 ignores `stage`, `camera` and `size`, and pictures the whole Assembly, so you can't find out by
-looking. A toolkit that passes a stage to `look` says `^1.4.0` in the `sdk` range of its manifest.
+A MOLDA before 1.4 ignores `stage`, `camera` and `size` in `look`, and pictures the view as it always did, so you can't
+find out by looking. A toolkit that passes any of them says `^1.4.0` in the `sdk` range of its manifest.
 
 The example's `stage` [view](../toolkits/example/ui/index.ts) draws every item with one note lifted, lit and named, and
 shows where the camera is. Its `staged` [export](../toolkits/example/main/exports.ts) takes a picture of the same stage.

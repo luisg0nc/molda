@@ -773,14 +773,16 @@ export interface MainHost {
      * rejects only where nothing in the stage can be drawn. It may be called from an export's `make`, from a job and
      * from a tool's run.
      *
-     * `camera` (since 1.4) is where a 3D view is looked at from, in millimetres in the project's frame, Z up; with
-     * none the picture is framed as the Assembly is at first. `size` (since 1.4) is the picture's width and height in
-     * pixels, whole numbers from 400 to 2000 each, 1280 by 800 where none is given, and the picture has it exactly.
-     * Each is refused, in words, where it is not so.
+     * `stage` is of the Assembly alone. `camera` and `size` (both since 1.4) are of a 3D view, which is the Assembly or
+     * an item's `scene` view, with a stage or without one; a view that is not one rejects with either. `camera` is
+     * where the view is looked at from, in millimetres in the project's frame, Z up; with none the picture is framed
+     * as the Assembly is at first. `size` is the picture's width and height in pixels, whole numbers from 400 to 2000
+     * each, 1280 by 800 where none is given, and the picture has it exactly. Each is refused, in words, where it is
+     * not so.
      *
      * It needs the window to have the project on show, and rejects in words otherwise ("there is no window", "that
-     * project is not on show"). An older MOLDA ignores `stage`, `camera` and `size` and pictures the whole Assembly, so
-     * a toolkit that passes one says `^1.4.0` in the `sdk` range of its manifest.
+     * project is not on show"). An older MOLDA ignores `stage`, `camera` and `size` in `look` and pictures the view as it
+     * has always, so a toolkit that passes any of them says `^1.4.0` in the `sdk` range of its manifest.
      */
     look(
       project: ProjectRef,

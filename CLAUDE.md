@@ -930,9 +930,9 @@ project has opened. A project made by "What are you making?" is not.
   writes none of the person's state: not `assemblySwitches`, `assemblyExplode`, the selection, the marks or
   `sceneControls`; it has no legends, picks nothing and has no scene tools. Moves are millimetres in the project's frame,
   a ref's turned into the item's frame, and what is placed with an item moves with it. Only the items named are drawn
-  (the newest good build of each); one not placed, gone or of a kind that draws nothing is said as not drawn, and a
-  look rejects only where nothing can be drawn. An older host ignores `stage` in `look`, so a toolkit that passes one
-  says `^1.4.0`; `host.scene.stage` is found by its presence. `e2e/staged.spec.ts` holds it, with the example's `stage`
+  (the newest good build of each); one not placed, gone, not ready or of a kind that draws nothing is said as not drawn, and a
+  look rejects only where nothing can be drawn. An older host ignores `stage`, `camera` and `size` in `look`, so a toolkit that passes any
+  of them says `^1.4.0`; `host.scene.stage` is found by its presence. `e2e/staged.spec.ts` holds it, with the example's `stage`
   view and `staged` export.
 - A ref below an item that its kind's `lasting` doesn't keep is of one build, which the host notes beside it: in the
   selection, a mark's anchor and a requirement's check (`main/carry.ts`). For a pick in the window (the selection and a
