@@ -17,13 +17,11 @@ export interface RenameFormProps {
   onDone: () => void
 }
 
-export function RenameForm({ name, rename, onDone }: RenameFormProps) {
+/** The name being written, and what sending it does: the rules of "Rename", wherever it is asked. */
+export function useRenaming(name: string, rename: RenameFormProps['rename'], onDone: () => void) {
   const [written, setWritten] = useState(name)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const field = useRef<HTMLInputElement>(null)
-  // Not `autoFocus`: that runs while the popover is still hidden, to be placed, where nothing takes the focus.
-  useEffect(() => field.current?.focus(), [])
   const send = (): void => {
     const next = written.trim()
     if (next === name) return onDone()
@@ -43,6 +41,14 @@ export function RenameForm({ name, rename, onDone }: RenameFormProps) {
       }
     )
   }
+  return { written, setWritten, problem, busy, send }
+}
+
+export function RenameForm({ name, rename, onDone }: RenameFormProps) {
+  const { written, setWritten, problem, busy, send } = useRenaming(name, rename, onDone)
+  const field = useRef<HTMLInputElement>(null)
+  // Not `autoFocus`: that runs while the popover is still hidden, to be placed, where nothing takes the focus.
+  useEffect(() => field.current?.focus(), [])
   return (
     <form
       className="rename-form"

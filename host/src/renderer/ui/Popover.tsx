@@ -9,6 +9,8 @@ export interface PopoverProps extends Pick<AriaAttributes, 'aria-label' | 'aria-
   side?: 'below' | 'above'
   /** In px. */
   width?: number
+  /** Where it stands along the anchor: centred on it, or from its left edge. */
+  align?: 'centre' | 'start'
   /** Escape asks for it. The owner takes it away. */
   onClose: () => void
   role?: AriaRole
@@ -23,19 +25,19 @@ export interface PopoverProps extends Pick<AriaAttributes, 'aria-label' | 'aria-
  * set `position: fixed` from the anchor's box, so that no panel clips it. Escape closes it, and the focus goes back to
  * the anchor when it goes, if it was in the card. Used by `Confirm`, and by whatever else stands from a button.
  */
-export function Popover({ anchor, side = 'below', width = 290, onClose, role = 'dialog', className, moved, children, ...aria }: PopoverProps) {
+export function Popover({ anchor, side = 'below', width = 290, align = 'centre', onClose, role = 'dialog', className, moved, children, ...aria }: PopoverProps) {
   const card = useRef<HTMLDivElement>(null)
-  const latest = useRef({ anchor, side, width })
-  latest.current = { anchor, side, width }
+  const latest = useRef({ anchor, side, width, align })
+  latest.current = { anchor, side, width, align }
 
   useLayoutEffect(() => {
     const self = card.current!
     const place = (): void => {
-      const { anchor: given, side: wanted } = latest.current
+      const { anchor: given, side: wanted, align: along } = latest.current
       const target = given?.isConnected ? given : self.parentElement
       if (!target) return
       const box = target.getBoundingClientRect()
-      const at = placePopover({ x: box.left, y: box.top, w: box.width, h: box.height }, { w: self.offsetWidth, h: self.offsetHeight }, { w: window.innerWidth, h: window.innerHeight }, wanted)
+      const at = placePopover({ x: box.left, y: box.top, w: box.width, h: box.height }, { w: self.offsetWidth, h: self.offsetHeight }, { w: window.innerWidth, h: window.innerHeight }, wanted, along)
       // A panel that is transformed or filtered holds `fixed` children to itself: what it adds is taken off.
       self.style.left = '0px'
       self.style.top = '0px'
@@ -57,7 +59,7 @@ export function Popover({ anchor, side = 'below', width = 290, onClose, role = '
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [anchor, side, width, moved])
+  }, [anchor, side, width, align, moved])
 
   // Gone, it gives the focus back to what it stood from, unless the focus had already gone somewhere on purpose.
   useEffect(() => {

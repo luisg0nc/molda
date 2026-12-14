@@ -25,7 +25,7 @@
  * - `export`: with the focus on a row of the Export page's table, or in the item under it (`ui/exportKeys.ts`).
  * - `project`: anywhere in a project, but not while something is typed in a field other than that of what the key
  *   brings up (the item picker, the project's panel).
- *   `picker`: in that field.
+ *   `picker`: in the item picker's field.
  * - `entry`: with the focus on an entry of the brief, or on something on it that is no field and no list.
  *   `brief`: on the Brief page, outside a field, a list, a menu and a dialog. `form`: in the form of a new entry.
  * - `shelf`: in the Shelf room and in the shelf's drawer over a project, outside a menu and a question
