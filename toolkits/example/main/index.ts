@@ -4,11 +4,12 @@
 import { createHash } from 'node:crypto'
 import { copyFile, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Adopted, BuildAnswer,BuildContext, Description, Feature, ItemInfo, MainHost, ProjectRef, ReadinessCheck, Ref } from '@molda/sdk'
+import type { Adopted, BuildAnswer,BuildContext, Description, Feature, ItemInfo, MainHost, Need, ProjectRef, ReadinessCheck, Ref } from '@molda/sdk'
 import { z } from 'zod'
 import { registerExports } from './exports'
 import { registerLibrary } from './library'
 import { lineEngine } from './lines'
+import { registerTally } from './tally'
 
 /** What the example publishes: a toolkit that lists it in `dependsOn` has it from `host.use('example')`. */
 export interface ExampleApi {
@@ -153,6 +154,27 @@ function noteFeatures(ref: Ref, item: ItemInfo): Feature[] | null {
   return null
 }
 
+/** A name as a word of lines: lower case, each run of anything but letters and digits one `-`, none at the ends. */
+const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+
+/**
+ * What a note needs, as its `note.md` says in the build: each line `need: <count> <name>` is something to buy, which
+ * `example:<name as a word>` names in any item, so that whoever adds the needs of several up counts it once. It is
+ * about the note's body.
+ */
+async function needsOfNote(item: ItemInfo, out: string, signal: AbortSignal): Promise<Need[]> {
+  const text = await readFile(join(out, 'note.md'), { encoding: 'utf8', signal }).catch(() => '')
+  const needs: Need[] = []
+  for (const line of text.split('\n')) {
+    const [, count, name] = /^need:\s*(\d+(?:\.\d+)?)\s+(\S.*)$/.exec(line.trimEnd()) ?? []
+    if (count === undefined || name === undefined) continue
+    const word = slug(name)
+    // A name with no letter or digit has no word: the line is left out, as the app would leave one with no key.
+    if (word !== '') needs.push({ key: word, same: `example:${word}`, group: 'buy', count: Number(count), name, ref: `${item.id}/body` })
+  }
+  return needs
+}
+
 /** Waits this long, or no longer once the signal aborts. */
 const pause = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((done) => {
@@ -282,7 +304,9 @@ export function activate(host: MainHost): void {
     build: (item, ctx) => buildNote(host, item, ctx),
     lasting: (rest) => NOTE_REFS.includes(rest),
     carry: (refs, item) => carryNote(refs, item),
-    features: async (ref, item) => noteFeatures(ref, item)
+    features: async (ref, item) => noteFeatures(ref, item),
+    // What the note needs, for a tally or the agent to add up (SDK 1.4).
+    needs: (item, { build, signal }) => needsOfNote(item, build.out, signal)
   })
 
   // A kind made from one file the person picks, in the host's own New item form (`createPick`).
@@ -310,6 +334,9 @@ export function activate(host: MainHost): void {
     sources: ['note.md'],
     build: (item, ctx) => buildNote(host, item, ctx)
   })
+
+  // A kind that draws nothing: it adds up what other items need (`tally.ts`).
+  registerTally(host)
 
   // A requirement of a note that the toolkit can check, read from the item's newest good build.
   host.brief.registerCheck({
