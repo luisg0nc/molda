@@ -276,8 +276,9 @@ export interface Need {
    */
   key: string
   /**
-   * The key of what this line is the same as, for lines that stand for one thing (the same part needed by two items).
-   * Written as `key` is; dropped from the line, with the rest kept, where it breaks that rule.
+   * A word for the thing itself, which means the same in any item of any toolkit, such as `example:bolt`: whoever
+   * gathers the needs of several items may add up the lines that share it. The host reads no meaning into it. Written as
+   * `key` is; dropped from the line, with the rest kept, where it breaks that rule.
    */
   same?: string
   /**
