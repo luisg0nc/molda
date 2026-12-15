@@ -1511,8 +1511,9 @@
   height: 14px;
 }
 
-/* A switch of an item's toolkit that is on: the ink, as the bar's tools are, never the accent. */
-.parts-tool[aria-pressed='true'] {
+/* A switch of an item's toolkit that is on, and Show only while it is: the ink, as the bar's tools are, never the accent. */
+.parts-tool[aria-pressed='true'],
+.parts-only[aria-pressed='true'] {
   background: var(--ink);
   color: var(--surface);
 }

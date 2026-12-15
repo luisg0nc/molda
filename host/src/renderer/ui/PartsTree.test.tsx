@@ -4,10 +4,14 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import type { ItemState } from '../../shared/items'
 import { plainText } from '../../test/plainText'
 import type { ScenePart } from '../scene/parts'
+import { onlyShown } from '../state/onlyShown'
 import { partsView } from '../state/partsView'
 import { PartsTree } from './PartsTree'
 
-beforeEach(() => partsView.reset())
+beforeEach(() => {
+  partsView.reset()
+  onlyShown.reset()
+})
 
 const part = (ref: string, over: Partial<ScenePart> = {}): ScenePart => ({ ref, item: ref.split('/')[0]!, name: ref.split('/')[1]!, above: [], covered: false, ...over })
 
@@ -18,7 +22,7 @@ interface Drawn {
 
 function draw(parts: ScenePart[], { hidden = {}, selected = [] }: Drawn = {}): string {
   const controls = Object.fromEntries(Object.entries(hidden).map(([id, list]) => [id, { clip: null, offsets: {}, hidden: list }]))
-  return renderToStaticMarkup(<PartsTree projectId="p1" parts={parts} controls={controls} selected={selected} onHidden={() => {}} onSelect={() => {}} onFrame={() => {}} />)
+  return renderToStaticMarkup(<PartsTree projectId="p1" scene="todo" parts={parts} controls={controls} selected={selected} onHidden={() => {}} onSelect={() => {}} onFrame={() => {}} />)
 }
 
 const placed = (id: string, over: Partial<ItemState> = {}): ItemState => ({ id, toolkit: 'example', kind: 'note', kindName: 'Note', frame: ORIGIN, placedWith: null, state: 'ready', views: [], ...over })
@@ -27,7 +31,7 @@ const placed = (id: string, over: Partial<ItemState> = {}): ItemState => ({ id, 
 function drawAssembly(parts: ScenePart[], items: ItemState[], { hidden = {}, selected = [], switched = new Map() }: Drawn & { switched?: Map<string, boolean> } = {}): string {
   const controls = Object.fromEntries(Object.entries(hidden).map(([id, list]) => [id, { clip: null, offsets: {}, hidden: list }]))
   return renderToStaticMarkup(
-    <PartsTree projectId="p1" assembly={{ items, switched }} parts={parts} controls={controls} selected={selected} onHidden={() => {}} onSelect={() => {}} onFrame={() => {}} />
+    <PartsTree projectId="p1" scene="assembly" assembly={{ items, switched }} parts={parts} controls={controls} selected={selected} onHidden={() => {}} onSelect={() => {}} onFrame={() => {}} />
   )
 }
 
@@ -41,7 +45,7 @@ const LID = [part('todo/lid'), part('todo/knob', { above: ['todo/lid'], parent: 
 describe('the list of parts of an item drawn as an alternate', () => {
   const alternate = { item: 'todo', label: 'As printed', onBack: () => {} }
   const html = (): string =>
-    renderToStaticMarkup(<PartsTree projectId="p1" alternate={alternate} parts={[]} controls={{}} selected={[]} onHidden={() => {}} onSelect={() => {}} onFrame={() => {}} />)
+    renderToStaticMarkup(<PartsTree projectId="p1" scene="todo" alternate={alternate} parts={[]} controls={{}} selected={[]} onHidden={() => {}} onSelect={() => {}} onFrame={() => {}} />)
 
   test('says only which is drawn, with the way back to the main content', () => {
     expect(html()).toMatch(/^<div class="parts-list">/)
@@ -166,5 +170,29 @@ describe('the list of parts', () => {
     expect(plainText(draw(LID, { hidden: { todo: ['todo/knob'] } }))).toContain('Show all')
     // What a toolkit hides that is no part of the list is not its to show.
     expect(plainText(draw(LID, { hidden: { todo: ['todo/screw'] } }))).not.toContain('Show all')
+  })
+})
+
+describe('show only, as a toggle', () => {
+  test('is off at first, and says it shows that only', () => {
+    const html = draw(LID)
+    expect(control(html, 'Show only base')).toContain('aria-pressed="false"')
+    expect(control(html, 'Show only base')).toContain('title="Show only this"')
+  })
+
+  test("is lit on the row shown alone, in the scene it was pressed in only, and says it goes back", () => {
+    onlyShown.toggle('p1', { scene: 'todo', ref: 'todo/base', name: 'base' }, () => {})
+    const html = draw(LID)
+    expect(control(html, 'Show only base')).toContain('aria-pressed="true"')
+    expect(control(html, 'Show only base')).toContain('title="Show what was shown before"')
+    expect(control(html, 'Show only lid')).toContain('aria-pressed="false"')
+    expect(control(drawAssembly([part('todo/base')], [placed('todo')]), 'Show only todo/base')).toContain('aria-pressed="false"')
+  })
+
+  test("is an item's in the Assembly too", () => {
+    onlyShown.toggle('p1', { scene: 'assembly', ref: 'lid', name: 'lid' }, () => {})
+    const html = drawAssembly([], [placed('bracket'), placed('lid')])
+    expect(control(html, 'Draw lid only')).toContain('aria-pressed="true"')
+    expect(control(html, 'Draw bracket only')).toContain('aria-pressed="false"')
   })
 })

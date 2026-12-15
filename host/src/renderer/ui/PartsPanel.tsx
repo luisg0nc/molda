@@ -54,6 +54,7 @@ function SceneTree({ scene, assembly }: { scene: string; assembly?: Assembly }) 
   return (
     <PartsTree
       projectId={projectId}
+      scene={scene}
       assembly={assembly}
       alternate={alternate}
       parts={parts}

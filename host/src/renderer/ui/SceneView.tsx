@@ -5,10 +5,10 @@
 // At the top, what the scene controls do to an item here, with the way to undo it.
 
 import { NO_CONTROLS, type SceneControls } from '@molda/sdk'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { AlternateName } from '../../shared/alternates'
-import { controlWords } from '../../shared/controls'
 import type { ItemState } from '../../shared/items'
+import { parseRef } from '../../shared/ref'
 import type { SceneLegends } from '../../shared/legend'
 import type { SceneStatus } from '../scene/content'
 import { sceneControls } from '../scene/controls'
@@ -18,6 +18,9 @@ import { pinOfClick } from '../scene/marks'
 import type { ScenePart } from '../scene/parts'
 import { type Projection, Scene } from '../scene/Scene'
 import { alternates } from '../state/alternates'
+import { assemblySwitches } from '../state/assemblySwitches'
+import { itemsStore } from '../state/items'
+import { type Only, onlyShown } from '../state/onlyShown'
 import { markActions } from '../state/marks'
 import { navActions } from '../state/nav'
 import { type PartsView, partsView } from '../state/partsView'
@@ -30,9 +33,11 @@ import { registerScene } from '../state/testHooks'
 import { goodBuild, layersNow, uiViews } from '../toolkits/views'
 import { Button } from './kit/Button'
 import { Chip } from './kit/Chip'
+import { showAll } from './PartsTree'
 import { SceneLegend } from './SceneLegend'
 import { emptyLine, notDrawn, saidStale,SCENE_HINT, selectionOfClick } from './sceneWords'
 import { ViewControls } from './ViewControls'
+import { backOfKey } from './viewKeys'
 
 /** The projection the person chose last, for the run: each scene made from then on begins with it. */
 let chosenProjection: Projection = 'perspective'
@@ -60,6 +65,21 @@ export interface SceneViewProps {
   note?: string
 }
 
+/**
+ * What a chip's press takes off: `all` is what the tree's Show all does; `hidden` empties what those items hide and
+ * touches no switch; `clip` and `offsets` set that field of the item alone.
+ */
+export type ChipDoes = 'all' | { hidden: string[] } | { clip: string } | { offsets: string }
+
+export interface ControlChip {
+  key: string
+  words: string
+  /** The press's words, and its accessible name. */
+  press: string
+  label: string
+  does: ChipDoes
+}
+
 export interface ControlsChipsProps {
   /** Whose scene it is: `assembly`, or an item's id, whose chip needs no name. */
   of: string
@@ -67,7 +87,37 @@ export interface ControlsChipsProps {
   ids: string[]
   /** The scene controls of the project's items that have any, by item id. */
   controls: Readonly<Record<string, SceneControls>>
-  onClear(itemId: string): void
+  /** What is shown alone in the project, if anything: a chip of its own where it is of this scene. */
+  only: Only | null
+  onPress(does: ChipDoes): void
+}
+
+/**
+ * The chips over a scene, each of which says one thing and takes off that alone. While something is shown alone in this
+ * scene, one says so in the place of what is hidden; else one says all that is hidden here. Then a cut and a move apart,
+ * a chip each for each item.
+ */
+export function controlChips(of: string, ids: readonly string[], controls: Readonly<Record<string, SceneControls>>, only: Only | null): ControlChip[] {
+  const itsOwn = (id: string): SceneControls | null => (Object.hasOwn(controls, id) ? controls[id]! : null)
+  const hiding = ids.filter((id) => (itsOwn(id)?.hidden.length ?? 0) > 0)
+  const where = (id: string): string => (id === of ? '' : ` in ${id}`)
+  const chips: ControlChip[] = []
+  if (only !== null && only.scene === of) {
+    chips.push({ key: 'only', words: `Only ${only.name}`, press: 'Show all', label: `Show all, and leave Only ${only.name}`, does: 'all' })
+  } else if (hiding.length > 0) {
+    const words = hiding.length === 1 ? `Hidden${where(hiding[0]!)}` : `Hidden in ${hiding.length} items`
+    const whose = hiding.length === 1 ? hiding[0]! : `${hiding.length} items`
+    chips.push({ key: 'hidden', words, press: 'Show all', label: `Show all that is hidden in ${whose}`, does: { hidden: hiding } })
+  }
+  for (const id of ids) {
+    const own = itsOwn(id)
+    if (!own) continue
+    if (own.clip) chips.push({ key: `clip:${id}`, words: `Cut${where(id)}`, press: 'Clear', label: `Clear the cut of ${id}`, does: { clip: id } })
+    if (Object.values(own.offsets).some((by) => by.some((n) => n !== 0))) {
+      chips.push({ key: `offsets:${id}`, words: `Moved apart${where(id)}`, press: 'Clear', label: `Clear the moves of ${id}`, does: { offsets: id } })
+    }
+  }
+  return chips
 }
 
 /**
@@ -92,20 +142,29 @@ export function asDrawn(controls: Readonly<Record<string, SceneControls>>, drawn
   return { ...controls, ...Object.fromEntries(clipped) }
 }
 
-/** A chip for each item here whose content is cut, moved or hidden, which says so and takes it off. */
-export function ControlsChips({ of, ids, controls, onClear }: ControlsChipsProps) {
-  const chips = ids.flatMap((id) => {
-    const words = Object.hasOwn(controls, id) ? controlWords(controls[id]!) : []
-    return words.length > 0 ? [{ id, words: words.join(', ') }] : []
-  })
+/**
+ * Whether what is shown alone in a scene is there no more, so that the view would be empty with no way back from it: its
+ * item has left the scene, draws nothing, or was built again without the part. Not while the item is still read.
+ */
+export function onlyGone(only: Only, ids: readonly string[], status: Pick<SceneStatus, 'drawn' | 'problems' | 'loading'>, parts: readonly ScenePart[]): boolean {
+  const item = parseRef(only.ref)?.item ?? only.ref
+  if (!ids.includes(item)) return true
+  if (status.problems.some((one) => one.id === item)) return true
+  if (status.loading || !status.drawn.includes(item)) return false
+  return item !== only.ref && !parts.some((part) => part.ref === only.ref)
+}
+
+/** The chips of `controlChips`, each with its press. */
+export function ControlsChips({ of, ids, controls, only, onPress }: ControlsChipsProps) {
+  const chips = controlChips(of, ids, controls, only)
   if (chips.length === 0) return null
   return (
     <ul className="scene-controls" aria-label="Scene controls">
-      {chips.map(({ id, words }) => (
-        <li key={id}>
-          <Chip>{id === of ? words : `${id}: ${words}`}</Chip>
-          <Button variant="quiet" aria-label={`Clear the controls of ${id}`} onClick={() => onClear(id)}>
-            Clear
+      {chips.map(({ key, words, press, label, does }) => (
+        <li key={key} data-chip={key}>
+          <Chip>{words}</Chip>
+          <Button variant="quiet" aria-label={label} onClick={() => onPress(does)}>
+            {press}
           </Button>
         </li>
       ))}
@@ -126,6 +185,8 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
   /** The alternates drawn here, which only an item's own view has any of. */
   const [drawnAlternates, setDrawnAlternates] = useState<ReturnType<Scene['alternates']>>([])
   const [controls, setControls] = useState<Record<string, SceneControls>>(() => (projectId ? sceneControls.of(projectId) : {}))
+  const readOnly = (): Only | null => (projectId ? onlyShown.of(projectId) : null)
+  const only = useSyncExternalStore(onlyShown.subscribe, readOnly, readOnly)
 
   useEffect(() => {
     const project = store.getState().project
@@ -297,6 +358,36 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
     return sceneParts.show(of, { parts, frame: (ref) => shownScene.current?.frame(ref), ...(alternate ? { alternate } : {}) })
   }, [of, parts, said?.item, said?.label, compared?.side])
 
+  // What is shown alone here is put back by Escape, with Select in hand and no tool held, and as the scene comes to have it
+  // no more, so that the view is never left empty by it. Neither a side of Compare.
+  useEffect(() => {
+    if (compared || !projectId) return
+    const keyed = (e: KeyboardEvent): void => {
+      if (onlyShown.of(projectId)?.scene !== of || !backOfKey(e, markActions.tool(), sceneTools.held() !== null)) return
+      if (onlyShown.back(projectId)) e.preventDefault()
+    }
+    window.addEventListener('keydown', keyed)
+    return () => window.removeEventListener('keydown', keyed)
+  }, [projectId, of, compared?.side])
+  useEffect(() => {
+    if (compared || !projectId || only?.scene !== of) return
+    if (onlyGone(only, items.map((item) => item.id), status, parts)) onlyShown.back(projectId)
+  }, [projectId, of, only, items, status, parts, compared?.side])
+
+  /** A chip's press: each takes off what it says alone. */
+  const pressChip = (does: ChipDoes): void => {
+    if (!projectId) return
+    if (does === 'all') {
+      const all = sceneControls.of(projectId)
+      const assembly = of === 'assembly' ? { items: itemsStore.getState().list ?? [], switched: assemblySwitches.of(projectId) } : undefined
+      showAll(projectId, parts, (item) => (Object.hasOwn(all, item) ? all[item]!.hidden : []), assembly, (next) => {
+        for (const [itemId, hidden] of Object.entries(next)) sceneControls.set(projectId, itemId, { hidden })
+      })
+    } else if ('hidden' in does) for (const itemId of does.hidden) sceneControls.set(projectId, itemId, { hidden: [] })
+    else if ('clip' in does) sceneControls.set(projectId, does.clip, { clip: null })
+    else sceneControls.set(projectId, does.offsets, { offsets: {} })
+  }
+
   const stale = status.stale ?? []
   const nothing = note ?? (problem === null ? emptyLine(status) : null)
 
@@ -308,7 +399,7 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
           {problem}
         </p>
       )}
-      <ControlsChips of={of} ids={items.map((item) => item.id)} controls={asDrawn(controls, drawnAlternates)} onClear={(itemId) => sceneControls.set(projectId!, itemId, NO_CONTROLS)} />
+      <ControlsChips of={of} ids={items.map((item) => item.id)} controls={asDrawn(controls, drawnAlternates)} only={compared ? null : only} onPress={pressChip} />
       {/* In the top right. A scene that draws nothing has no camera to control. */}
       {!compared && nothing === null && (
         <div className="view-side">
