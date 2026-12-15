@@ -1125,6 +1125,21 @@ reads the nodes the ref maps name from what the scene has read. A scene of the w
   `On <id>`. One that is not drawn has no parts, since none are read. With nothing drawn the scene stays, with the
   line over it (`SceneView`'s `note`), so that the tree is there. "Show all" puts the switches back only while an item
   that stands by itself is off, and shows what is hidden of the parts read.
+- "Show only" of a part, and an item's "only" in the Assembly, is a toggle (`state/onlyShown.ts`), lit while on
+  (`aria-pressed`), of the scene it was pressed in: leaving that view keeps it, and its chip and Escape are that scene's
+  alone. From the first press it keeps the project's switches and each item's `hidden`. Pressed again, or Escape with
+  Select in hand and no tool held (`backOfKey`, after a held tool and the pin; the composer's Escape is the chat's
+  stop), it puts them back exactly (`assemblySwitches.put`), and never `clip` or `offsets`. On another row while on,
+  that one is shown alone, and going back is still to what was before the first. Any other change of `hidden` or of a
+  switch (an eye, an item's switch, Show all, a chip, a toolkit, Claude's show) ends it and leaves what is drawn as that
+  change made it; a cut or a move apart does not. Where the scene no longer has what is shown alone (its item left, draws
+  nothing, or was built again without the part: `onlyGone` of `SceneView.tsx`), it goes back, so the view is never left
+  empty by it.
+- The chips over a scene (`controlChips` of `SceneView.tsx`) each say one thing and take that alone off. While something
+  is shown alone in the scene: one, "Only <name>", whose "Show all" is the tree's, and nothing it hid has a chip. Else
+  all that is hidden is one chip, "Hidden" on an item's own view, "Hidden in <id>" for one item and "Hidden in <n>
+  items" for more, whose "Show all" empties `hidden` of those items and touches no switch. Then "Cut" and "Moved apart"
+  (with " in <id>" in another's scene), a chip each for each item, whose "Clear" sets `clip` or `offsets` alone.
 
 ## The brief
 
