@@ -1130,7 +1130,8 @@ reads the nodes the ref maps name from what the scene has read. A scene of the w
   alone. From the first press it keeps the project's switches and each item's `hidden`. Pressed again, or Escape with
   Select in hand and no tool held (`backOfKey`, after a held tool and the pin; the composer's Escape is the chat's
   stop), it puts them back exactly (`assemblySwitches.put`), and never `clip` or `offsets`. On another row while on,
-  that one is shown alone, and going back is still to what was before the first. Any other change of `hidden` or of a
+  that one is shown alone, and going back is still to what was before the first: an item after a part has `hidden` put
+  back first, and a part after an item keeps the switches. Any other change of `hidden` or of a
   switch (an eye, an item's switch, Show all, a chip, a toolkit, Claude's show) ends it and leaves what is drawn as that
   change made it; a cut or a move apart does not. Where the scene no longer has what is shown alone (its item left, draws
   nothing, or was built again without the part: `onlyGone` of `SceneView.tsx`), it goes back, so the view is never left
