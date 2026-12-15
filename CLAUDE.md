@@ -1397,6 +1397,11 @@ folder with "Show in folder", the toolkits, the zoom the Map opens at with "Back
   list of toolkits needs, draws the panel there, so it is the next stop after the name by Tab.
 - "Rename" goes by the Projects room's rules (`useRenaming` of `ui/RenameProject.tsx`), and a name taken closes the
   panel. Specs open it with `projectPanel` and close the project with `closeProject` (`e2e/helpers.ts`).
+- With a project open the bar's mark and "MOLDA" are one outlined button (`Home` of `ui/TitleBar.tsx`), which closes it
+  as "Close project" does (`projects.close()`) and leads to Projects; its accessible name and title are
+  `Close <name>, back to Projects`, and it is off while a project is opened or closed. With none they are no button.
+  Its margin takes back its padding and line, so the letters stay put and the row of items keeps its room; on a Mac it
+  does not reach left into the lights' room, and the letters stand 7 px to the right.
 
 ## The bar's row of items
 

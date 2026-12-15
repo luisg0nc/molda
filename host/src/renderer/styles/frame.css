@@ -133,6 +133,31 @@
   letter-spacing: 0.045em;
 }
 
+/* With a project open the brand is the way back to Projects, outlined as a pill. Its margin takes back the outline's
+   room, so that the letters stay where they are and the row of items has the room it had. */
+.title-home {
+  margin: 0 -13px;
+  padding: 4px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.title-home:hover:enabled {
+  background: var(--sunk);
+}
+
+.title-home:disabled {
+  cursor: default;
+}
+
+/* On a Mac the outline does not reach left, where the lights are: the letters stand a little to the right instead. */
+.title-row-mac .title-home {
+  margin: 0 -14px 0 0;
+  padding: 4px 6px;
+}
+
 /* The open project, in a pill of its own before its pages, which opens the project's panel. */
 .title-project {
   display: inline-flex;
