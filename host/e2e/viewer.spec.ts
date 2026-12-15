@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { composer, needsWebGL, newSession } from './helpers'
+import { composer, needsWebGL, newSession, say, status } from './helpers'
 import { launch, tempProject } from './launch'
 
 /** A project with two notes, `todo` at the origin and `ideas` beside it. */
@@ -207,6 +207,25 @@ test('the parts of the Assembly are shown, hidden and shown alone through the sc
     const before = await off()
     await name('ideas/body').dblclick()
     await expect.poll(off).toBeLessThan(before / 3)
+  } finally {
+    await app.close()
+  }
+})
+
+test("Escape goes back from Show only while Claude Code works, and the turn goes on", async () => {
+  const { app, page } = await launch({ agent: true, project: projectOfNotes() })
+  try {
+    await newSession(page)
+    const assembly = await openAssembly(page)
+    await say(page, 'slow 20')
+    await expect(status(page)).not.toHaveText('Idle')
+    const only = assembly.getByRole('region', { name: 'Items' }).getByRole('button', { name: 'Draw todo only', exact: true })
+    await only.click()
+    await expect.poll(async () => (await scene(page))?.drawn).toEqual(['todo'])
+    await page.keyboard.press('Escape')
+    await expect(only).toHaveAttribute('aria-pressed', 'false')
+    await expect.poll(async () => (await scene(page))?.drawn).toEqual(['todo', 'ideas'])
+    await expect(status(page)).not.toHaveText('Idle')
   } finally {
     await app.close()
   }

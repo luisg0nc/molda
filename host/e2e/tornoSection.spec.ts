@@ -133,6 +133,13 @@ test("a drag of the section rule's handle moves the plane, and Escape puts it ba
     await tool.click()
     await expect(field).toHaveValue(left)
     expect(JSON.stringify(await probe(page, 'eye'))).toBe(eye)
+
+    // The chip of the cut takes it alone off, and the card follows: it has no plane to place.
+    const cut = own.getByRole('list', { name: 'Scene controls' }).locator('[data-chip="clip:box"]')
+    await expect(cut).toHaveText('CutClear')
+    await cut.getByRole('button', { name: 'Clear the cut of box', exact: true }).click()
+    await expect(cut).toHaveCount(0)
+    await expect(field).toHaveCount(0)
   } finally {
     await app.close()
   }
