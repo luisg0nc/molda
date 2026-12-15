@@ -173,8 +173,11 @@ there or names none of those missing, those specs and the site's build fail with
   skipped where `pnpm -C site exec playwright install --only-shell chromium` was never run, except under `CI=true`).
   `test/labels.test.mjs` holds where the words reach, as measured there: change the words'
   size or a view's `span` or `shift` and measure them again.
-- The mascot (`src/mascot.mjs`, `MASCOT` of `src/site.mjs`) is Anthropic's, as `NOTICE` says. It draws only what the
-  torno and pino sites drew.
+- The mascot (`src/mascot.mjs`, `MASCOT` of `src/site.mjs`) is Anthropic's, as `NOTICE` says. Each toolkit's line has
+  one scene, torno's and pino's as their sites drew them, and all five are drawn in one frame, so that the creature is
+  the same size in every line. `test/motion.test.mjs` holds that each scene has its own things and that the sentence
+  reads whole. A line shows a scene at little more than the height of its letters: draw large shapes, and look at it at
+  that size in both themes.
 - The quickstart's three pages have one layout and the chapters and the guide another. Text people read goes through
   the humanizer, with no long dash.
 

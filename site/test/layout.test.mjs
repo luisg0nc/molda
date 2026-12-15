@@ -169,7 +169,7 @@ describe('the home page’s layout', { skip }, () => {
             })
         )
         await page.close()
-        assert.equal(headlines.length, 3)
+        assert.equal(headlines.length, 4)
         for (const { art, wide, lines } of headlines) {
           const read = `at ${width}: ${lines.map((line) => line.join(' ')).join(' / ')}`
           assert.equal(art, reducedMotion === 'no-preference', `${read}: the wrong one of the two is shown`)

@@ -69,9 +69,8 @@
 @media (min-width: 921px) {
   /* The model is drawn in the frame and its gutters, so that it keeps its distance from the words (`stage.mjs`). */
   .viewport { left: calc(var(--edge) - var(--gutter)); right: calc(var(--edge) - var(--gutter)); }
-  /* A little under the other pages' size, so that torno's and pino's benches share the first line with their words. */
+  /* A little under the other pages' size, so that a scene shares the first line with its words. */
   .copy h2 .mascot-art { height: .85em; }
-  .copy h2 .mascot-limite .mascot-art { height: .95em; }
 }
 
 /* Narrow: the picture first and the words under it. With the model drawn, it fills the top and the words slide over

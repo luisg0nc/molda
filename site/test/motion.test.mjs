@@ -74,8 +74,10 @@ test('any one of the queries holds it still, and a drawing that fails leaves the
   assert.equal(seen.started, 0)
 })
 
+const TOOLKITS = ['torno', 'pino', 'limite', 'tunel', 'guia']
+
 test('the mascot stands in a sentence that reads whole without it', () => {
-  for (const toolkit of ['torno', 'pino', 'limite']) {
+  for (const toolkit of TOOLKITS) {
     const html = mascotHTML(toolkit, true)
     assert.equal(words(`${toolkit} gives ${html} the tools.`), `${toolkit} gives Claude the tools.`)
     assert.match(html, /<svg[^>]+role="img"[^>]+aria-label="Claude"/)
@@ -84,16 +86,20 @@ test('the mascot stands in a sentence that reads whole without it', () => {
 })
 
 test('a toolkit with no drawing of its own has the word, with or without the mascot on', () => {
-  assert.equal(mascotHTML('tunel', true), 'Claude')
-  assert.equal(mascotHTML('tunel', false), 'Claude')
+  assert.equal(mascotHTML('example', true), 'Claude')
+  assert.equal(mascotHTML('example', false), 'Claude')
 })
 
-test('the mascot is one creature, and each toolkit brings only what its own site drew', () => {
-  const [torno, pino, limite] = ['torno', 'pino', 'limite'].map((id) => mascotHTML(id, true))
-  for (const html of [torno, pino, limite]) assert(html.includes('cc-critter'))
-  assert(torno.includes('cc-vise') && !torno.includes('cc-iron'))
-  assert(pino.includes('cc-iron') && !pino.includes('cc-vise'))
-  assert(!/cc-(vise|iron|table|pcb)/.test(limite), 'limite had no site, so it has the creature alone')
+test('the mascot is one creature, and each scene brings only its own things', () => {
+  /** What each scene alone draws: a class of it. */
+  const own = { torno: 'cc-vise', pino: 'cc-pcb', limite: 'cc-seg', tunel: 'cc-fan', guia: 'cc-page' }
+  for (const toolkit of TOOLKITS) {
+    const html = mascotHTML(toolkit, true)
+    assert(html.includes('cc-critter'), toolkit)
+    for (const [other, name] of Object.entries(own)) {
+      assert.equal(new RegExp(`class="${name}\\b`).test(html), other === toolkit, `${toolkit}: ${name}`)
+    }
+  }
 })
 
 /** A page with this many mascots, and the observer that watches which are on screen. */
@@ -144,4 +150,16 @@ test('the stylesheet keeps the word where less motion is asked for, and holds ea
   for (const [rule] of css.matchAll(/[^{}]*\{[^{}]*\banimation:[^{}]*\}/g)) assert.match(rule, /\.mascot-on/, rule)
   // `!important`: each `animation` above is more specific than this rule, and its shorthand says "running".
   assert.match(css, /\.mascot-on:not\(\.mascot-run\) \*\s*\{\s*animation-play-state: paused !important;/)
+})
+
+test('every movement the stylesheet and the scenes name is one the stylesheet has', () => {
+  const css = readFileSync(new URL('../src/styles/mascot.css', import.meta.url), 'utf8')
+  const has = new Set([...css.matchAll(/@keyframes ([\w-]+)/g)].map(([, name]) => name))
+  const named = [...css.matchAll(/\banimation: ([\w-]+)/g), ...css.matchAll(/\banimation-name: ([\w-]+)/g)].map(([, name]) => name)
+  for (const name of named) assert(has.has(name), `no @keyframes ${name}`)
+  // limite's beam is in pieces, and each piece says how far it goes and how red it gets.
+  const pieces = [...mascotHTML('limite', true).matchAll(/class="cc-seg cc-seg-\d+" style="([^"]*)"/g)].map(([, style]) => style)
+  assert(pieces.length > 1, 'the beam is one piece')
+  for (const style of pieces) assert.match(style, /^--bend:[\d.]+px;--skew:-[\d.]+deg;--heat:[\d.]+$/)
+  for (const name of ['--bend', '--skew', '--heat']) assert(css.includes(`var(${name})`), `the stylesheet does not read ${name}`)
 })
