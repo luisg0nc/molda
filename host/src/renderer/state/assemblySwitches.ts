@@ -25,6 +25,11 @@ export const assemblySwitches = {
   only(projectId: string, itemId: string, all: readonly string[]): void {
     hold(projectId, new Map(all.map((id) => [id, id === itemId])))
   },
+  /** Puts these back as they were, whole: what "Show only" kept of them before it was pressed. */
+  put(projectId: string, all: ReadonlyMap<string, boolean>): void {
+    const next = all.size === 0 ? NONE : all
+    if (next !== assemblySwitches.of(projectId)) hold(projectId, next)
+  },
   /** As the Assembly begins. */
   showAll(projectId: string): void {
     if (assemblySwitches.of(projectId).size > 0) hold(projectId, NONE)
