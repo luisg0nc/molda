@@ -1,4 +1,7 @@
-import { NO_CONTROLS } from '@molda/sdk'
+import { NO_CONTROLS, ORIGIN } from '@molda/sdk'
+import type { ItemState } from '../../shared/items'
+import { drawnInAssembly } from '../../shared/place'
+import { isShown, onlyPart, type ScenePart } from '../scene/parts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { sceneControls } from '../scene/controls'
 import { assemblySwitches } from './assemblySwitches'
@@ -139,5 +142,67 @@ describe('showing one thing only, and going back from it', () => {
     off()
     onlyShown.toggle('p1', ...partOnly('todo/body'))
     expect(told).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('from a part to an item and back, with the writes of the tree', () => {
+  /** Two placed items of two parts each, and a reference that begins off. */
+  const ITEMS = [{ id: 'a' }, { id: 'b' }, { id: 'rig', reference: true }].map(({ id, reference }) => ({
+    id, toolkit: 'example', kind: 'note', kindName: 'Note', frame: ORIGIN, placedWith: null, state: 'ready', views: [], ...(reference ? { reference } : {})
+  })) as ItemState[]
+  const PARTS: ScenePart[] = ['a/top', 'a/base', 'b/top', 'b/base', 'rig/top'].map((ref) => ({ ref, item: ref.split('/')[0]!, name: ref.split('/')[1]!, above: [], covered: false }))
+  const hiddenOf = (item: string): string[] => sceneControls.get('p1', item).hidden
+  /** The parts the Assembly reads: those of the items it draws. */
+  const read = (): ScenePart[] => PARTS.filter((part) => drawnInAssembly(ITEMS.find((item) => item.id === part.item)!, assemblySwitches.of('p1')))
+  /** What is drawn: each part read that is not hidden. */
+  const drawn = (): string[] => read().filter((part) => isShown(part, hiddenOf(part.item))).map((part) => part.ref)
+  /** The presses of the tree's rows: a part's, of what the scene has read, and an item's. */
+  const pressPart = (ref: string): void =>
+    onlyShown.toggle('p1', { scene: 'assembly', ref, name: ref }, () => {
+      for (const [item, hidden] of Object.entries(onlyPart(read(), hiddenOf, ref))) sceneControls.set('p1', item, { hidden })
+    })
+  const pressItem = (id: string): void =>
+    onlyShown.toggle('p1', { scene: 'assembly', ref: id, name: id }, () => assemblySwitches.only('p1', id, ITEMS.map((item) => item.id)))
+  /** As the person had it before the first press: a part hidden by hand, and the reference switched on. */
+  const asBefore = (): void => {
+    sceneControls.set('p1', 'a', { hidden: ['a/base'] })
+    assemblySwitches.set('p1', 'rig', true)
+  }
+  const isAsBefore = (): void => {
+    expect(onlyShown.of('p1')).toBeNull()
+    expect(switches()).toEqual({ rig: true })
+    expect([hiddenOf('a'), hiddenOf('b'), hiddenOf('rig')]).toEqual([['a/base'], [], []])
+    expect(drawn()).toEqual(['a/top', 'b/top', 'b/base', 'rig/top'])
+  }
+
+  test('a part of one item, then another item: that item alone is drawn whole, and going back puts both back', () => {
+    asBefore()
+    pressPart('a/top')
+    expect(drawn()).toEqual(['a/top'])
+    pressItem('b')
+    expect(drawn()).toEqual(['b/top', 'b/base'])
+    expect(onlyShown.of('p1')?.ref).toBe('b')
+    pressItem('b')
+    isAsBefore()
+  })
+
+  test('an item, then a part of it: that part alone, the other items still left out, and going back puts both back', () => {
+    asBefore()
+    pressItem('b')
+    pressPart('b/top')
+    expect(drawn()).toEqual(['b/top'])
+    expect(switches()).toEqual({ a: false, b: true, rig: false })
+    expect(onlyShown.back('p1')).toBe(true)
+    isAsBefore()
+  })
+
+  test('a part, an item, then a part again: each alone in turn, and going back is to before the first', () => {
+    asBefore()
+    pressPart('a/top')
+    pressItem('b')
+    pressPart('b/base')
+    expect(drawn()).toEqual(['b/base'])
+    pressPart('b/base')
+    isAsBefore()
   })
 })

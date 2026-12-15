@@ -43,6 +43,14 @@ const knownNow = (projectId: string): Shown['known'] => ({
   hidden: Object.fromEntries(Object.entries(hiddenNow(projectId)).map(([item, refs]) => [item, JSON.stringify(refs)]))
 })
 
+/** Whether what is shown alone is an item, in the Assembly, rather than a part. */
+const isItem = (ref: string): boolean => !ref.includes('/')
+
+/** Puts each item's `hidden` back as it was kept, and empties it of an item that hid nothing then. */
+function putHidden(projectId: string, hidden: Record<string, Ref[]>): void {
+  for (const item of new Set([...Object.keys(hiddenNow(projectId)), ...Object.keys(hidden)])) sceneControls.set(projectId, item, { hidden: hidden[item] ?? [] })
+}
+
 function told(): void {
   for (const listener of [...listeners]) {
     try {
@@ -105,7 +113,12 @@ export const onlyShown = {
     }
     const before = was?.before ?? { switches: assemblySwitches.of(projectId), hidden: hiddenNow(projectId) }
     hear()
-    own(show)
+    own(() => {
+      // An item shown alone is drawn by its switch alone: what a part shown alone before it hid of it goes back first.
+      // A part shown alone after an item keeps the switches, since the items left out have no parts read to hide.
+      if (was && isItem(only.ref)) putHidden(projectId, before.hidden)
+      show()
+    })
     kept.set(projectId, { only: { ...only }, before, known: knownNow(projectId) })
     told()
   },
@@ -116,7 +129,7 @@ export const onlyShown = {
     const { switches, hidden } = shown.before
     own(() => {
       assemblySwitches.put(projectId, switches)
-      for (const item of new Set([...Object.keys(hiddenNow(projectId)), ...Object.keys(hidden)])) sceneControls.set(projectId, item, { hidden: hidden[item] ?? [] })
+      putHidden(projectId, hidden)
     })
     forget(projectId)
     return true

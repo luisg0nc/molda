@@ -171,6 +171,19 @@ test('the parts of the Assembly are shown, hidden and shown alone through the sc
     await expect.poll(async () => (await scene(page))?.drawn).toEqual(['todo', 'ideas'])
     await expect(chips).toHaveCount(0)
 
+    // A part of one item, then another item: that item is drawn alone and whole, and one Escape brings both back.
+    await only.click()
+    await expect.poll(async () => (await picked())[0]).toBeNull()
+    await drawOnly.click()
+    await expect(drawOnly).toHaveAttribute('aria-pressed', 'true')
+    await expect(only).toHaveCount(0)
+    await expect.poll(picked).toEqual(['todo', null])
+    await page.keyboard.press('Escape')
+    await expect(drawOnly).toHaveAttribute('aria-pressed', 'false')
+    await expect(chips).toHaveCount(0)
+    await expect.poll(picked).toEqual(['todo', 'ideas'])
+    await expect(only).toHaveAttribute('aria-pressed', 'false')
+
     // The chip's Show all shows everything, as the tree's does, and ends it.
     await only.click()
     await chips.getByRole('button', { name: 'Show all, and leave Only ideas/body', exact: true }).click()
