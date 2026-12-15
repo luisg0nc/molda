@@ -108,5 +108,7 @@ describe('what is shown alone, once the scene has it no more', () => {
     expect(onlyGone(only('todo/body'), ['todo'], status(['todo']), [part('todo/body')])).toBe(false)
     expect(onlyGone(only('todo'), ['todo'], status(['todo']), [])).toBe(false)
     expect(onlyGone(only('todo'), ['todo'], status([], { loading: true }), [])).toBe(false)
+    // Still drawn from a build before, it is there whatever else is said of it.
+    expect(onlyGone(only('todo/body'), ['todo'], status(['todo'], { problems: ['todo'] }), [part('todo/body')])).toBe(false)
   })
 })

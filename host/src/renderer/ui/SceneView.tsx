@@ -149,8 +149,9 @@ export function asDrawn(controls: Readonly<Record<string, SceneControls>>, drawn
 export function onlyGone(only: Only, ids: readonly string[], status: Pick<SceneStatus, 'drawn' | 'problems' | 'loading'>, parts: readonly ScenePart[]): boolean {
   const item = parseRef(only.ref)?.item ?? only.ref
   if (!ids.includes(item)) return true
-  if (status.problems.some((one) => one.id === item)) return true
-  if (status.loading || !status.drawn.includes(item)) return false
+  const drawn = status.drawn.includes(item)
+  if (!drawn && status.problems.some((one) => one.id === item)) return true
+  if (status.loading || !drawn) return false
   return item !== only.ref && !parts.some((part) => part.ref === only.ref)
 }
 
