@@ -19,8 +19,10 @@ The window's chat shows Claude Code's pixel mark (host/src/renderer/assets/claud
 Anthropic's, used only to name the agent that MOLDA's chat runs. The Apache License gives no right to it.
 
 MOLDA's site (site/) draws Claude Code's mascot, a redrawing of the same mark (site/src/mascot.mjs), in the line about
-each toolkit on its home page, in the scenes the torno and pino sites drew it in. The mascot is Anthropic's, used only
-to name the agent. The Apache License gives no right to it. MOLDA is not affiliated with Anthropic.
+each toolkit on its home page and its Toolkits page, each in a scene of its own: at a bench with a vise and soldering a
+board, as the torno and pino sites drew it, leaning on a beam (limite), holding a fan to a model car (tunel) and putting
+a fitting together beside a ticked list (guia). The mascot is Anthropic's, used only to name the agent. The Apache
+License gives no right to it. MOLDA is not affiliated with Anthropic.
 
 The site's header draws GitHub's mark (site/src/layouts/Base.astro). It is a trademark of GitHub's, used only for the
 link to MOLDA's repository there. The Apache License gives no right to it.
