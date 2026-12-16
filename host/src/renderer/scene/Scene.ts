@@ -2,19 +2,25 @@
 // of what is selected and the toolkits' layers. The Assembly, an item's own 3D view and a picture are each a Scene.
 // Z is up and a unit is a millimetre. With no WebGL it draws nothing and says so; all else of it works.
 
-import type { Mark, ProjectRef, Ref, SceneControls, Vec3 } from '@molda/sdk'
-import { Box3, Group, type Intersection, type Material, MathUtils, OrthographicCamera, PerspectiveCamera, Plane, Raycaster, Scene as World, Sphere, Vector2, Vector3, WebGLRenderer } from 'three'
+import { type Frame, frameMatrix, type Mark, type ProjectRef, type Ref, type SceneControls, type Vec3 } from '@molda/sdk'
+import {
+  Box3, Group, type Intersection, type Material, MathUtils, Matrix4, type Mesh, OrthographicCamera, PerspectiveCamera, Plane, Raycaster,
+  Scene as World, Sphere, Vector2, Vector3, WebGLRenderer
+} from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { AlternateName } from '../../shared/alternates'
 import { APP_TITLE } from '../../shared/app'
 import { clipOf, hiddenWhole } from '../../shared/controls'
+import type { DrawStyle } from '../../shared/display'
 import { legendsShown, type SceneLegends } from '../../shared/legend'
 import { parseRef } from '../../shared/ref'
 import { type CameraState, CameraMove, swings } from './cameraMoves'
 import { type Drawn, loadGlb, type LoadContent, type SceneItem, SceneItems, type SceneStatus } from './content'
 import { applyControls, isCutAway, isDrawn, offsetInProject } from './controls'
+import { Edges, ownLines } from './edges'
 import { FIRST_LOOK } from './facing'
-import { Fader } from './fade'
+import { Fader, type Look } from './fade'
+import { type Floor, FloorGrid, floorOf } from './floor'
 import { Highlight } from './highlight'
 import { type LayerBuilds, type LayerKind, SceneLayers } from './layers'
 import { aimKeyLight, makeLights } from './lights'
@@ -68,6 +74,41 @@ export interface SceneOptions {
 }
 
 const GROUND = '#DCE0E2'
+/** For where the window's stylesheet is not: the light theme's ink. */
+const INK = '#1E2427'
+
+/** How a scene draws what is in it, as the Display card chose (`shared/display.ts`); one nobody tells draws as 1.4.1. */
+export interface SceneDisplay {
+  style: DrawStyle
+  /** The floor grid under what is drawn. */
+  floor: boolean
+}
+const AS_BEFORE: SceneDisplay = { style: 'shaded', floor: false }
+/** How opaque a style draws everything, of its own opacity. */
+export const SEE_THROUGH = 0.3
+
+/** A box of the project, in millimetres. */
+export interface FloorBox {
+  min: Vec3
+  max: Vec3
+}
+
+/** How every mesh of the content is drawn in a style, before a part's own opacity. */
+function styleLook(style: DrawStyle): Look {
+  if (style === 'edges') return { opacity: 1, behind: true }
+  if (style === 'see-through') return { opacity: SEE_THROUGH, behind: true }
+  if (style === 'wireframe') return { opacity: 1, wireframe: true }
+  return { opacity: 1 }
+}
+
+/** Whether a style draws the lines of what is drawn. */
+const lined = (style: DrawStyle): boolean => style === 'edges' || style === 'see-through'
+
+const sameFloor = (a: Floor | null, b: Floor | null): boolean =>
+  a === b || (a !== null && b !== null && a.z === b.z && a.step === b.step && a.half === b.half && a.centre[0] === b.centre[0] && a.centre[1] === b.centre[1])
+
+const sameBox = (a: FloorBox | null, b: FloorBox | null): boolean =>
+  a === b || (a !== null && b !== null && a.min.every((n, i) => n === b.min[i]) && a.max.every((n, i) => n === b.max[i]))
 
 /** A value of the window's stylesheet as it is now. */
 export const tokenNow = (name: string, without: string): string =>
@@ -92,6 +133,24 @@ export class Scene {
   private readonly layers: SceneLayers
   private readonly highlight = new Highlight()
   private readonly fader = new Fader()
+  /** How it draws: as 1.4.1 until it is told otherwise. */
+  private display: SceneDisplay = AS_BEFORE
+  private readonly edges: Edges
+  /** What is drawn has too many triangles for lines. */
+  private tooMany = false
+  private readonly grid = new FloorGrid()
+  /** The items the floor stands under, at the frames given: none until it is told. */
+  private floorItems: ReadonlyArray<{ id: string; frame: Frame }> = []
+  /** A box the floor stands under too: the other side's of Compare. */
+  private floorWith: FloorBox | null = null
+  /** Of each item read here, the box of its content as it was built, in its own frame: kept once it is no longer fed. */
+  private readonly builtBoxes = new Map<string, Box3>()
+  private readonly boxed = new WeakSet<object>()
+  private floorNow: Floor | null = null
+  private ownFloorBox: FloorBox | null = null
+  /** How far from the origin the floor reaches, for how far the camera sees. */
+  private floorReach = 0
+  private readonly floorListeners = new Set<(floor: Floor | null) => void>()
   /** The opacity of each part that is drawn to be seen through, by its ref. */
   private opacity: Readonly<Record<Ref, number>> = {}
   private readonly marks = new MarkPins()
@@ -150,7 +209,8 @@ export class Scene {
     this.eye.position.copy(FIRST_FROM).multiplyScalar(200)
     this.eye.lookAt(this.target)
     const { sky, key } = this.lights
-    this.world.add(sky, key, key.target, this.held)
+    this.world.add(sky, key, key.target, this.held, this.grid.object)
+    this.edges = new Edges(() => this.invalidate())
     this.layers = new SceneLayers(project, () => this.invalidate(), builds)
     this.items = new SceneItems(this.held, load, {
       shown: ({ item, group, alternate }) => this.layers.show({ id: item.id, toolkit: item.toolkit, kind: item.kind, ...(alternate ? { alternate: alternate.name } : {}) }, group),
@@ -204,6 +264,17 @@ export class Scene {
     ): void => {
       from.addEventListener(type, fn as EventListener, capture)
       this.offDom.push(() => from.removeEventListener(type, fn as EventListener, capture))
+    }
+    // The theme changed: the lines and the floor are drawn in its ink.
+    const theme = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null
+    if (theme) {
+      const inked = (): void => {
+        this.lines()
+        this.placeFloor()
+        this.invalidate()
+      }
+      theme.addEventListener('change', inked)
+      this.offDom.push(() => theme.removeEventListener('change', inked))
     }
     const at = (e: PointerEvent): [number, number] => {
       const box = canvas.getBoundingClientRect()
@@ -325,12 +396,107 @@ export class Scene {
     this.invalidate()
   }
 
+  /**
+   * How it draws from now on: the style of what is drawn, and whether the floor grid is under it. A scene nobody tells
+   * draws shaded with no floor, as pictures and staged views do.
+   */
+  setDisplay(display: SceneDisplay): void {
+    if (this.disposed || (display.style === this.display.style && display.floor === this.display.floor)) return
+    this.display = { ...display }
+    this.paint()
+    this.placeFloor()
+    this.invalidate()
+  }
+
+  /** What the Display card says of what could not be drawn as chosen; null where all is. */
+  displayNote(): string | null {
+    if (!this.tooMany || !lined(this.display.style)) return null
+    return this.display.style === 'edges' ? 'Too detailed for edges, so it is drawn shaded.' : 'Too detailed for lines, so it is drawn without them.'
+  }
+
+  /** Each mesh of the content as the style draws it, times the opacity of the part it is of. */
   private fade(): void {
-    const wanted = new Map<Part['mesh'], number>()
+    const base = styleLook(this.display.style)
+    const wanted = new Map<Mesh, Look>()
+    for (const { root } of this.items.all()) if (root) for (const mesh of contentMeshes(root)) wanted.set(mesh, base)
     for (const [ref, opacity] of Object.entries(this.opacity)) {
-      if (opacity < 1) for (const { mesh } of this.partsOf(ref)?.parts ?? []) wanted.set(mesh, opacity)
+      if (opacity < 1) for (const { mesh } of this.partsOf(ref)?.parts ?? []) wanted.set(mesh, { ...base, opacity: base.opacity * opacity })
     }
     this.fader.apply(wanted)
+  }
+
+  /** The lines of what is drawn, where the style has them: not over a content's own. */
+  private lines(): void {
+    if (!lined(this.display.style)) {
+      this.edges.drop()
+      this.tooMany = false
+      return
+    }
+    const meshes = this.items.all().flatMap(({ root }) => (root && !ownLines(root) ? contentMeshes(root) : []))
+    this.tooMany = this.edges.want(meshes, tokenNow('--ink', INK)).tooMany
+  }
+
+  /**
+   * The items the floor stands under, at these frames, as they were built: uncut, not moved apart and all shown. An item
+   * read here before and no longer fed keeps its box. `with` is a box it stands under too.
+   */
+  setFloorItems(items: ReadonlyArray<{ id: string; frame: Frame }>, also: FloorBox | null = null): void {
+    if (this.disposed) return
+    this.floorItems = items.map(({ id, frame }) => ({ id, frame }))
+    this.floorWith = also
+    this.placeFloor()
+    this.invalidate()
+  }
+
+  /** The floor drawn, or null where there is none. */
+  floor(): Floor | null {
+    return this.floorNow
+  }
+
+  /** The box of the items the floor stands under, without the one it was given with them: what Compare's other side is told. */
+  floorBox(): FloorBox | null {
+    return this.ownFloorBox
+  }
+
+  /** Told when the floor or its own box becomes another. */
+  onFloor(fn: (floor: Floor | null) => void): () => void {
+    this.floorListeners.add(fn)
+    return () => void this.floorListeners.delete(fn)
+  }
+
+  /** Keeps the box of each content read since, as it was built: before anything cuts, moves or hides it. */
+  private keepBoxes(): void {
+    for (const { item, group, root } of this.items.all()) {
+      if (!root || this.boxed.has(root)) continue
+      this.boxed.add(root)
+      group.updateWorldMatrix(true, false)
+      root.updateWorldMatrix(false, true)
+      const toItem = group.matrixWorld.clone().invert()
+      const box = new Box3()
+      for (const mesh of contentMeshes(root)) {
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+        box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(new Matrix4().multiplyMatrices(toItem, mesh.matrixWorld)))
+      }
+      if (!box.isEmpty()) this.builtBoxes.set(item.id, box)
+    }
+  }
+
+  private placeFloor(): void {
+    const own = new Box3()
+    for (const { id, frame } of this.floorItems) {
+      const built = this.builtBoxes.get(id)
+      if (built) own.union(built.clone().applyMatrix4(new Matrix4().fromArray(frameMatrix(frame))))
+    }
+    const ownBox: FloorBox | null = own.isEmpty() ? null : { min: own.min.toArray(), max: own.max.toArray() }
+    const whole = own.clone()
+    if (this.floorWith) whole.union(new Box3(new Vector3(...this.floorWith.min), new Vector3(...this.floorWith.max)))
+    const next = this.display.floor && !whole.isEmpty() ? floorOf({ min: whole.min.toArray(), max: whole.max.toArray() }) : null
+    this.grid.set(next, tokenNow('--ink', INK))
+    this.floorReach = next ? Math.hypot(Math.abs(next.centre[0]) + next.half, Math.abs(next.centre[1]) + next.half, next.z) : 0
+    if (sameFloor(next, this.floorNow) && sameBox(ownBox, this.ownFloorBox)) return
+    this.floorNow = next
+    this.ownFloorBox = ownBox
+    for (const listener of [...this.floorListeners]) listener(next)
   }
 
   /** The opacity of each part that is drawn to be seen through, as its material has it: for tests. */
@@ -353,6 +519,7 @@ export class Scene {
     this.fade()
     const accent = tokenNow('--accent', ACCENT)
     for (const ref of this.selected) for (const part of this.partsOf(ref)?.parts ?? []) this.highlight.add(part, accent)
+    this.lines()
     // Taking the highlight off puts materials back, and putting it on makes more: all are cut as they now stand.
     this.dress()
   }
@@ -625,7 +792,8 @@ export class Scene {
   /** Sets how far the camera sees, and of the orthographic one how much it takes in, for where it stands. */
   private lens(): void {
     const distance = this.eye.position.distanceTo(this.target) || 1
-    const far = 2 * (distance + this.reach + this.target.length()) + 100
+    // The floor too, which may reach farther than what it stands under.
+    const far = 2 * (distance + Math.max(this.reach, this.floorReach) + this.target.length()) + 100
     if (this.eye === this.flat) {
       const half = distance * Math.tan(MathUtils.degToRad(this.perspective.fov / 2))
       this.flat.top = half
@@ -662,7 +830,10 @@ export class Scene {
   }
 
   private changed(): void {
+    // Before the controls are put on what was read.
+    this.keepBoxes()
     this.paint()
+    this.placeFloor()
     this.syncMarks()
     const whole = this.measure()
     const { loading } = this.items.status()
@@ -1043,6 +1214,9 @@ export class Scene {
     this.cameraListeners.clear()
     this.projectionListeners.clear()
     this.highlight.clear()
+    this.edges.dispose()
+    this.grid.dispose()
+    this.floorListeners.clear()
     this.marks.dispose()
     this.items.clear()
     this.layers.dispose()

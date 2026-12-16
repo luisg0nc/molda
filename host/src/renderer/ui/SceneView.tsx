@@ -4,7 +4,7 @@
 // and under them the legends of what is drawn.
 // At the top, what the scene controls do to an item here, with the way to undo it.
 
-import { NO_CONTROLS, type SceneControls } from '@molda/sdk'
+import { type Frame, NO_CONTROLS, ORIGIN, type SceneControls } from '@molda/sdk'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { AlternateName } from '../../shared/alternates'
 import type { ItemState } from '../../shared/items'
@@ -14,6 +14,7 @@ import type { SceneStatus } from '../scene/content'
 import { sceneControls } from '../scene/controls'
 import { SceneFeed } from '../scene/feed'
 import { type LayerBuilds, uiLayers } from '../scene/layers'
+import { type Floor, stepWords } from '../scene/floor'
 import { pinOfClick } from '../scene/marks'
 import type { ScenePart } from '../scene/parts'
 import { type Projection, Scene } from '../scene/Scene'
@@ -21,6 +22,7 @@ import { alternates } from '../state/alternates'
 import { assemblySwitches } from '../state/assemblySwitches'
 import { cameras } from '../state/cameras'
 import { useDisplay } from '../state/display'
+import { floorBoxes } from '../state/floorBoxes'
 import { itemsStore } from '../state/items'
 import { type Only, onlyShown } from '../state/onlyShown'
 import { markActions } from '../state/marks'
@@ -66,6 +68,11 @@ export interface SceneViewProps {
   compared?: { side: 'from' | 'to'; build: number }
   /** The line over a scene that has nothing to draw, in the place of what the scene would say. */
   note?: string
+  /**
+   * The items the floor grid stands under, each at its place as built: of the Assembly, those it begins with or are
+   * switched on, or were before "Only", where they stand before Explode. None said is the items drawn, where they are.
+   */
+  floorItems?: ReadonlyArray<{ id: string; frame: Frame }>
 }
 
 /**
@@ -176,7 +183,7 @@ export function ControlsChips({ of, ids, controls, only, onPress }: ControlsChip
   )
 }
 
-export function SceneView({ label, of, items, compared, note }: SceneViewProps) {
+export function SceneView({ label, of, items, compared, note, floorItems }: SceneViewProps) {
   const holder = useRef<HTMLDivElement>(null)
   const feed = useRef<SceneFeed | null>(null)
   const shownScene = useRef<Scene | null>(null)
@@ -193,7 +200,11 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
   const [controls, setControls] = useState<Record<string, SceneControls>>(() => (projectId ? sceneControls.of(projectId) : {}))
   const readOnly = (): Only | null => (projectId ? onlyShown.of(projectId) : null)
   const only = useSyncExternalStore(onlyShown.subscribe, readOnly, readOnly)
-  const { ground } = useDisplay()
+  const { ground, style } = useDisplay()
+  /** The floor drawn, for the words of its step. */
+  const [floor, setFloor] = useState<Floor | null>(null)
+  /** What could not be drawn as the Display card chose, which the card says. */
+  const [displayNote, setDisplayNote] = useState<string | null>(null)
 
   useEffect(() => {
     const project = store.getState().project
@@ -319,7 +330,9 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
       alternates.subscribe(choose),
       sceneControls.subscribe(dress),
       partsView.subscribe(seeThrough),
+      scene.onFloor(setFloor),
       scene.onChange(() => {
+        setDisplayNote(scene.displayNote())
         setStatus(scene.status())
         setParts(scene.parts())
         setLegends(scene.legends())
@@ -358,6 +371,30 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
     feed.current?.set(items)
     if (!compared) feed.current?.builds(buildsStore.getState().items)
   }, [items, projectId, compared?.side, compared?.build])
+
+  // How it draws, as the Display card chose: a side of Compare too.
+  useEffect(() => {
+    if (!turning) return
+    turning.setDisplay({ style, floor: ground === 'floor' })
+    setDisplayNote(turning.displayNote())
+  }, [turning, style, ground])
+
+  // What the floor stands under. The two sides of Compare stand on one floor: each says what it draws, and is told the other's.
+  const standing = floorItems ?? items
+  useEffect(() => {
+    if (!turning) return
+    const under = standing.map(({ id, frame }) => ({ id, frame: frame ?? ORIGIN }))
+    if (!compared) return turning.setFloorItems(under)
+    const { side } = compared
+    const lay = (): void => turning.setFloorItems(under, floorBoxes.other(side))
+    lay()
+    const offs = [floorBoxes.subscribe(lay), turning.onFloor(() => floorBoxes.set(side, turning.floorBox()))]
+    floorBoxes.set(side, turning.floorBox())
+    return () => {
+      for (const off of offs) off()
+      floorBoxes.forget(side)
+    }
+  }, [turning, standing, compared?.side])
 
   const own = compared || of === 'assembly' ? null : of
   const builds = buildsStore.getState().items
@@ -434,6 +471,7 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
                 shownScene.current?.setProjection(next)
               }}
               onFit={() => shownScene.current?.fit()}
+              note={displayNote ?? undefined}
             />
           </div>
         )}
@@ -445,6 +483,13 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
         </p>
       )}
       {!compared && nothing === null && <AxisMarker scene={turning} />}
+      {/* Beside the marker, while the floor grid is drawn. */}
+      {!compared && nothing === null && floor !== null && (
+        <p className="floor-step">
+          <i aria-hidden="true" />
+          {stepWords(floor)}
+        </p>
+      )}
       {/* In the lower left, one above the other, over the axis marker where there is one. */}
       {nothing === null && (
         <div className="scene-corner">

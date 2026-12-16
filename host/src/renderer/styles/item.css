@@ -1391,6 +1391,29 @@
   fill: var(--axis-z);
 }
 
+/* The floor grid's step, to the right of the marker, on the line of its middle. */
+.floor-step {
+  position: absolute;
+  bottom: 52px;
+  left: 96px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+/* A square of the grid: one step. */
+.floor-step i {
+  width: 10px;
+  height: 10px;
+  border: 1px solid currentColor;
+  opacity: 0.6;
+}
+
 /* The corner's list and legends end above the marker. */
 .axis-marker ~ .scene-corner {
   bottom: 106px;
