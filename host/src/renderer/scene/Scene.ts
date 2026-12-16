@@ -2,25 +2,33 @@
 // of what is selected and the toolkits' layers. The Assembly, an item's own 3D view and a picture are each a Scene.
 // Z is up and a unit is a millimetre. With no WebGL it draws nothing and says so; all else of it works.
 
-import type { Mark, ProjectRef, Ref, SceneControls, Vec3 } from '@molda/sdk'
-import { Box3, Group, type Intersection, type Material, MathUtils, OrthographicCamera, PerspectiveCamera, Plane, Raycaster, Scene as World, Sphere, Vector2, Vector3, WebGLRenderer } from 'three'
+import { type Frame, frameMatrix, type Mark, type ProjectRef, type Ref, type SceneControls, type Vec3 } from '@molda/sdk'
+import {
+  Box3, Group, type Intersection, type Material, MathUtils, Matrix4, type Mesh, OrthographicCamera, PerspectiveCamera, Plane, Raycaster,
+  Scene as World, Sphere, Vector2, Vector3, WebGLRenderer
+} from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { AlternateName } from '../../shared/alternates'
 import { APP_TITLE } from '../../shared/app'
 import { clipOf, hiddenWhole } from '../../shared/controls'
+import type { DrawStyle } from '../../shared/display'
 import { legendsShown, type SceneLegends } from '../../shared/legend'
 import { parseRef } from '../../shared/ref'
 import { type CameraState, CameraMove, swings } from './cameraMoves'
 import { type Drawn, loadGlb, type LoadContent, type SceneItem, SceneItems, type SceneStatus } from './content'
 import { applyControls, isCutAway, isDrawn, offsetInProject } from './controls'
+import { Edges, ownLines } from './edges'
 import { FIRST_LOOK } from './facing'
-import { Fader } from './fade'
+import { Fader, type Look } from './fade'
+import { type Floor, FloorGrid, floorOf } from './floor'
+import { Glow, Pacer } from './glow'
+import { isLightSurface, themeInks } from './ink'
 import { Highlight } from './highlight'
 import { type LayerBuilds, type LayerKind, SceneLayers } from './layers'
 import { aimKeyLight, makeLights } from './lights'
 import { MarkPins } from './marks'
 import { partsIn, type ScenePart } from './parts'
-import { contentMeshes, partsOfRef, refOfHit, type Part } from './picking'
+import { contentMeshes, nodeRefOfHit, partsOfRef, refOfHit, type Part } from './picking'
 import { type Eye, turnAbout } from './turn'
 
 export type { CameraState } from './cameraMoves'
@@ -68,6 +76,44 @@ export interface SceneOptions {
 }
 
 const GROUND = '#DCE0E2'
+/** For where the window's stylesheet is not: the light theme's ink, and its muted grey. */
+const INK = '#1E2427'
+const MUTED = '#515B61'
+/** How opaque a ghost is drawn. */
+export const GHOST_OPACITY = 0.1
+
+/** How a scene draws what is in it, as the Display card chose (`shared/display.ts`); one nobody tells draws as 1.4.1. */
+export interface SceneDisplay {
+  style: DrawStyle
+  /** The floor grid under what is drawn. */
+  floor: boolean
+}
+const AS_BEFORE: SceneDisplay = { style: 'shaded', floor: false }
+/** How opaque a style draws everything, of its own opacity. */
+export const SEE_THROUGH = 0.3
+
+/** A box of the project, in millimetres. */
+export interface FloorBox {
+  min: Vec3
+  max: Vec3
+}
+
+/** How every mesh of the content is drawn in a style, before a part's own opacity. */
+function styleLook(style: DrawStyle): Look {
+  if (style === 'edges') return { opacity: 1, behind: true }
+  if (style === 'see-through') return { opacity: SEE_THROUGH, behind: true }
+  if (style === 'wireframe') return { opacity: 1, wireframe: true }
+  return { opacity: 1 }
+}
+
+/** Whether a style draws the lines of what is drawn. */
+const lined = (style: DrawStyle): boolean => style === 'edges' || style === 'see-through'
+
+const sameFloor = (a: Floor | null, b: Floor | null): boolean =>
+  a === b || (a !== null && b !== null && a.z === b.z && a.step === b.step && a.half === b.half && a.centre[0] === b.centre[0] && a.centre[1] === b.centre[1])
+
+const sameBox = (a: FloorBox | null, b: FloorBox | null): boolean =>
+  a === b || (a !== null && b !== null && a.min.every((n, i) => n === b.min[i]) && a.max.every((n, i) => n === b.max[i]))
 
 /** A value of the window's stylesheet as it is now. */
 export const tokenNow = (name: string, without: string): string =>
@@ -92,6 +138,36 @@ export class Scene {
   private readonly layers: SceneLayers
   private readonly highlight = new Highlight()
   private readonly fader = new Fader()
+  /** How it draws: as 1.4.1 until it is told otherwise. */
+  private display: SceneDisplay = AS_BEFORE
+  private readonly edges: Edges
+  /** What is drawn has too many triangles for lines. */
+  private tooMany = false
+  private readonly grid = new FloorGrid()
+  /** The items the floor stands under, at the frames given: none until it is told. */
+  private floorItems: ReadonlyArray<{ id: string; frame: Frame }> = []
+  /** A box the floor stands under too: the other side's of Compare. */
+  private floorWith: FloorBox | null = null
+  /** Of each item read here, the box of its content as it was built, in its own frame: kept once it is no longer fed. */
+  private readonly builtBoxes = new Map<string, Box3>()
+  private readonly boxed = new WeakSet<object>()
+  private floorNow: Floor | null = null
+  private ownFloorBox: FloorBox | null = null
+  /** How far from the origin the floor reaches, for how far the camera sees. */
+  private floorReach = 0
+  private readonly floorListeners = new Set<(floor: Floor | null) => void>()
+  /** By item id: the refs that are hidden, and drawn as ghosts of themselves. */
+  private ghosts: Readonly<Record<string, readonly Ref[]>> = {}
+  /** The meshes drawn as ghosts at the last drawing (`paint`), which whatever asks between drawings goes by. */
+  private ghostsNow: ReadonlySet<Mesh> = new Set()
+  /** What is lit faintly as pointed at, here or in the list of parts. */
+  private readonly glow = new Glow()
+  private glowRef: Ref | null = null
+  /** What the pointer over the view points at, as last told. */
+  private pointedRef: Ref | null = null
+  private pointing = true
+  private pacer: Pacer | null = null
+  private readonly pointListeners = new Set<(ref: Ref | null) => void>()
   /** The opacity of each part that is drawn to be seen through, by its ref. */
   private opacity: Readonly<Record<Ref, number>> = {}
   private readonly marks = new MarkPins()
@@ -150,12 +226,15 @@ export class Scene {
     this.eye.position.copy(FIRST_FROM).multiplyScalar(200)
     this.eye.lookAt(this.target)
     const { sky, key } = this.lights
-    this.world.add(sky, key, key.target, this.held)
+    this.world.add(sky, key, key.target, this.held, this.grid.object)
+    this.edges = new Edges(() => this.invalidate())
     this.layers = new SceneLayers(project, () => this.invalidate(), builds)
     this.items = new SceneItems(this.held, load, {
-      shown: ({ item, group, alternate }) => this.layers.show({ id: item.id, toolkit: item.toolkit, kind: item.kind, ...(alternate ? { alternate: alternate.name } : {}) }, group),
+      // A ghost has no layers.
+      shown: ({ item, group, alternate, ghost }) => void (ghost || this.layers.show({ id: item.id, toolkit: item.toolkit, kind: item.kind, ...(alternate ? { alternate: alternate.name } : {}) }, group)),
       hidden: (id) => this.layers.hide(id),
       replacing: () => {
+        this.glow.clear()
         this.highlight.clear()
         this.fader.drop()
       },
@@ -204,6 +283,12 @@ export class Scene {
     ): void => {
       from.addEventListener(type, fn as EventListener, capture)
       this.offDom.push(() => from.removeEventListener(type, fn as EventListener, capture))
+    }
+    const theme = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null
+    if (theme) {
+      const inked = (): void => this.themeChanged()
+      theme.addEventListener('change', inked)
+      this.offDom.push(() => theme.removeEventListener('change', inked))
     }
     const at = (e: PointerEvent): [number, number] => {
       const box = canvas.getBoundingClientRect()
@@ -269,6 +354,17 @@ export class Scene {
       this.turnTo(e.clientX - turn.x, e.clientY - turn.y)
     })
     on(canvas, 'pointerleave', (e) => this.pointerLeft(...at(e)))
+    // What the pointer is over is lit, at the pace a large scene can take, and with no button down.
+    const pacer = (this.pacer = new Pacer((x, y) => this.pointAt(x, y)))
+    on(canvas, 'pointermove', (e) => {
+      if (e.buttons === 0) pacer.ask(...at(e))
+    })
+    const away = (): void => {
+      pacer.stop()
+      this.pointOff()
+    }
+    on(canvas, 'pointerleave', away)
+    on(canvas, 'pointerdown', away)
     // Heard on the window: a press may be let go anywhere.
     on(window, 'pointerup', (e) => {
       if (turn?.pointer === e.pointerId) endTurn()
@@ -325,21 +421,170 @@ export class Scene {
     this.invalidate()
   }
 
-  private fade(): void {
-    const wanted = new Map<Part['mesh'], number>()
-    for (const [ref, opacity] of Object.entries(this.opacity)) {
-      if (opacity < 1) for (const { mesh } of this.partsOf(ref)?.parts ?? []) wanted.set(mesh, opacity)
+  /**
+   * How it draws from now on: the style of what is drawn, and whether the floor grid is under it. A scene nobody tells
+   * draws shaded with no floor, as pictures and staged views do.
+   */
+  setDisplay(display: SceneDisplay): void {
+    if (this.disposed || (display.style === this.display.style && display.floor === this.display.floor)) return
+    this.display = { ...display }
+    this.paint()
+    this.placeFloor()
+    this.invalidate()
+  }
+
+  /** The theme changed: all is drawn again in its colours, the ghosts' grey, the lines and the floor. */
+  themeChanged(): void {
+    if (this.disposed) return
+    this.paint()
+    this.placeFloor()
+    this.invalidate()
+  }
+
+  /** What the Display card says of what could not be drawn as chosen; null where all is. */
+  displayNote(): string | null {
+    if (!this.tooMany || !lined(this.display.style)) return null
+    return this.display.style === 'edges' ? 'Too detailed for edges, so it is drawn shaded.' : 'Too detailed for lines, so it is drawn without them.'
+  }
+
+  /**
+   * Draws these refs, which are hidden, as ghosts of themselves, by item id: faint, in grey, and never picked, framed or
+   * highlighted. Every other that is hidden stays away.
+   */
+  setGhosts(hidden: Readonly<Record<string, readonly Ref[]>>): void {
+    if (this.disposed) return
+    this.ghosts = Object.fromEntries(Object.entries(hidden).filter(([, refs]) => refs.length > 0).map(([id, refs]) => [id, [...refs]]))
+    this.paint()
+    this.measure()
+    this.invalidate()
+  }
+
+  /** The meshes drawn as ghosts: of a ghost item all, and those of the refs drawn as ghosts. */
+  private ghostMeshes(): Set<Mesh> {
+    const found = new Set<Mesh>()
+    for (const { item, root, refs, ghost, alternate } of this.items.all()) {
+      if (!root) continue
+      if (ghost) for (const mesh of contentMeshes(root)) found.add(mesh)
+      else if (refs && !alternate && Object.hasOwn(this.ghosts, item.id)) {
+        for (const ref of this.ghosts[item.id]!) {
+          const rest = parseRef(ref)?.rest
+          for (const { mesh } of partsOfRef(root, refs, rest ?? null)) found.add(mesh)
+        }
+      }
     }
+    return found
+  }
+
+  /** Each mesh of the content as the style draws it, times the opacity of the part it is of; a ghost as a ghost. */
+  private fade(ghosts: ReadonlySet<Mesh>): void {
+    const base = { ...styleLook(this.display.style), ...(this.display.style === 'wireframe' ? { ink: tokenNow('--ink', INK) } : {}) }
+    const wanted = new Map<Mesh, Look>()
+    for (const { root } of this.items.all()) if (root) for (const mesh of contentMeshes(root)) wanted.set(mesh, base)
+    for (const [ref, opacity] of Object.entries(this.opacity)) {
+      if (opacity < 1) for (const { mesh } of this.partsOf(ref)?.parts ?? []) wanted.set(mesh, { ...base, opacity: base.opacity * opacity })
+    }
+    const grey = tokenNow('--muted', MUTED)
+    for (const mesh of ghosts) wanted.set(mesh, { opacity: GHOST_OPACITY, grey, behind: true })
     this.fader.apply(wanted)
+  }
+
+  /**
+   * The lines of what is drawn, where the style has them, and faint ones of the ghosts in every style: not over a
+   * content's own. In Edges each part's are dark on a light part and light on a dark one; See-through's and the ghosts'
+   * have the ground behind them, so they are the theme's. Asked before the highlight goes on, so it changes nothing.
+   */
+  private lines(ghosts: ReadonlySet<Mesh>): void {
+    const all = lined(this.display.style)
+    const meshes = this.items.all().flatMap(({ root }) => (root && !ownLines(root) ? contentMeshes(root).filter((mesh) => all || ghosts.has(mesh)) : []))
+    if (meshes.length === 0) {
+      this.edges.drop()
+      this.tooMany = false
+      return
+    }
+    const theme = tokenNow('--ink', INK)
+    const inks = themeInks()
+    const bySurface = this.display.style === 'edges'
+    const inkOf = (mesh: Mesh): string => (bySurface && !ghosts.has(mesh) ? (isLightSurface(mesh.material) ? inks.onLight : inks.onDark) : theme)
+    this.tooMany = this.edges.want(meshes, inkOf, ghosts).tooMany
+  }
+
+  /**
+   * The items the floor stands under, at these frames, as they were built: uncut, not moved apart and all shown. An item
+   * read here before and no longer fed keeps its box. `with` is a box it stands under too.
+   */
+  setFloorItems(items: ReadonlyArray<{ id: string; frame: Frame }>, also: FloorBox | null = null): void {
+    if (this.disposed) return
+    this.floorItems = items.map(({ id, frame }) => ({ id, frame }))
+    this.floorWith = also
+    this.placeFloor()
+    this.invalidate()
+  }
+
+  /** The floor drawn, or null where there is none. */
+  floor(): Floor | null {
+    return this.floorNow
+  }
+
+  /** The box of the items the floor stands under, without the one it was given with them: what Compare's other side is told. */
+  floorBox(): FloorBox | null {
+    return this.ownFloorBox
+  }
+
+  /** Told when the floor or its own box becomes another. */
+  onFloor(fn: (floor: Floor | null) => void): () => void {
+    this.floorListeners.add(fn)
+    return () => void this.floorListeners.delete(fn)
+  }
+
+  /** Keeps the box of each content read since, as it was built: before anything cuts, moves or hides it. */
+  private keepBoxes(): void {
+    for (const { item, group, root } of this.items.all()) {
+      if (!root || this.boxed.has(root)) continue
+      this.boxed.add(root)
+      group.updateWorldMatrix(true, false)
+      root.updateWorldMatrix(false, true)
+      const toItem = group.matrixWorld.clone().invert()
+      const box = new Box3()
+      for (const mesh of contentMeshes(root)) {
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+        box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(new Matrix4().multiplyMatrices(toItem, mesh.matrixWorld)))
+      }
+      if (!box.isEmpty()) this.builtBoxes.set(item.id, box)
+    }
+  }
+
+  private placeFloor(): void {
+    const own = new Box3()
+    for (const { id, frame } of this.floorItems) {
+      const built = this.builtBoxes.get(id)
+      if (built) own.union(built.clone().applyMatrix4(new Matrix4().fromArray(frameMatrix(frame))))
+    }
+    const ownBox: FloorBox | null = own.isEmpty() ? null : { min: own.min.toArray(), max: own.max.toArray() }
+    const whole = own.clone()
+    if (this.floorWith) whole.union(new Box3(new Vector3(...this.floorWith.min), new Vector3(...this.floorWith.max)))
+    const next = this.display.floor && !whole.isEmpty() ? floorOf({ min: whole.min.toArray(), max: whole.max.toArray() }) : null
+    this.grid.set(next, tokenNow('--ink', INK))
+    const reach = next ? Math.hypot(Math.abs(next.centre[0]) + next.half, Math.abs(next.centre[1]) + next.half, next.z) : 0
+    if (reach !== this.floorReach) {
+      this.floorReach = reach
+      // The far plane takes the grid in now, not at the camera's next move.
+      this.lens()
+    }
+    if (sameFloor(next, this.floorNow) && sameBox(ownBox, this.ownFloorBox)) return
+    this.floorNow = next
+    this.ownFloorBox = ownBox
+    for (const listener of [...this.floorListeners]) listener(next)
   }
 
   /** The opacity of each part that is drawn to be seen through, as its material has it: for tests. */
   faded(): Record<Ref, number> {
     const found: Record<Ref, number> = {}
     const parts = this.parts()
+    const ghosts = this.ghostsNow
     for (const { ref } of parts) {
       if (parts.some((one) => one.parent === ref)) continue
       for (const { mesh } of this.partsOf(ref)?.parts ?? []) {
+        if (ghosts.has(mesh)) continue
         const [material] = ([] as Material[]).concat(mesh.material)
         if (material?.transparent && material.opacity < 1) found[ref] = Math.round(material.opacity * 100) / 100
       }
@@ -348,13 +593,74 @@ export class Scene {
   }
 
   private paint(): void {
+    // Off first: it lies over the materials that are about to change.
+    this.glow.clear()
     this.highlight.clear()
+    const ghosts = (this.ghostsNow = this.ghostMeshes())
     // Under the highlight, which then keeps a faded part faded.
-    this.fade()
+    this.fade(ghosts)
+    // Before the highlight, whose accent says nothing of how light a part is.
+    this.lines(ghosts)
     const accent = tokenNow('--accent', ACCENT)
-    for (const ref of this.selected) for (const part of this.partsOf(ref)?.parts ?? []) this.highlight.add(part, accent)
+    for (const ref of this.selected) for (const part of this.partsOf(ref)?.parts ?? []) if (!ghosts.has(part.mesh)) this.highlight.add(part, accent)
     // Taking the highlight off puts materials back, and putting it on makes more: all are cut as they now stand.
     this.dress()
+    this.relight()
+  }
+
+  /**
+   * What is under a point of the view is pointed at: the nearest part the list of parts has a row for, or its item.
+   * Nothing while a button is down, a layer holds the pointer or pointing is off, and never a ghost, an alternate or
+   * covered content. Whoever listens is told of a change.
+   */
+  pointAt(x: number, y: number): void {
+    if (this.disposed || !this.pointing || this.isBusy || this.pressed || this.holding) return
+    const found = this.hit(x, y)
+    this.pointTo(found ? (nodeRefOfHit(found.one.item.id, found.one.refs!, found.hit.object) ?? found.one.item.id) : null)
+  }
+
+  /** The pointer points at nothing here: it left the view. */
+  pointOff(): void {
+    this.pacer?.stop()
+    this.pointTo(null)
+  }
+
+  /** Whether the pointer over the view points at anything: off while a toolkit's tool is held. Off, what is lit goes. */
+  setPointing(on: boolean): void {
+    this.pointing = on
+    if (!on) this.pointOff()
+  }
+
+  /** Told when what the pointer over the view points at becomes another, or nothing. */
+  onPoint(fn: (ref: Ref | null) => void): () => void {
+    this.pointListeners.add(fn)
+    return () => void this.pointListeners.delete(fn)
+  }
+
+  /** Lights what a row of the list of parts is pointed at by, or nothing for null. Nobody is told. */
+  point(ref: Ref | null): void {
+    if (this.disposed || ref === this.glowRef) return
+    this.glowRef = ref
+    this.relight()
+    this.invalidate()
+  }
+
+  private pointTo(ref: Ref | null): void {
+    if (ref === this.pointedRef) return
+    this.pointedRef = ref
+    this.point(ref)
+    for (const listener of [...this.pointListeners]) listener(ref)
+  }
+
+  /** Puts the glow on what is pointed at as it is drawn now: not on what is selected, hidden, a ghost or covered. */
+  private relight(): void {
+    const found = this.glowRef === null ? null : this.partsOf(this.glowRef)
+    if (!found || found.drawn.covered) return this.glow.clear()
+    const ghosts = this.ghostsNow
+    const selected = new Set(this.highlight.parts().flatMap(({ mesh, spans }) => (spans === 'all' ? [mesh] : [])))
+    const root = found.drawn.root!
+    const parts = found.parts.filter(({ mesh }) => !ghosts.has(mesh) && !selected.has(mesh) && isDrawn(mesh, root))
+    this.glow.set(parts, tokenNow('--accent', ACCENT))
   }
 
   /**
@@ -386,7 +692,7 @@ export class Scene {
         const { normal, constant } = clipOf(controls.clip, item.frame)
         this.clips.set(item.id, (clip = new Plane(new Vector3(...normal), constant)))
       }
-      applyControls(root, refs, clip, controls)
+      applyControls(root, refs, clip, controls, Object.hasOwn(this.ghosts, item.id) ? this.ghosts[item.id] : [])
     }
   }
 
@@ -394,8 +700,8 @@ export class Scene {
     const parsed = parseRef(ref)
     if (!parsed) return null
     const drawn = this.items.get(parsed.item)
-    // An alternate has no refs, the item's own neither.
-    if (!drawn?.root || !drawn.refs || drawn.alternate) return null
+    // An alternate has no refs, the item's own neither. A ghost is none of the item's.
+    if (!drawn?.root || !drawn.refs || drawn.alternate || drawn.ghost) return null
     return { drawn, parts: partsOfRef(drawn.root, drawn.refs, parsed.rest) }
   }
 
@@ -414,8 +720,8 @@ export class Scene {
     this.world.updateMatrixWorld()
     const box = new Box3()
     if (ref === null) {
-      for (const { item, root, covered } of this.items.all()) {
-        if (!root || covered) continue
+      for (const { item, root, covered, ghost } of this.items.all()) {
+        if (!root || covered || ghost) continue
         // What is hidden is not drawn, so with any of that the box is of what is left.
         if (!this.dressed[item.id]?.hidden.length) box.expandByObject(root)
         else for (const mesh of contentMeshes(root)) if (isDrawn(mesh, root)) box.expandByObject(mesh)
@@ -625,7 +931,8 @@ export class Scene {
   /** Sets how far the camera sees, and of the orthographic one how much it takes in, for where it stands. */
   private lens(): void {
     const distance = this.eye.position.distanceTo(this.target) || 1
-    const far = 2 * (distance + this.reach + this.target.length()) + 100
+    // The floor too, which may reach farther than what it stands under.
+    const far = 2 * (distance + Math.max(this.reach, this.floorReach) + this.target.length()) + 100
     if (this.eye === this.flat) {
       const half = distance * Math.tan(MathUtils.degToRad(this.perspective.fov / 2))
       this.flat.top = half
@@ -662,7 +969,10 @@ export class Scene {
   }
 
   private changed(): void {
+    // Before the controls are put on what was read.
+    this.keepBoxes()
     this.paint()
+    this.placeFloor()
     this.syncMarks()
     const whole = this.measure()
     const { loading } = this.items.status()
@@ -686,12 +996,12 @@ export class Scene {
 
   /** A pin is a place in the main content: none is drawn on an alternate. */
   private syncMarks(): void {
-    this.marks.sync(this.items.all().filter((one) => !one.alternate))
+    this.marks.sync(this.items.all().filter((one) => !one.alternate && !one.ghost))
   }
 
   /** The items drawn here as an alternate, each with which. */
   alternates(): Array<{ item: string } & AlternateName> {
-    return this.items.all().flatMap(({ item, root, alternate }) => (root && alternate ? [{ item: item.id, ...alternate }] : []))
+    return this.items.all().flatMap(({ item, root, alternate, ghost }) => (root && alternate && !ghost ? [{ item: item.id, ...alternate }] : []))
   }
 
   /** The box of all that is drawn, and with it how far the camera has to see. */
@@ -707,7 +1017,7 @@ export class Scene {
 
   /** The parts of what is read here, item by item (`parts.ts`). */
   parts(): ScenePart[] {
-    return this.items.all().flatMap(({ item, root, refs, covered, build }) => (root && refs ? partsIn(root, refs, item.id, covered === true, build) : []))
+    return this.items.all().flatMap(({ item, root, refs, covered, build, ghost }) => (root && refs && !ghost ? partsIn(root, refs, item.id, covered === true, build) : []))
   }
 
   /** The ids of the items whose content is not drawn because a follower's covers it. */
@@ -721,15 +1031,15 @@ export class Scene {
    */
   legends(): SceneLegends {
     return legendsShown(
-      this.items.all().flatMap(({ item, root, refs, legend, covered }) =>
-        root && refs && legend && !covered && !hiddenWhole(item.id, refs, this.controlsOf(item.id)?.hidden ?? []) ? [{ id: item.id, legend }] : []
+      this.items.all().flatMap(({ item, root, refs, legend, covered, ghost }) =>
+        root && refs && legend && !covered && !ghost && !hiddenWhole(item.id, refs, this.controlsOf(item.id)?.hidden ?? []) ? [{ id: item.id, legend }] : []
       )
     )
   }
 
   /** Where each item that draws stands, by item id: the position of its frame. */
   framesDrawn(): Record<string, Vec3> {
-    return Object.fromEntries(this.items.all().flatMap(({ item, root }) => (root ? [[item.id, [...item.frame.position] as Vec3]] : [])))
+    return Object.fromEntries(this.items.all().flatMap(({ item, root, ghost }) => (root && !ghost ? [[item.id, [...item.frame.position] as Vec3]] : [])))
   }
 
   /** Answers once each item draws or says why not: what a picture waits for. */
@@ -821,7 +1131,7 @@ export class Scene {
   private hit(x: number, y: number, alternates = false): { hit: Intersection; one: Drawn } | null {
     const ray = this.ray(x, y)
     // What a follower covers is not drawn, so a click there is on the follower. Nothing in an alternate is picked.
-    const drawn = this.items.all().filter((one) => one.root && !one.covered && (alternates || !one.alternate))
+    const drawn = this.items.all().filter((one) => one.root && !one.covered && !one.ghost && (alternates || !one.alternate))
     const owner = new Map(drawn.flatMap((one) => contentMeshes(one.root!).map((mesh) => [mesh, one] as const)))
     const seen = [...owner].filter(([mesh, one]) => isDrawn(mesh, one.root!)).map(([mesh]) => mesh)
     const ownerOf = (object: unknown): Drawn => owner.get(object as Parameters<typeof owner.get>[0])!
@@ -1019,6 +1329,8 @@ export class Scene {
   busy(busy: boolean): void {
     if (busy === this.isBusy) return
     this.isBusy = busy
+    // Nothing is lit while a button is down.
+    if (busy) this.pointOff()
     for (const listener of [...this.busyListeners]) listener(busy)
   }
 
@@ -1042,7 +1354,13 @@ export class Scene {
     this.renderedListeners.clear()
     this.cameraListeners.clear()
     this.projectionListeners.clear()
+    this.pacer?.stop()
+    this.glow.clear()
+    this.pointListeners.clear()
     this.highlight.clear()
+    this.edges.dispose()
+    this.grid.dispose()
+    this.floorListeners.clear()
     this.marks.dispose()
     this.items.clear()
     this.layers.dispose()

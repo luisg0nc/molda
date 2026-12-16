@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import type { RefMap } from '../../shared/refMap'
 import { square, testGlb } from '../../test/glb'
 import { parseGlb, type SceneItem } from './content'
-import { contentMeshes, NODE, partsOfRef, refOfHit, TRIANGLES_BEFORE } from './picking'
+import { contentMeshes, NODE, nodeRefOfHit, partsOfRef, refOfHit, TRIANGLES_BEFORE } from './picking'
 import { Scene } from './Scene'
 
 const map = (nodes: RefMap['nodes'] = {}, ranges: RefMap['ranges'] = []): RefMap => ({ format: 1, nodes, ranges })
@@ -57,6 +57,20 @@ describe('the ref at a hit', () => {
     const child = mesh('screw')
     parent.add(child)
     expect(refOfHit('box', map({}, [{ node: 'lid', from: 0, to: 9, ref: 'J1' }]), { object: child, faceIndex: 0 })).toBeNull()
+  })
+})
+
+describe("the row of the list of parts at a hit", () => {
+  test("is the nearest node the map names, never a range of one, and null where it names none", () => {
+    const refs = map({ board: 'board', lid: 'cover' }, [{ node: 'board', from: 1, to: 3, ref: 'J1' }])
+    const board = mesh('board')
+    expect(nodeRefOfHit('box', refs, board)).toBe('box/board')
+    const inner = mesh('screw')
+    const lid = new THREE.Group()
+    lid.userData[NODE] = 'lid'
+    lid.add(inner)
+    expect(nodeRefOfHit('box', refs, inner)).toBe('box/cover')
+    expect(nodeRefOfHit('box', refs, mesh('loose'))).toBeNull()
   })
 })
 

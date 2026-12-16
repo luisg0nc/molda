@@ -46,6 +46,18 @@ export function refOfHit(item: string, map: RefMap, hit: { object: THREE.Object3
   return rest === null ? null : `${item}/${rest}`
 }
 
+/**
+ * The ref of the nearest node of a hit's object that its item's map names: what the list of parts has a row for, never a
+ * face or a range of one. Null where the map names none.
+ */
+export function nodeRefOfHit(item: string, map: RefMap, object: THREE.Object3D): Ref | null {
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) {
+    const name = at.userData[NODE] as string | undefined
+    if (name !== undefined && Object.hasOwn(map.nodes, name)) return `${item}/${map.nodes[name]}`
+  }
+  return null
+}
+
 export interface Part {
   mesh: THREE.Mesh
   /** The mesh's own triangles `[from, to)` that are of the ref, or all of it. */

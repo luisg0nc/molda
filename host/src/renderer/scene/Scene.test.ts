@@ -2,13 +2,16 @@
 
 import { ORIGIN, type Vec3 } from '@molda/sdk'
 import type { LayerPointer } from '@molda/sdk/ui'
-import { Mesh, MeshBasicMaterial, type Object3D, PerspectiveCamera, SphereGeometry, Vector3 } from 'three'
+import { BoxGeometry, Color, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PerspectiveCamera, SphereGeometry, Vector3 } from 'three'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { RefMap } from '../../shared/refMap'
 import { square, testGlb } from '../../test/glb'
 import { parseGlb, type SceneItem } from './content'
 import { faceTransforms } from './facing'
+import { GLOW } from './glow'
+import { INKS } from './ink'
 import type { Attach } from './layers'
+import { contentMeshes, NODE, OVERLAY } from './picking'
 import { FOV, Scene } from './Scene'
 
 const project = { id: 'p1', dir: '/projects/lamp', name: 'lamp' }
@@ -819,5 +822,445 @@ describe('a turn with the pointer', () => {
     one.turnTo(100, 40)
     expect(one.camera()).toEqual(camera)
     expect(one.endTurn()).toBe(false)
+  })
+})
+
+describe('how it draws', () => {
+  /** A scene of these items, and what was read for each, as it was read. */
+  async function drawn(...list: SceneItem[]) {
+    const roots: Object3D[] = []
+    const one = new Scene(null, {
+      project,
+      load: async () => {
+        const root = await parseGlb(glb())
+        roots.push(root)
+        return root
+      }
+    })
+    made.push(one)
+    one.resize(800, 600)
+    one.setItems(list)
+    await one.settled()
+    const read = roots.map((root) => contentMeshes(root).map((mesh) => mesh.material as MeshStandardMaterial))
+    return { one, roots, read }
+  }
+  const linesUnder = (root: Object3D): LineSegments[] => {
+    const found: LineSegments[] = []
+    root.traverse((object) => {
+      if ((object as LineSegments).isLineSegments && object.userData[OVERLAY]) found.push(object as LineSegments)
+    })
+    return found
+  }
+  const materials = (root: Object3D): MeshStandardMaterial[] => contentMeshes(root).map((mesh) => mesh.material as MeshStandardMaterial)
+  const frameAt = (position: Vec3) => ({ ...ORIGIN, position })
+
+  test('as before where nobody tells it: no lines, no floor, and the materials the file has', async () => {
+    const { one, roots, read } = await drawn(item('todo'))
+    one.setFloorItems([{ id: 'todo', frame: ORIGIN }])
+    one.setOpacity({})
+    await new Promise((done) => setTimeout(done, 40))
+    expect(linesUnder(roots[0]!)).toEqual([])
+    expect(one.floor()).toBeNull()
+    expect(materials(roots[0]!)).toEqual(read[0])
+    materials(roots[0]!).forEach((material, i) => expect(material).toBe(read[0]![i]))
+  })
+
+  test('with edges lays lines under each mesh, its surfaces a depth step back, and shaded takes them away', async () => {
+    const { one, roots, read } = await drawn(item('todo'))
+    one.setDisplay({ style: 'edges', floor: false })
+    await vi.waitFor(() => expect(linesUnder(roots[0]!).length).toBe(2))
+    // Two flat squares: each one's four sides, and not the line across it, where its two triangles lie flat.
+    expect(linesUnder(roots[0]!).map((line) => line.geometry.getAttribute('position').count)).toEqual([8, 8])
+    for (const material of materials(roots[0]!)) {
+      expect([material.polygonOffset, material.polygonOffsetFactor, material.transparent, material.opacity]).toEqual([true, 1, false, 1])
+    }
+    expect(one.displayNote()).toBeNull()
+    one.setDisplay({ style: 'shaded', floor: false })
+    expect(linesUnder(roots[0]!)).toEqual([])
+    materials(roots[0]!).forEach((material, i) => expect(material).toBe(read[0]![i]))
+  })
+
+  test("leaves the lines to a content that has its own", async () => {
+    const { one, roots } = await drawn(item('todo'))
+    roots[0]!.add(new LineSegments(new BoxGeometry(1, 1, 1)))
+    one.setDisplay({ style: 'edges', floor: false })
+    await new Promise((done) => setTimeout(done, 40))
+    expect(linesUnder(roots[0]!)).toEqual([])
+  })
+
+  test("see-through draws all at 0.3 of itself and a part at 0.5 at 0.15, with the lines", async () => {
+    const { one, roots } = await drawn(item('todo'))
+    one.setOpacity({ 'todo/title': 0.5 })
+    expect(one.faded()).toEqual({ 'todo/title': 0.5 })
+    one.setDisplay({ style: 'see-through', floor: false })
+    expect(one.faded()).toEqual({ 'todo/body': 0.3, 'todo/title': 0.15 })
+    await vi.waitFor(() => expect(linesUnder(roots[0]!).length).toBe(2))
+    one.setOpacity({})
+    expect(one.faded()).toEqual({ 'todo/body': 0.3, 'todo/title': 0.3 })
+  })
+
+  test('wireframe draws the triangles alone, and what is selected over it in the accent', async () => {
+    const { one, roots } = await drawn(item('todo'))
+    one.setDisplay({ style: 'wireframe', floor: false })
+    expect(materials(roots[0]!).map((material) => material.wireframe)).toEqual([true, true])
+    one.select(['todo/title'])
+    expect(one.highlighted()).toEqual(['todo/title'])
+    const title = contentMeshes(roots[0]!).find((mesh) => mesh.userData[NODE] === 'title')!
+    expect((title.material as MeshStandardMaterial).wireframe).toBe(true)
+    expect((title.material as MeshStandardMaterial).color.getHexString()).toBe('f5c400')
+    await new Promise((done) => setTimeout(done, 40))
+    expect(linesUnder(roots[0]!)).toEqual([])
+  })
+
+  test('the highlight stays a step in front of the surface it lies on, under lines', async () => {
+    const ranged: RefMap = { format: 1, nodes: { body: 'body' }, ranges: [{ node: 'title', from: 0, to: 1, ref: 'J1' }] }
+    const { one, roots } = await drawn(item('todo', [0, 0, 0], { content: { glb: 'x', refs: ranged, version: '1' } }))
+    one.setDisplay({ style: 'edges', floor: false })
+    one.select(['todo/J1'])
+    const overlay = contentMeshes(roots[0]!)
+      .flatMap((mesh) => mesh.children)
+      .find((child) => (child as Mesh).isMesh && child.userData[OVERLAY]) as Mesh
+    const material = overlay.material as MeshStandardMaterial
+    expect([material.polygonOffsetFactor, material.polygonOffsetUnits]).toEqual([0, 0])
+  })
+
+  test('the floor lies under the items as built at the frames given, and a cut, a hide or a move apart moves it not', async () => {
+    const { one } = await drawn(item('todo'), item('ideas', [60, 0, -5]))
+    const heard: unknown[] = []
+    one.onFloor((floor) => heard.push(floor))
+    one.setFloorItems([{ id: 'todo', frame: ORIGIN }, { id: 'ideas', frame: frameAt([60, 0, -5]) }])
+    expect(one.floor()).toBeNull()
+    expect(one.floorBox()).toEqual({ min: [-20, -20, -5], max: [80, 20, 4] })
+    one.setDisplay({ style: 'edges', floor: true })
+    const floor = one.floor()!
+    expect(floor).toEqual({ z: -5, step: 5, half: 125, centre: [25, 0] })
+    expect(heard.at(-1)).toEqual(floor)
+    one.setControls({ todo: { clip: { at: [0, 0, 1], normal: [0, 0, 1] }, offsets: { 'todo/body': [0, 0, -500] }, hidden: ['todo/body', 'todo/title'] } })
+    expect(one.floor()).toEqual(floor)
+    // An item that is no longer fed keeps its box, as one that Only switched off.
+    one.setItems([item('ideas', [60, 0, -5])])
+    await one.settled()
+    expect(one.floor()).toEqual(floor)
+    one.setFloorItems([{ id: 'ideas', frame: frameAt([60, 0, -5]) }])
+    expect(one.floor()).toMatchObject({ step: 2, centre: [60, 0] })
+  })
+
+  test("is never picked, framed or counted in the size of what is drawn, and is gone with no floor chosen", async () => {
+    const { one } = await drawn(item('todo'))
+    const camera = one.camera()
+    one.setDisplay({ style: 'shaded', floor: true })
+    one.setFloorItems([{ id: 'todo', frame: frameAt([0, 0, 0]) }])
+    expect(one.floor()).not.toBeNull()
+    await one.frame(null)
+    expect(one.camera().target).toEqual(camera.target)
+    // From under the floor's edge, looking up through it at nothing.
+    one.setCamera({ position: [100, 100, -50], target: [100, 100, 50], fov: FOV })
+    expect(one.pick(400, 300)).toEqual({ ref: null, item: null, point: null })
+    one.setDisplay({ style: 'shaded', floor: false })
+    expect(one.floor()).toBeNull()
+  })
+
+  test("a box given with the items is under the floor too, but not in the box it says of its own", async () => {
+    const { one } = await drawn(item('todo'))
+    one.setDisplay({ style: 'edges', floor: true })
+    one.setFloorItems([{ id: 'todo', frame: ORIGIN }], { min: [-20, -20, -30], max: [380, 20, 0] })
+    expect(one.floorBox()).toEqual({ min: [-20, -20, 0], max: [20, 20, 4] })
+    expect(one.floor()).toMatchObject({ z: -30, step: 20 })
+  })
+})
+
+describe('ghosts', () => {
+  /** A scene of these items that counts the files it reads. */
+  async function ghosted(...list: SceneItem[]) {
+    let reads = 0
+    const roots = new Map<string, Object3D>()
+    const one = new Scene(null, {
+      project,
+      load: async (url) => {
+        reads++
+        const root = await parseGlb(glb())
+        roots.set(url, root)
+        return root
+      }
+    })
+    made.push(one)
+    one.resize(800, 600)
+    one.setItems(list)
+    await one.settled()
+    return { one, roots, reads: () => reads }
+  }
+  const meshNamed = (root: Object3D, name: string): Mesh => contentMeshes(root).find((mesh) => mesh.userData[NODE] === name)!
+  const faintLines = (mesh: Mesh): number[] =>
+    mesh.children.flatMap((child) => ((child as LineSegments).isLineSegments ? [((child as LineSegments).material as MeshBasicMaterial).opacity] : []))
+  /** Looks straight down, and says what a click at a point of the project picks. */
+  const pickedAt = (one: Scene, point: Vec3) => {
+    const at = onScreen(one, point)
+    return one.pick(at.x, at.y)
+  }
+
+  test('of parts are drawn faint, in grey, with faint lines, and are never picked, framed or highlighted', async () => {
+    const { one, roots } = await ghosted(item('todo'))
+    one.setDisplay({ style: 'shaded', floor: false })
+    one.setControls({ todo: { clip: null, offsets: {}, hidden: ['todo/title'] } })
+    one.setGhosts({ todo: ['todo/title'] })
+    const title = meshNamed(roots.get('todo')!, 'title')
+    expect(title.visible).toBe(true)
+    const material = title.material as MeshStandardMaterial
+    expect([material.transparent, material.opacity, material.depthWrite]).toEqual([true, 0.1, false])
+    expect(material.color.getHexString()).toBe('515b61')
+    await vi.waitFor(() => expect(faintLines(title)).toEqual([0.16]))
+    // The shaded style has no lines of its own.
+    expect(faintLines(meshNamed(roots.get('todo')!, 'body'))).toEqual([])
+    // A click through the title, which is over the slab, takes the slab.
+    expect(pickedAt(one, [0, 10, 4]).ref).toBe('todo/body')
+    expect(one.draws('todo/title')).toBe(false)
+    one.select(['todo/title'])
+    expect(one.highlighted()).toEqual([])
+    expect(one.faded()).toEqual({})
+  })
+
+  test('of parts are only those named: what was hidden before stays away, and going back draws all as before', async () => {
+    const { one, roots } = await ghosted(item('todo'))
+    const material = meshNamed(roots.get('todo')!, 'body').material
+    one.setControls({ todo: { clip: null, offsets: {}, hidden: ['todo/title', 'todo/body'] } })
+    one.setGhosts({ todo: ['todo/body'] })
+    expect(meshNamed(roots.get('todo')!, 'title').visible).toBe(false)
+    expect(meshNamed(roots.get('todo')!, 'body').visible).toBe(true)
+    expect(one.draws(null)).toBe(false)
+    one.setControls({})
+    one.setGhosts({})
+    expect(meshNamed(roots.get('todo')!, 'title').visible).toBe(true)
+    expect(meshNamed(roots.get('todo')!, 'body').material).toBe(material)
+    expect(one.draws('todo/body')).toBe(true)
+  })
+
+  test('of an item have no layers, pins, legend, parts or place in the status, cover nothing, and are not framed', async () => {
+    const legend = { label: 'Height', unit: 'mm', min: 0, max: 1, ramp: [{ at: 0, colour: '#000000' }, { at: 1, colour: '#ffffff' }] }
+    const ghost = (on: boolean) =>
+      item('ideas', [60, 0, 0], { content: { glb: 'ideas', refs, version: '1', legend, covers: true }, placedWith: 'todo', ...(on ? { ghost: true as const } : {}) })
+    const { one, reads } = await ghosted(item('todo'), ghost(true))
+    const log: string[] = []
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: (_layer, ctx) => (log.push(`attach ${ctx.item.id}`), () => void log.push(`detach ${ctx.item.id}`)) }]]]))
+    one.setMarks([{ id: 'M1', item: 'ideas', note: '', status: 'open', anchor: { in: 'scene', ref: 'ideas/title', point: [0, 0, 4] } } as never])
+    expect(log).toEqual(['attach todo'])
+    expect(one.status()).toEqual({ drawn: ['todo'], problems: [], loading: false })
+    expect([one.pins(), one.legends().shown, one.covered(), Object.keys(one.framesDrawn())]).toEqual([[], [], [], ['todo']])
+    expect(new Set(one.parts().map((part) => part.item))).toEqual(new Set(['todo']))
+    expect(pickedAt(one, [60, 0, 0]).item).toBeNull()
+    await one.frame(null)
+    expect(one.camera().target[0]).toBeCloseTo(0)
+
+    // No longer a ghost: it is drawn as any item, and its file is not read again.
+    one.setItems([item('todo'), ghost(false)])
+    await one.settled()
+    expect(log).toEqual(['attach todo', 'attach ideas'])
+    expect(one.status().drawn).toEqual(['todo', 'ideas'])
+    expect(one.pins().length).toBe(1)
+    expect(one.covered()).toEqual(['todo'])
+    expect(reads()).toBe(2)
+    // And a ghost again: its layer goes, and still nothing is read.
+    one.setItems([item('todo'), ghost(true)])
+    await one.settled()
+    expect(log).toEqual(['attach todo', 'attach ideas', 'detach ideas'])
+    expect(reads()).toBe(2)
+  })
+
+  test('of an item are drawn faint in grey in every style', async () => {
+    const { one, roots } = await ghosted(item('todo'), item('ideas', [60, 0, 0], { ghost: true }))
+    for (const style of ['edges', 'shaded', 'see-through', 'wireframe'] as const) {
+      one.setDisplay({ style, floor: false })
+      for (const mesh of contentMeshes(roots.get('ideas')!)) {
+        const material = mesh.material as MeshStandardMaterial
+        expect([material.opacity, material.wireframe, material.color.getHexString()]).toEqual([0.1, false, '515b61'])
+      }
+    }
+  })
+})
+
+describe('pointing', () => {
+  const ranged: RefMap = { format: 1, nodes: { body: 'body', title: 'title' }, ranges: [{ node: 'title', from: 0, to: 1, ref: 'J1' }] }
+  async function pointedScene(...list: SceneItem[]) {
+    let read!: Object3D
+    const one = new Scene(null, { project, load: async () => (read = await parseGlb(glb())) })
+    made.push(one)
+    one.resize(800, 600)
+    one.setItems(list.length ? list : [item('todo', [0, 0, 0], { content: { glb: 'x', refs: ranged, version: '1' } })])
+    await one.settled()
+    const told: Array<string | null> = []
+    one.onPoint((ref) => told.push(ref))
+    return { one, root: () => read, told }
+  }
+  const glows = (root: Object3D): number => {
+    let count = 0
+    root.traverse((object) => void (object.userData[OVERLAY] && (object as Mesh).isMesh && ((object as Mesh).material as MeshBasicMaterial).opacity === GLOW && count++))
+    return count
+  }
+
+  test("over a face points at its part, the tree's row, and lights it; off it, at nothing", async () => {
+    const { one, root, told } = await pointedScene()
+    const at = onScreen(one, [0, 10, 4])
+    one.pointAt(at.x, at.y)
+    expect(told).toEqual(['todo/title'])
+    expect(glows(root())).toBe(1)
+    one.pointAt(at.x, at.y)
+    expect(told).toEqual(['todo/title'])
+    const off = onScreen(one, [300, 300, 0])
+    one.pointAt(off.x, off.y)
+    expect(told).toEqual(['todo/title', null])
+    expect(glows(root())).toBe(0)
+    one.pointAt(at.x, at.y)
+    one.pointOff()
+    expect(told).toEqual(['todo/title', null, 'todo/title', null])
+  })
+
+  test('100 times makes no new highlight, and changes no material', async () => {
+    const { one, root } = await pointedScene()
+    one.select(['todo/body'])
+    const materials = contentMeshes(root()).map((mesh) => mesh.material)
+    const title = onScreen(one, [0, 10, 4])
+    const body = onScreen(one, [-15, -15, 0])
+    for (let i = 0; i < 100; i++) one.pointAt(...(i % 2 ? [title.x, title.y] : [body.x, body.y]) as [number, number])
+    expect(contentMeshes(root()).map((mesh) => mesh.material)).toEqual(materials)
+    expect(one.highlighted()).toEqual(['todo/body'])
+  })
+
+  test('lights no part that is selected, and from the list lights what it is told, or nothing', async () => {
+    const { one, root, told } = await pointedScene()
+    one.select(['todo/body'])
+    const body = onScreen(one, [-15, -15, 0])
+    one.pointAt(body.x, body.y)
+    expect(told).toEqual(['todo/body'])
+    expect(glows(root())).toBe(0)
+    one.point('todo/title')
+    expect(glows(root())).toBe(1)
+    one.point('todo')
+    expect(glows(root())).toBe(1)
+    one.point(null)
+    expect(glows(root())).toBe(0)
+    expect(told).toEqual(['todo/body'])
+  })
+
+  test('is none with a button down, while it is turned off, on a ghost or an alternate', async () => {
+    const { one, told } = await pointedScene(item('todo'), item('ideas', [60, 0, 0], { ghost: true }))
+    const title = onScreen(one, [0, 10, 4])
+    one.busy(true)
+    one.pointAt(title.x, title.y)
+    one.busy(false)
+    one.setPointing(false)
+    one.pointAt(title.x, title.y)
+    one.setPointing(true)
+    const ghost = onScreen(one, [60, 0, 0])
+    one.pointAt(ghost.x, ghost.y)
+    expect(told).toEqual([])
+    one.pointAt(title.x, title.y)
+    expect(told).toEqual(['todo/title'])
+    // Turned off while something is lit: it goes.
+    one.setPointing(false)
+    expect(told).toEqual(['todo/title', null])
+  })
+})
+
+describe('after the review', () => {
+  async function read(...list: SceneItem[]) {
+    const roots: Object3D[] = []
+    const one = new Scene(null, {
+      project,
+      load: async () => {
+        const root = await parseGlb(glb())
+        roots.push(root)
+        return root
+      }
+    })
+    made.push(one)
+    one.resize(800, 600)
+    one.setItems(list)
+    await one.settled()
+    return { one, roots }
+  }
+  const meshNamed = (root: Object3D, name: string): Mesh => contentMeshes(root).find((mesh) => mesh.userData[NODE] === name)!
+  const inkOf = (mesh: Mesh): string | undefined =>
+    mesh.children.flatMap((child) => ((child as LineSegments).isLineSegments ? [((child as LineSegments).material as MeshBasicMaterial).color.getHexString()] : []))[0]
+  const hex = (colour: string) => colour.slice(1).toLowerCase()
+
+  test("in Edges, a part's lines are dark on a light part and light on a dark one; the highlight changes nothing of it", async () => {
+    const { one, roots } = await read(item('todo'))
+    const [body, title] = [meshNamed(roots[0]!, 'body'), meshNamed(roots[0]!, 'title')]
+    // The file's two meshes share one material: each is given its own.
+    body.material = new MeshStandardMaterial({ color: '#000000' })
+    title.material = new MeshStandardMaterial({ color: '#ffffff' })
+    one.setDisplay({ style: 'edges', floor: false })
+    await vi.waitFor(() => expect([inkOf(body), inkOf(title)]).toEqual([hex(INKS.onDark), hex(INKS.onLight)]))
+    one.select(['todo/body', 'todo/title'])
+    expect([inkOf(body), inkOf(title)]).toEqual([hex(INKS.onDark), hex(INKS.onLight)])
+    one.select([])
+    // See-through has the ground behind it: the theme's ink, whatever the part.
+    one.setDisplay({ style: 'see-through', floor: false })
+    expect([inkOf(body), inkOf(title)]).toEqual([hex(INKS.onLight), hex(INKS.onLight)])
+    // A ghost's too.
+    one.setDisplay({ style: 'edges', floor: false })
+    one.setGhosts({ todo: ['todo/body'] })
+    expect([inkOf(body), inkOf(title)]).toEqual([hex(INKS.onLight), hex(INKS.onLight)])
+  })
+
+  test('the far plane takes in a floor turned on, with no move of the camera', async () => {
+    const { one } = await read(item('todo'))
+    one.setFloorItems([{ id: 'todo', frame: ORIGIN }])
+    const far = () => (one as unknown as { eye: PerspectiveCamera }).eye.far
+    const before = far()
+    one.setFloorItems([{ id: 'todo', frame: { ...ORIGIN, position: [5000, 0, 0] } }])
+    one.setDisplay({ style: 'edges', floor: true })
+    expect(far()).toBeGreaterThan(before + 5000)
+  })
+
+  test("a change of theme draws the ghosts in the new theme's grey", async () => {
+    const { one, roots } = await read(item('todo'))
+    one.setGhosts({ todo: ['todo/body'] })
+    const body = meshNamed(roots[0]!, 'body')
+    expect((body.material as MeshStandardMaterial).color.getHexString()).toBe(new Color('#515B61').getHexString())
+    vi.stubGlobal('document', { documentElement: {} })
+    vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (name: string) => (name === '--muted' ? '#98A2A8' : '') }))
+    try {
+      one.themeChanged()
+      expect((body.material as MeshStandardMaterial).color.getHexString()).toBe(new Color('#98A2A8').getHexString())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('pointing works out no ghosts: it uses those of the last drawing', async () => {
+    const { one } = await read(item('todo'), item('ideas', [60, 0, 0], { ghost: true }))
+    one.setGhosts({ todo: ['todo/title'] })
+    const worked = vi.spyOn(one as unknown as { ghostMeshes(): Set<Mesh> }, 'ghostMeshes')
+    const at = onScreen(one, [-15, -15, 0])
+    for (let i = 0; i < 100; i++) one.pointAt(at.x + (i % 7), at.y)
+    one.faded()
+    expect(worked).not.toHaveBeenCalled()
+  })
+})
+
+describe('the wireframe style', () => {
+  test("draws each part unlit, half way to the theme's ink, again at a change of theme, and as read after it", async () => {
+    const roots: Object3D[] = []
+    const one = new Scene(null, { project, load: async () => (roots.push(await parseGlb(glb())), roots.at(-1)!) })
+    made.push(one)
+    one.resize(800, 600)
+    one.setItems([item('todo')])
+    await one.settled()
+    const read = contentMeshes(roots[0]!).map((mesh) => mesh.material)
+    const own = (read[0] as MeshStandardMaterial).color.clone()
+    one.setDisplay({ style: 'wireframe', floor: false })
+    const drawn = () => contentMeshes(roots[0]!).map((mesh) => mesh.material as MeshBasicMaterial)
+    expect(drawn().every((material) => material instanceof MeshBasicMaterial && material.wireframe)).toBe(true)
+    expect(drawn()[0]!.color.getHexString()).toBe(own.clone().lerp(new Color(INKS.onLight), 0.5).getHexString())
+    vi.stubGlobal('document', { documentElement: {} })
+    vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (name: string) => (name === '--ink' ? INKS.onDark : '') }))
+    try {
+      one.themeChanged()
+      expect(drawn()[0]!.color.getHexString()).toBe(own.clone().lerp(new Color(INKS.onDark), 0.5).getHexString())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    one.setDisplay({ style: 'shaded', floor: false })
+    expect(contentMeshes(roots[0]!).map((mesh) => mesh.material)).toEqual(read)
   })
 })
