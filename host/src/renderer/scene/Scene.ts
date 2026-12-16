@@ -477,7 +477,7 @@ export class Scene {
 
   /** Each mesh of the content as the style draws it, times the opacity of the part it is of; a ghost as a ghost. */
   private fade(ghosts: ReadonlySet<Mesh>): void {
-    const base = styleLook(this.display.style)
+    const base = { ...styleLook(this.display.style), ...(this.display.style === 'wireframe' ? { ink: tokenNow('--ink', INK) } : {}) }
     const wanted = new Map<Mesh, Look>()
     for (const { root } of this.items.all()) if (root) for (const mesh of contentMeshes(root)) wanted.set(mesh, base)
     for (const [ref, opacity] of Object.entries(this.opacity)) {

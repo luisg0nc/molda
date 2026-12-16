@@ -1237,3 +1237,30 @@ describe('after the review', () => {
     expect(worked).not.toHaveBeenCalled()
   })
 })
+
+describe('the wireframe style', () => {
+  test("draws each part unlit, half way to the theme's ink, again at a change of theme, and as read after it", async () => {
+    const roots: Object3D[] = []
+    const one = new Scene(null, { project, load: async () => (roots.push(await parseGlb(glb())), roots.at(-1)!) })
+    made.push(one)
+    one.resize(800, 600)
+    one.setItems([item('todo')])
+    await one.settled()
+    const read = contentMeshes(roots[0]!).map((mesh) => mesh.material)
+    const own = (read[0] as MeshStandardMaterial).color.clone()
+    one.setDisplay({ style: 'wireframe', floor: false })
+    const drawn = () => contentMeshes(roots[0]!).map((mesh) => mesh.material as MeshBasicMaterial)
+    expect(drawn().every((material) => material instanceof MeshBasicMaterial && material.wireframe)).toBe(true)
+    expect(drawn()[0]!.color.getHexString()).toBe(own.clone().lerp(new Color(INKS.onLight), 0.5).getHexString())
+    vi.stubGlobal('document', { documentElement: {} })
+    vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (name: string) => (name === '--ink' ? INKS.onDark : '') }))
+    try {
+      one.themeChanged()
+      expect(drawn()[0]!.color.getHexString()).toBe(own.clone().lerp(new Color(INKS.onDark), 0.5).getHexString())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    one.setDisplay({ style: 'shaded', floor: false })
+    expect(contentMeshes(roots[0]!).map((mesh) => mesh.material)).toEqual(read)
+  })
+})
