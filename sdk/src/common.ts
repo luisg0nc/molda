@@ -508,6 +508,51 @@ export interface CheckBuild {
   out: string
 }
 
+/**
+ * What face a ref is, in the item's frame (mm, Z up), as its kind says it (`KindDef.surface`): a flat one, by a point on
+ * it and its normal, or a round one, by a point on its axis, the axis's direction and its radius. `normal` points out of
+ * the material. Neither `normal` nor `direction` need be of length 1, and neither is of length zero. Every number is
+ * finite and within 1e9 mm of zero, and `radius` is above 0. Since 1.5.
+ */
+export type Surface =
+  | { type: 'plane'; at: Vec3; normal: Vec3 }
+  | { type: 'cylinder'; at: Vec3; direction: Vec3; radius: number }
+
+/**
+ * What a size the person measures in MOLDA's view is: the distance between two ends, the angle between them, the
+ * diameter or the radius of one round face, or the thickness of the material behind one point of a flat face. Since 1.5.
+ */
+export type SizeMeasure = 'distance' | 'angle' | 'diameter' | 'radius' | 'wall'
+
+/** One end of a size: a face, by its ref. `axis`: the end is the axis of a round face, not the face. Since 1.5. */
+export interface SizeEnd {
+  ref: Ref
+  axis?: true
+}
+
+/**
+ * A size the person measured and is keeping, as a requirement check is handed it (`RequirementCheckDef.fromSize`).
+ * Since 1.5.
+ */
+export interface MeasuredSize {
+  measure: SizeMeasure
+  a: SizeEnd
+  /** Of a distance and an angle alone. */
+  b?: SizeEnd
+  /** Of a wall alone: the pressed point, in the item's frame. */
+  at?: Vec3
+  /**
+   * mm, or degrees for an angle. An angle between two flat faces is between their outward normals, 0 to 180; one with an
+   * end that is an axis is 0 to 90.
+   */
+  value: number
+  /**
+   * It came wholly from what toolkits said of the faces (`KindDef.surface`). When false, it was worked out from the
+   * mesh, and the person sees it with "≈".
+   */
+  exact: boolean
+}
+
 /** What an entry of the brief is: the person's own words, a requirement, a decision, a question or a reference. */
 export type EntryKind = 'words' | 'requirement' | 'decision' | 'question' | 'reference'
 

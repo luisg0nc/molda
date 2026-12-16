@@ -15,7 +15,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@molda/sdk": "https://github.com/luisg0nc/molda/releases/download/sdk-v1.4.0/molda-sdk-1.4.0.tgz",
+    "@molda/sdk": "https://github.com/luisg0nc/molda/releases/download/sdk-v1.5.0/molda-sdk-1.5.0.tgz",
     "@types/node": "^26.6.11",
     "@types/three": "0.186.0",
     "esbuild": "^0.28.2",

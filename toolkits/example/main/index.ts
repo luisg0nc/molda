@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import { copyFile, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Adopted, BuildAnswer,BuildContext, Description, Feature, ItemInfo, MainHost, Need, ProjectRef, ReadinessCheck, Ref } from '@molda/sdk'
+import type { Adopted, BuildAnswer,BuildContext, Description, Feature, ItemInfo, MainHost, Need, ProjectRef, ReadinessCheck, Ref, Surface } from '@molda/sdk'
 import { z } from 'zod'
 import { registerExports } from './exports'
 import { registerLibrary } from './library'
@@ -151,6 +151,23 @@ function noteFeatures(ref: Ref, item: ItemInfo): Feature[] | null {
   const rest = ref.startsWith(`${item.id}/`) ? ref.slice(item.id.length + 1) : ''
   if (rest === 'face' || NUMBERED_FACE.test(rest)) return [{ type: 'outline', points: [[0, 0, 2], [40, 0, 2], [40, 30, 2], [0, 30, 2]], normal: [0, 0, 1] }]
   if (ref === `${item.id}/hole`) return [{ type: 'axis', at: [20, 15, 0], direction: [0, 0, 1] }]
+  return null
+}
+
+/** The sheet's front face, as the ref map names it (`noteAssets.mjs`): the face by its number, and its alias. */
+const FRONT = ['F2', 'front']
+/** How deep the sheet is behind that face, mm. */
+const DEPTH = 30
+
+/**
+ * What face a ref of a note is, in the item's frame, which makes a size measured on it exact: the sheet's front face, by
+ * either name, and the face on top. A note is the same in every build; a toolkit whose items differ would read these
+ * from `ctx.build.out`.
+ */
+function noteSurface(ref: Ref, item: ItemInfo): Surface | null {
+  const rest = ref.startsWith(`${item.id}/`) ? ref.slice(item.id.length + 1) : ''
+  if (FRONT.includes(rest)) return { type: 'plane', at: [0, -15, 1], normal: [0, -1, 0] }
+  if (rest === 'face') return { type: 'plane', at: [0, 0, 2], normal: [0, 0, 1] }
   return null
 }
 
@@ -308,6 +325,8 @@ export function activate(host: MainHost): void {
     lasting: (rest) => NOTE_REFS.includes(rest),
     carry: (refs, item) => carryNote(refs, item),
     features: async (ref, item) => noteFeatures(ref, item),
+    // What makes a size the person measures on a note exact (SDK 1.5). An older MOLDA ignores it.
+    surface: async (ref, item) => noteSurface(ref, item),
     // What the note needs, for a tally or the agent to add up (SDK 1.4).
     needs: (item, { build, signal }) => needsOfNote(item, build.out, signal)
   })
@@ -353,6 +372,24 @@ export function activate(host: MainHost): void {
       return text.includes(words)
         ? { state: 'passing', words: `Passing, the note says "${words}"` }
         : { state: 'failing', words: `Failing, the note does not say "${words}"` }
+    }
+  })
+
+  // And one a size can be kept as: `fromSize` (SDK 1.5) says which params hold what the person measured, so that a wall
+  // measured from a note's front face is checked at each build. Of any other size it answers null.
+  host.brief.registerCheck({
+    id: 'depth',
+    kind: 'note',
+    name: 'Depth',
+    description: 'Passes when the note is `mm` deep from its front face to its back, give or take `tolerance`.',
+    input: { mm: z.number().positive(), tolerance: z.number().min(0) },
+    fromSize: ({ measure, a }, { target, tolerance = 0.1 }) =>
+      measure === 'wall' && FRONT.includes(a.ref.slice(a.ref.indexOf('/') + 1)) ? { mm: target, tolerance } : null,
+    run: async (_item, { mm, tolerance }) => {
+      const found = `${DEPTH.toFixed(2)} mm from front to back`
+      return Math.abs(DEPTH - mm) <= tolerance
+        ? { state: 'passing', words: `Passing, ${found}`, value: DEPTH }
+        : { state: 'failing', words: `Failing, ${found}, not ${mm.toFixed(2)} mm`, value: DEPTH }
     }
   })
 
