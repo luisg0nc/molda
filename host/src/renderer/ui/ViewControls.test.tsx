@@ -13,18 +13,23 @@ const button = (html: string, name: string): string => new RegExp(`<button[^>]*a
 const item = { id: 'todo', toolkit: 'example', kind: 'note', kindName: 'Note', frame: ORIGIN, placedWith: null, state: 'ready' as const, views: [] }
 
 describe("a scene's camera controls", () => {
-  test('are a cube with Top, Front, Right and its corner for Iso, each with its key', () => {
+  test('are a cube whose six faces are buttons, in the order Tab takes them, with Iso beside it, and no menu', () => {
     const html = draw()
+    const faces = [...html.matchAll(/<button[^>]*class="view-cube-face"[^>]*aria-label="([^"]*)"/g)].map((m) => m[1])
+    expect(faces).toEqual(['Top view', 'Front view', 'Right view', 'Back view', 'Left view', 'Bottom view'])
     for (const [name, key] of [['Top view', '4'], ['Front view', '2'], ['Right view', '3'], ['Iso view', '1']] as const) {
       expect(button(html, name)).toContain(`aria-keyshortcuts="${key}"`)
     }
-    expect(plainText(html)).toContain('Top')
+    for (const name of ['Back view', 'Left view', 'Bottom view']) expect(button(html, name)).not.toContain('aria-keyshortcuts')
+    expect(plainText(html)).toContain('Bottom')
+    expect(html).not.toContain('More views')
+    expect(html).not.toContain('role="menu"')
   })
 
-  test('keep Back, Left and Bottom behind a press', () => {
-    const html = draw()
-    expect(button(html, 'More views')).toContain('aria-expanded="false"')
-    for (const name of ['Back', 'Left', 'Bottom']) expect(html).not.toContain(`>${name}<`)
+  test('draw each face turned before the scene has drawn at all, so that none lies on another', () => {
+    const turns = [...draw().matchAll(/style="transform:(matrix3d\([^"]*\))"/g)].map((m) => m[1])
+    expect(turns).toHaveLength(6)
+    expect(new Set(turns).size).toBe(6)
   })
 
   test('have Fit, one press that says the projection in use, and Display, each with its key', () => {
@@ -55,7 +60,11 @@ describe("a scene's camera controls", () => {
   })
 
   test('are on a scene, the Assembly too, and not on a side of Compare', () => {
-    expect(renderToStaticMarkup(<SceneView label="assembly" of="assembly" items={[item]} />)).toContain('aria-label="Camera"')
-    expect(renderToStaticMarkup(<SceneView label="side" of="todo" items={[item]} compared={{ side: 'from', build: 1 }} />)).not.toContain('aria-label="Camera"')
+    const whole = renderToStaticMarkup(<SceneView label="assembly" of="assembly" items={[item]} />)
+    expect(whole).toContain('aria-label="Camera"')
+    expect(whole).toContain('class="axis-marker"')
+    const side = renderToStaticMarkup(<SceneView label="side" of="todo" items={[item]} compared={{ side: 'from', build: 1 }} />)
+    expect(side).not.toContain('aria-label="Camera"')
+    expect(side).not.toContain('axis-marker')
   })
 })

@@ -32,6 +32,7 @@ import { buildsStore } from '../state/builds'
 import { store } from '../state/store'
 import { registerScene } from '../state/testHooks'
 import { goodBuild, layersNow, uiViews } from '../toolkits/views'
+import { AxisMarker } from './AxisMarker'
 import { Button } from './kit/Button'
 import { Chip } from './kit/Chip'
 import { showAll } from './PartsTree'
@@ -178,6 +179,8 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
   const holder = useRef<HTMLDivElement>(null)
   const feed = useRef<SceneFeed | null>(null)
   const shownScene = useRef<Scene | null>(null)
+  /** The same scene, for what is drawn over it and turns with its camera. */
+  const [turning, setTurning] = useState<Scene | null>(null)
   const [projection, setProjection] = useState<Projection>(chosenProjection)
   const [status, setStatus] = useState<SceneStatus>(NOTHING_YET)
   const [parts, setParts] = useState<ScenePart[]>([])
@@ -204,6 +207,7 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
     const scene = new Scene(canvas, { project: { id, dir, name }, builds })
     setProblem(scene.problem)
     shownScene.current = scene
+    setTurning(scene)
     // Before anything is read, so that what is framed first is framed in it.
     if (!compared) scene.setProjection(chosenProjection)
     setProjection(scene.projection)
@@ -410,6 +414,7 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
         {!compared && nothing === null && (
           <div className="view-side">
             <ViewControls
+              scene={turning}
               projection={projection}
               onView={(view) => shownScene.current?.setView(view)}
               onProjection={(next) => {
@@ -427,7 +432,8 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
           {nothing}
         </p>
       )}
-      {/* In the lower left, one above the other: the legends stand where a picture has them. */}
+      {!compared && nothing === null && <AxisMarker scene={turning} />}
+      {/* In the lower left, one above the other, over the axis marker where there is one. */}
       {nothing === null && (
         <div className="scene-corner">
           {(status.problems.length > 0 || stale.length > 0) && (

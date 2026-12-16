@@ -1273,107 +1273,127 @@
   gap: 6px;
 }
 
+/* The cube (ui/ViewCube.tsx) with Iso beside it. */
+.view-turn {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+/* Room for the cube from any side: its faces are 56 pixels, twice `CUBE_HALF` of scene/facing.ts, and from a corner it
+   is about 97 across. Each face is turned about the middle. */
 .view-cube {
   position: relative;
   width: 96px;
   height: 96px;
+  border-radius: var(--radius-control);
 }
 
-.view-cube svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.view-cube polygon {
-  fill: var(--raised);
-  stroke: var(--line-2);
-  stroke-linejoin: round;
-}
-
-/* The three faces are told apart by their shade, as a lit cube's are. */
-.view-cube g[data-face='front'] polygon {
-  fill: var(--surface);
-}
-
-.view-cube g[data-face='right'] polygon {
-  fill: var(--sunk);
-}
-
-.view-cube text {
-  fill: var(--ink);
-  font-size: 11px;
-  font-weight: 600;
-  text-anchor: middle;
-}
-
-.view-cube text.view-cube-key {
-  fill: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 500;
-}
-
-.view-cube circle {
-  fill: var(--ink-2);
-  stroke: var(--raised);
-  stroke-width: 2;
-}
-
-/* The picture under the face the pointer or the keys are on is filled. */
-.view-cube:has(.view-cube-face[data-face='top']:is(:hover, :focus-visible)) g[data-face='top'] polygon,
-.view-cube:has(.view-cube-face[data-face='front']:is(:hover, :focus-visible)) g[data-face='front'] polygon,
-.view-cube:has(.view-cube-face[data-face='right']:is(:hover, :focus-visible)) g[data-face='right'] polygon {
-  fill: var(--accent);
-}
-
-.view-cube:has(.view-cube-face:is(:hover, :focus-visible)[data-face='top']) g[data-face='top'] text,
-.view-cube:has(.view-cube-face:is(:hover, :focus-visible)[data-face='front']) g[data-face='front'] text,
-.view-cube:has(.view-cube-face:is(:hover, :focus-visible)[data-face='right']) g[data-face='right'] text {
-  fill: var(--on-accent);
-}
-
-.view-cube button {
+.view-cube-face {
   position: absolute;
+  top: 20px;
+  left: 20px;
+  width: 56px;
+  height: 56px;
   padding: 0;
-  border: 0;
-  background: transparent;
+  border: 1.5px solid var(--steel);
+  background: var(--raised);
+  color: var(--ink-2);
+  font-family: var(--font-name);
+  font-size: 12px;
+  font-weight: 600;
+  backface-visibility: hidden;
   cursor: pointer;
 }
 
-/* The button is cut to its face, and an outline would be cut with it: the fill shows where the keys are. */
+.view-cube-face:hover,
+.view-cube-face:focus-visible {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* Looked at straight. */
+.view-cube-face[data-on] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* One turned away is not pressed by the pointer. */
+.view-cube-face[data-away] {
+  pointer-events: none;
+}
+
+/* The focus is shown round the whole cube, since a face reached by Tab may be turned away or seen edge on. */
 .view-cube-face:focus-visible {
   outline: none;
 }
 
-.view-cube-corner {
-  top: calc(52% - 9px);
-  left: calc(50% - 9px);
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
+.view-cube:has(.view-cube-face:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
-.view-more {
-  position: relative;
-}
-
-.view-more-button,
+.view-iso,
 .view-pill,
 .view-menu {
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--line-2), var(--shadow-tag);
 }
 
-.view-more-button {
-  width: 34px;
-  height: 22px;
-  padding: 0;
+.view-iso {
+  height: 24px;
+  padding: 0 10px;
   border: 0;
   border-radius: 999px;
-  color: var(--ink-2);
-  font-weight: 700;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
+}
+
+/* ---- The axis marker in the lower left (ui/AxisMarker.tsx), above the hint's line ---- */
+
+.axis-marker {
+  position: absolute;
+  bottom: 22px;
+  left: 8px;
+  width: 80px;
+  height: 80px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.axis-marker line {
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.axis-marker text {
+  stroke: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.axis-marker [data-axis='x'] {
+  stroke: var(--axis-x);
+  fill: var(--axis-x);
+}
+
+.axis-marker [data-axis='y'] {
+  stroke: var(--axis-y);
+  fill: var(--axis-y);
+}
+
+.axis-marker [data-axis='z'] {
+  stroke: var(--axis-z);
+  fill: var(--axis-z);
+}
+
+/* The corner's list and legends end above the marker. */
+.axis-marker ~ .scene-corner {
+  bottom: 106px;
 }
 
 .view-menu {
@@ -1420,7 +1440,7 @@
 
 .view-menu button:hover,
 .view-menu button:focus-visible,
-.view-more-button:hover,
+.view-iso:hover,
 .view-pill button:hover {
   background: var(--sunk);
 }
@@ -1465,7 +1485,10 @@
   min-height: 0;
 }
 
-.view-camera,
+/* Only what is drawn takes the pointer: between and round them it goes through to the view. */
+.view-iso,
+.view-cube-face,
+.view-pill,
 .display-card {
   pointer-events: auto;
 }
