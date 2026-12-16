@@ -1073,7 +1073,7 @@ project has opened. A project made by "What are you making?" is not.
     (`setFloorItems`), so none of those moves it. It is overlay: never picked, framed or measured.
   - The lines of Edges and See-through (`scene/edges.ts`) are worked out in steps over the frames, never in one go, and
     kept by geometry. Past `MOST_EDGE_TRIANGLES` there are none and the card says so. In Edges a part's lines are dark
-    or light by its own colour (`scene/ink.ts`).
+    or light by its own colour (`scene/ink.ts`). A wireframe is unlit, since a line has no surface to light.
   - Ghosts are what "Only" took away since its first press (`ui/ghosts.ts`), in the scene it was pressed in alone. A
     ghost has no pick, frame, part, legend, pin, layer or status, and covers nothing.
 - **The camera of a 3D view.** A drag turns about the point pressed (`scene/turn.ts`), which no `CameraState` says: its
