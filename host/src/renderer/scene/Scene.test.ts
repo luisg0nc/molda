@@ -8,6 +8,7 @@ import type { RefMap } from '../../shared/refMap'
 import { square, testGlb } from '../../test/glb'
 import { parseGlb, type SceneItem } from './content'
 import { faceTransforms } from './facing'
+import { GLOW } from './glow'
 import type { Attach } from './layers'
 import { contentMeshes, NODE, OVERLAY } from './picking'
 import { FOV, Scene } from './Scene'
@@ -1072,5 +1073,88 @@ describe('ghosts', () => {
         expect([material.opacity, material.wireframe, material.color.getHexString()]).toEqual([0.1, false, '515b61'])
       }
     }
+  })
+})
+
+describe('pointing', () => {
+  const ranged: RefMap = { format: 1, nodes: { body: 'body', title: 'title' }, ranges: [{ node: 'title', from: 0, to: 1, ref: 'J1' }] }
+  async function pointedScene(...list: SceneItem[]) {
+    let read!: Object3D
+    const one = new Scene(null, { project, load: async () => (read = await parseGlb(glb())) })
+    made.push(one)
+    one.resize(800, 600)
+    one.setItems(list.length ? list : [item('todo', [0, 0, 0], { content: { glb: 'x', refs: ranged, version: '1' } })])
+    await one.settled()
+    const told: Array<string | null> = []
+    one.onPoint((ref) => told.push(ref))
+    return { one, root: () => read, told }
+  }
+  const glows = (root: Object3D): number => {
+    let count = 0
+    root.traverse((object) => void (object.userData[OVERLAY] && (object as Mesh).isMesh && ((object as Mesh).material as MeshBasicMaterial).opacity === GLOW && count++))
+    return count
+  }
+
+  test("over a face points at its part, the tree's row, and lights it; off it, at nothing", async () => {
+    const { one, root, told } = await pointedScene()
+    const at = onScreen(one, [0, 10, 4])
+    one.pointAt(at.x, at.y)
+    expect(told).toEqual(['todo/title'])
+    expect(glows(root())).toBe(1)
+    one.pointAt(at.x, at.y)
+    expect(told).toEqual(['todo/title'])
+    const off = onScreen(one, [300, 300, 0])
+    one.pointAt(off.x, off.y)
+    expect(told).toEqual(['todo/title', null])
+    expect(glows(root())).toBe(0)
+    one.pointAt(at.x, at.y)
+    one.pointOff()
+    expect(told).toEqual(['todo/title', null, 'todo/title', null])
+  })
+
+  test('100 times makes no new highlight, and changes no material', async () => {
+    const { one, root } = await pointedScene()
+    one.select(['todo/body'])
+    const materials = contentMeshes(root()).map((mesh) => mesh.material)
+    const title = onScreen(one, [0, 10, 4])
+    const body = onScreen(one, [-15, -15, 0])
+    for (let i = 0; i < 100; i++) one.pointAt(...(i % 2 ? [title.x, title.y] : [body.x, body.y]) as [number, number])
+    expect(contentMeshes(root()).map((mesh) => mesh.material)).toEqual(materials)
+    expect(one.highlighted()).toEqual(['todo/body'])
+  })
+
+  test('lights no part that is selected, and from the list lights what it is told, or nothing', async () => {
+    const { one, root, told } = await pointedScene()
+    one.select(['todo/body'])
+    const body = onScreen(one, [-15, -15, 0])
+    one.pointAt(body.x, body.y)
+    expect(told).toEqual(['todo/body'])
+    expect(glows(root())).toBe(0)
+    one.point('todo/title')
+    expect(glows(root())).toBe(1)
+    one.point('todo')
+    expect(glows(root())).toBe(1)
+    one.point(null)
+    expect(glows(root())).toBe(0)
+    expect(told).toEqual(['todo/body'])
+  })
+
+  test('is none with a button down, while it is turned off, on a ghost or an alternate', async () => {
+    const { one, told } = await pointedScene(item('todo'), item('ideas', [60, 0, 0], { ghost: true }))
+    const title = onScreen(one, [0, 10, 4])
+    one.busy(true)
+    one.pointAt(title.x, title.y)
+    one.busy(false)
+    one.setPointing(false)
+    one.pointAt(title.x, title.y)
+    one.setPointing(true)
+    const ghost = onScreen(one, [60, 0, 0])
+    one.pointAt(ghost.x, ghost.y)
+    expect(told).toEqual([])
+    one.pointAt(title.x, title.y)
+    expect(told).toEqual(['todo/title'])
+    // Turned off while something is lit: it goes.
+    one.setPointing(false)
+    expect(told).toEqual(['todo/title', null])
   })
 })

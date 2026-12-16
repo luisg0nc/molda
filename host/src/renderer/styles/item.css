@@ -1639,7 +1639,8 @@
   border-radius: var(--radius-control);
 }
 
-.parts-row:hover {
+.parts-row:hover,
+.parts-row[data-pointed] {
   background: var(--sunk);
 }
 

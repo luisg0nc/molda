@@ -21,12 +21,13 @@ import { Edges, ownLines } from './edges'
 import { FIRST_LOOK } from './facing'
 import { Fader, type Look } from './fade'
 import { type Floor, FloorGrid, floorOf } from './floor'
+import { Glow, Pacer } from './glow'
 import { Highlight } from './highlight'
 import { type LayerBuilds, type LayerKind, SceneLayers } from './layers'
 import { aimKeyLight, makeLights } from './lights'
 import { MarkPins } from './marks'
 import { partsIn, type ScenePart } from './parts'
-import { contentMeshes, partsOfRef, refOfHit, type Part } from './picking'
+import { contentMeshes, nodeRefOfHit, partsOfRef, refOfHit, type Part } from './picking'
 import { type Eye, turnAbout } from './turn'
 
 export type { CameraState } from './cameraMoves'
@@ -156,6 +157,14 @@ export class Scene {
   private readonly floorListeners = new Set<(floor: Floor | null) => void>()
   /** By item id: the refs that are hidden, and drawn as ghosts of themselves. */
   private ghosts: Readonly<Record<string, readonly Ref[]>> = {}
+  /** What is lit faintly as pointed at, here or in the list of parts. */
+  private readonly glow = new Glow()
+  private glowRef: Ref | null = null
+  /** What the pointer over the view points at, as last told. */
+  private pointedRef: Ref | null = null
+  private pointing = true
+  private pacer: Pacer | null = null
+  private readonly pointListeners = new Set<(ref: Ref | null) => void>()
   /** The opacity of each part that is drawn to be seen through, by its ref. */
   private opacity: Readonly<Record<Ref, number>> = {}
   private readonly marks = new MarkPins()
@@ -222,6 +231,7 @@ export class Scene {
       shown: ({ item, group, alternate, ghost }) => void (ghost || this.layers.show({ id: item.id, toolkit: item.toolkit, kind: item.kind, ...(alternate ? { alternate: alternate.name } : {}) }, group)),
       hidden: (id) => this.layers.hide(id),
       replacing: () => {
+        this.glow.clear()
         this.highlight.clear()
         this.fader.drop()
       },
@@ -346,6 +356,17 @@ export class Scene {
       this.turnTo(e.clientX - turn.x, e.clientY - turn.y)
     })
     on(canvas, 'pointerleave', (e) => this.pointerLeft(...at(e)))
+    // What the pointer is over is lit, at the pace a large scene can take, and with no button down.
+    const pacer = (this.pacer = new Pacer((x, y) => this.pointAt(x, y)))
+    on(canvas, 'pointermove', (e) => {
+      if (e.buttons === 0) pacer.ask(...at(e))
+    })
+    const away = (): void => {
+      pacer.stop()
+      this.pointOff()
+    }
+    on(canvas, 'pointerleave', away)
+    on(canvas, 'pointerdown', away)
     // Heard on the window: a press may be let go anywhere.
     on(window, 'pointerup', (e) => {
       if (turn?.pointer === e.pointerId) endTurn()
@@ -553,6 +574,8 @@ export class Scene {
   }
 
   private paint(): void {
+    // Off first: it lies over the materials that are about to change.
+    this.glow.clear()
     this.highlight.clear()
     const ghosts = this.ghostMeshes()
     // Under the highlight, which then keeps a faded part faded.
@@ -562,6 +585,62 @@ export class Scene {
     this.lines(ghosts)
     // Taking the highlight off puts materials back, and putting it on makes more: all are cut as they now stand.
     this.dress()
+    this.relight()
+  }
+
+  /**
+   * What is under a point of the view is pointed at: the nearest part the list of parts has a row for, or its item.
+   * Nothing while a button is down, a layer holds the pointer or pointing is off, and never a ghost, an alternate or
+   * covered content. Whoever listens is told of a change.
+   */
+  pointAt(x: number, y: number): void {
+    if (this.disposed || !this.pointing || this.isBusy || this.pressed || this.holding) return
+    const found = this.hit(x, y)
+    this.pointTo(found ? (nodeRefOfHit(found.one.item.id, found.one.refs!, found.hit.object) ?? found.one.item.id) : null)
+  }
+
+  /** The pointer points at nothing here: it left the view. */
+  pointOff(): void {
+    this.pacer?.stop()
+    this.pointTo(null)
+  }
+
+  /** Whether the pointer over the view points at anything: off while a toolkit's tool is held. Off, what is lit goes. */
+  setPointing(on: boolean): void {
+    this.pointing = on
+    if (!on) this.pointOff()
+  }
+
+  /** Told when what the pointer over the view points at becomes another, or nothing. */
+  onPoint(fn: (ref: Ref | null) => void): () => void {
+    this.pointListeners.add(fn)
+    return () => void this.pointListeners.delete(fn)
+  }
+
+  /** Lights what a row of the list of parts is pointed at by, or nothing for null. Nobody is told. */
+  point(ref: Ref | null): void {
+    if (this.disposed || ref === this.glowRef) return
+    this.glowRef = ref
+    this.relight()
+    this.invalidate()
+  }
+
+  private pointTo(ref: Ref | null): void {
+    if (ref === this.pointedRef) return
+    this.pointedRef = ref
+    this.point(ref)
+    for (const listener of [...this.pointListeners]) listener(ref)
+  }
+
+  /** Puts the glow on what is pointed at as it is drawn now: not on what is selected, hidden, a ghost or covered. */
+  private relight(): void {
+    const found = this.glowRef === null ? null : this.partsOf(this.glowRef)
+    if (!found || found.drawn.covered) return this.glow.clear()
+    const ghosts = this.ghostMeshes()
+    const selected = new Set(this.highlight.parts().flatMap(({ mesh, spans }) => (spans === 'all' ? [mesh] : [])))
+    const root = found.drawn.root!
+    const parts = found.parts.filter(({ mesh }) => !ghosts.has(mesh) && !selected.has(mesh) && isDrawn(mesh, root))
+    this.glow.set(parts, tokenNow('--accent', ACCENT))
   }
 
   /**
@@ -1230,6 +1309,8 @@ export class Scene {
   busy(busy: boolean): void {
     if (busy === this.isBusy) return
     this.isBusy = busy
+    // Nothing is lit while a button is down.
+    if (busy) this.pointOff()
     for (const listener of [...this.busyListeners]) listener(busy)
   }
 
@@ -1253,6 +1334,9 @@ export class Scene {
     this.renderedListeners.clear()
     this.cameraListeners.clear()
     this.projectionListeners.clear()
+    this.pacer?.stop()
+    this.glow.clear()
+    this.pointListeners.clear()
     this.highlight.clear()
     this.edges.dispose()
     this.grid.dispose()

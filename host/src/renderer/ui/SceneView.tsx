@@ -27,6 +27,7 @@ import { itemsStore } from '../state/items'
 import { type Only, onlyShown } from '../state/onlyShown'
 import { markActions } from '../state/marks'
 import { navActions } from '../state/nav'
+import { pointed } from '../state/pointed'
 import { type PartsView, partsView } from '../state/partsView'
 import { sceneParts } from '../state/sceneParts'
 import { sceneTools } from '../state/sceneTools'
@@ -309,6 +310,21 @@ export function SceneView({ label, of, items, compared, note, floorItems, ghosts
         if (markActions.tool() === 'none' && sceneTools.held() === null) scene.frameAt(e.offsetX, e.offsetY)
       }),
       selectionActions.on((selection) => scene.select(selection.refs)),
+      // What the pointer is over here is lit in the list of parts too, and a row pointed at is lit here.
+      scene.onPoint((ref) => {
+        const now = pointed.get()
+        if (ref !== null) pointed.set({ projectId: id, scene: of, ref, from: 'scene' })
+        else if (now?.from === 'scene' && now.projectId === id && now.scene === of) pointed.set(null)
+      }),
+      pointed.subscribe(() => {
+        const now = pointed.get()
+        scene.point(now && now.projectId === id && now.scene === of ? now.ref : null)
+      }),
+      // Nothing is pointed at while a toolkit's tool is held.
+      sceneTools.subscribe(() => scene.setPointing(sceneTools.held() === null)),
+      () => {
+        if (pointed.get()?.projectId === id && pointed.get()?.scene === of) pointed.set(null)
+      },
       markActions.on((marks) => scene.setMarks(marks)),
       // Where Claude's `show` frames, and what says the person has a button down here.
       navActions.sceneShown(of, scene)
@@ -349,6 +365,8 @@ export function SceneView({ label, of, items, compared, note, floorItems, ghosts
       registerScene(scene, canvas, compared?.side),
       ...(compared ? [] : asNow())
     ]
+    // A side of Compare has no pointing.
+    scene.setPointing(!compared && sceneTools.held() === null)
     if (!compared) {
       scene.select(selectionActions.get().refs)
       scene.setMarks(markActions.all())

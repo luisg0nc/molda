@@ -129,3 +129,35 @@ test('with "Only", what it took away is drawn as ghosts, which are never picked 
     await app.close()
   }
 })
+
+test('the pointer over a part lights it and its row, a row pointed at lights its part, and leaving puts both out', async () => {
+  const { app, page } = await launch({ project: projectOfNotes() })
+  try {
+    const assembly = await openAssembly(page)
+    const tree = assembly.getByRole('region', { name: 'What is drawn' })
+    const canvas = assembly.locator('canvas').first()
+    const box = (await canvas.boundingBox())!
+    const at = (await page.evaluate(() => window.__moldaTest!.project([0, 0, 0])))!
+    const still = await drawnNow(page)
+
+    await page.mouse.move(box.x + at.x, box.y + at.y)
+    await expect(tree.locator('.parts-row[data-pointed]')).toHaveCount(1)
+    await expect(tree.locator('.parts-row[data-pointed]')).toHaveAttribute('data-ref', /^todo\//)
+    await expect.poll(() => drawnNow(page)).not.toBe(still)
+    // Nothing is selected by it.
+    expect((await report(page))!.highlighted).toEqual([])
+
+    await page.mouse.move(box.x - 40, box.y + 10)
+    await expect(tree.locator('.parts-row[data-pointed]')).toHaveCount(0)
+    await expect.poll(() => drawnNow(page)).toBe(still)
+
+    await tree.getByRole('button', { name: 'Select ideas/body', exact: true }).hover()
+    await expect(tree.locator('.parts-row[data-pointed]')).toHaveAttribute('data-ref', 'ideas/body')
+    await expect.poll(() => drawnNow(page)).not.toBe(still)
+    await page.mouse.move(box.x - 40, box.y + 10)
+    await expect(tree.locator('.parts-row[data-pointed]')).toHaveCount(0)
+    await expect.poll(() => drawnNow(page)).toBe(still)
+  } finally {
+    await app.close()
+  }
+})
