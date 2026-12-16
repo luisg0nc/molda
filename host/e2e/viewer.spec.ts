@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { composer, needsWebGL, newSession } from './helpers'
+import { composer, needsWebGL, newSession, say, status } from './helpers'
 import { launch, tempProject } from './launch'
 
 /** A project with two notes, `todo` at the origin and `ideas` beside it. */
@@ -135,17 +135,65 @@ test('the parts of the Assembly are shown, hidden and shown alone through the sc
     await show('todo/body').focus()
     await page.keyboard.press('Space')
     await expect(show('todo/body')).not.toBeChecked()
-    await expect(chips).toContainText('todo: Hidden')
+    await expect(chips.getByRole('listitem')).toHaveText(['Hidden in todoShow all'])
     await show('todo/body').click()
     await expect(chips).toHaveCount(0)
 
-    await list.getByRole('button', { name: 'Show only ideas/body', exact: true }).click()
+    // Show only is a toggle: while it is on one chip says so, and pressed again all is as it was.
+    const only = list.getByRole('button', { name: 'Show only ideas/body', exact: true })
+    await only.click()
+    await expect(only).toHaveAttribute('aria-pressed', 'true')
     await expect(show('todo/body')).not.toBeChecked()
     await expect(show('ideas/body')).toBeChecked()
+    await expect(chips.getByRole('listitem')).toHaveText(['Only ideas/bodyShow all'])
     await expect.poll(async () => (await picked())[0]).toBeNull()
     expect((await picked())[1]).toBe('ideas')
+    await only.click()
+    await expect(only).toHaveAttribute('aria-pressed', 'false')
+    await expect(chips).toHaveCount(0)
+    await expect.poll(picked).toEqual(['todo', 'ideas'])
 
+    // Escape, with Select in hand, goes back the same way.
+    await only.click()
+    await expect.poll(async () => (await picked())[0]).toBeNull()
+    await page.keyboard.press('Escape')
+    await expect(only).toHaveAttribute('aria-pressed', 'false')
+    await expect(chips).toHaveCount(0)
+    await expect.poll(picked).toEqual(['todo', 'ideas'])
+
+    // An item drawn alone is one chip too, and its press again draws every item that was drawn.
+    const drawOnly = list.getByRole('button', { name: 'Draw todo only', exact: true })
+    await drawOnly.click()
+    await expect(drawOnly).toHaveAttribute('aria-pressed', 'true')
+    await expect(chips.getByRole('listitem')).toHaveText(['Only todoShow all'])
+    await expect.poll(async () => (await scene(page))?.drawn).toEqual(['todo'])
+    await drawOnly.click()
+    await expect.poll(async () => (await scene(page))?.drawn).toEqual(['todo', 'ideas'])
+    await expect(chips).toHaveCount(0)
+
+    // A part of one item, then another item: that item is drawn alone and whole, and one Escape brings both back.
+    await only.click()
+    await expect.poll(async () => (await picked())[0]).toBeNull()
+    await drawOnly.click()
+    await expect(drawOnly).toHaveAttribute('aria-pressed', 'true')
+    await expect(only).toHaveCount(0)
+    await expect.poll(picked).toEqual(['todo', null])
+    await page.keyboard.press('Escape')
+    await expect(drawOnly).toHaveAttribute('aria-pressed', 'false')
+    await expect(chips).toHaveCount(0)
+    await expect.poll(picked).toEqual(['todo', 'ideas'])
+    await expect(only).toHaveAttribute('aria-pressed', 'false')
+
+    // The chip's Show all shows everything, as the tree's does, and ends it.
+    await only.click()
+    await chips.getByRole('button', { name: 'Show all, and leave Only ideas/body', exact: true }).click()
+    await expect(only).toHaveAttribute('aria-pressed', 'false')
+    await expect(chips).toHaveCount(0)
+    await expect.poll(picked).toEqual(['todo', 'ideas'])
+
+    await only.click()
     await list.getByRole('button', { name: 'Show all', exact: true }).click()
+    await expect(only).toHaveAttribute('aria-pressed', 'false')
     await expect(chips).toHaveCount(0)
     await expect.poll(picked).toEqual(['todo', 'ideas'])
     await expect(list.getByRole('button', { name: 'Show all', exact: true })).toHaveCount(0)
@@ -172,6 +220,25 @@ test('the parts of the Assembly are shown, hidden and shown alone through the sc
     const before = await off()
     await name('ideas/body').dblclick()
     await expect.poll(off).toBeLessThan(before / 3)
+  } finally {
+    await app.close()
+  }
+})
+
+test("Escape goes back from Show only while Claude Code works, and the turn goes on", async () => {
+  const { app, page } = await launch({ agent: true, project: projectOfNotes() })
+  try {
+    await newSession(page)
+    const assembly = await openAssembly(page)
+    await say(page, 'slow 20')
+    await expect(status(page)).not.toHaveText('Idle')
+    const only = assembly.getByRole('region', { name: 'Items' }).getByRole('button', { name: 'Draw todo only', exact: true })
+    await only.click()
+    await expect.poll(async () => (await scene(page))?.drawn).toEqual(['todo'])
+    await page.keyboard.press('Escape')
+    await expect(only).toHaveAttribute('aria-pressed', 'false')
+    await expect.poll(async () => (await scene(page))?.drawn).toEqual(['todo', 'ideas'])
+    await expect(status(page)).not.toHaveText('Idle')
   } finally {
     await app.close()
   }

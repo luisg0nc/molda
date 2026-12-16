@@ -44,7 +44,7 @@ beforeEach(async () => {
 })
 
 const draw = (items: ItemState[]): string =>
-  renderToStaticMarkup(<PartsTree projectId="p1" assembly={{ items, switched: new Map() }} parts={[]} controls={{}} selected={[]} onHidden={() => {}} onSelect={() => {}} onFrame={() => {}} />)
+  renderToStaticMarkup(<PartsTree projectId="p1" scene="assembly" assembly={{ items, switched: new Map() }} parts={[]} controls={{}} selected={[]} onHidden={() => {}} onSelect={() => {}} onFrame={() => {}} />)
 const row = (html: string, id: string): string => new RegExp(`<div class="parts-row"[^>]*data-item="${id}".*?</div>`).exec(html)![0]
 const names = (html: string): string[] => [...html.matchAll(/<button[^>]*data-tool="(\w+)"/g)].map((m) => m[1]!)
 

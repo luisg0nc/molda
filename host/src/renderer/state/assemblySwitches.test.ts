@@ -20,6 +20,21 @@ describe('what the person switched in the Assembly', () => {
     expect(of()).toEqual({ a: false, b: true, s1: false })
   })
 
+  test('puts back what was kept of them, whole, and tells nobody where it is what they are', () => {
+    assemblySwitches.set('p1', 'rig', true)
+    const kept = assemblySwitches.of('p1')
+    assemblySwitches.only('p1', 'a', ['a', 'b', 'rig'])
+    assemblySwitches.put('p1', kept)
+    expect(assemblySwitches.of('p1')).toBe(kept)
+    const told = vi.fn()
+    assemblySwitches.subscribe(told)
+    assemblySwitches.put('p1', kept)
+    expect(told).not.toHaveBeenCalled()
+    assemblySwitches.put('p1', new Map())
+    expect(of()).toEqual({})
+    expect(told).toHaveBeenCalledTimes(1)
+  })
+
   test('goes back to how the Assembly begins', () => {
     assemblySwitches.set('p1', 'a', false)
     assemblySwitches.showAll('p1')

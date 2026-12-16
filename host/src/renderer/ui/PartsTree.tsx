@@ -11,6 +11,7 @@ import type { ItemState } from '../../shared/items'
 import { drawnInAssembly, placedFor, switchedOffBy } from '../../shared/place'
 import { type Hidden, type HiddenOf, isShown, onlyPart, type PartNode, partTree, type ScenePart, showAllParts, showGroup } from '../scene/parts'
 import { assemblySwitches } from '../state/assemblySwitches'
+import { type Only, onlyShown } from '../state/onlyShown'
 import { LEAST_OPACITY, partsView, type PartsView } from '../state/partsView'
 import { Chevron } from './Chevron'
 import { Face, rowSwitches, targetOf, useSceneTools } from './SceneToolBar'
@@ -23,6 +24,8 @@ const ONLY = 'M8 13.25a5.25 5.25 0 1 0 0-10.5 5.25 5.25 0 0 0 0 10.5zM8 9.75a1.7
 
 export interface PartsTreeProps {
   projectId: string
+  /** Whose scene it is: `assembly`, or an item's id. What is shown alone is of the scene it was pressed in. */
+  scene: string
   /** Of every item of the scene, what is covered too (`Scene.parts`). */
   parts: ScenePart[]
   /** The scene controls of the items that have any, by item id. */
@@ -92,9 +95,10 @@ function RowSwitches({ item }: { item: ItemState }) {
   )
 }
 
-export function OnlyButton({ name, onClick }: { name: string; onClick: () => void }) {
+/** "Show only this", a toggle: pressed again, what was shown before comes back. */
+export function OnlyButton({ name, on, onClick }: { name: string; on: boolean; onClick: () => void }) {
   return (
-    <button type="button" className="parts-icon parts-only" aria-label={name} title="Show only this" onClick={onClick}>
+    <button type="button" className="parts-icon parts-only" aria-label={name} aria-pressed={on} title={on ? 'Show what was shown before' : 'Show only this'} onClick={onClick}>
       <ViewIcon d={ONLY} />
     </button>
   )
@@ -113,17 +117,19 @@ export function Fold({ name, folded, onFold }: { name: string; folded: boolean; 
 /** Whether a row is lit: its ref is selected, or one below it, as a face or an edge of a part is. */
 export const isLit = (ref: Ref, selected: readonly Ref[]): boolean => selected.some((one) => one === ref || one.startsWith(`${ref}/`))
 
-interface RowsProps extends Pick<PartsTreeProps, 'projectId' | 'parts' | 'selected' | 'onHidden' | 'onSelect' | 'onFrame'> {
+interface RowsProps extends Pick<PartsTreeProps, 'projectId' | 'scene' | 'parts' | 'selected' | 'onHidden' | 'onSelect' | 'onFrame'> {
   nodes: PartNode[]
   view: PartsView
   hiddenOf: HiddenOf
+  /** What is shown alone in the project, if anything. */
+  only: Only | null
   /** Each part is named by its ref, since two items may have a part of one name. */
   byRef: boolean
 }
 
 /** The rows of these parts, each with those within it under it. */
 export function PartRows(props: RowsProps) {
-  const { nodes, view, hiddenOf, byRef, projectId, parts, selected, onHidden, onSelect, onFrame } = props
+  const { nodes, view, hiddenOf, only, byRef, projectId, scene, parts, selected, onHidden, onSelect, onFrame } = props
   return (
     <ul>
       {nodes.map(({ part, children }) => {
@@ -163,7 +169,11 @@ export function PartRows(props: RowsProps) {
                   onChange={(e) => partsView.setOpacity(projectId, ref, Number(e.currentTarget.value))}
                 />
               )}
-              <OnlyButton name={`Show only ${name}`} onClick={() => onHidden(onlyPart(parts, hiddenOf, ref))} />
+              <OnlyButton
+                name={`Show only ${name}`}
+                on={isOnly(only, scene, ref)}
+                onClick={() => onlyShown.toggle(projectId, { scene, ref, name }, () => onHidden(onlyPart(parts, hiddenOf, ref)))}
+              />
               <Eye name={`Show ${name}`} shown={shown} onChange={(next) => onHidden(showGroup(parts, hiddenOf, ref, next))} />
             </div>
             {group && !folded && <PartRows {...props} nodes={children} />}
@@ -214,7 +224,7 @@ function Followers({ on, ...props }: Omit<ItemRowsProps, 'item'> & { on: string 
 
 /** An item of the Assembly: its row, and unless it is folded its parts and what stands on it. */
 function ItemRows(props: ItemRowsProps) {
-  const { item, assembly, parts, every, under, view, projectId, selected, onSelect, onFrame } = props
+  const { item, assembly, parts, every, under, view, only, projectId, scene, selected, onSelect, onFrame } = props
   const { id, kindName, frame } = item
   const drawn = frame !== null && drawnInAssembly(item, assembly.switched)
   const own = parts.filter((part) => part.item === id)
@@ -241,7 +251,12 @@ function ItemRows(props: ItemRowsProps) {
         {frame && (
           <OnlyButton
             name={`Draw ${id} only`}
-            onClick={() => assemblySwitches.only(projectId, id, assembly.items.flatMap((one) => (one.frame ? [one.id] : [])))}
+            on={isOnly(only, scene, id)}
+            onClick={() =>
+              onlyShown.toggle(projectId, { scene, ref: id, name: id }, () =>
+                assemblySwitches.only(projectId, id, assembly.items.flatMap((one) => (one.frame ? [one.id] : [])))
+              )
+            }
           />
         )}
         <RowSwitches item={item} />
@@ -258,10 +273,24 @@ function ItemRows(props: ItemRowsProps) {
   )
 }
 
+/** Whether a row's Only is on: it is what is shown alone, in this scene. */
+const isOnly = (only: Only | null, scene: string, ref: string): boolean => only !== null && only.scene === scene && only.ref === ref
+
+/**
+ * What "Show all" does, in the tree and on the chip of what is shown alone: in the Assembly every item as it begins, where
+ * one that stands by itself is switched off, and every part of the scene shown.
+ */
+export function showAll(projectId: string, parts: readonly ScenePart[], hiddenOf: HiddenOf, assembly: Assembly | undefined, onHidden: (hidden: Hidden) => void): void {
+  if (assembly && inAssembly(assembly.items).some((item) => switchedOffBy(item, assembly.switched))) assemblySwitches.showAll(projectId)
+  if (parts.some((part) => !isShown(part, hiddenOf(part.item)))) onHidden(showAllParts(parts, hiddenOf))
+}
+
 export function PartsTree(props: PartsTreeProps) {
   const { projectId, parts, controls, onHidden, assembly, alternate } = props
   const read = (): PartsView => partsView.of(projectId)
   const view = useSyncExternalStore(partsView.subscribe, read, read)
+  const readOnly = (): Only | null => onlyShown.of(projectId)
+  const only = useSyncExternalStore(onlyShown.subscribe, readOnly, readOnly)
   const hiddenOf: HiddenOf = (item) => (Object.hasOwn(controls, item) ? controls[item]!.hidden : [])
   const drawn = parts.filter((part) => !part.covered)
   const rows = assembly ? inAssembly(assembly.items) : []
@@ -271,21 +300,18 @@ export function PartsTree(props: PartsTreeProps) {
   /** In the Assembly: an item that stands by itself, and is no reference, is not drawn as the Assembly begins. */
   const switchedOff = rows.some((item) => switchedOffBy(item, assembly!.switched))
   const someHidden = parts.some((part) => !isShown(part, hiddenOf(part.item)))
-  const showAll = (switchedOff || someHidden) && (
+  const allButton = (switchedOff || someHidden) && (
     <button
       type="button"
       className="parts-all"
-      onClick={() => {
-        if (switchedOff) assemblySwitches.showAll(projectId)
-        if (someHidden) onHidden(showAllParts(parts, hiddenOf))
-      }}
+      onClick={() => showAll(projectId, parts, hiddenOf, assembly, onHidden)}
     >
       Show all
     </button>
   )
   const tree = (): ReactNode => {
     const under = standingOn(rows)
-    const shared = { ...props, assembly: assembly!, parts: drawn, every: parts, under, view, hiddenOf }
+    const shared = { ...props, assembly: assembly!, parts: drawn, every: parts, under, view, hiddenOf, only }
     /** What is stood on and has no row of its own, such as an item that is not placed yet. */
     const elsewhere = [...under.keys()].filter((id) => !rows.some((item) => item.id === id))
     return (
@@ -300,7 +326,7 @@ export function PartsTree(props: PartsTreeProps) {
         {elsewhere.map((id) => (
           <Followers key={id} {...shared} on={id} />
         ))}
-        {showAll}
+        {allButton}
       </section>
     )
   }
@@ -320,10 +346,10 @@ export function PartsTree(props: PartsTreeProps) {
           {items.map((item) => (
             <div key={item}>
               {many && <h4 className="num">{item}</h4>}
-              <PartRows {...props} nodes={partTree(drawn.filter((part) => part.item === item))} view={view} hiddenOf={hiddenOf} byRef={many} />
+              <PartRows {...props} nodes={partTree(drawn.filter((part) => part.item === item))} view={view} hiddenOf={hiddenOf} only={only} byRef={many} />
             </div>
           ))}
-          {showAll}
+          {allButton}
         </>
       )}
     </div>

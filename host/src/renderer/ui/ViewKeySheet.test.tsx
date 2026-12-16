@@ -19,6 +19,7 @@ describe('the sheet of keys', () => {
     const listed = KEYS.filter((row) => row.scope === 'view')
     expect(listed.map((row) => row.keys[0])).toEqual(expect.arrayContaining(['V', 'P', 'Esc', '1', '2', '3', '4', 'F', 'O', 'L', '?']))
     expect(plainText(draw())).toContain('The tree of parts, or in the Assembly of items: fold it or open it')
+    expect(plainText(draw())).toContain('with Select in hand, back from Show only')
     const html = draw()
     for (const row of listed) {
       expect(html).toContain(`<dt><kbd>${row.keys[0]}</kbd></dt><dd>`)

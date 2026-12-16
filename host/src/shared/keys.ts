@@ -55,7 +55,7 @@ const ROWS = [
 
   row('view.select', ['V'], 'Select: a click takes what is under the pointer', 'view'),
   row('view.pin', ['P'], 'Pin: while it is held, a click on something puts a pin there', 'view'),
-  row('view.leave', ['Esc'], 'Back to Select (while something of a view is dragged, it ends the drag)', 'view'),
+  row('view.leave', ['Esc'], 'Back to Select; with Select in hand, back from Show only (while something of a view is dragged, it ends the drag)', 'view'),
 
   row('view.iso', ['1'], 'In 3D: the Iso view of all that is drawn', 'view'),
   row('view.front', ['2'], 'In 3D: the Front view', 'view'),
