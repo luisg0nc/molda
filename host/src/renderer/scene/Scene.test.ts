@@ -616,3 +616,140 @@ describe('the scene', () => {
     expect(busy.mock.calls).toEqual([[true], [false], [true], [false]])
   })
 })
+
+describe('a turn with the pointer', () => {
+  /** Where a point of the project is in the view now. */
+  const now = (one: Scene, point: Vec3) => one.project(point)!
+  const near = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    expect(a.x).toBeCloseTo(b.x, 3)
+    expect(a.y).toBeCloseTo(b.y, 3)
+  }
+  const length = (camera: { position: Vec3; target: Vec3 }) => new Vector3(...camera.position).distanceTo(new Vector3(...camera.target))
+  const leaning = { position: [180, -260, 200] as Vec3, target: [0, 0, 0] as Vec3, fov: FOV }
+
+  test('turns about what is under the pointer as the press began: it stays where it is in the view', async () => {
+    const one = await scene(item('todo'))
+    one.setCamera(leaning)
+    const at = one.screenPoint('todo/title')!
+    const { point } = one.pick(at.x, at.y)
+    expect(one.beginTurn(at.x, at.y)).toBe(true)
+    // Nothing moves until the pointer does.
+    expect(one.camera()).toEqual(one.camera())
+    expect(one.camera().position).toEqual(leaning.position)
+    for (const [dx, dy] of [[60, 0], [0, -45], [-130, 70]] as const) {
+      one.turnTo(dx, dy)
+      near(now(one, point!), at)
+      // The target turned with it: still in the middle of the view, as far from the eye.
+      near(now(one, one.camera().target), { x: 400, y: 300 })
+      expect(length(one.camera())).toBeCloseTo(length(leaning), 6)
+    }
+    expect(one.camera().target).not.toEqual(leaning.target)
+  })
+
+  test('one height of the view is a whole turn about Z, as the controls have it, and Z stays up', async () => {
+    const one = await scene(item('todo'))
+    one.setCamera(leaning)
+    one.beginTurn(5, 5)
+    one.turnTo(600, 0)
+    const round = one.camera()
+    for (let i = 0; i < 3; i++) expect(round.position[i]).toBeCloseTo(leaning.position[i]!, 6)
+    // A drag down takes the eye up, as the controls do, and stops short of looking straight down; up, straight up.
+    for (const [dy, above] of [[5000, true], [-5000, false]] as const) {
+      one.turnTo(0, dy)
+      const { position, target } = one.camera()
+      expect(position[2] > target[2]).toBe(above)
+      expect(Math.hypot(position[0] - target[0], position[1] - target[1])).toBeGreaterThan(1e-3)
+    }
+  })
+
+  test('with nothing under the pointer, about the target', async () => {
+    const one = await scene(item('todo'))
+    one.setCamera(leaning)
+    expect(one.pick(2, 2).item).toBeNull()
+    one.beginTurn(2, 2)
+    one.turnTo(90, 30)
+    expect(one.camera().target).toEqual(leaning.target)
+    expect(one.camera().position).not.toEqual(leaning.position)
+  })
+
+  test('about what is drawn moved, where it is drawn', async () => {
+    const one = await scene(item('todo'))
+    one.setControls({ todo: { clip: null, offsets: { 'todo/title': [0, 0, 60] }, hidden: [] } })
+    one.setCamera(leaning)
+    const drawnAt: Vec3 = [1, 9, 64]
+    const at = now(one, drawnAt)
+    expect(one.pick(at.x, at.y).ref).toBe('todo/title')
+    one.beginTurn(at.x, at.y)
+    one.turnTo(-70, 25)
+    near(now(one, drawnAt), at)
+  })
+
+  test('in an orthographic camera too', async () => {
+    const one = await scene(item('todo'))
+    one.setCamera({ ...leaning, zoom: 2 })
+    const at = one.screenPoint('todo/title')!
+    const { point } = one.pick(at.x, at.y)
+    one.beginTurn(at.x, at.y)
+    one.turnTo(40, 40)
+    near(now(one, point!), at)
+    expect(one.camera().zoom).toBe(2)
+  })
+
+  test('is told once, as it ends, and not again', async () => {
+    const one = await scene(item('todo'))
+    one.setCamera(leaning)
+    const heard = vi.fn()
+    one.onCamera(heard)
+    expect(one.endTurn()).toBe(false)
+    one.turnTo(50, 0)
+    expect(one.camera().position).toEqual(leaning.position)
+    one.beginTurn(10, 10)
+    one.turnTo(50, 0)
+    expect(heard).not.toHaveBeenCalled()
+    expect(one.endTurn()).toBe(true)
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(heard).toHaveBeenLastCalledWith(one.camera())
+    expect(one.endTurn()).toBe(false)
+    one.turnTo(80, 0)
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  test('a camera put elsewhere while a turn is under way ends it, with no jump back', async () => {
+    for (const put of [
+      (one: Scene) => one.setCamera({ ...leaning, position: [0, -400, 50] }),
+      (one: Scene) => one.setView('top'),
+      (one: Scene) => one.fit(),
+      (one: Scene) => one.setProjection('ortho')
+    ]) {
+      const one = await scene(item('todo'))
+      one.setCamera(leaning)
+      one.beginTurn(10, 10)
+      one.turnTo(30, 0)
+      put(one)
+      const there = one.camera()
+      one.turnTo(200, 50)
+      expect(one.camera()).toEqual(there)
+      expect(one.endTurn()).toBe(false)
+    }
+  })
+
+  test("a press a layer took hold of turns nothing", async () => {
+    const heard: Array<[string, LayerPointer]> = []
+    const handles = new Map<string, Object3D>()
+    const one = await scene(item('todo'))
+    const inner = withHandle(heard, handles, [40, 0, 0])
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: (layer, ctx) => {
+      const detach = inner(layer, ctx)
+      layer.onPointer((e) => void (e.type === 'down' && e.target && e.capture()))
+      return detach
+    } }]]]))
+    const handle = onScreen(one, [40, 0, 0])
+    const camera = one.camera()
+    one.pointer('down', handle.x, handle.y)
+    expect(one.holding).toBe(true)
+    expect(one.beginTurn(handle.x, handle.y)).toBe(false)
+    one.turnTo(100, 40)
+    expect(one.camera()).toEqual(camera)
+    expect(one.endTurn()).toBe(false)
+  })
+})

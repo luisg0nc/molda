@@ -133,6 +133,8 @@ if (underTest()) {
     compared: () => [...sides].map(([side, one]) => ({ side, ...whatItDraws(one.scene), painted: painted(one) })),
     painted: () => (onShow ? painted(onShow) : 0),
     point: (ref) => onShow?.scene.screenPoint(ref) ?? null,
-    pick: (x, y) => onShow?.scene.click(x, y) ?? null
+    pick: (x, y) => onShow?.scene.click(x, y) ?? null,
+    camera: () => onShow?.scene.camera() ?? null,
+    project: (point) => onShow?.scene.project(point) ?? null
   }
 }

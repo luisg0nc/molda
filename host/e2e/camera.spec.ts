@@ -1,0 +1,89 @@
+// The person's camera in the real window (`pnpm build` first): a turn about what is under the pointer, the wheel's zoom
+// towards it, and the camera of each view kept while the project is open. The example toolkit alone, with two notes.
+// The agent is never run, the window is never shown, and no screenshot is taken: the specs ask the window.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, type Page, test } from '@playwright/test'
+import { needsWebGL } from './helpers'
+import { exampleToolkitAlone, launch, tempProject } from './launch'
+
+function projectOfNotes(): { project: string; toolkits: string } {
+  const toolkits = exampleToolkitAlone()
+  const project = tempProject()
+  for (const id of ['todo', 'ideas']) {
+    mkdirSync(join(project, id))
+    writeFileSync(join(project, id, 'note.md'), `# ${id}\n`)
+  }
+  const note = (id: string, x: number) => ({ id, toolkit: 'example', kind: 'note', folder: id, frame: { position: [x, 0, 0], rotation: [0, 0, 0] } })
+  writeFileSync(join(project, 'molda.json'), JSON.stringify({ format: 1, name: 'lamp', toolkits: ['example'], items: [note('todo', 0), note('ideas', 60)] }))
+  return { project, toolkits }
+}
+
+const report = (page: Page) => page.evaluate(() => window.__moldaTest!.scene())
+const camera = (page: Page) => page.evaluate(() => window.__moldaTest!.camera())
+const point = (page: Page, ref: string) => page.evaluate((one) => window.__moldaTest!.point(one), ref)
+/** After the window has drawn twice. */
+const settled = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+
+async function drawn(page: Page, ids: string[]): Promise<void> {
+  await expect.poll(async () => (await report(page))?.drawn).toEqual(ids)
+  await expect.poll(async () => (await report(page))?.loading).toBe(false)
+  needsWebGL((await report(page))!.problem)
+  await expect.poll(() => page.evaluate(() => window.__moldaTest!.painted())).toBeGreaterThan(500)
+}
+
+const assembly = (page: Page) => page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Assembly', exact: true })
+/** The direction the camera looks from, to three places. */
+const from = ({ position, target }: { position: number[]; target: number[] }) => {
+  const d = position.map((n, i) => n - target[i]!)
+  const length = Math.hypot(...d)
+  return d.map((n) => Math.round((n / length) * 1000) / 1000)
+}
+
+test('a drag turns about what is under the pointer, and with Shift pans as before', async () => {
+  const { project, toolkits } = projectOfNotes()
+  const { app, page } = await launch({ project, env: { MOLDA_TOOLKITS: toolkits } })
+  try {
+    await assembly(page).click()
+    await drawn(page, ['todo', 'ideas'])
+    const view = (await page.locator('.scene-view canvas').boundingBox())!
+    // A whole pixel by the middle of the title: what is there, which a click selects.
+    const middleOf = (await point(page, 'ideas/title'))!
+    const at = { x: Math.round(middleOf.x), y: Math.round(middleOf.y) }
+    const picked = (await page.evaluate(({ x, y }) => window.__moldaTest!.pick(x, y), at))!
+    expect(picked.ref).toBe('ideas/title')
+    const selected = () => page.evaluate(async () => (await window.molda.selection.get(window.__moldaTest!.state().project!.id)).refs)
+    await expect.poll(selected).toEqual(['ideas/title'])
+    const before = (await camera(page))!
+    await page.mouse.move(view.x + at.x, view.y + at.y)
+    await page.mouse.down()
+    await page.mouse.move(view.x + at.x + 70, view.y + at.y + 35, { steps: 6 })
+    await settled(page)
+    const turned = (await camera(page))!
+    expect(from(turned)).not.toEqual(from(before))
+    // It stayed where it was in the view, and the target stayed in the middle of it.
+    const still = (await page.evaluate((one) => window.__moldaTest!.project(one), picked.point!))!
+    expect(Math.hypot(still.x - at.x, still.y - at.y)).toBeLessThan(1)
+    const middle = (await page.evaluate((target) => window.__moldaTest!.project(target), turned.target as [number, number, number]))!
+    expect(Math.hypot(middle.x - view.width / 2, middle.y - view.height / 2)).toBeLessThan(1)
+    await page.mouse.up()
+    // A drag is no click: the selection is as it was.
+    await settled(page)
+    expect(await selected()).toEqual(['ideas/title'])
+
+    // Shift and the first button pan, as the controls always did: the view looks the same way from elsewhere.
+    const panned = (await camera(page))!
+    await page.keyboard.down('Shift')
+    await page.mouse.move(view.x + 40, view.y + view.height - 60)
+    await page.mouse.down()
+    await page.mouse.move(view.x + 120, view.y + view.height - 100, { steps: 5 })
+    await page.mouse.up()
+    await page.keyboard.up('Shift')
+    await settled(page)
+    const after = (await camera(page))!
+    expect(after.target).not.toEqual(panned.target)
+    expect(from(after)).toEqual(from(panned))
+  } finally {
+    await app.close()
+  }
+})
