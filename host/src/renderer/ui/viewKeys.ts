@@ -37,6 +37,13 @@ export function cameraOfKey(e: KeyboardEvent): { view: StandardView } | 'fit' | 
   return pressed(e, 'view.projection') ? 'projection' : null
 }
 
+/** What a key press asks of how a view draws: the Display card, or the next background; null where it asks for neither. */
+export function displayOfKey(e: KeyboardEvent): 'card' | 'ground' | null {
+  if (!viewHears(e)) return null
+  if (pressed(e, 'view.display')) return 'card'
+  return pressed(e, 'view.ground') ? 'ground' : null
+}
+
 /** Whether a key press asks for the tree of parts to be folded or opened. */
 export const foldsParts = (e: KeyboardEvent): boolean => viewHears(e) && pressed(e, 'view.parts')
 

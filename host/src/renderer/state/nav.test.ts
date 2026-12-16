@@ -5,6 +5,7 @@ import type { ShowRequest } from '../../shared/views'
 import { sceneControls } from '../scene/controls'
 import { alternates } from './alternates'
 import { assemblySwitches } from './assemblySwitches'
+import { cameras } from './cameras'
 import { itemActions, itemsStore } from './items'
 import { selectionActions } from './selection'
 import { actions } from './store'
@@ -286,6 +287,17 @@ describe('going', () => {
     expect(off).toHaveBeenCalled()
     expect(keys).toEqual([])
     stop = connectNav('p2')
+  })
+
+  test("forgets the cameras of its views as it is closed, and those kept before as it opens", () => {
+    const camera = { position: [0, -100, 50] as [number, number, number], target: [0, 0, 0] as [number, number, number], fov: 30 }
+    cameras.keep('p1', 'assembly', camera)
+    cameras.keep('p2', 'assembly', camera)
+    stop()
+    expect(cameras.of('p1', 'assembly')).toBeNull()
+    expect(cameras.of('p2', 'assembly')).toEqual(camera)
+    stop = connectNav('p2')
+    expect(cameras.of('p2', 'assembly')).toBeNull()
   })
 })
 

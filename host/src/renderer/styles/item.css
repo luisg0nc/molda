@@ -979,6 +979,11 @@
   position: relative;
   height: 100%;
   background-color: var(--sunk);
+}
+
+/* The background chosen (ui/DisplayCard.tsx): the squares, which have no scale. The floor grid is drawn in the scene
+   itself, and like Plain has the ground's colour alone behind it. */
+.scene-view[data-ground='pattern'] {
   background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
   background-position: -1px -1px;
   background-size: 32px 32px;
@@ -1208,31 +1213,54 @@
   font: 12px/1.3 var(--font-ui);
 }
 
+/* The top of a scene: the chips in the middle, the camera's controls in the right. The two sides are as wide as each
+   other while there is room, which centres the chips; where there is not, the chips give way and never cover the
+   controls. The left side keeps the tool bar's edge clear. It lets the pointer through, and stops above the hint. */
+.scene-top {
+  position: absolute;
+  top: 10px;
+  right: 0;
+  bottom: 28px;
+  left: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(46px, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: 8px;
+  padding: 0 12px;
+  pointer-events: none;
+  container: scene-top / inline-size;
+}
+
 /* What the scene controls do to an item here, each with its way off. Over the line of an empty scene too. */
 .scene-controls {
-  position: absolute;
-  top: 12px;
-  /* Beside the camera's controls, which have the corner. */
-  right: 192px;
-  z-index: 2;
+  grid-area: 1 / 2;
+  align-self: start;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: 6px;
-  max-width: 70%;
+  min-width: 0;
   max-height: 50%;
+  margin: 0;
+  padding: 1px;
   overflow-y: auto;
   list-style: none;
+  pointer-events: auto;
 }
 
 .scene-controls li {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   padding: 3px 3px 3px 6px;
   border-radius: var(--radius-control);
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--line-2);
+  overflow-wrap: anywhere;
 }
 
 /* ---- The camera's controls, in the top right of a scene: the cube, the projection and Fit ---- */
@@ -1245,107 +1273,127 @@
   gap: 6px;
 }
 
+/* The cube (ui/ViewCube.tsx) with Iso beside it. */
+.view-turn {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+/* Room for the cube from any side: its faces are 56 pixels, twice `CUBE_HALF` of scene/facing.ts, and from a corner it
+   is about 97 across. Each face is turned about the middle. */
 .view-cube {
   position: relative;
   width: 96px;
   height: 96px;
+  border-radius: var(--radius-control);
 }
 
-.view-cube svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.view-cube polygon {
-  fill: var(--raised);
-  stroke: var(--line-2);
-  stroke-linejoin: round;
-}
-
-/* The three faces are told apart by their shade, as a lit cube's are. */
-.view-cube g[data-face='front'] polygon {
-  fill: var(--surface);
-}
-
-.view-cube g[data-face='right'] polygon {
-  fill: var(--sunk);
-}
-
-.view-cube text {
-  fill: var(--ink);
-  font-size: 11px;
-  font-weight: 600;
-  text-anchor: middle;
-}
-
-.view-cube text.view-cube-key {
-  fill: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 500;
-}
-
-.view-cube circle {
-  fill: var(--ink-2);
-  stroke: var(--raised);
-  stroke-width: 2;
-}
-
-/* The picture under the face the pointer or the keys are on is filled. */
-.view-cube:has(.view-cube-face[data-face='top']:is(:hover, :focus-visible)) g[data-face='top'] polygon,
-.view-cube:has(.view-cube-face[data-face='front']:is(:hover, :focus-visible)) g[data-face='front'] polygon,
-.view-cube:has(.view-cube-face[data-face='right']:is(:hover, :focus-visible)) g[data-face='right'] polygon {
-  fill: var(--accent);
-}
-
-.view-cube:has(.view-cube-face:is(:hover, :focus-visible)[data-face='top']) g[data-face='top'] text,
-.view-cube:has(.view-cube-face:is(:hover, :focus-visible)[data-face='front']) g[data-face='front'] text,
-.view-cube:has(.view-cube-face:is(:hover, :focus-visible)[data-face='right']) g[data-face='right'] text {
-  fill: var(--on-accent);
-}
-
-.view-cube button {
+.view-cube-face {
   position: absolute;
+  top: 20px;
+  left: 20px;
+  width: 56px;
+  height: 56px;
   padding: 0;
-  border: 0;
-  background: transparent;
+  border: 1.5px solid var(--steel);
+  background: var(--raised);
+  color: var(--ink-2);
+  font-family: var(--font-name);
+  font-size: 12px;
+  font-weight: 600;
+  backface-visibility: hidden;
   cursor: pointer;
 }
 
-/* The button is cut to its face, and an outline would be cut with it: the fill shows where the keys are. */
+.view-cube-face:hover,
+.view-cube-face:focus-visible {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* Looked at straight. */
+.view-cube-face[data-on] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* One turned away is not pressed by the pointer. */
+.view-cube-face[data-away] {
+  pointer-events: none;
+}
+
+/* The focus is shown round the whole cube, since a face reached by Tab may be turned away or seen edge on. */
 .view-cube-face:focus-visible {
   outline: none;
 }
 
-.view-cube-corner {
-  top: calc(52% - 9px);
-  left: calc(50% - 9px);
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
+.view-cube:has(.view-cube-face:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
-.view-more {
-  position: relative;
-}
-
-.view-more-button,
+.view-iso,
 .view-pill,
 .view-menu {
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--line-2), var(--shadow-tag);
 }
 
-.view-more-button {
-  width: 34px;
-  height: 22px;
-  padding: 0;
+.view-iso {
+  height: 24px;
+  padding: 0 10px;
   border: 0;
   border-radius: 999px;
-  color: var(--ink-2);
-  font-weight: 700;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
+}
+
+/* ---- The axis marker in the lower left (ui/AxisMarker.tsx), above the hint's line ---- */
+
+.axis-marker {
+  position: absolute;
+  bottom: 22px;
+  left: 8px;
+  width: 80px;
+  height: 80px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.axis-marker line {
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.axis-marker text {
+  stroke: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.axis-marker [data-axis='x'] {
+  stroke: var(--axis-x);
+  fill: var(--axis-x);
+}
+
+.axis-marker [data-axis='y'] {
+  stroke: var(--axis-y);
+  fill: var(--axis-y);
+}
+
+.axis-marker [data-axis='z'] {
+  stroke: var(--axis-z);
+  fill: var(--axis-z);
+}
+
+/* The corner's list and legends end above the marker. */
+.axis-marker ~ .scene-corner {
+  bottom: 106px;
 }
 
 .view-menu {
@@ -1392,27 +1440,131 @@
 
 .view-menu button:hover,
 .view-menu button:focus-visible,
-.view-more-button:hover,
+.view-iso:hover,
 .view-pill button:hover {
   background: var(--sunk);
 }
 
-.view-pill button[aria-pressed='true'] {
+/* Fit, the projection and Display, a pill each. */
+.view-pills {
+  display: flex;
+  gap: 6px;
+}
+
+.view-pill button[aria-expanded='true'] {
   background: var(--ink);
   color: var(--surface);
 }
 
-.view-pill button[aria-pressed='true'] kbd {
-  color: var(--ink);
+.view-pill button[aria-expanded='true'] kbd {
+  color: inherit;
 }
 
-/* Where the camera's controls stand: the view's top right corner. */
+.display-card h4 kbd {
+  margin-left: 4px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* In a narrow view the pills stand one under another, so that the chips keep some room. */
+@container scene-top (max-width: 480px) {
+  .view-pills {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+
+/* Where the camera's controls stand, and the Display card under them: the view's top right corner. */
 .view-side {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  z-index: 3;
-  max-width: calc(100% - 24px);
+  grid-area: 1 / 3;
+  justify-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  min-height: 0;
+}
+
+/* Only what is drawn takes the pointer: between and round them it goes through to the view. */
+.view-iso,
+.view-cube-face,
+.view-pill,
+.display-card {
+  pointer-events: auto;
+}
+
+/* ---- The Display card (ui/DisplayCard.tsx). It scrolls inside itself where the view is low. ---- */
+
+.display-card {
+  flex: 0 1 auto;
+  width: 268px;
+  max-width: 100cqw;
+  /* It counts for nothing in how wide its column is, so that the chips stand as they did: it reaches left, under them. */
+  margin-left: -268px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2), var(--shadow-tag);
+}
+
+.display-card h4 {
+  margin: 10px 0 5px;
+  font-family: var(--font-name);
+  font-size: 14px;
+}
+
+.display-card h4:first-child {
+  margin-top: 0;
+}
+
+.display-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: var(--sunk);
+}
+
+.display-row button {
+  display: flex;
+  flex: 1 0 auto;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.display-row button[aria-pressed='true'] {
+  background: var(--raised);
+  box-shadow: 0 1px 3px var(--line-2);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.display-row svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.display-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 /* ---- The tree of parts, the app's own panel of the left column (PartsTree.tsx) ---- */

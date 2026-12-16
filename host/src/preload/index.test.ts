@@ -43,7 +43,7 @@ it('is window.molda, with what the renderer may ask and nothing else', () => {
   expect(paths(bridge.selection).sort()).toEqual(['get', 'onChange', 'said', 'set'])
   expect(paths(bridge.ready).sort()).toEqual(['homes', 'host'])
   expect(paths(bridge.theme).sort()).toEqual(['get', 'set'])
-  expect(paths(bridge.layout).sort()).toEqual(['chatWidth', 'columns', 'mapZoom', 'setApplies', 'setChatWidth', 'setMapZoom', 'setPanelFolded', 'setPanelsWidth', 'setStripOpen'])
+  expect(paths(bridge.layout).sort()).toEqual(['chatWidth', 'columns', 'display', 'mapZoom', 'setApplies', 'setChatWidth', 'setDisplay', 'setMapZoom','setPanelFolded', 'setPanelsWidth', 'setStripOpen'])
   expect(paths(bridge.toolkits).sort()).toEqual(['action', 'add', 'addFrom', 'answer', 'cancelAction', 'cancelDownload', 'check', 'list', 'onActionLine', 'onAsk', 'onChange', 'onDownload', 'remove', 'removeOther', 'setEngineIn'])
   expect(paths(bridge.builds).sort()).toEqual(['away', 'cancel', 'cancelAway', 'compare', 'list', 'onAway', 'onChange', 'problems', 'request', 'state'])
   expect(paths(bridge.jobs).sort()).toEqual(['cancel', 'list', 'onChange'])

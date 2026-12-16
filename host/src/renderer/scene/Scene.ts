@@ -3,16 +3,17 @@
 // Z is up and a unit is a millimetre. With no WebGL it draws nothing and says so; all else of it works.
 
 import type { Mark, ProjectRef, Ref, SceneControls, Vec3 } from '@molda/sdk'
-import { Box3, Group, type Material, MathUtils, OrthographicCamera, PerspectiveCamera, Plane, Raycaster, Scene as World, Sphere, Vector2, Vector3, WebGLRenderer } from 'three'
+import { Box3, Group, type Intersection, type Material, MathUtils, OrthographicCamera, PerspectiveCamera, Plane, Raycaster, Scene as World, Sphere, Vector2, Vector3, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { AlternateName } from '../../shared/alternates'
 import { APP_TITLE } from '../../shared/app'
 import { clipOf, hiddenWhole } from '../../shared/controls'
 import { legendsShown, type SceneLegends } from '../../shared/legend'
 import { parseRef } from '../../shared/ref'
-import { type CameraState, CameraMove } from './cameraMoves'
+import { type CameraState, CameraMove, swings } from './cameraMoves'
 import { type Drawn, loadGlb, type LoadContent, type SceneItem, SceneItems, type SceneStatus } from './content'
 import { applyControls, isCutAway, isDrawn, offsetInProject } from './controls'
+import { FIRST_LOOK } from './facing'
 import { Fader } from './fade'
 import { Highlight } from './highlight'
 import { type LayerBuilds, type LayerKind, SceneLayers } from './layers'
@@ -20,13 +21,14 @@ import { aimKeyLight, makeLights } from './lights'
 import { MarkPins } from './marks'
 import { partsIn, type ScenePart } from './parts'
 import { contentMeshes, partsOfRef, refOfHit, type Part } from './picking'
+import { type Eye, turnAbout } from './turn'
 
 export type { CameraState } from './cameraMoves'
 export type { SceneItem } from './content'
 
 export const FOV = 30
 /** Where the camera first looks from: a direction from the middle of what is drawn. */
-const FIRST_FROM = new Vector3(0.6, -0.8, 0.65).normalize()
+const FIRST_FROM = new Vector3(...FIRST_LOOK).normalize()
 /** Where each standard view looks from, as a direction from the middle of what is drawn. Z is up: the front is -Y. */
 const SIDES = {
   top: [0, 0, 1],
@@ -117,6 +119,8 @@ export class Scene {
    * `onTarget`: it began on a layer's target, so it is no click.
    */
   private pressed: { x: number; y: number; button: number; pointer: number; captured: boolean; onTarget: boolean } | null = null
+  /** The person's turn under way: the camera as it began, and the point it turns about, in the project's frame. */
+  private turning: { eye: Eye; pivot: Vec3 } | null = null
   /** The item a press that the layers heard began on. */
   private pressedItem: string | null = null
   /** The item the pointer was last told to as being over. */
@@ -173,13 +177,19 @@ export class Scene {
   /** The controls of a scene on the screen, and what is heard of the pointer. */
   private listen(canvas: HTMLCanvasElement): void {
     const controls = (this.controls = new OrbitControls(this.eye, canvas))
+    // The wheel zooms towards what is under the pointer, in both projections, and the target stays in the middle of the
+    // view (the controls pan in the plane of the screen).
+    controls.zoomToCursor = true
     controls.addEventListener('change', () => {
       this.target.copy(controls.target)
       this.lens()
       this.invalidate()
     })
-    // The person lets go of a turn, a pan or a zoom: the camera is where they left it.
-    controls.addEventListener('end', () => this.cameraSet())
+    // The person lets go of a turn, a pan or a zoom: the camera is where they left it. A turn of ours tells of itself as
+    // it ends, which is after the controls hear the same release.
+    controls.addEventListener('end', () => {
+      if (!this.turning) this.cameraSet()
+    })
     // The person takes the camera: it is theirs from where it is.
     controls.addEventListener('start', () => {
       this.move.drop()
@@ -218,13 +228,29 @@ export class Scene {
     }
     /** Of another pointer than the one a layer holds, nothing is heard. */
     const another = (e: PointerEvent): boolean => this.pressed?.captured === true && e.pointerId !== this.pressed.pointer
+    /** The pointer of our turn under way, and where in the page it began. */
+    let turn: { pointer: number; x: number; y: number } | null = null
+    /** The turn under way ends where it is. */
+    const endTurn = (): void => {
+      turn = null
+      this.endTurn()
+    }
+    // Before the camera's controls hear the press: a mouse's or a pen's turn is ours, one finger's still theirs.
+    on(canvas, 'pointerdown', (e) => void (controls.enableRotate = e.pointerType === 'touch'), true)
     on(canvas, 'pointerdown', (e) => {
       if (another(e)) return
+      // One whose release was lost.
+      endTurn()
       this.pressed = { x: e.clientX, y: e.clientY, button: e.button, pointer: e.pointerId, captured: false, onTarget: false }
       this.busy(true)
       this.pointer('down', ...at(e), e.button === 0)
       this.pressed.onTarget = this.pressedTarget
-      if (!this.holding) return
+      if (!this.holding) {
+        // The first button alone turns; with Ctrl, Cmd or Shift the controls pan.
+        const turns = e.pointerType !== 'touch' && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey
+        if (turns && this.beginTurn(...at(e))) turn = { pointer: e.pointerId, x: e.clientX, y: e.clientY }
+        return
+      }
       this.pressed.captured = true
       // After the camera's controls heard the press, which come before this: they turn nothing while they are off.
       controls.enabled = false
@@ -235,9 +261,17 @@ export class Scene {
       if (this.pressed?.captured && e.buttons === 0) lost()
       this.pointer('move', ...at(e))
     })
+    // Heard on the window, so that a turn goes on off the view.
+    on(window, 'pointermove', (e) => {
+      if (!turn || e.pointerId !== turn.pointer) return
+      // Its release went somewhere that told nobody.
+      if (e.buttons === 0) return endTurn()
+      this.turnTo(e.clientX - turn.x, e.clientY - turn.y)
+    })
     on(canvas, 'pointerleave', (e) => this.pointerLeft(...at(e)))
     // Heard on the window: a press may be let go anywhere.
     on(window, 'pointerup', (e) => {
+      if (turn?.pointer === e.pointerId) endTurn()
       const from = this.pressed
       if (!from || another(e)) return
       this.pressed = null
@@ -250,10 +284,12 @@ export class Scene {
       this.click(...at(e))
     })
     on(window, 'pointercancel', (e) => {
+      if (turn?.pointer === e.pointerId) endTurn()
       if (!another(e)) lost()
     })
     // Lost by the system, the focus gone to another window with it.
     on(window, 'blur', () => {
+      endTurn()
       if (this.pressed?.captured) lost()
     })
     // Before anything else hears it: it is the drag that Escape ends, and nothing more. The camera stays until the
@@ -472,6 +508,8 @@ export class Scene {
   }
 
   private goBox(box: Box3, from: Vector3, swing = true): void {
+    // The camera is sent elsewhere: a turn under way would bring it back to where the turn began.
+    this.stopTurn()
     const sphere = box.getBoundingSphere(new Sphere())
     const { fov, aspect } = this.perspective
     const half = MathUtils.degToRad(fov / 2)
@@ -483,7 +521,7 @@ export class Scene {
       // An orthographic camera as far, at no zoom, takes in as much.
       ...(this.projection === 'ortho' ? { zoom: 1 } : {})
     }
-    if (swing && this.controls) this.move.begin(this.camera(), to, performance.now())
+    if (swing && this.controls && swings()) this.move.begin(this.camera(), to, performance.now())
     else this.put(to)
     this.invalidate()
   }
@@ -499,12 +537,26 @@ export class Scene {
 
   setCamera(camera: CameraState): void {
     this.move.drop()
+    this.stopTurn()
     this.placed = true
     this.dropFrame()
     this.fitted = null
     this.put(camera)
     this.invalidate()
     this.cameraSet()
+  }
+
+  /**
+   * Whether the camera has been put somewhere, by what was read or by whoever placed it, so that it is worth keeping.
+   * Not while a frame waits for what is read, unless it had been put somewhere before.
+   */
+  get wasPlaced(): boolean {
+    return this.toFrame === undefined ? this.placed : this.toFrame.placed
+  }
+
+  /** The camera as it stands, or of one on its way, where it goes. */
+  cameraGoing(): CameraState {
+    return this.move.goal ?? this.camera()
   }
 
   /** Told after the camera is put somewhere (`setCamera`) and after the person lets go of a turn, a pan or a zoom. */
@@ -519,6 +571,12 @@ export class Scene {
     for (const listener of [...this.cameraListeners]) listener(camera)
   }
 
+  /** How the camera turns what it looks at, for what is drawn over the view (`facing.ts`): its `matrixWorldInverse`. */
+  viewMatrix(): number[] {
+    this.eye.updateMatrixWorld()
+    return [...this.eye.matrixWorldInverse.elements]
+  }
+
   get projection(): Projection {
     return this.eye === this.flat ? 'ortho' : 'perspective'
   }
@@ -531,6 +589,7 @@ export class Scene {
     if (this.disposed || projection === this.projection) return
     const { position, target, fov, zoom = 1 } = this.move.goal ?? this.camera()
     this.move.drop()
+    this.stopTurn()
     if (projection === 'ortho') this.put({ position, target, fov, zoom: 1 })
     else this.put({ position: position.map((n, i) => target[i]! + (n - target[i]!) / zoom) as Vec3, target, fov })
     this.invalidate()
@@ -748,17 +807,73 @@ export class Scene {
    * hidden or cut away. What is drawn moved is answered where it was built.
    */
   pick(x: number, y: number): Pick {
+    const found = this.hit(x, y)
+    if (!found) return { ref: null, item: null, point: null }
+    const { hit, one } = found
+    const point = hit.point.clone().sub(offsetInProject(hit.object, one.item.frame))
+    return { ref: refOfHit(one.item.id, one.refs!, hit), item: one.item.id, point: point.toArray(), ...(one.build === undefined ? {} : { build: one.build }) }
+  }
+
+  /**
+   * The nearest of what is picked at a point of the view, where it is drawn, with its item; null for nothing. With
+   * `alternates`, what is drawn of an alternate too, which no pick answers but a turn goes about.
+   */
+  private hit(x: number, y: number, alternates = false): { hit: Intersection; one: Drawn } | null {
     const ray = this.ray(x, y)
     // What a follower covers is not drawn, so a click there is on the follower. Nothing in an alternate is picked.
-    const drawn = this.items.all().filter((one) => one.root && !one.covered && !one.alternate)
+    const drawn = this.items.all().filter((one) => one.root && !one.covered && (alternates || !one.alternate))
     const owner = new Map(drawn.flatMap((one) => contentMeshes(one.root!).map((mesh) => [mesh, one] as const)))
     const seen = [...owner].filter(([mesh, one]) => isDrawn(mesh, one.root!)).map(([mesh]) => mesh)
     const ownerOf = (object: unknown): Drawn => owner.get(object as Parameters<typeof owner.get>[0])!
     const hit = ray.intersectObjects(seen, false).find((one) => !isCutAway(this.clips.get(ownerOf(one.object).item.id) ?? null, one.point))
-    if (!hit) return { ref: null, item: null, point: null }
-    const one = ownerOf(hit.object)
-    const point = hit.point.clone().sub(offsetInProject(hit.object, one.item.frame))
-    return { ref: refOfHit(one.item.id, one.refs!, hit), item: one.item.id, point: point.toArray(), ...(one.build === undefined ? {} : { build: one.build }) }
+    return hit ? { hit, one: ownerOf(hit.object) } : null
+  }
+
+  /**
+   * Begins the person's turn of the camera from a point of the view: about what is drawn there, where it is drawn, and
+   * else about the target. Nothing moves until `turnTo`. None begins while a layer holds the press. Says whether one
+   * began.
+   */
+  beginTurn(x: number, y: number): boolean {
+    this.stopTurn()
+    if (this.disposed || this.holding) return false
+    // The person takes the camera, as at the start of the controls' own turn.
+    this.move.drop()
+    this.placed = true
+    this.fitted = null
+    const { position, target } = this.camera()
+    this.turning = { eye: { position, target }, pivot: this.hit(x, y, true)?.hit.point.toArray() ?? target }
+    // As the controls hear no wheel while they turn: a zoom now would be undone by the next move, from the eye kept here.
+    if (this.controls) this.controls.enableZoom = false
+    return true
+  }
+
+  /** The turn under way is no more, told to nobody: the wheel zooms again. */
+  private stopTurn(): void {
+    this.turning = null
+    if (this.controls) this.controls.enableZoom = true
+  }
+
+  /**
+   * The turn under way, by how far the pointer has gone from where it began, in pixels: one height of the view across is
+   * a whole turn about Z, as the controls have it, and one down tips the view down. Nothing without a turn.
+   */
+  turnTo(dx: number, dy: number): void {
+    const turning = this.turning
+    if (!turning || this.disposed) return
+    const full = (2 * Math.PI) / this.size.height
+    const { position, target } = turnAbout(turning.eye, turning.pivot, -dx * full, -dy * full)
+    const { fov, zoom } = this.camera()
+    this.put({ position, target, fov, ...(zoom === undefined ? {} : { zoom }) })
+    this.invalidate()
+  }
+
+  /** Ends the turn under way, which is told as the controls' end is. Says whether there was one. */
+  endTurn(): boolean {
+    if (!this.turning) return false
+    this.stopTurn()
+    this.cameraSet()
+    return true
   }
 
   /** Whether anything of a ref, or of anything at all for null, is drawn here. */
@@ -917,6 +1032,7 @@ export class Scene {
     this.busy(false)
     this.disposed = true
     this.move.drop()
+    this.stopTurn()
     if (this.tick) cancelAnimationFrame(this.tick)
     for (const off of this.offDom.splice(0)) off()
     this.controls?.dispose()

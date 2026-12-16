@@ -35,6 +35,11 @@
   --warn: #764D09;
   --fail: #9F3321;
 
+  /* The three axes of the marker in a 3D view. Their letters read as text does. */
+  --axis-x: #9C3226;
+  --axis-y: #205E3B;
+  --axis-z: #215485;
+
   /* The hardware: brackets and cables. */
   --steel: #4A555B;
   --steel-edge: #2A3236;
@@ -77,6 +82,10 @@
     --ok: #5BBE8A;
     --warn: #E0B45A;
     --fail: #F5826C;
+
+    --axis-x: #F58A75;
+    --axis-y: #66C592;
+    --axis-z: #84B8EC;
 
     --steel: #A9B3B8;
     --steel-edge: #D3D9DC;
