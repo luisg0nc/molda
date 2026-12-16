@@ -1064,6 +1064,26 @@ project has opened. A project made by "What are you making?" is not.
   Compare, has the camera's controls (`ui/ViewControls.tsx`), and its parts are listed in the left column ("The tree of
   parts").
   The projection chosen holds for the run; a `CameraState` with a `zoom` is orthographic.
+- **How a 3D view looks** is the Display card's (`ui/DisplayCard.tsx`, `D`; `G` steps the background): background,
+  style, and what "Only" leaves of the rest. `display` in `config.json` keeps what differs from the app's
+  (`shared/display.ts`), this computer's, never a project's. A `Scene` nobody tells (`setDisplay`) draws shaded with no
+  floor, and only `SceneView` tells one, Compare's sides too: pictures, `look` and staged views never change with it.
+  The card is no popover and no `dismiss.ts` card: Escape outside it still leaves "Only".
+  - The floor (`scene/floor.ts`) lies under what the view draws with nothing hidden, cut, exploded or shown alone
+    (`setFloorItems`), so none of those moves it. It is overlay: never picked, framed or measured.
+  - The lines of Edges and See-through (`scene/edges.ts`) are worked out in steps over the frames, never in one go, and
+    kept by geometry. Past `MOST_EDGE_TRIANGLES` there are none and the card says so. In Edges a part's lines are dark
+    or light by its own colour (`scene/ink.ts`).
+  - Ghosts are what "Only" took away since its first press (`ui/ghosts.ts`), in the scene it was pressed in alone. A
+    ghost has no pick, frame, part, legend, pin, layer or status, and covers nothing.
+- **The camera of a 3D view.** A drag turns about the point pressed (`scene/turn.ts`), which no `CameraState` says: its
+  target stays in the middle of the view. The wheel goes to the pointer, and does nothing during a turn. The camera of
+  the Assembly and of each item's view is kept for the run until the project closes (`state/cameras.ts`); a `show` comes
+  after it and wins. With reduced motion no move of the camera swings, but under test. The cube
+  (`ui/ViewCube.tsx`) and the axis marker (`ui/AxisMarker.tsx`) are drawn from the camera; their `--axis-*` are tokens.
+- **Pointing** (`scene/glow.ts`, `state/pointed.ts`): one thing at a time, from the view or its list, is lit in both. It
+  is a mesh laid over, and touches no material, so a move of the pointer never paints the scene's materials again. None
+  with a button down, with a toolkit's tool held, or in Compare.
 - A row of `shared/keys.ts` that has `Ctrl` says its form on a Mac too (`mac`), none of them a key macOS or the app's
   menu owns (`shared/keys.test.ts` holds the list). What removes with `Delete` takes `Backspace` there too. The window
   asks the table through `renderer/state/keys.ts` alone, which tells it the platform.
@@ -1121,6 +1141,7 @@ reads the nodes the ref maps name from what the scene has read. A scene of the w
 - Hidden goes through `SceneControls.hidden`, and what is hidden that the list doesn't show stays as it is. Opacity,
   and which rows are folded are `state/partsView.ts`: the window's, for the run, in no file. A picture has no opacity.
 - Opacity is a copy of the material on each mesh of the part (`scene/fade.ts`), since a file's meshes may share one.
+  The style and the ghosts are put on by the same copy, and a part's own opacity is multiplied with the style's.
   It goes under the highlight: the highlight comes off before it changes.
 - A press on a row selects the part (`from: 'scene'`, with the build drawn), twice frames it, and a row is lit while
   its ref or one below it is selected.
