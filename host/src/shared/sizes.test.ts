@@ -1,6 +1,6 @@
-import { applyFrame, type Frame, ORIGIN, type Vec3 } from '@molda/sdk'
+import { applyFrame, type Frame, ORIGIN, type Surface, type Vec3 } from '@molda/sdk'
 import { describe, expect, test } from 'vitest'
-import { between, placed, round, type SizeFace, sizeText, type Surface, wall } from './sizes'
+import { between, placed, round, type SizeFace, sizeText, wall } from './sizes'
 
 const plane = (at: Vec3, normal: Vec3): Surface => ({ type: 'plane', at, normal })
 const cylinder = (at: Vec3, direction: Vec3, radius: number): Surface => ({ type: 'cylinder', at, direction, radius })

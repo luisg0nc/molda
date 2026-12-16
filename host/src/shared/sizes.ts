@@ -2,14 +2,7 @@
 // A face is a plane or a cylinder, whoever worked it out, and all that is handed in together is said in one frame,
 // which `placed` takes a face of an item into. Lengths are millimetres, angles degrees. Pure: no disk, no scene.
 
-import { applyFrame, type Frame, frameMatrix, type Vec3 } from '@molda/sdk'
-
-/** What face a ref is. `normal` points out of the material. */
-export type Surface =
-  | { type: 'plane'; at: Vec3; normal: Vec3 }
-  | { type: 'cylinder'; at: Vec3; direction: Vec3; radius: number }
-
-export type SizeMeasure = 'distance' | 'angle' | 'diameter' | 'radius' | 'wall'
+import { applyFrame, type Frame, frameMatrix, type SizeMeasure, type Surface, type Vec3 } from '@molda/sdk'
 
 /** One end of a size. */
 export interface SizeFace {
