@@ -966,3 +966,111 @@ describe('how it draws', () => {
     expect(one.floor()).toMatchObject({ z: -30, step: 20 })
   })
 })
+
+describe('ghosts', () => {
+  /** A scene of these items that counts the files it reads. */
+  async function ghosted(...list: SceneItem[]) {
+    let reads = 0
+    const roots = new Map<string, Object3D>()
+    const one = new Scene(null, {
+      project,
+      load: async (url) => {
+        reads++
+        const root = await parseGlb(glb())
+        roots.set(url, root)
+        return root
+      }
+    })
+    made.push(one)
+    one.resize(800, 600)
+    one.setItems(list)
+    await one.settled()
+    return { one, roots, reads: () => reads }
+  }
+  const meshNamed = (root: Object3D, name: string): Mesh => contentMeshes(root).find((mesh) => mesh.userData[NODE] === name)!
+  const faintLines = (mesh: Mesh): number[] =>
+    mesh.children.flatMap((child) => ((child as LineSegments).isLineSegments ? [((child as LineSegments).material as MeshBasicMaterial).opacity] : []))
+  /** Looks straight down, and says what a click at a point of the project picks. */
+  const pickedAt = (one: Scene, point: Vec3) => {
+    const at = onScreen(one, point)
+    return one.pick(at.x, at.y)
+  }
+
+  test('of parts are drawn faint, in grey, with faint lines, and are never picked, framed or highlighted', async () => {
+    const { one, roots } = await ghosted(item('todo'))
+    one.setDisplay({ style: 'shaded', floor: false })
+    one.setControls({ todo: { clip: null, offsets: {}, hidden: ['todo/title'] } })
+    one.setGhosts({ todo: ['todo/title'] })
+    const title = meshNamed(roots.get('todo')!, 'title')
+    expect(title.visible).toBe(true)
+    const material = title.material as MeshStandardMaterial
+    expect([material.transparent, material.opacity, material.depthWrite]).toEqual([true, 0.1, false])
+    expect(material.color.getHexString()).toBe('515b61')
+    await vi.waitFor(() => expect(faintLines(title)).toEqual([0.16]))
+    // The shaded style has no lines of its own.
+    expect(faintLines(meshNamed(roots.get('todo')!, 'body'))).toEqual([])
+    // A click through the title, which is over the slab, takes the slab.
+    expect(pickedAt(one, [0, 10, 4]).ref).toBe('todo/body')
+    expect(one.draws('todo/title')).toBe(false)
+    one.select(['todo/title'])
+    expect(one.highlighted()).toEqual([])
+    expect(one.faded()).toEqual({})
+  })
+
+  test('of parts are only those named: what was hidden before stays away, and going back draws all as before', async () => {
+    const { one, roots } = await ghosted(item('todo'))
+    const material = meshNamed(roots.get('todo')!, 'body').material
+    one.setControls({ todo: { clip: null, offsets: {}, hidden: ['todo/title', 'todo/body'] } })
+    one.setGhosts({ todo: ['todo/body'] })
+    expect(meshNamed(roots.get('todo')!, 'title').visible).toBe(false)
+    expect(meshNamed(roots.get('todo')!, 'body').visible).toBe(true)
+    expect(one.draws(null)).toBe(false)
+    one.setControls({})
+    one.setGhosts({})
+    expect(meshNamed(roots.get('todo')!, 'title').visible).toBe(true)
+    expect(meshNamed(roots.get('todo')!, 'body').material).toBe(material)
+    expect(one.draws('todo/body')).toBe(true)
+  })
+
+  test('of an item have no layers, pins, legend, parts or place in the status, cover nothing, and are not framed', async () => {
+    const legend = { label: 'Height', unit: 'mm', min: 0, max: 1, ramp: [{ at: 0, colour: '#000000' }, { at: 1, colour: '#ffffff' }] }
+    const ghost = (on: boolean) =>
+      item('ideas', [60, 0, 0], { content: { glb: 'ideas', refs, version: '1', legend, covers: true }, placedWith: 'todo', ...(on ? { ghost: true as const } : {}) })
+    const { one, reads } = await ghosted(item('todo'), ghost(true))
+    const log: string[] = []
+    one.setLayerKinds(new Map([['note', [{ toolkit: 'example', attach: (_layer, ctx) => (log.push(`attach ${ctx.item.id}`), () => void log.push(`detach ${ctx.item.id}`)) }]]]))
+    one.setMarks([{ id: 'M1', item: 'ideas', note: '', status: 'open', anchor: { in: 'scene', ref: 'ideas/title', point: [0, 0, 4] } } as never])
+    expect(log).toEqual(['attach todo'])
+    expect(one.status()).toEqual({ drawn: ['todo'], problems: [], loading: false })
+    expect([one.pins(), one.legends().shown, one.covered(), Object.keys(one.framesDrawn())]).toEqual([[], [], [], ['todo']])
+    expect(new Set(one.parts().map((part) => part.item))).toEqual(new Set(['todo']))
+    expect(pickedAt(one, [60, 0, 0]).item).toBeNull()
+    await one.frame(null)
+    expect(one.camera().target[0]).toBeCloseTo(0)
+
+    // No longer a ghost: it is drawn as any item, and its file is not read again.
+    one.setItems([item('todo'), ghost(false)])
+    await one.settled()
+    expect(log).toEqual(['attach todo', 'attach ideas'])
+    expect(one.status().drawn).toEqual(['todo', 'ideas'])
+    expect(one.pins().length).toBe(1)
+    expect(one.covered()).toEqual(['todo'])
+    expect(reads()).toBe(2)
+    // And a ghost again: its layer goes, and still nothing is read.
+    one.setItems([item('todo'), ghost(true)])
+    await one.settled()
+    expect(log).toEqual(['attach todo', 'attach ideas', 'detach ideas'])
+    expect(reads()).toBe(2)
+  })
+
+  test('of an item are drawn faint in grey in every style', async () => {
+    const { one, roots } = await ghosted(item('todo'), item('ideas', [60, 0, 0], { ghost: true }))
+    for (const style of ['edges', 'shaded', 'see-through', 'wireframe'] as const) {
+      one.setDisplay({ style, floor: false })
+      for (const mesh of contentMeshes(roots.get('ideas')!)) {
+        const material = mesh.material as MeshStandardMaterial
+        expect([material.opacity, material.wireframe, material.color.getHexString()]).toEqual([0.1, false, '515b61'])
+      }
+    }
+  })
+})

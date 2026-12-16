@@ -40,6 +40,7 @@ import { Button } from './kit/Button'
 import { Chip } from './kit/Chip'
 import { showAll } from './PartsTree'
 import { SceneLegend } from './SceneLegend'
+import { ghostParts } from './ghosts'
 import { emptyLine, notDrawn, saidStale,SCENE_HINT, selectionOfClick } from './sceneWords'
 import { ViewControls } from './ViewControls'
 import { backOfKey } from './viewKeys'
@@ -73,6 +74,8 @@ export interface SceneViewProps {
    * switched on, or were before "Only", where they stand before Explode. None said is the items drawn, where they are.
    */
   floorItems?: ReadonlyArray<{ id: string; frame: Frame }>
+  /** Items drawn as ghosts, besides `items`: in the Assembly, those "Only" switched off. */
+  ghosts?: ItemState[]
 }
 
 /**
@@ -183,7 +186,9 @@ export function ControlsChips({ of, ids, controls, only, onPress }: ControlsChip
   )
 }
 
-export function SceneView({ label, of, items, compared, note, floorItems }: SceneViewProps) {
+const NO_GHOSTS: ItemState[] = []
+
+export function SceneView({ label, of, items, compared, note, floorItems, ghosts = NO_GHOSTS }: SceneViewProps) {
   const holder = useRef<HTMLDivElement>(null)
   const feed = useRef<SceneFeed | null>(null)
   const shownScene = useRef<Scene | null>(null)
@@ -200,7 +205,7 @@ export function SceneView({ label, of, items, compared, note, floorItems }: Scen
   const [controls, setControls] = useState<Record<string, SceneControls>>(() => (projectId ? sceneControls.of(projectId) : {}))
   const readOnly = (): Only | null => (projectId ? onlyShown.of(projectId) : null)
   const only = useSyncExternalStore(onlyShown.subscribe, readOnly, readOnly)
-  const { ground, style } = useDisplay()
+  const { ground, style, others } = useDisplay()
   /** The floor drawn, for the words of its step. */
   const [floor, setFloor] = useState<Floor | null>(null)
   /** What could not be drawn as the Display card chose, which the card says. */
@@ -368,9 +373,23 @@ export function SceneView({ label, of, items, compared, note, floorItems }: Scen
 
   // After the one above, which makes the feed.
   useEffect(() => {
-    feed.current?.set(items)
+    feed.current?.ghosts(new Set(ghosts.map((item) => item.id)))
+    feed.current?.set(ghosts.length === 0 ? items : [...items, ...ghosts])
     if (!compared) feed.current?.builds(buildsStore.getState().items)
-  }, [items, projectId, compared?.side, compared?.build])
+  }, [items, ghosts, projectId, compared?.side, compared?.build])
+
+  // What "Only" hid in this scene is drawn as ghosts, while the Display card says so: never in Compare.
+  useEffect(() => {
+    if (!turning || !projectId) return
+    const ghostly = !compared && others === 'ghosts' && only?.scene === of
+    const lay = (): void => {
+      const before = ghostly ? onlyShown.before(projectId) : null
+      const now = Object.fromEntries(Object.entries(sceneControls.of(projectId)).map(([item, controls]) => [item, controls.hidden]))
+      turning.setGhosts(before ? ghostParts(before.hidden, now) : {})
+    }
+    lay()
+    return ghostly ? sceneControls.subscribe(lay) : undefined
+  }, [turning, projectId, of, only, others, compared?.side])
 
   // How it draws, as the Display card chose: a side of Compare too.
   useEffect(() => {

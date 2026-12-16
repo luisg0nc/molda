@@ -53,6 +53,7 @@ export class SceneFeed {
   private stale = new Map<string, string>()
   private disposed = false
   private chosen: Readonly<Record<string, string>> = {}
+  private ghostly: ReadonlySet<string> = new Set()
   private readonly off: () => void
 
   constructor(
@@ -90,6 +91,13 @@ export class SceneFeed {
     this.send()
   }
 
+  /** Which items are drawn as ghosts from now on, by id: what "Only" took away. Nothing of theirs is read again. */
+  ghosts(ids: ReadonlySet<string>): void {
+    const same = ids.size === this.ghostly.size && [...ids].every((id) => this.ghostly.has(id))
+    this.ghostly = new Set(ids)
+    if (!same) this.send()
+  }
+
   /** How the builds stand. */
   builds(states: Builds): void {
     const next = new Map<string, string>()
@@ -124,6 +132,7 @@ export class SceneFeed {
         const content = other ? alternateContent(other, answer as Answered) : answer?.ok ? mainContent(answer) : null
         const wrong = other?.ok === false ? `the alternate "${other.label}": ${other.problem}` : answer?.ok === false ? answer.problem : undefined
         return {
+          ...(this.ghostly.has(id) ? { ghost: true as const } : {}),
           ...(stale ? { stale } : {}),
           ...(answer?.ok === false && answer.empty ? { empty: true as const } : {}),
           id,

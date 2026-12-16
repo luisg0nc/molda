@@ -15,6 +15,8 @@ export const EDGE_ANGLE = 25
 export const MOST_EDGE_TRIANGLES = 2_000_000
 /** How opaque a line is, of its ink. */
 export const EDGE_OPACITY = 0.55
+/** How opaque the line of a ghost is. */
+export const FAINT_OPACITY = 0.16
 /** The share of a frame the lines may take. */
 const FRAME_MS = 6
 /** Points looked at, and triangles, between two steps of the work: about a millisecond each. */
@@ -203,6 +205,7 @@ export class Edges {
   private wanted = new Set<Mesh>()
   private readonly work = new Map<BufferGeometry, Generator<void, Float32Array>>()
   private readonly ink = new Color()
+  private faint: ReadonlySet<Mesh> = new Set()
   private asked = false
   private gone = false
 
@@ -213,7 +216,7 @@ export class Edges {
    * Lines under these meshes, in this ink, and under no other: those there are at once, the rest as they are worked out.
    * Where these have too many triangles there are none, and nothing is worked on.
    */
-  want(meshes: readonly Mesh[], ink: string): { tooMany: boolean } {
+  want(meshes: readonly Mesh[], ink: string, faint: ReadonlySet<Mesh> = new Set()): { tooMany: boolean } {
     if (this.gone) return { tooMany: false }
     let triangles = 0
     for (const mesh of meshes) triangles += triangleCount(mesh)
@@ -222,11 +225,15 @@ export class Edges {
       return { tooMany: true }
     }
     this.ink.set(ink)
+    this.faint = faint
     // Lines of the many copies of an instanced mesh would be of one, and the highlight's own meshes are no content.
     this.wanted = new Set(meshes.filter((mesh) => !(mesh as InstancedMesh).isInstancedMesh && !mesh.userData[OVERLAY]))
     for (const [mesh, { line, of }] of this.laid) {
       if (!this.wanted.has(mesh) || of !== mesh.geometry) this.unlay(mesh)
-      else line.material.color.copy(this.ink)
+      else {
+        line.material.color.copy(this.ink)
+        line.material.opacity = this.opacityOf(mesh)
+      }
     }
     const needed = new Set<BufferGeometry>()
     for (const mesh of this.wanted) {
@@ -256,7 +263,7 @@ export class Edges {
   }
 
   private lay(mesh: Mesh, lines: BufferGeometry): void {
-    const material = new LineBasicMaterial({ color: this.ink, transparent: true, opacity: EDGE_OPACITY })
+    const material = new LineBasicMaterial({ color: this.ink, transparent: true, opacity: this.opacityOf(mesh) })
     // A cut is on each material of a content (`controls.ts`); one laid after it has to have it too.
     material.clippingPlanes = ([] as Material[]).concat(mesh.material)[0]?.clippingPlanes ?? null
     const line = new LineSegments(lines, material)
@@ -264,6 +271,10 @@ export class Edges {
     line.raycast = () => {}
     mesh.add(line)
     this.laid.set(mesh, { line, of: mesh.geometry })
+  }
+
+  private opacityOf(mesh: Mesh): number {
+    return this.faint.has(mesh) ? FAINT_OPACITY : EDGE_OPACITY
   }
 
   private unlay(mesh: Mesh): void {

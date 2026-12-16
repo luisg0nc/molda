@@ -74,8 +74,11 @@ export interface SceneOptions {
 }
 
 const GROUND = '#DCE0E2'
-/** For where the window's stylesheet is not: the light theme's ink. */
+/** For where the window's stylesheet is not: the light theme's ink, and its muted grey. */
 const INK = '#1E2427'
+const MUTED = '#515B61'
+/** How opaque a ghost is drawn. */
+export const GHOST_OPACITY = 0.1
 
 /** How a scene draws what is in it, as the Display card chose (`shared/display.ts`); one nobody tells draws as 1.4.1. */
 export interface SceneDisplay {
@@ -151,6 +154,8 @@ export class Scene {
   /** How far from the origin the floor reaches, for how far the camera sees. */
   private floorReach = 0
   private readonly floorListeners = new Set<(floor: Floor | null) => void>()
+  /** By item id: the refs that are hidden, and drawn as ghosts of themselves. */
+  private ghosts: Readonly<Record<string, readonly Ref[]>> = {}
   /** The opacity of each part that is drawn to be seen through, by its ref. */
   private opacity: Readonly<Record<Ref, number>> = {}
   private readonly marks = new MarkPins()
@@ -213,7 +218,8 @@ export class Scene {
     this.edges = new Edges(() => this.invalidate())
     this.layers = new SceneLayers(project, () => this.invalidate(), builds)
     this.items = new SceneItems(this.held, load, {
-      shown: ({ item, group, alternate }) => this.layers.show({ id: item.id, toolkit: item.toolkit, kind: item.kind, ...(alternate ? { alternate: alternate.name } : {}) }, group),
+      // A ghost has no layers.
+      shown: ({ item, group, alternate, ghost }) => void (ghost || this.layers.show({ id: item.id, toolkit: item.toolkit, kind: item.kind, ...(alternate ? { alternate: alternate.name } : {}) }, group)),
       hidden: (id) => this.layers.hide(id),
       replacing: () => {
         this.highlight.clear()
@@ -414,26 +420,57 @@ export class Scene {
     return this.display.style === 'edges' ? 'Too detailed for edges, so it is drawn shaded.' : 'Too detailed for lines, so it is drawn without them.'
   }
 
-  /** Each mesh of the content as the style draws it, times the opacity of the part it is of. */
-  private fade(): void {
+  /**
+   * Draws these refs, which are hidden, as ghosts of themselves, by item id: faint, in grey, and never picked, framed or
+   * highlighted. Every other that is hidden stays away.
+   */
+  setGhosts(hidden: Readonly<Record<string, readonly Ref[]>>): void {
+    if (this.disposed) return
+    this.ghosts = Object.fromEntries(Object.entries(hidden).filter(([, refs]) => refs.length > 0).map(([id, refs]) => [id, [...refs]]))
+    this.paint()
+    this.measure()
+    this.invalidate()
+  }
+
+  /** The meshes drawn as ghosts: of a ghost item all, and those of the refs drawn as ghosts. */
+  private ghostMeshes(): Set<Mesh> {
+    const found = new Set<Mesh>()
+    for (const { item, root, refs, ghost, alternate } of this.items.all()) {
+      if (!root) continue
+      if (ghost) for (const mesh of contentMeshes(root)) found.add(mesh)
+      else if (refs && !alternate && Object.hasOwn(this.ghosts, item.id)) {
+        for (const ref of this.ghosts[item.id]!) {
+          const rest = parseRef(ref)?.rest
+          for (const { mesh } of partsOfRef(root, refs, rest ?? null)) found.add(mesh)
+        }
+      }
+    }
+    return found
+  }
+
+  /** Each mesh of the content as the style draws it, times the opacity of the part it is of; a ghost as a ghost. */
+  private fade(ghosts: ReadonlySet<Mesh>): void {
     const base = styleLook(this.display.style)
     const wanted = new Map<Mesh, Look>()
     for (const { root } of this.items.all()) if (root) for (const mesh of contentMeshes(root)) wanted.set(mesh, base)
     for (const [ref, opacity] of Object.entries(this.opacity)) {
       if (opacity < 1) for (const { mesh } of this.partsOf(ref)?.parts ?? []) wanted.set(mesh, { ...base, opacity: base.opacity * opacity })
     }
+    const grey = tokenNow('--muted', MUTED)
+    for (const mesh of ghosts) wanted.set(mesh, { opacity: GHOST_OPACITY, grey, behind: true })
     this.fader.apply(wanted)
   }
 
-  /** The lines of what is drawn, where the style has them: not over a content's own. */
-  private lines(): void {
-    if (!lined(this.display.style)) {
+  /** The lines of what is drawn, where the style has them, and faint ones of the ghosts in every style: not over a content's own. */
+  private lines(ghosts = this.ghostMeshes()): void {
+    const all = lined(this.display.style)
+    const meshes = this.items.all().flatMap(({ root }) => (root && !ownLines(root) ? contentMeshes(root).filter((mesh) => all || ghosts.has(mesh)) : []))
+    if (meshes.length === 0) {
       this.edges.drop()
       this.tooMany = false
       return
     }
-    const meshes = this.items.all().flatMap(({ root }) => (root && !ownLines(root) ? contentMeshes(root) : []))
-    this.tooMany = this.edges.want(meshes, tokenNow('--ink', INK)).tooMany
+    this.tooMany = this.edges.want(meshes, tokenNow('--ink', INK), ghosts).tooMany
   }
 
   /**
@@ -503,9 +540,11 @@ export class Scene {
   faded(): Record<Ref, number> {
     const found: Record<Ref, number> = {}
     const parts = this.parts()
+    const ghosts = this.ghostMeshes()
     for (const { ref } of parts) {
       if (parts.some((one) => one.parent === ref)) continue
       for (const { mesh } of this.partsOf(ref)?.parts ?? []) {
+        if (ghosts.has(mesh)) continue
         const [material] = ([] as Material[]).concat(mesh.material)
         if (material?.transparent && material.opacity < 1) found[ref] = Math.round(material.opacity * 100) / 100
       }
@@ -515,11 +554,12 @@ export class Scene {
 
   private paint(): void {
     this.highlight.clear()
+    const ghosts = this.ghostMeshes()
     // Under the highlight, which then keeps a faded part faded.
-    this.fade()
+    this.fade(ghosts)
     const accent = tokenNow('--accent', ACCENT)
-    for (const ref of this.selected) for (const part of this.partsOf(ref)?.parts ?? []) this.highlight.add(part, accent)
-    this.lines()
+    for (const ref of this.selected) for (const part of this.partsOf(ref)?.parts ?? []) if (!ghosts.has(part.mesh)) this.highlight.add(part, accent)
+    this.lines(ghosts)
     // Taking the highlight off puts materials back, and putting it on makes more: all are cut as they now stand.
     this.dress()
   }
@@ -553,7 +593,7 @@ export class Scene {
         const { normal, constant } = clipOf(controls.clip, item.frame)
         this.clips.set(item.id, (clip = new Plane(new Vector3(...normal), constant)))
       }
-      applyControls(root, refs, clip, controls)
+      applyControls(root, refs, clip, controls, Object.hasOwn(this.ghosts, item.id) ? this.ghosts[item.id] : [])
     }
   }
 
@@ -561,8 +601,8 @@ export class Scene {
     const parsed = parseRef(ref)
     if (!parsed) return null
     const drawn = this.items.get(parsed.item)
-    // An alternate has no refs, the item's own neither.
-    if (!drawn?.root || !drawn.refs || drawn.alternate) return null
+    // An alternate has no refs, the item's own neither. A ghost is none of the item's.
+    if (!drawn?.root || !drawn.refs || drawn.alternate || drawn.ghost) return null
     return { drawn, parts: partsOfRef(drawn.root, drawn.refs, parsed.rest) }
   }
 
@@ -581,8 +621,8 @@ export class Scene {
     this.world.updateMatrixWorld()
     const box = new Box3()
     if (ref === null) {
-      for (const { item, root, covered } of this.items.all()) {
-        if (!root || covered) continue
+      for (const { item, root, covered, ghost } of this.items.all()) {
+        if (!root || covered || ghost) continue
         // What is hidden is not drawn, so with any of that the box is of what is left.
         if (!this.dressed[item.id]?.hidden.length) box.expandByObject(root)
         else for (const mesh of contentMeshes(root)) if (isDrawn(mesh, root)) box.expandByObject(mesh)
@@ -857,12 +897,12 @@ export class Scene {
 
   /** A pin is a place in the main content: none is drawn on an alternate. */
   private syncMarks(): void {
-    this.marks.sync(this.items.all().filter((one) => !one.alternate))
+    this.marks.sync(this.items.all().filter((one) => !one.alternate && !one.ghost))
   }
 
   /** The items drawn here as an alternate, each with which. */
   alternates(): Array<{ item: string } & AlternateName> {
-    return this.items.all().flatMap(({ item, root, alternate }) => (root && alternate ? [{ item: item.id, ...alternate }] : []))
+    return this.items.all().flatMap(({ item, root, alternate, ghost }) => (root && alternate && !ghost ? [{ item: item.id, ...alternate }] : []))
   }
 
   /** The box of all that is drawn, and with it how far the camera has to see. */
@@ -878,7 +918,7 @@ export class Scene {
 
   /** The parts of what is read here, item by item (`parts.ts`). */
   parts(): ScenePart[] {
-    return this.items.all().flatMap(({ item, root, refs, covered, build }) => (root && refs ? partsIn(root, refs, item.id, covered === true, build) : []))
+    return this.items.all().flatMap(({ item, root, refs, covered, build, ghost }) => (root && refs && !ghost ? partsIn(root, refs, item.id, covered === true, build) : []))
   }
 
   /** The ids of the items whose content is not drawn because a follower's covers it. */
@@ -892,15 +932,15 @@ export class Scene {
    */
   legends(): SceneLegends {
     return legendsShown(
-      this.items.all().flatMap(({ item, root, refs, legend, covered }) =>
-        root && refs && legend && !covered && !hiddenWhole(item.id, refs, this.controlsOf(item.id)?.hidden ?? []) ? [{ id: item.id, legend }] : []
+      this.items.all().flatMap(({ item, root, refs, legend, covered, ghost }) =>
+        root && refs && legend && !covered && !ghost && !hiddenWhole(item.id, refs, this.controlsOf(item.id)?.hidden ?? []) ? [{ id: item.id, legend }] : []
       )
     )
   }
 
   /** Where each item that draws stands, by item id: the position of its frame. */
   framesDrawn(): Record<string, Vec3> {
-    return Object.fromEntries(this.items.all().flatMap(({ item, root }) => (root ? [[item.id, [...item.frame.position] as Vec3]] : [])))
+    return Object.fromEntries(this.items.all().flatMap(({ item, root, ghost }) => (root && !ghost ? [[item.id, [...item.frame.position] as Vec3]] : [])))
   }
 
   /** Answers once each item draws or says why not: what a picture waits for. */
@@ -992,7 +1032,7 @@ export class Scene {
   private hit(x: number, y: number, alternates = false): { hit: Intersection; one: Drawn } | null {
     const ray = this.ray(x, y)
     // What a follower covers is not drawn, so a click there is on the follower. Nothing in an alternate is picked.
-    const drawn = this.items.all().filter((one) => one.root && !one.covered && (alternates || !one.alternate))
+    const drawn = this.items.all().filter((one) => one.root && !one.covered && !one.ghost && (alternates || !one.alternate))
     const owner = new Map(drawn.flatMap((one) => contentMeshes(one.root!).map((mesh) => [mesh, one] as const)))
     const seen = [...owner].filter(([mesh, one]) => isDrawn(mesh, one.root!)).map(([mesh]) => mesh)
     const ownerOf = (object: unknown): Drawn => owner.get(object as Parameters<typeof owner.get>[0])!

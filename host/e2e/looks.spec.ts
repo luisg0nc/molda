@@ -92,3 +92,40 @@ test('showing one item only, and going back, moves no floor', async () => {
     await app.close()
   }
 })
+
+test('with "Only", what it took away is drawn as ghosts, which are never picked or framed, and Escape brings all back', async () => {
+  const { app, page } = await launch({ project: projectOfNotes() })
+  try {
+    const assembly = await openAssembly(page)
+    const items = assembly.getByRole('region', { name: 'Items' })
+    const all = await drawnNow(page)
+    await items.getByRole('button', { name: 'Draw todo only', exact: true }).click()
+    // The ghost is in no status, and a click where it is takes nothing.
+    await expect.poll(async () => (await report(page))?.drawn).toEqual(['todo'])
+    let ghosts = ''
+    await expect.poll(async () => (ghosts = (await drawnNow(page)) ?? '') !== all).toBe(true)
+    const at = await page.evaluate(() => window.__moldaTest!.project([90, 0, -10]))
+    expect(await page.evaluate(({ x, y }) => window.__moldaTest!.pick(x, y), at!)).toMatchObject({ item: null })
+
+    // Hidden: the others are not drawn at all.
+    await assembly.getByRole('button', { name: 'Display', exact: true }).click()
+    let hidden = ''
+    await choice(assembly, 'With "Only", the others are', 'Hidden').click()
+    await expect.poll(async () => (hidden = (await drawnNow(page)) ?? '') !== ghosts).toBe(true)
+    await choice(assembly, 'With "Only", the others are', 'Ghosts').click()
+    await expect.poll(() => drawnNow(page)).not.toBe(hidden)
+
+    // Fit frames what is shown alone.
+    await page.keyboard.press('f')
+    await expect.poll(async () => Math.abs((await page.evaluate(() => window.__moldaTest!.camera()))!.target[0]!)).toBeLessThan(20)
+
+    // The card goes first, with the focus in it; then Escape is Only's.
+    await page.keyboard.press('d')
+    await expect(assembly.getByRole('group', { name: 'Display', exact: true })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect.poll(async () => (await report(page))?.drawn).toEqual(['todo', 'ideas'])
+    await expect(items.getByRole('button', { name: 'Draw todo only', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  } finally {
+    await app.close()
+  }
+})

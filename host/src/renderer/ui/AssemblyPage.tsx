@@ -9,7 +9,9 @@ import type { ItemState } from '../../shared/items'
 import { assemblyEmptyLine, assemblyOf, switchedOffBy } from '../../shared/place'
 import { assemblyExplode, explodedItems } from '../state/assemblyExplode'
 import { assemblySwitches } from '../state/assemblySwitches'
+import { useDisplay } from '../state/display'
 import { onlyShown } from '../state/onlyShown'
+import { ghostItems } from './ghosts'
 import type { Builds } from '../state/builds'
 import { itemInHand } from '../state/sceneTools'
 import { selectionStore } from '../state/selection'
@@ -61,6 +63,15 @@ export function AssemblyPage({ items, builds, problem, onPlace, onMap }: Assembl
     for (const one of [switched, ...(before ? [before] : [])]) for (const item of assemblyOf(items, one).placed) under.set(item.id, item)
     return [...under.values()].map(({ id, frame }) => ({ id, frame: frame! }))
   }, [items, switched, before])
+  // What "Only" switched off here is drawn as ghosts, where Explode puts it as it puts the rest: only while
+  // the Display card says so, and only of an Only pressed in the Assembly.
+  const { others } = useDisplay()
+  const readOnly = () => onlyShown.of(projectId)?.scene ?? null
+  const onlyIn = useSyncExternalStore(onlyShown.subscribe, readOnly, readOnly)
+  const ghosts = useMemo(
+    () => (before && others === 'ghosts' && onlyIn === 'assembly' ? ghostItems(explodedItems(items, explode), before, switched) : []),
+    [items, before, switched, others, onlyIn, explode]
+  )
   const readSelection = () => selectionStore.getState().selection.refs
   const selected = itemInHand('assembly', null, useSyncExternalStore(selectionStore.subscribe, readSelection, readSelection))
   /** The one selected item, whose toolkit's tools the bar has. */
@@ -110,7 +121,7 @@ export function AssemblyPage({ items, builds, problem, onPlace, onMap }: Assembl
             cards={<SceneToolCards of="assembly" item={chosen} before={explode.on ? <ExplodeCard projectId={projectId} /> : undefined} />}
           >
             <div className="item-view item-scene">
-              <SceneView label="assembly" of="assembly" items={placed} note={empty ?? undefined} floorItems={floorItems} />
+              <SceneView label="assembly" of="assembly" items={placed} note={empty ?? undefined} floorItems={floorItems} ghosts={ghosts} />
             </div>
           </ViewStage>
         </div>
