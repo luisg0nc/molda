@@ -165,6 +165,15 @@ test('configOf reads which kinds have their strip of builds open, and leaves out
   for (const none of [{ openStrips: 'example/note' }, { openStrips: [] }]) expect(configOf({ projects: [], ...none })).toEqual({ projects: [], theme: 'system' })
 })
 
+test('configOf reads what the person chose of a 3D view, only what differs from the app\'s', () => {
+  expect(configOf({ projects: [], display: { ground: 'plain', style: 'edges', others: 'hidden' } })).toEqual({ projects: [], theme: 'system', display: { ground: 'plain', others: 'hidden' } })
+  // A value this MOLDA does not know is the app's, and the rest of the file stands.
+  expect(configOf({ projects: [], chatWidth: 460, display: { ground: 'x', style: 'wireframe' } })).toEqual({ projects: [], theme: 'system', chatWidth: 460, display: { style: 'wireframe' } })
+  for (const display of [undefined, null, 'plain', [], {}, { ground: 'floor', style: 'edges', others: 'ghosts' }, { ground: 3 }]) {
+    expect(configOf({ projects: [], display })).toEqual({ projects: [], theme: 'system' })
+  }
+})
+
 test("configOf reads the shelf's folder by its whole path, and leaves out what is none", () => {
   expect(configOf({ projects: [], shelf: '/srv/shelf' }).shelf).toBe('/srv/shelf')
   for (const shelf of [undefined, null, 'shelf', 12]) expect(configOf({ projects: [], shelf })).toEqual({ projects: [], theme: 'system' })

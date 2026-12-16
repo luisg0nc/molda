@@ -20,6 +20,7 @@ import { type Projection, Scene } from '../scene/Scene'
 import { alternates } from '../state/alternates'
 import { assemblySwitches } from '../state/assemblySwitches'
 import { cameras } from '../state/cameras'
+import { useDisplay } from '../state/display'
 import { itemsStore } from '../state/items'
 import { type Only, onlyShown } from '../state/onlyShown'
 import { markActions } from '../state/marks'
@@ -32,6 +33,7 @@ import { buildsStore } from '../state/builds'
 import { store } from '../state/store'
 import { registerScene } from '../state/testHooks'
 import { goodBuild, layersNow, uiViews } from '../toolkits/views'
+import { AxisMarker } from './AxisMarker'
 import { Button } from './kit/Button'
 import { Chip } from './kit/Chip'
 import { showAll } from './PartsTree'
@@ -178,6 +180,8 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
   const holder = useRef<HTMLDivElement>(null)
   const feed = useRef<SceneFeed | null>(null)
   const shownScene = useRef<Scene | null>(null)
+  /** The same scene, for what is drawn over it and turns with its camera. */
+  const [turning, setTurning] = useState<Scene | null>(null)
   const [projection, setProjection] = useState<Projection>(chosenProjection)
   const [status, setStatus] = useState<SceneStatus>(NOTHING_YET)
   const [parts, setParts] = useState<ScenePart[]>([])
@@ -189,6 +193,7 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
   const [controls, setControls] = useState<Record<string, SceneControls>>(() => (projectId ? sceneControls.of(projectId) : {}))
   const readOnly = (): Only | null => (projectId ? onlyShown.of(projectId) : null)
   const only = useSyncExternalStore(onlyShown.subscribe, readOnly, readOnly)
+  const { ground } = useDisplay()
 
   useEffect(() => {
     const project = store.getState().project
@@ -212,6 +217,8 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
       // it was when the camera was left.
       scene.setProjection(chosenProjection)
     }
+    // Once its camera is where it starts, so that the cube and the marker show that from their first drawing.
+    setTurning(scene)
     setProjection(scene.projection)
 
     const sized = (): void => scene.resize(holder.current!.clientWidth, holder.current!.clientHeight, window.devicePixelRatio)
@@ -404,35 +411,41 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
   const nothing = note ?? (problem === null ? emptyLine(status) : null)
 
   return (
-    <div className="scene-view" data-scene={label}>
+    // The background behind the canvas is the one chosen, on a side of Compare too.
+    <div className="scene-view" data-scene={label} data-ground={ground}>
       <div ref={holder} className="scene-canvas" />
       {problem !== null && (
         <p className="scene-no-gl selectable" role="alert">
           {problem}
         </p>
       )}
-      <ControlsChips of={of} ids={items.map((item) => item.id)} controls={asDrawn(controls, drawnAlternates)} only={compared ? null : only} onPress={pressChip} />
-      {/* In the top right. A scene that draws nothing has no camera to control. */}
-      {!compared && nothing === null && (
-        <div className="view-side">
-          <ViewControls
-            projection={projection}
-            onView={(view) => shownScene.current?.setView(view)}
-            onProjection={(next) => {
-              chosenProjection = next
-              shownScene.current?.setProjection(next)
-            }}
-            onFit={() => shownScene.current?.fit()}
-          />
-        </div>
-      )}
+      {/* The chips in the top middle and the camera's controls in the top right, side by side so that neither covers the other. */}
+      <div className="scene-top">
+        <ControlsChips of={of} ids={items.map((item) => item.id)} controls={asDrawn(controls, drawnAlternates)} only={compared ? null : only} onPress={pressChip} />
+        {/* A scene that draws nothing has no camera to control. */}
+        {!compared && nothing === null && (
+          <div className="view-side">
+            <ViewControls
+              scene={turning}
+              projection={projection}
+              onView={(view) => shownScene.current?.setView(view)}
+              onProjection={(next) => {
+                chosenProjection = next
+                shownScene.current?.setProjection(next)
+              }}
+              onFit={() => shownScene.current?.fit()}
+            />
+          </div>
+        )}
+      </div>
       {/* Over the whole view, in the place of an empty grid. The canvas stays under it, for what is built next. */}
       {nothing !== null && (
         <p className="scene-empty" role="status">
           {nothing}
         </p>
       )}
-      {/* In the lower left, one above the other: the legends stand where a picture has them. */}
+      {!compared && nothing === null && <AxisMarker scene={turning} />}
+      {/* In the lower left, one above the other, over the axis marker where there is one. */}
       {nothing === null && (
         <div className="scene-corner">
           {(status.problems.length > 0 || stale.length > 0) && (

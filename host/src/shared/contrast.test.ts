@@ -20,12 +20,12 @@ const LIGHT = declared(lightBlock)
 // The dark block says only what differs: the rest is the light one's.
 const THEMES = { light: LIGHT, dark: { ...LIGHT, ...declared(darkBlock) } }
 
-const SOLID = ['accent', 'fail', 'ground', 'ink', 'ink-2', 'muted', 'ok', 'on-accent', 'raised', 'steel', 'steel-edge', 'sunk', 'surface', 'warn']
+const SOLID = ['accent', 'axis-x', 'axis-y', 'axis-z', 'fail', 'ground', 'ink', 'ink-2', 'muted', 'ok', 'on-accent', 'raised', 'steel', 'steel-edge', 'sunk', 'surface', 'warn']
 /** Seen through: lines, the pegboard's dots and the wash of the accent. */
 const CLEAR = ['accent-soft', 'dot', 'line', 'line-2']
 
 /** The tokens text is set in. `--accent` and `--accent-soft` are fills, and are none of them. */
-const TEXT = ['ink', 'ink-2', 'muted', 'ok', 'warn', 'fail']
+const TEXT = ['ink', 'ink-2', 'muted', 'ok', 'warn', 'fail', 'axis-x', 'axis-y', 'axis-z']
 const SURFACES = ['ground', 'surface', 'raised', 'sunk']
 
 /** A colour written rgba(r, g, b, a) as it shows over a solid one. */

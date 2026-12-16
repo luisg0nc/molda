@@ -13,6 +13,7 @@ import { parseRef } from '../../shared/ref'
 import { type CameraState, CameraMove, swings } from './cameraMoves'
 import { type Drawn, loadGlb, type LoadContent, type SceneItem, SceneItems, type SceneStatus } from './content'
 import { applyControls, isCutAway, isDrawn, offsetInProject } from './controls'
+import { FIRST_LOOK } from './facing'
 import { Fader } from './fade'
 import { Highlight } from './highlight'
 import { type LayerBuilds, type LayerKind, SceneLayers } from './layers'
@@ -27,7 +28,7 @@ export type { SceneItem } from './content'
 
 export const FOV = 30
 /** Where the camera first looks from: a direction from the middle of what is drawn. */
-const FIRST_FROM = new Vector3(0.6, -0.8, 0.65).normalize()
+const FIRST_FROM = new Vector3(...FIRST_LOOK).normalize()
 /** Where each standard view looks from, as a direction from the middle of what is drawn. Z is up: the front is -Y. */
 const SIDES = {
   top: [0, 0, 1],
@@ -568,6 +569,12 @@ export class Scene {
     if (this.disposed) return
     const camera = this.camera()
     for (const listener of [...this.cameraListeners]) listener(camera)
+  }
+
+  /** How the camera turns what it looks at, for what is drawn over the view (`facing.ts`): its `matrixWorldInverse`. */
+  viewMatrix(): number[] {
+    this.eye.updateMatrixWorld()
+    return [...this.eye.matrixWorldInverse.elements]
   }
 
   get projection(): Projection {

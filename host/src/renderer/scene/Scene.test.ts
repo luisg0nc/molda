@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { RefMap } from '../../shared/refMap'
 import { square, testGlb } from '../../test/glb'
 import { parseGlb, type SceneItem } from './content'
+import { faceTransforms } from './facing'
 import type { Attach } from './layers'
 import { FOV, Scene } from './Scene'
 
@@ -607,6 +608,15 @@ describe('the scene', () => {
     one.dispose()
     one.setCamera(set)
     expect(again).not.toHaveBeenCalled()
+  })
+
+  test('says how its camera turns what it looks at, as it stands before anything is drawn', async () => {
+    const one = await scene(item('todo'))
+    one.setCamera({ position: [0, -300, 0], target: [0, 0, 0], fov: FOV })
+    const front = faceTransforms(one.viewMatrix())
+    expect(front.front.towards).toBeGreaterThan(0.995)
+    one.setCamera({ position: [300, 0, 0], target: [0, 0, 0], fov: FOV })
+    expect(faceTransforms(one.viewMatrix()).right.towards).toBeGreaterThan(0.995)
   })
 
   test('gives a way to hear each drawing, which is none while there is no WebGL to draw with', async () => {

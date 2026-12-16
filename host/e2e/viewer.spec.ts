@@ -71,23 +71,51 @@ test('the cube, the projection and Fit move the camera of a scene, by a press an
     await page.keyboard.press('3')
     ;[todo, ideas] = await settled(page)
     expect(Math.abs(todo!.x - ideas!.x)).toBeLessThan(2)
-    await camera.getByRole('button', { name: 'More views' }).click()
-    await page.getByRole('menuitem', { name: 'Back', exact: true }).click()
+    // Back is turned away: it is not pressed by the pointer, and Tab reaches it, which the cube's outline shows.
+    await named('Back view').focus()
+    await page.keyboard.press('Enter')
     ;[todo, ideas] = await settled(page)
     expect(ideas!.x).toBeLessThan(todo!.x - 50)
+    // The face looked at straight is filled, and no other; the cube turns with the camera.
+    const on = camera.locator('.view-cube-face[data-on]')
+    await expect(on).toHaveAttribute('aria-label', 'Back view')
     await page.keyboard.press('2')
     ;[todo, ideas] = await settled(page)
     expect(ideas!.x).toBeGreaterThan(todo!.x + 50)
+    await expect(on).toHaveAttribute('aria-label', 'Front view')
+    await expect(camera.locator('.view-cube-face[data-away]')).not.toHaveCount(0)
+    // Tab takes all six, in the cube's order.
+    await named('Iso view').focus()
+    for (const name of ['Top view', 'Front view', 'Right view', 'Back view', 'Left view', 'Bottom view']) {
+      await page.keyboard.press('Tab')
+      await expect(named(name)).toBeFocused()
+    }
+    // From the corner no face is straight.
+    await named('Iso view').click()
+    await settled(page)
+    await expect(on).toHaveCount(0)
+    await page.keyboard.press('2')
+    await settled(page)
+    // The marker lies in the lower left, and takes no pointer.
+    const marker = assembly.locator('.axis-marker')
+    await expect(marker).toHaveAttribute('aria-hidden', 'true')
+    expect(await marker.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+    // From the front Z is up and X to the right.
+    const arm = (axis: string) => marker.locator(`[data-axis='${axis}'] line`).evaluate((line) => [Number(line.getAttribute('x2')), Number(line.getAttribute('y2'))])
+    expect((await arm('z'))[1]).toBeLessThan(-20)
+    expect((await arm('x'))[0]).toBeGreaterThan(20)
 
-    const ortho = named('Ortho')
+    // One press says the projection in use and turns to the other.
+    const projection = camera.getByRole('button', { name: /^(Perspective|Ortho)$/ })
+    await expect(projection).toHaveText(/^Perspective/)
     await page.keyboard.press('o')
-    await expect(ortho).toHaveAttribute('aria-pressed', 'true')
+    await expect(projection).toHaveText(/^Ortho/)
     // The choice holds from one view to another.
     await assembly.getByRole('button', { name: 'Back to the map' }).click()
     await openAssembly(page)
-    await expect(ortho).toHaveAttribute('aria-pressed', 'true')
-    await named('Perspective').click()
-    await expect(ortho).toHaveAttribute('aria-pressed', 'false')
+    await expect(projection).toHaveText(/^Ortho/)
+    await projection.click()
+    await expect(projection).toHaveText(/^Perspective/)
 
     // A double click frames what is under it; F with the note selected too, and again all of it.
     await page.keyboard.press('4')
@@ -109,7 +137,7 @@ test('the cube, the projection and Fit move the camera of a scene, by a press an
     await composer(page).click()
     await page.keyboard.type('1f3o')
     expect(await settled(page)).toEqual(still)
-    await expect(ortho).toHaveAttribute('aria-pressed', 'false')
+    await expect(projection).toHaveText(/^Perspective/)
   } finally {
     await app.close()
   }

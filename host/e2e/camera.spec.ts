@@ -195,6 +195,53 @@ test('with reduced motion asked for, the camera goes where it is sent at once; e
   }
 })
 
+test('the cube and the axis marker turn with a drag, and show the camera a view is opened again with', async () => {
+  const { project, toolkits } = projectOfNotes()
+  const { app, page } = await launch({ project, env: { MOLDA_TOOLKITS: toolkits } })
+  /** How the cube's faces are turned and where the marker's arms end, as the page has them, to a thousandth. */
+  const shown = () =>
+    page.locator('.scene-view').evaluate((view) => {
+      // A nought is a nought, whichever side of it the sums came down on.
+      const round = (n: number) => Math.round(n * 1000) / 1000 + 0
+      return {
+        cube: [...view.querySelectorAll<HTMLElement>('.view-cube-face')].map((face) => [...new DOMMatrix(face.style.transform).toFloat64Array()].map(round)),
+        marker: ['x', 'y', 'z'].map((axis) => {
+          const line = view.querySelector(`.axis-marker [data-axis='${axis}'] line`)!
+          return [round(Number(line.getAttribute('x2'))), round(Number(line.getAttribute('y2')))]
+        })
+      }
+    })
+  try {
+    await assembly(page).click()
+    await drawn(page, ['todo', 'ideas'])
+    await settled(page)
+    const framed = await shown()
+    const view = (await page.locator('.scene-view canvas').boundingBox())!
+    await page.mouse.move(view.x + 60, view.y + view.height - 120)
+    await page.mouse.down()
+    await page.mouse.move(view.x + 150, view.y + view.height - 140, { steps: 5 })
+    await settled(page)
+    // While the drag is still held.
+    const turning = await shown()
+    for (const part of ['cube', 'marker'] as const) expect(turning[part]).not.toEqual(framed[part])
+    await page.mouse.up()
+    await settled(page)
+    const left = await shown()
+
+    await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'todo' }).click()
+    await drawn(page, ['todo'])
+    await settled(page)
+    // A view never seen is framed, and so is what stands over it.
+    expect(await shown()).toEqual(framed)
+    await assembly(page).click()
+    await drawn(page, ['todo', 'ideas'])
+    await settled(page)
+    expect(await shown()).toEqual(left)
+  } finally {
+    await app.close()
+  }
+})
+
 test('the camera of each view is as it was left until the project is closed, and then all is framed', async () => {
   const { project, toolkits } = projectOfNotes()
   const { app, page } = await launch({ project, env: { MOLDA_TOOLKITS: toolkits } })
