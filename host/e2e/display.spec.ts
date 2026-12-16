@@ -174,6 +174,12 @@ test('at the smallest window the card stays within the view, over neither the cu
     type Box = { x: number; y: number; width: number; height: number }
     const apart = (a: Box, b: Box): boolean => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
     const boxOf = async (one: Locator): Promise<Box> => (await one.boundingBox())!
+    // The card takes no room from the chips: they stand as they do with it closed.
+    await display.click()
+    await expect(card).toHaveCount(0)
+    const without = await boxOf(chips)
+    await display.click()
+    expect(await boxOf(chips)).toEqual(without)
     const [view, cube, list, shown] = await Promise.all([drawn, camera.locator('.view-cube'), chips, card].map(boxOf))
     expect(apart(shown!, cube!)).toBe(true)
     expect(apart(shown!, list!)).toBe(true)
