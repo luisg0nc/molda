@@ -173,8 +173,11 @@ there or names none of those missing, those specs and the site's build fail with
   skipped where `pnpm -C site exec playwright install --only-shell chromium` was never run, except under `CI=true`).
   `test/labels.test.mjs` holds where the words reach, as measured there: change the words'
   size or a view's `span` or `shift` and measure them again.
-- The mascot (`src/mascot.mjs`, `MASCOT` of `src/site.mjs`) is Anthropic's, as `NOTICE` says. It draws only what the
-  torno and pino sites drew.
+- The mascot (`src/mascot.mjs`, `MASCOT` of `src/site.mjs`) is Anthropic's, as `NOTICE` says. Each toolkit's line has
+  one scene, torno's and pino's as their sites drew them, and all five are drawn in one frame, so that the creature is
+  the same size in every line. `test/motion.test.mjs` holds that each scene has its own things and that the sentence
+  reads whole. A line shows a scene at little more than the height of its letters: draw large shapes, and look at it at
+  that size in both themes.
 - The quickstart's three pages have one layout and the chapters and the guide another. Text people read goes through
   the humanizer, with no long dash.
 
@@ -1125,6 +1128,22 @@ reads the nodes the ref maps name from what the scene has read. A scene of the w
   `On <id>`. One that is not drawn has no parts, since none are read. With nothing drawn the scene stays, with the
   line over it (`SceneView`'s `note`), so that the tree is there. "Show all" puts the switches back only while an item
   that stands by itself is off, and shows what is hidden of the parts read.
+- "Show only" of a part, and an item's "only" in the Assembly, is a toggle (`state/onlyShown.ts`), lit while on
+  (`aria-pressed`), of the scene it was pressed in: leaving that view keeps it, and its chip and Escape are that scene's
+  alone. From the first press it keeps the project's switches and each item's `hidden`. Pressed again, or Escape with
+  Select in hand and no tool held (`backOfKey`, after a held tool and the pin; the composer's Escape is the chat's
+  stop), it puts them back exactly (`assemblySwitches.put`), and never `clip` or `offsets`. On another row while on,
+  that one is shown alone, and going back is still to what was before the first: an item after a part has `hidden` put
+  back first, and a part after an item keeps the switches. Any other change of `hidden` or of a
+  switch (an eye, an item's switch, Show all, a chip, a toolkit, Claude's show) ends it and leaves what is drawn as that
+  change made it; a cut or a move apart does not. Where the scene no longer has what is shown alone (its item left, draws
+  nothing, or was built again without the part: `onlyGone` of `SceneView.tsx`), it goes back, so the view is never left
+  empty by it.
+- The chips over a scene (`controlChips` of `SceneView.tsx`) each say one thing and take that alone off. While something
+  is shown alone in the scene: one, "Only <name>", whose "Show all" is the tree's, and nothing it hid has a chip. Else
+  all that is hidden is one chip, "Hidden" on an item's own view, "Hidden in <id>" for one item and "Hidden in <n>
+  items" for more, whose "Show all" empties `hidden` of those items and touches no switch. Then "Cut" and "Moved apart"
+  (with " in <id>" in another's scene), a chip each for each item, whose "Clear" sets `clip` or `offsets` alone.
 
 ## The brief
 
@@ -1394,6 +1413,11 @@ folder with "Show in folder", the toolkits, the zoom the Map opens at with "Back
   list of toolkits needs, draws the panel there, so it is the next stop after the name by Tab.
 - "Rename" goes by the Projects room's rules (`useRenaming` of `ui/RenameProject.tsx`), and a name taken closes the
   panel. Specs open it with `projectPanel` and close the project with `closeProject` (`e2e/helpers.ts`).
+- With a project open the bar's mark and "MOLDA" are one outlined button (`Home` of `ui/TitleBar.tsx`), which closes it
+  as "Close project" does (`projects.close()`) and leads to Projects; its accessible name and title are
+  `Close <name>, back to Projects`, and it is off while a project is opened or closed. With none they are no button.
+  Its margin takes back its padding and line, so the letters stay put and the row of items keeps its room; on a Mac it
+  does not reach left into the lights' room, and the letters stand 7 px to the right.
 
 ## The bar's row of items
 

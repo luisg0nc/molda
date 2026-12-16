@@ -10,6 +10,7 @@ import { shownAt } from '../state/home'
 import { useItems } from '../state/items'
 import { navActions, useNav } from '../state/nav'
 import { isMac } from '../state/platform'
+import { projects } from '../state/projects'
 import { actions, useStore } from '../state/store'
 import { questionsOn } from './brief/applies'
 import { ThemeToggle } from './kit/ThemeToggle'
@@ -22,21 +23,16 @@ import { WindowControls } from './WindowControls'
 
 /**
  * The window's bar, across the top (a drag region; every control and link in it is no-drag): MOLDA's mark and name,
- * then the three rooms, or the open project's name, which opens its panel and whose tooltip says its folder, and its
- * pages; at the right the shelf, the theme's button and the window controls. A Mac draws its own controls at the left,
- * where the bar leaves their room.
+ * which with a project open are the way back to Projects, then the three rooms, or the open project's name, which
+ * opens its panel and whose tooltip says its folder, and its pages; at the right the shelf, the theme's button and the
+ * window controls. A Mac draws its own controls at the left, where the bar leaves their room.
  */
 export function TitleBar() {
   const project = useStore((s) => s.project)
   const mac = isMac()
   return (
     <header className={mac ? 'title-row title-row-mac' : 'title-row'} data-region="title">
-      <span className="title-brand">
-        <img className="title-mark" src={mark} alt={APP_TITLE} width={20} height={20} draggable={false} />
-        <span className="title-name" aria-hidden="true">
-          {APP_TITLE}
-        </span>
-      </span>
+      {project ? <Home name={project.name} /> : <span className="title-brand"><Brand /></span>}
       {project ? (
         <>
           <ProjectName key={project.id} name={project.name} dir={project.dir} />
@@ -53,6 +49,29 @@ export function TitleBar() {
       <ThemeToggle />
       {!mac && <WindowControls />}
     </header>
+  )
+}
+
+/** MOLDA's mark and name. */
+function Brand() {
+  return (
+    <>
+      <img className="title-mark" src={mark} alt={APP_TITLE} width={20} height={20} draggable={false} />
+      <span className="title-name" aria-hidden="true">
+        {APP_TITLE}
+      </span>
+    </>
+  )
+}
+
+/** The brand with a project open: a press closes it, as "Close project" of its panel does, and leads to Projects. */
+export function Home({ name }: { name: string }) {
+  const busy = useStore((s) => s.busy)
+  const says = `Close ${name}, back to Projects`
+  return (
+    <button type="button" className="title-brand title-home" aria-label={says} title={says} disabled={busy} onClick={() => void projects.close()}>
+      <Brand />
+    </button>
   )
 }
 

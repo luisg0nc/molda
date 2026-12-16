@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { hostKeys, toolKeys } from '../../shared/sceneTools'
-import { cameraOfKey, foldsParts, toolOfKey, viewHears } from './viewKeys'
+import { backOfKey, cameraOfKey, foldsParts, toolOfKey, viewHears } from './viewKeys'
 
 /** A key press from something: `inside` is the selector it would answer `closest` for. */
 const press = (key: string, over: Partial<{ target: object; inside: string; defaultPrevented: boolean; repeat: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => {
@@ -56,5 +56,33 @@ describe('the keys of a view', () => {
     expect(toolOfKey(press('Escape'), 'none')).toBeNull()
     expect(toolOfKey(press('x'), 'none')).toBeNull()
     expect(toolOfKey(press('p', { target: { tagName: 'TEXTAREA' } }), 'none')).toBeNull()
+  })
+
+  test("Escape goes back from Show only after a held tool and the pin, and before the chat's stop", () => {
+    // A toolkit's held tool is let go first: its Escape is heard before the view's, and taken.
+    expect(backOfKey(press('Escape'), 'none', true)).toBe(false)
+    expect(backOfKey(press('Escape', { defaultPrevented: true }), 'none', false)).toBe(false)
+    // Then the pin is put down, whichever of the two hears the key first.
+    expect(toolOfKey(press('Escape'), 'pin')).toBe('none')
+    expect(backOfKey(press('Escape'), 'pin', false)).toBe(false)
+    // With Select in hand and no tool held, it is Show only's.
+    expect(backOfKey(press('Escape'), 'none', false)).toBe(true)
+    // In the composer Escape stops the turn, and is never the view's.
+    expect(backOfKey(press('Escape', { target: { tagName: 'TEXTAREA' } }), 'none', false)).toBe(false)
+    expect(backOfKey(press('Escape', { inside: '[role="dialog"]' }), 'none', false)).toBe(false)
+    expect(backOfKey(press('x'), 'none', false)).toBe(false)
+  })
+
+  test('Escape puts away a card that is up, and goes back from Show only at the next press', () => {
+    let up = true
+    // The focus is on nothing, as when the switch of the card that had it is greyed.
+    vi.stubGlobal('document', { querySelector: (selector: string) => (up && selector === '.popover' ? {} : null) })
+    try {
+      expect(backOfKey(press('Escape', { target: { tagName: 'BODY' } }), 'none', false)).toBe(false)
+      up = false
+      expect(backOfKey(press('Escape', { target: { tagName: 'BODY' } }), 'none', false)).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

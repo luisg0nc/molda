@@ -46,13 +46,13 @@
       }
     },
     "guia": {
-      "version": "0.1.0",
+      "version": "0.1.1",
       "archive": {
-        "url": "https://github.com/luisg0nc/guia/releases/download/v0.1.0/guia-0.1.0.tgz",
-        "sha256": "c53c559768be31177bf013a4c306630244cdfdaa451a49a4db45d0eb262fc813"
+        "url": "https://github.com/luisg0nc/guia/releases/download/v0.1.1/guia-0.1.1.tgz",
+        "sha256": "8d772b9fd0eee843d4756c5ec8adb38aa7225c166d089f9502b44d61930ce43b"
       },
       "test": {
-        "url": "https://github.com/luisg0nc/guia/releases/download/v0.1.0/guia-0.1.0.test.tgz",
+        "url": "https://github.com/luisg0nc/guia/releases/download/v0.1.1/guia-0.1.1.test.tgz",
         "sha256": "0210881ff2b804d35c9fb90b9ee48e54cca4259e19beeb64c4abc2614c1df588"
       }
     }

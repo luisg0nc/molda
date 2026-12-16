@@ -1,10 +1,10 @@
 /* The mascot in a toolkit's line (`mascot.mjs`). The word stands until a script adds `.mascot-on`; every animation is
-   held until the drawing is on screen. The movements are the ones the torno and pino sites had. The creature keeps the
-   mark's own colour (NOTICE); what it works on is drawn in the page's inks. */
+   held until the drawing is on screen. torno's and pino's movements are the ones their sites had. The creature keeps the
+   mark's own colour (NOTICE); what it works on is drawn in the page's inks, but for what has a colour of its own: a
+   board, a chip, heat, air, paper and a tick. */
 .mascot-art { display: none; width: auto; height: 0.95em; overflow: visible; vertical-align: -0.1em; }
 .mascot-on .mascot-art { display: inline-block; }
 .mascot-on .mascot-word { display: none; }
-.mascot-limite .mascot-art { height: 1em; }
 
 .mascot .cc-critter rect { fill: #D97757; }
 /* The eyes are holes, as in the mark: the ground's colour. */
@@ -30,10 +30,31 @@
 .mascot .cc-critter rect.cc-shaft { fill: var(--steel); }
 .mascot-pino .cc-iron-arm { transform-box: fill-box; transform-origin: 0 50%; transform: rotate(-4.2deg); }
 .mascot-pino .cc-body { transform: translate(10px, 4px); }
+.mascot .cc-wall { fill: var(--ink); }
+.mascot .cc-hatch rect, .mascot .cc-bar { fill: var(--steel); }
+.mascot .cc-seg { transform-box: fill-box; transform-origin: center; }
+.mascot .cc-hot { fill: #E0421C; opacity: 0; }
+.mascot .cc-guard { fill: none; stroke: var(--ink); stroke-width: 14; }
+.mascot .cc-blade { fill: var(--steel); transform-box: fill-box; transform-origin: center; }
+.mascot .cc-sweep { fill: none; }
+.mascot .cc-hub, .mascot .cc-tyre { fill: var(--ink); }
+.mascot .cc-car path { fill: var(--muted); }
+.mascot .cc-axle { fill: var(--ground); }
+.mascot .cc-air { fill: none; stroke: #3E8FC4; stroke-width: 17; stroke-linecap: round; stroke-dasharray: 90 60; }
+/* Paper is light in both themes, so what is printed on it has inks of its own. */
+.mascot .cc-paper { fill: #FFFFFF; stroke: var(--steel); stroke-width: 8; }
+.mascot .cc-spine { fill: var(--steel); }
+.mascot .cc-text { fill: #4A555B; opacity: 0.5; }
+.mascot .cc-box { fill: none; stroke: #4A555B; stroke-width: 9; }
+.mascot .cc-tick { fill: #2E8B57; opacity: 0; }
+.mascot .cc-tick-0 { opacity: 1; }
+.mascot .cc-socket { fill: var(--muted); }
+.mascot .cc-stem { fill: var(--ink); }
+.mascot .cc-cap { fill: var(--steel); }
 
-/* torno and limite: it breathes and blinks, and torno's vise turns. */
-.mascot-on.mascot-torno .cc-body, .mascot-on.mascot-limite .cc-body { animation: cc-breathe 2.8s ease-in-out infinite; }
-.mascot-on.mascot-torno .cc-eye, .mascot-on.mascot-limite .cc-eye { transform-box: fill-box; transform-origin: center; animation: cc-blink 4.2s infinite; }
+/* torno: it breathes and blinks, and the vise turns. tunel and guia blink too. */
+.mascot-on.mascot-torno .cc-body, .mascot-on.mascot-tunel .cc-body { animation: cc-breathe 2.8s ease-in-out infinite; }
+.mascot-on.mascot-torno .cc-eye, .mascot-on.mascot-tunel .cc-eye, .mascot-on.mascot-guia .cc-eye { transform-box: fill-box; transform-origin: center; animation: cc-blink 4.2s infinite; }
 .mascot-on.mascot-torno .cc-vise .cc-handle { animation: cc-turn 6s ease-in-out infinite; }
 /* pino: one moment of soldering, 5.6 s, from when it is first seen. */
 .mascot-on.mascot-pino .cc-iron-arm { animation: cc-iron 5.6s 0.5s ease-in-out both; }
@@ -45,6 +66,22 @@
 .mascot-on.mascot-pino .cc-lens { animation: cc-blink-led 5.6s 0.5s linear both; }
 .mascot-on.mascot-pino .cc-shine { animation: cc-blink-shine 5.6s 0.5s linear both; }
 .mascot-on.mascot-pino .cc-eye { transform-box: fill-box; transform-origin: center; animation: cc-wink 5.6s 0.5s both; }
+/* limite: it leans on the beam's tip, its eyes narrow, and the beam bends and reddens from the wall out. How far each
+   piece goes is its own (`mascot.mjs`). */
+.mascot-on.mascot-limite .cc-seg { animation: cc-bend 5s ease-in-out infinite; }
+.mascot-on.mascot-limite .cc-hot { animation: cc-glare 5s ease-in-out infinite; }
+.mascot-on.mascot-limite .cc-body { animation: cc-press 5s ease-in-out infinite; }
+.mascot-on.mascot-limite .cc-eye { transform-box: fill-box; transform-origin: center; animation: cc-strain 5s ease-in-out infinite; }
+/* tunel: the fan turns and the air moves over the car. */
+.mascot-on.mascot-tunel .cc-blade { animation: cc-spin 0.7s linear infinite; }
+.mascot-on.mascot-tunel .cc-air-0 { animation: cc-blow 0.9s linear infinite; }
+.mascot-on.mascot-tunel .cc-air-1 { animation: cc-blow 0.75s linear infinite; }
+.mascot-on.mascot-tunel .cc-air-2 { animation: cc-blow 1.05s linear infinite; }
+/* guia: the fitting goes into its socket, the creature nods, and two more lines are ticked. */
+.mascot-on.mascot-guia .cc-fitting { animation: cc-fit 6s ease-in-out infinite; }
+.mascot-on.mascot-guia .cc-body { animation: cc-nod 6s ease-in-out infinite; }
+.mascot-on.mascot-guia .cc-tick-1 { animation: cc-tick-1 6s infinite; }
+.mascot-on.mascot-guia .cc-tick-2 { animation: cc-tick-2 6s infinite; }
 
 .mascot-on:not(.mascot-run) * { animation-play-state: paused !important; }
 
@@ -60,6 +97,16 @@
 @keyframes cc-blink-led { 0%, 70%, 75%, 79%, 84%, 88%, 93%, 100% { opacity: 0.6; fill: var(--steel); } 71%, 74%, 80%, 83%, 89%, 92% { opacity: 1; fill: var(--ink); } }
 @keyframes cc-blink-shine { 0%, 70%, 75%, 79%, 84%, 88%, 93%, 100% { opacity: 0; } 71%, 74%, 80%, 83%, 89%, 92% { opacity: 0.4; } }
 @keyframes cc-wink { 0%, 95%, 100% { transform: none; } 97% { transform: scaleY(0.15); } }
+@keyframes cc-bend { 0%, 8%, 78%, 100% { transform: none; } 34%, 58% { transform: translateY(var(--bend)) skewY(var(--skew)); } }
+@keyframes cc-glare { 0%, 8%, 78%, 100% { opacity: 0; } 34%, 58% { opacity: var(--heat); } }
+@keyframes cc-press { 0%, 8%, 78%, 100% { transform: none; } 34%, 58% { transform: translateY(62px); } }
+@keyframes cc-strain { 0%, 20%, 70%, 88%, 94%, 100% { transform: none; } 34%, 58% { transform: scaleY(0.35); } 91% { transform: scaleY(0.15); } }
+@keyframes cc-spin { to { transform: rotate(360deg); } }
+@keyframes cc-blow { to { stroke-dashoffset: -150; } }
+@keyframes cc-fit { 0%, 14% { transform: translateY(-50px); } 38%, 84% { transform: none; } 96%, 100% { transform: translateY(-50px); } }
+@keyframes cc-nod { 0%, 14%, 62%, 100% { transform: none; } 38%, 46% { transform: translateY(16px); } }
+@keyframes cc-tick-1 { 0%, 40% { opacity: 0; } 43%, 94% { opacity: 1; } 97% { opacity: 0; } }
+@keyframes cc-tick-2 { 0%, 58% { opacity: 0; } 61%, 94% { opacity: 1; } 97% { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   .mascot .mascot-art { display: none; }

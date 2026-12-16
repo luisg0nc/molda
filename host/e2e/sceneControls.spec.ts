@@ -227,10 +227,10 @@ test("a toolkit's show is for a call of the session: inside one it cuts the wind
     expect(await call('cards_show_cut', {})).toMatchObject({ content: [{ text: 'Shown.' }] })
     await expect(assembly).toBeVisible()
     await expect(pill).toContainText('Claude is showing assembly')
-    await expect(chip.getByRole('listitem')).toHaveText(['card: CutClear'])
+    await expect(chip.getByRole('listitem')).toHaveText(['Cut in cardClear'])
     expect(await probe(page, (cards) => cards.get('card'))).toEqual({ ...NONE, clip: AT_5 })
 
-    await chip.getByRole('button', { name: 'Clear the controls of card', exact: true }).click()
+    await chip.getByRole('button', { name: 'Clear the cut of card', exact: true }).click()
     await expect(chip).toHaveCount(0)
     expect(await probe(page, (cards) => cards.get('card'))).toEqual(NONE)
     await pill.getByRole('button', { name: 'Back to my view', exact: true }).click()
@@ -239,13 +239,23 @@ test("a toolkit's show is for a call of the session: inside one it cuts the wind
     // The person had hidden one square. What is shown takes its place, and the way back puts theirs again.
     await probe(page, (cards) => cards.set('card', { hidden: ['card/low'] }))
     await call('cards_show_cut', {})
-    await expect(chip.getByRole('listitem')).toHaveText(['card: CutClear'])
+    await expect(chip.getByRole('listitem')).toHaveText(['Cut in cardClear'])
     await pill.getByRole('button', { name: 'Back to my view', exact: true }).click()
     await expect(items).toBeVisible()
     expect(await probe(page, (cards) => cards.get('card'))).toEqual({ ...NONE, hidden: ['card/low'] })
     // And their scene says so, with the same way to take it off.
     await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Assembly', exact: true }).click()
-    await expect(chip.getByRole('listitem')).toHaveText(['card: HiddenClear'])
+    await expect(chip.getByRole('listitem')).toHaveText(['Hidden in cardShow all'])
+
+    // Each chip says one thing and takes that alone off: Clear of the cut keeps what is hidden and moved apart.
+    await probe(page, (cards) => cards.set('card', { clip: { at: [0, 0, 5], normal: [0, 0, 1] }, offsets: { 'card/high': [0, 0, 4] } }))
+    await expect(chip.getByRole('listitem')).toHaveText(['Hidden in cardShow all', 'Cut in cardClear', 'Moved apart in cardClear'])
+    await chip.getByRole('button', { name: 'Clear the cut of card', exact: true }).click()
+    await expect(chip.getByRole('listitem')).toHaveText(['Hidden in cardShow all', 'Moved apart in cardClear'])
+    expect(await probe(page, (cards) => cards.get('card'))).toEqual({ clip: null, offsets: { 'card/high': [0, 0, 4] }, hidden: ['card/low'] })
+    await chip.getByRole('button', { name: 'Show all that is hidden in card', exact: true }).click()
+    await expect(chip.getByRole('listitem')).toHaveText(['Moved apart in cardClear'])
+    expect(await probe(page, (cards) => cards.get('card'))).toEqual({ ...NONE, offsets: { 'card/high': [0, 0, 4] } })
   } finally {
     await app.close()
   }
