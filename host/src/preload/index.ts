@@ -34,6 +34,8 @@ const bridge: Bridge = {
     setPanelFolded: (key, folded) => invoke('layout:setPanelFolded', key, folded),
     setApplies: (applies) => invoke('layout:setApplies', applies),
     setStripOpen: (key, open) => invoke('layout:setStripOpen', key, open),
+    display: () => invoke('layout:display'),
+    setDisplay: (display) => invoke('layout:setDisplay', display),
     mapZoom: (dir) => invoke('layout:mapZoom', dir),
     setMapZoom: (dir, zoom) => invoke('layout:setMapZoom', dir, zoom)
   },

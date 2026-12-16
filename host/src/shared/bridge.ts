@@ -11,6 +11,7 @@ import type { AlternateName } from './alternates'
 import type { BuildProblem, EntryCheck, EntryScope, Legend, Mark, Ref, Selection } from '@molda/sdk'
 import type { Entry, KeptApart } from './brief'
 import type { AppliesChoice, Columns } from './columns'
+import type { Display } from './display'
 import type { LinkState } from './links'
 import type { AwayBuild, BuildState } from './builds'
 import type { BuildSummary, CompareAnswer, CompareAsk } from './compare'
@@ -114,6 +115,10 @@ export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBac
     setApplies(applies: AppliesChoice | null): Promise<void>
     /** Saves whether the strip of builds is open for a kind of item, by its `stripKey`. */
     setStripOpen(key: string, open: boolean): Promise<void>
+    /** How a 3D view draws, as the person chose it (`shared/display.ts`). */
+    display(): Promise<Display>
+    /** Saves it, whole; what is as the app draws is not kept. */
+    setDisplay(display: Display): Promise<void>
     /** The zoom of the Map of the known project in this folder; null where it is 100 % (`shared/mapZoom.ts`). */
     mapZoom(dir: string): Promise<number | null>
     /** Saves it beside that project's entry; a folder that is not known keeps none. */

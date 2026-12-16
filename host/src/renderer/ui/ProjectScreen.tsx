@@ -8,6 +8,7 @@ import { chatWidthActions, connectChatWidth, useChosenChatWidth } from '../state
 import { useBrief } from '../state/brief'
 import { chatActions, useChat } from '../state/chat'
 import { connectColumns } from '../state/columns'
+import { connectDisplay } from '../state/display'
 import { connectProjectToolkits, projectToolkitActions, useProjectToolkits } from '../state/projectToolkits'
 import { connectLook } from '../look'
 import { buildActions, connectBuilds, useBuilds } from '../state/builds'
@@ -82,6 +83,7 @@ export function ProjectScreen({ project }: { project: ProjectInfo }) {
   const chatWidth = chatWidthShown(useChosenChatWidth(), windowWidth)
   useEffect(() => connectChatWidth(), [])
   useEffect(() => connectColumns(), [])
+  useEffect(() => connectDisplay(), [])
   useEffect(() => connectMapZoom(project.dir), [project.dir])
   useSaysChatMoved(chatWidth, windowWidth)
   useEffect(() => connectNav(project.id), [project.id])

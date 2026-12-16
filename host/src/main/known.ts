@@ -11,6 +11,7 @@ import { nameIn } from './nameIn'
 import { type Effort, isEffort, MODEL_NAME } from '../shared/chat'
 import { isChatWidth } from '../shared/chatWidth'
 import { type AppliesChoice, isAppliesChoice, isPanelKey, isPanelsWidth, isStripKey, MOST_FOLDED_PANELS, MOST_OPEN_STRIPS } from '../shared/columns'
+import { type Display, displayKept, displayOf } from '../shared/display'
 import { isMapZoom } from '../shared/mapZoom'
 import { type Theme, themeOf } from '../shared/theme'
 
@@ -18,8 +19,8 @@ export const MAX_KNOWN = 200
 
 /**
  * What the config file holds: the projects opened, the newest first, the one to open again at the next start, the theme,
- * the chat's width on this computer and what the person chose of an item's columns
- * (`shared/columns.ts`), each absent while it is the default, and the shelf's folder, absent while it is the one in MOLDA's data (`paths.ts`, `shelfDir`).
+ * the chat's width on this computer, what the person chose of an item's columns (`shared/columns.ts`) and of how a 3D
+ * view draws (`shared/display.ts`), each absent while it is the default, and the shelf's folder, absent while it is the one in MOLDA's data (`paths.ts`, `shelfDir`).
  * `requireSandbox` is written by hand alone: with it MOLDA quits where the window's sandbox is off (`sandbox.ts`).
  */
 export interface Config {
@@ -35,6 +36,7 @@ export interface Config {
   foldedPanels?: string[]
   applies?: AppliesChoice
   openStrips?: string[]
+  display?: Partial<Display>
   shelf?: string
   /** The model and effort the person chose last, for new chats on this computer (never a project's); absent is their own default. */
   agentModel?: string
@@ -77,6 +79,7 @@ export function configOf(value: unknown): Config {
   const foldedPanels = [...new Set((Array.isArray(file.foldedPanels) ? file.foldedPanels : []).filter(isPanelKey))].slice(-MOST_FOLDED_PANELS)
   const openStrips = [...new Set((Array.isArray(file.openStrips) ? file.openStrips : []).filter(isStripKey))].slice(-MOST_OPEN_STRIPS)
   const engineIn = engineInOf(file.engineIn)
+  const display = displayKept(displayOf(file.display))
   return {
     projects,
     ...(wholePath(file.last) ? { last: file.last } : {}),
@@ -86,6 +89,7 @@ export function configOf(value: unknown): Config {
     ...(foldedPanels.length > 0 ? { foldedPanels } : {}),
     ...(isAppliesChoice(file.applies) ? { applies: file.applies } : {}),
     ...(openStrips.length > 0 ? { openStrips } : {}),
+    ...(display ? { display } : {}),
     ...(wholePath(file.shelf) ? { shelf: file.shelf } : {}),
     ...(typeof file.agentModel === 'string' && MODEL_NAME.test(file.agentModel) ? { agentModel: file.agentModel } : {}),
     ...(isEffort(file.agentEffort) ? { agentEffort: file.agentEffort } : {}),

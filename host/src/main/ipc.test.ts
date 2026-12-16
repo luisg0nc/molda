@@ -544,6 +544,34 @@ describe("an item's columns", () => {
   })
 })
 
+describe('how a 3D view draws', () => {
+  it('is as the config has it, and as the app draws until the person chooses', async () => {
+    expect(await ask('layout:display')).toEqual({ ground: 'floor', style: 'edges', others: 'ghosts' })
+    config = { ...config, display: { style: 'shaded' } }
+    expect(await ask('layout:display')).toEqual({ ground: 'floor', style: 'shaded', others: 'ghosts' })
+  })
+
+  it('keeps only what differs from the app\'s, and nothing once all is as the app draws', async () => {
+    await ask('layout:setDisplay', { ground: 'plain', style: 'edges', others: 'ghosts' })
+    expect(config).toEqual({ projects: [], theme: 'system', display: { ground: 'plain' } })
+    await ask('layout:setDisplay', { ground: 'floor', style: 'edges', others: 'ghosts' })
+    expect(config).toEqual({ projects: [], theme: 'system' })
+  })
+
+  it('stays when another choice of the window is kept', async () => {
+    await ask('layout:setDisplay', { ground: 'pattern', style: 'wireframe', others: 'hidden' })
+    await ask('layout:setPanelsWidth', 300)
+    await ask('layout:setChatWidth', 460)
+    await ask('layout:setApplies', 'folded')
+    expect(config.display).toEqual({ ground: 'pattern', style: 'wireframe', others: 'hidden' })
+  })
+
+  it.each([undefined, null, 'plain', { ground: 'plain' }, { ground: 'x', style: 'edges', others: 'ghosts' }])('is not %j: refused, and nothing is saved', async (display) => {
+    await expect(ask('layout:setDisplay', display)).rejects.toThrow('That is not a way to draw a view')
+    expect(config).toEqual({ projects: [], theme: 'system' })
+  })
+})
+
 describe('the window controls', () => {
   it('minimise, maximise and put back', () => {
     tell('window:minimize')
