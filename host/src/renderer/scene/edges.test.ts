@@ -2,7 +2,7 @@ import {
   BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, EdgesGeometry, Float32BufferAttribute, Group, type LineBasicMaterial, LineSegments,
   Mesh, MeshStandardMaterial, Plane, PlaneGeometry, Raycaster, SphereGeometry, TorusKnotGeometry, Vector3
 } from 'three'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { EDGE_ANGLE, Edges, edgesOf, MOST_EDGE_TRIANGLES, ownLines } from './edges'
 import { OVERLAY } from './picking'
 
@@ -209,6 +209,44 @@ describe('the lines of what is drawn', () => {
     expect(edges.want([small, meshOf(huge)], '#000000')).toEqual({ tooMany: true })
     expect(linesOf(small)).toEqual([])
     expect(time.frames.length).toBe(0)
+    edges.dispose()
+  })
+
+  test('take an ink for each mesh, chosen when they are asked for, whatever its material is when they are laid', () => {
+    const time = clock()
+    const edges = new Edges(() => {}, time)
+    const [dark, light] = [meshOf(new BoxGeometry(10, 10, 10)), meshOf(new BoxGeometry(5, 5, 5))]
+    edges.want([dark, light], (mesh) => (mesh === dark ? '#eeeeee' : '#111111'))
+    dark.material = new MeshStandardMaterial({ color: 0xffff00 })
+    time.all()
+    expect((linesOf(dark)[0]!.material as LineBasicMaterial).color.getHexString()).toBe('eeeeee')
+    expect((linesOf(light)[0]!.material as LineBasicMaterial).color.getHexString()).toBe('111111')
+    edges.want([dark, light], '#222222')
+    expect([dark, light].map((mesh) => (linesOf(mesh)[0]!.material as LineBasicMaterial).color.getHexString())).toEqual(['222222', '222222'])
+    edges.dispose()
+  })
+
+  test('of many meshes go in steps that grow with them, not with their square, and a shared geometry goes once', () => {
+    const time = clock()
+    const edges = new Edges(() => {}, time)
+    const geometry = new BoxGeometry(1, 1, 1)
+    const meshes = Array.from({ length: 2000 }, () => meshOf(geometry))
+    edges.want(meshes, '#000000')
+    time.all()
+    const shared = linesOf(meshes[0]!)[0]!.geometry
+    let gone = 0
+    shared.addEventListener('dispose', () => gone++)
+    const values = vi.spyOn(Map.prototype, 'values')
+    const looks = vi.spyOn(Map.prototype, 'get')
+    edges.want(meshes.slice(1000), '#000000')
+    expect(gone).toBe(0)
+    edges.drop()
+    expect(gone).toBe(1)
+    expect(values.mock.calls.length).toBeLessThan(10)
+    // A few looks for each mesh, not one for each mesh of the rest.
+    expect(looks.mock.calls.length).toBeLessThan(2000 * 6)
+    values.mockRestore()
+    looks.mockRestore()
     edges.dispose()
   })
 

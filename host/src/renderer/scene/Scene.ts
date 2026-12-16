@@ -22,6 +22,7 @@ import { FIRST_LOOK } from './facing'
 import { Fader, type Look } from './fade'
 import { type Floor, FloorGrid, floorOf } from './floor'
 import { Glow, Pacer } from './glow'
+import { isLightSurface, themeInks } from './ink'
 import { Highlight } from './highlight'
 import { type LayerBuilds, type LayerKind, SceneLayers } from './layers'
 import { aimKeyLight, makeLights } from './lights'
@@ -157,6 +158,8 @@ export class Scene {
   private readonly floorListeners = new Set<(floor: Floor | null) => void>()
   /** By item id: the refs that are hidden, and drawn as ghosts of themselves. */
   private ghosts: Readonly<Record<string, readonly Ref[]>> = {}
+  /** The meshes drawn as ghosts at the last drawing (`paint`), which whatever asks between drawings goes by. */
+  private ghostsNow: ReadonlySet<Mesh> = new Set()
   /** What is lit faintly as pointed at, here or in the list of parts. */
   private readonly glow = new Glow()
   private glowRef: Ref | null = null
@@ -281,14 +284,9 @@ export class Scene {
       from.addEventListener(type, fn as EventListener, capture)
       this.offDom.push(() => from.removeEventListener(type, fn as EventListener, capture))
     }
-    // The theme changed: the lines and the floor are drawn in its ink.
     const theme = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null
     if (theme) {
-      const inked = (): void => {
-        this.lines()
-        this.placeFloor()
-        this.invalidate()
-      }
+      const inked = (): void => this.themeChanged()
       theme.addEventListener('change', inked)
       this.offDom.push(() => theme.removeEventListener('change', inked))
     }
@@ -435,6 +433,14 @@ export class Scene {
     this.invalidate()
   }
 
+  /** The theme changed: all is drawn again in its colours, the ghosts' grey, the lines and the floor. */
+  themeChanged(): void {
+    if (this.disposed) return
+    this.paint()
+    this.placeFloor()
+    this.invalidate()
+  }
+
   /** What the Display card says of what could not be drawn as chosen; null where all is. */
   displayNote(): string | null {
     if (!this.tooMany || !lined(this.display.style)) return null
@@ -482,8 +488,12 @@ export class Scene {
     this.fader.apply(wanted)
   }
 
-  /** The lines of what is drawn, where the style has them, and faint ones of the ghosts in every style: not over a content's own. */
-  private lines(ghosts = this.ghostMeshes()): void {
+  /**
+   * The lines of what is drawn, where the style has them, and faint ones of the ghosts in every style: not over a
+   * content's own. In Edges each part's are dark on a light part and light on a dark one; See-through's and the ghosts'
+   * have the ground behind them, so they are the theme's. Asked before the highlight goes on, so it changes nothing.
+   */
+  private lines(ghosts: ReadonlySet<Mesh>): void {
     const all = lined(this.display.style)
     const meshes = this.items.all().flatMap(({ root }) => (root && !ownLines(root) ? contentMeshes(root).filter((mesh) => all || ghosts.has(mesh)) : []))
     if (meshes.length === 0) {
@@ -491,7 +501,11 @@ export class Scene {
       this.tooMany = false
       return
     }
-    this.tooMany = this.edges.want(meshes, tokenNow('--ink', INK), ghosts).tooMany
+    const theme = tokenNow('--ink', INK)
+    const inks = themeInks()
+    const bySurface = this.display.style === 'edges'
+    const inkOf = (mesh: Mesh): string => (bySurface && !ghosts.has(mesh) ? (isLightSurface(mesh.material) ? inks.onLight : inks.onDark) : theme)
+    this.tooMany = this.edges.want(meshes, inkOf, ghosts).tooMany
   }
 
   /**
@@ -550,7 +564,12 @@ export class Scene {
     if (this.floorWith) whole.union(new Box3(new Vector3(...this.floorWith.min), new Vector3(...this.floorWith.max)))
     const next = this.display.floor && !whole.isEmpty() ? floorOf({ min: whole.min.toArray(), max: whole.max.toArray() }) : null
     this.grid.set(next, tokenNow('--ink', INK))
-    this.floorReach = next ? Math.hypot(Math.abs(next.centre[0]) + next.half, Math.abs(next.centre[1]) + next.half, next.z) : 0
+    const reach = next ? Math.hypot(Math.abs(next.centre[0]) + next.half, Math.abs(next.centre[1]) + next.half, next.z) : 0
+    if (reach !== this.floorReach) {
+      this.floorReach = reach
+      // The far plane takes the grid in now, not at the camera's next move.
+      this.lens()
+    }
     if (sameFloor(next, this.floorNow) && sameBox(ownBox, this.ownFloorBox)) return
     this.floorNow = next
     this.ownFloorBox = ownBox
@@ -561,7 +580,7 @@ export class Scene {
   faded(): Record<Ref, number> {
     const found: Record<Ref, number> = {}
     const parts = this.parts()
-    const ghosts = this.ghostMeshes()
+    const ghosts = this.ghostsNow
     for (const { ref } of parts) {
       if (parts.some((one) => one.parent === ref)) continue
       for (const { mesh } of this.partsOf(ref)?.parts ?? []) {
@@ -577,12 +596,13 @@ export class Scene {
     // Off first: it lies over the materials that are about to change.
     this.glow.clear()
     this.highlight.clear()
-    const ghosts = this.ghostMeshes()
+    const ghosts = (this.ghostsNow = this.ghostMeshes())
     // Under the highlight, which then keeps a faded part faded.
     this.fade(ghosts)
+    // Before the highlight, whose accent says nothing of how light a part is.
+    this.lines(ghosts)
     const accent = tokenNow('--accent', ACCENT)
     for (const ref of this.selected) for (const part of this.partsOf(ref)?.parts ?? []) if (!ghosts.has(part.mesh)) this.highlight.add(part, accent)
-    this.lines(ghosts)
     // Taking the highlight off puts materials back, and putting it on makes more: all are cut as they now stand.
     this.dress()
     this.relight()
@@ -636,7 +656,7 @@ export class Scene {
   private relight(): void {
     const found = this.glowRef === null ? null : this.partsOf(this.glowRef)
     if (!found || found.drawn.covered) return this.glow.clear()
-    const ghosts = this.ghostMeshes()
+    const ghosts = this.ghostsNow
     const selected = new Set(this.highlight.parts().flatMap(({ mesh, spans }) => (spans === 'all' ? [mesh] : [])))
     const root = found.drawn.root!
     const parts = found.parts.filter(({ mesh }) => !ghosts.has(mesh) && !selected.has(mesh) && isDrawn(mesh, root))

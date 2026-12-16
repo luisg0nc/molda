@@ -202,9 +202,12 @@ interface Laid {
 export class Edges {
   private readonly made = new WeakMap<BufferGeometry, BufferGeometry>()
   private readonly laid = new Map<Mesh, Laid>()
+  /** How many meshes each line geometry is laid under: it leaves the GPU when the last goes. */
+  private readonly users = new Map<BufferGeometry, number>()
+  /** The ink each wanted mesh's lines are laid in, chosen when they were asked for. */
+  private inks = new Map<Mesh, Color>()
   private wanted = new Set<Mesh>()
   private readonly work = new Map<BufferGeometry, Generator<void, Float32Array>>()
-  private readonly ink = new Color()
   private faint: ReadonlySet<Mesh> = new Set()
   private asked = false
   private gone = false
@@ -213,10 +216,11 @@ export class Edges {
   constructor(private readonly ready: () => void, private readonly clock: Clock = windowClock) {}
 
   /**
-   * Lines under these meshes, in this ink, and under no other: those there are at once, the rest as they are worked out.
+   * Lines under these meshes, in this ink or each in its own, and under no other: those there are at once, the rest as
+   * they are worked out. Each one's ink is asked for here, so a material put on the mesh later changes nothing of it.
    * Where these have too many triangles there are none, and nothing is worked on.
    */
-  want(meshes: readonly Mesh[], ink: string, faint: ReadonlySet<Mesh> = new Set()): { tooMany: boolean } {
+  want(meshes: readonly Mesh[], ink: string | ((mesh: Mesh) => string), faint: ReadonlySet<Mesh> = new Set()): { tooMany: boolean } {
     if (this.gone) return { tooMany: false }
     let triangles = 0
     for (const mesh of meshes) triangles += triangleCount(mesh)
@@ -224,14 +228,16 @@ export class Edges {
       this.drop()
       return { tooMany: true }
     }
-    this.ink.set(ink)
     this.faint = faint
     // Lines of the many copies of an instanced mesh would be of one, and the highlight's own meshes are no content.
     this.wanted = new Set(meshes.filter((mesh) => !(mesh as InstancedMesh).isInstancedMesh && !mesh.userData[OVERLAY]))
+    const colours = new Map<string, Color>()
+    const colour = (name: string): Color => colours.get(name) ?? colours.set(name, new Color(name)).get(name)!
+    this.inks = new Map([...this.wanted].map((mesh) => [mesh, colour(typeof ink === 'string' ? ink : ink(mesh))]))
     for (const [mesh, { line, of }] of this.laid) {
       if (!this.wanted.has(mesh) || of !== mesh.geometry) this.unlay(mesh)
       else {
-        line.material.color.copy(this.ink)
+        line.material.color.copy(this.inks.get(mesh)!)
         line.material.opacity = this.opacityOf(mesh)
       }
     }
@@ -254,6 +260,7 @@ export class Edges {
   drop(): void {
     for (const mesh of [...this.laid.keys()]) this.unlay(mesh)
     this.wanted = new Set()
+    this.inks = new Map()
     this.work.clear()
   }
 
@@ -263,7 +270,7 @@ export class Edges {
   }
 
   private lay(mesh: Mesh, lines: BufferGeometry): void {
-    const material = new LineBasicMaterial({ color: this.ink, transparent: true, opacity: this.opacityOf(mesh) })
+    const material = new LineBasicMaterial({ color: this.inks.get(mesh), transparent: true, opacity: this.opacityOf(mesh) })
     // A cut is on each material of a content (`controls.ts`); one laid after it has to have it too.
     material.clippingPlanes = ([] as Material[]).concat(mesh.material)[0]?.clippingPlanes ?? null
     const line = new LineSegments(lines, material)
@@ -271,6 +278,7 @@ export class Edges {
     line.raycast = () => {}
     mesh.add(line)
     this.laid.set(mesh, { line, of: mesh.geometry })
+    this.users.set(lines, (this.users.get(lines) ?? 0) + 1)
   }
 
   private opacityOf(mesh: Mesh): number {
@@ -284,7 +292,13 @@ export class Edges {
     laid.line.removeFromParent()
     laid.line.material.dispose()
     // What is on the GPU goes once no mesh draws it; the points stay, and go up again if it comes back.
-    if (![...this.laid.values()].some((one) => one.line.geometry === laid.line.geometry)) laid.line.geometry.dispose()
+    const { geometry } = laid.line
+    const left = (this.users.get(geometry) ?? 1) - 1
+    if (left > 0) this.users.set(geometry, left)
+    else {
+      this.users.delete(geometry)
+      geometry.dispose()
+    }
   }
 
   private ask(): void {

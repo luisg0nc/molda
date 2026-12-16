@@ -2,13 +2,14 @@
 
 import { ORIGIN, type Vec3 } from '@molda/sdk'
 import type { LayerPointer } from '@molda/sdk/ui'
-import { BoxGeometry, LineSegments, Mesh, MeshBasicMaterial, type MeshStandardMaterial, type Object3D, PerspectiveCamera, SphereGeometry, Vector3 } from 'three'
+import { BoxGeometry, Color, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PerspectiveCamera, SphereGeometry, Vector3 } from 'three'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { RefMap } from '../../shared/refMap'
 import { square, testGlb } from '../../test/glb'
 import { parseGlb, type SceneItem } from './content'
 import { faceTransforms } from './facing'
 import { GLOW } from './glow'
+import { INKS } from './ink'
 import type { Attach } from './layers'
 import { contentMeshes, NODE, OVERLAY } from './picking'
 import { FOV, Scene } from './Scene'
@@ -1156,5 +1157,83 @@ describe('pointing', () => {
     // Turned off while something is lit: it goes.
     one.setPointing(false)
     expect(told).toEqual(['todo/title', null])
+  })
+})
+
+describe('after the review', () => {
+  async function read(...list: SceneItem[]) {
+    const roots: Object3D[] = []
+    const one = new Scene(null, {
+      project,
+      load: async () => {
+        const root = await parseGlb(glb())
+        roots.push(root)
+        return root
+      }
+    })
+    made.push(one)
+    one.resize(800, 600)
+    one.setItems(list)
+    await one.settled()
+    return { one, roots }
+  }
+  const meshNamed = (root: Object3D, name: string): Mesh => contentMeshes(root).find((mesh) => mesh.userData[NODE] === name)!
+  const inkOf = (mesh: Mesh): string | undefined =>
+    mesh.children.flatMap((child) => ((child as LineSegments).isLineSegments ? [((child as LineSegments).material as MeshBasicMaterial).color.getHexString()] : []))[0]
+  const hex = (colour: string) => colour.slice(1).toLowerCase()
+
+  test("in Edges, a part's lines are dark on a light part and light on a dark one; the highlight changes nothing of it", async () => {
+    const { one, roots } = await read(item('todo'))
+    const [body, title] = [meshNamed(roots[0]!, 'body'), meshNamed(roots[0]!, 'title')]
+    // The file's two meshes share one material: each is given its own.
+    body.material = new MeshStandardMaterial({ color: '#000000' })
+    title.material = new MeshStandardMaterial({ color: '#ffffff' })
+    one.setDisplay({ style: 'edges', floor: false })
+    await vi.waitFor(() => expect([inkOf(body), inkOf(title)]).toEqual([hex(INKS.onDark), hex(INKS.onLight)]))
+    one.select(['todo/body', 'todo/title'])
+    expect([inkOf(body), inkOf(title)]).toEqual([hex(INKS.onDark), hex(INKS.onLight)])
+    one.select([])
+    // See-through has the ground behind it: the theme's ink, whatever the part.
+    one.setDisplay({ style: 'see-through', floor: false })
+    expect([inkOf(body), inkOf(title)]).toEqual([hex(INKS.onLight), hex(INKS.onLight)])
+    // A ghost's too.
+    one.setDisplay({ style: 'edges', floor: false })
+    one.setGhosts({ todo: ['todo/body'] })
+    expect([inkOf(body), inkOf(title)]).toEqual([hex(INKS.onLight), hex(INKS.onLight)])
+  })
+
+  test('the far plane takes in a floor turned on, with no move of the camera', async () => {
+    const { one } = await read(item('todo'))
+    one.setFloorItems([{ id: 'todo', frame: ORIGIN }])
+    const far = () => (one as unknown as { eye: PerspectiveCamera }).eye.far
+    const before = far()
+    one.setFloorItems([{ id: 'todo', frame: { ...ORIGIN, position: [5000, 0, 0] } }])
+    one.setDisplay({ style: 'edges', floor: true })
+    expect(far()).toBeGreaterThan(before + 5000)
+  })
+
+  test("a change of theme draws the ghosts in the new theme's grey", async () => {
+    const { one, roots } = await read(item('todo'))
+    one.setGhosts({ todo: ['todo/body'] })
+    const body = meshNamed(roots[0]!, 'body')
+    expect((body.material as MeshStandardMaterial).color.getHexString()).toBe(new Color('#515B61').getHexString())
+    vi.stubGlobal('document', { documentElement: {} })
+    vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (name: string) => (name === '--muted' ? '#98A2A8' : '') }))
+    try {
+      one.themeChanged()
+      expect((body.material as MeshStandardMaterial).color.getHexString()).toBe(new Color('#98A2A8').getHexString())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('pointing works out no ghosts: it uses those of the last drawing', async () => {
+    const { one } = await read(item('todo'), item('ideas', [60, 0, 0], { ghost: true }))
+    one.setGhosts({ todo: ['todo/title'] })
+    const worked = vi.spyOn(one as unknown as { ghostMeshes(): Set<Mesh> }, 'ghostMeshes')
+    const at = onScreen(one, [-15, -15, 0])
+    for (let i = 0; i < 100; i++) one.pointAt(at.x + (i % 7), at.y)
+    one.faded()
+    expect(worked).not.toHaveBeenCalled()
   })
 })
