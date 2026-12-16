@@ -2,7 +2,7 @@
 
 import { ORIGIN, type Vec3 } from '@molda/sdk'
 import type { LayerPointer } from '@molda/sdk/ui'
-import { BoxGeometry, Color, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PerspectiveCamera, SphereGeometry, Vector3 } from 'three'
+import { BoxGeometry, Color, type Line, type LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PerspectiveCamera, SphereGeometry, Vector3 } from 'three'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { RefMap } from '../../shared/refMap'
 import { square, testGlb } from '../../test/glb'
@@ -11,6 +11,7 @@ import { faceTransforms } from './facing'
 import { GLOW } from './glow'
 import { INKS } from './ink'
 import type { Attach } from './layers'
+import { FAINT_OPACITY } from './edges'
 import { contentMeshes, NODE, OVERLAY } from './picking'
 import { FOV, Scene } from './Scene'
 
@@ -1086,6 +1087,7 @@ describe('pointing', () => {
     one.resize(800, 600)
     one.setItems(list.length ? list : [item('todo', [0, 0, 0], { content: { glb: 'x', refs: ranged, version: '1' } })])
     await one.settled()
+    one.setPointing(true)
     const told: Array<string | null> = []
     one.onPoint((ref) => told.push(ref))
     return { one, root: () => read, told }
@@ -1262,5 +1264,135 @@ describe('the wireframe style', () => {
     }
     one.setDisplay({ style: 'shaded', floor: false })
     expect(contentMeshes(roots[0]!).map((mesh) => mesh.material)).toEqual(read)
+  })
+})
+
+describe('after the review of the release', () => {
+  /** body: a square, and lines beside it as a second primitive; title: a square, with rim under it, a node of lines alone. */
+  const linedRefs: RefMap = { format: 1, nodes: { body: 'body', title: 'title', rim: 'rim' }, ranges: [] }
+  const zigzag = (z: number): Array<[number[], number[], number[]]> => [
+    [[-20, -20, z], [20, -20, z], [20, 20, z]],
+    [[-20, 20, z], [-20, -20, z], [20, 20, z]]
+  ]
+  const linedGlb = () =>
+    testGlb(
+      [{ name: 'body', mesh: 0 }, { name: 'title', mesh: 1, children: [2] }, { name: 'rim', mesh: 2 }],
+      [[square(40, 0), zigzag(0)], [square(10, 4, 0, 10)], [zigzag(5)]],
+      undefined,
+      undefined,
+      [[undefined, 1], [], [1]]
+    )
+  const lined = (id: string, at: Vec3 = [0, 0, 0], over: Partial<SceneItem> = {}) => item(id, at, { content: { glb: id, refs: linedRefs, version: '1' }, ...over })
+
+  async function linedScene(...list: SceneItem[]) {
+    const roots = new Map<string, Object3D>()
+    const one = new Scene(null, { project, load: async (url) => (roots.set(url, await parseGlb(linedGlb())), roots.get(url)!) })
+    made.push(one)
+    one.resize(800, 600)
+    one.setItems(list)
+    await one.settled()
+    return { one, roots }
+  }
+  /** The content's own lines, by the node each is nearest under. */
+  const linesOf = (root: Object3D): Map<string, Line> => {
+    const found = new Map<string, Line>()
+    root.traverse((object) => {
+      if (!(object as Line).isLine || object.userData[OVERLAY]) return
+      let at: Object3D | null = object
+      while (at && at.userData[NODE] === undefined) at = at.parent
+      found.set(at!.userData[NODE] as string, object as Line)
+    })
+    return found
+  }
+  const looks = (line: Line) => {
+    const material = line.material as LineBasicMaterial
+    return { opacity: material.opacity, colour: material.color.getHexString() }
+  }
+  const MUTED = new Color('#515B61').getHexString()
+
+  test('a ghost item draws its own lines faint, in the ghosts\' grey, in a copy, and as read again after', async () => {
+    const { one, roots } = await linedScene(lined('todo'), lined('ideas', [60, 0, 0], { ghost: true }))
+    const lines = linesOf(roots.get('ideas')!)
+    expect([...lines.keys()].sort()).toEqual(['body', 'rim'])
+    const read = linesOf(roots.get('todo')!).get('body')!.material as Material
+    for (const line of lines.values()) expect(looks(line)).toEqual({ opacity: FAINT_OPACITY, colour: MUTED })
+    expect(looks(linesOf(roots.get('todo')!).get('body')!).opacity).toBe(1)
+    expect(linesOf(roots.get('todo')!).get('body')!.material).toBe(read)
+    one.setItems([lined('todo'), lined('ideas', [60, 0, 0])])
+    await one.settled()
+    for (const line of linesOf(roots.get('ideas')!).values()) expect(looks(line).opacity).toBe(1)
+  })
+
+  test("a ghost part draws faint the lines under its node: a sibling primitive's and a node's of lines alone, and no other", async () => {
+    const { one, roots } = await linedScene(lined('todo'))
+    const lines = linesOf(roots.get('todo')!)
+    const [body, rim] = [lines.get('body')!, lines.get('rim')!]
+    const read = [body.material, rim.material]
+    one.setControls({ todo: { clip: null, offsets: {}, hidden: ['todo/body'] } })
+    one.setGhosts({ todo: ['todo/body'] })
+    expect([looks(body).opacity, looks(rim).opacity]).toEqual([FAINT_OPACITY, 1])
+    one.setControls({ todo: { clip: null, offsets: {}, hidden: ['todo/title'] } })
+    one.setGhosts({ todo: ['todo/title'] })
+    expect([looks(body).opacity, looks(rim).opacity]).toEqual([1, FAINT_OPACITY])
+    expect(body.material).toBe(read[0])
+    one.setGhosts({})
+    expect([body.material, rim.material]).toEqual(read)
+  })
+
+  test('a ghost\'s lines are cut, and take the new theme\'s grey', async () => {
+    const { one, roots } = await linedScene(lined('todo'))
+    one.setControls({ todo: { clip: { at: [0, 0, 1], normal: [0, 0, 1] }, offsets: {}, hidden: ['todo/body'] } })
+    one.setGhosts({ todo: ['todo/body'] })
+    const body = linesOf(roots.get('todo')!).get('body')!
+    expect((body.material as Material).clippingPlanes?.length).toBe(1)
+    vi.stubGlobal('document', { documentElement: {} })
+    vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (name: string) => (name === '--muted' ? '#98A2A8' : '') }))
+    try {
+      one.themeChanged()
+      expect(looks(body).colour).toBe(new Color('#98A2A8').getHexString())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('a scene nobody told lights nothing under the pointer', async () => {
+    const one = await scene(item('todo'))
+    const told: Array<string | null> = []
+    one.onPoint((ref) => told.push(ref))
+    const at = onScreen(one, [0, 10, 4])
+    one.pointAt(at.x, at.y)
+    expect(told).toEqual([])
+  })
+
+  test('the glow stays through a drawing that changes nothing of it, and a whole item has one material for it', async () => {
+    let read!: Object3D
+    const one = new Scene(null, { project, load: async () => (read = await parseGlb(glb())) })
+    made.push(one)
+    one.resize(800, 600)
+    one.setItems([item('todo')])
+    await one.settled()
+    one.setPointing(true)
+    const glowsOf = () => {
+      const found: Mesh[] = []
+      read.traverse((object) => void ((object as Mesh).isMesh && object.userData[OVERLAY] && ((object as Mesh).material as MeshBasicMaterial).opacity === GLOW && found.push(object as Mesh)))
+      return found
+    }
+    one.point('todo/title')
+    const [first] = glowsOf()
+    for (let i = 1; i <= 20; i++) one.setOpacity({ 'todo/body': 1 - i / 40 })
+    expect(glowsOf()).toEqual([first])
+    expect(glowsOf()[0]!.material).toBe(first!.material)
+    one.point('todo')
+    expect(glowsOf().length).toBe(2)
+    expect(new Set(glowsOf().map((mesh) => mesh.material)).size).toBe(1)
+  })
+
+  test('the far plane takes in a ghost item, which Fit does not frame', async () => {
+    const one = await scene(item('todo'), item('ideas', [5000, 0, 0], { ghost: true }))
+    one.setDisplay({ style: 'edges', floor: false })
+    const eye = () => (one as unknown as { eye: PerspectiveCamera }).eye
+    await one.frame(null)
+    expect(Math.abs(one.cameraGoing().target[0]!)).toBeLessThan(100)
+    expect(eye().far).toBeGreaterThan(10_000)
   })
 })

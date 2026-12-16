@@ -4,7 +4,10 @@
 // by `drop`, which leaves the content as it was read. It goes under the highlight (`highlight.ts`): the highlight is
 // taken off before this changes and put on after, over what this left.
 
-import { Color, type Material, type Mesh, MeshBasicMaterial } from 'three'
+import { Color, type Line, type Material, type Mesh, MeshBasicMaterial } from 'three'
+
+/** What is drawn in a material of its own: a mesh, or a content's own line. */
+export type Drawable = Mesh | Line
 
 /** How a mesh is drawn, over its own material. */
 export interface Look {
@@ -85,13 +88,13 @@ function dressUnlit(copy: MeshBasicMaterial, own: Coloured, look: Look): void {
 const unlitCopy = (): MeshBasicMaterial => new MeshBasicMaterial({ wireframe: true })
 
 export class Fader {
-  private held = new Map<Mesh, Held>()
+  private held = new Map<Drawable, Held>()
 
   /**
    * Draws these meshes as their looks say, and every other as it was read. A copy is kept for as long as its mesh is
    * looked at otherwise, so that dragging a slider makes no new one at each step.
    */
-  apply(wanted: ReadonlyMap<Mesh, Look>): void {
+  apply(wanted: ReadonlyMap<Drawable, Look>): void {
     for (const [mesh, { original, looked, unlit }] of this.held) {
       mesh.material = original
       const look = wanted.get(mesh)

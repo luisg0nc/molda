@@ -159,6 +159,7 @@ if (underTest()) {
     painted: () => (onShow ? painted(onShow) : 0),
     drawn: () => (onShow ? drawnPng(onShow) : null),
     floor: () => onShow?.scene.floor() ?? null,
+    ownLines: () => onShow?.scene.ownLinesDrawn() ?? null,
     point: (ref) => onShow?.scene.screenPoint(ref) ?? null,
     pick: (x, y) => onShow?.scene.click(x, y) ?? null,
     camera: () => onShow?.scene.camera() ?? null,
