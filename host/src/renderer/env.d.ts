@@ -1,6 +1,7 @@
 import type { Bridge, OpenResult } from '../shared/bridge'
 import type { AddResult, AddSource } from '../shared/toolkits'
 import type { ComparedScene, PicturedScene, SceneReport, StagedReport } from './state/testHooks'
+import type { Floor } from './scene/floor'
 import type { CameraState, Pick } from './scene/Scene'
 import type { AppState } from './state/store'
 
@@ -27,6 +28,10 @@ declare global {
       staged(): StagedReport[]
       /** Draws the scene on show, and answers how many pixels of it something is on. */
       painted(): number
+      /** The scene on show drawn now, over its view's background, as a PNG's data address; null for none. */
+      drawn(): string | null
+      /** The floor grid of the scene on show; null for none. */
+      floor(): Floor | null
       /** Where the middle of a ref is in the scene on show, in the pixels of its canvas from the top left. */
       point(ref: string): { x: number; y: number } | null
       /** A click at that point of the scene on show: what is there, which it selects. */

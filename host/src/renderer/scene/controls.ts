@@ -58,6 +58,8 @@ export const sceneControls = {
 const MOVED = 'controlsMoved'
 /** On a node that is hidden: whether it was drawn as built. */
 const HIDDEN = 'controlsHidden'
+/** On a node that is hidden and drawn as a ghost of itself: it is seen, and counts as not drawn (`isDrawn`). */
+export const GHOST = 'controlsGhost'
 
 interface Moved {
   built: [number, number, number]
@@ -89,6 +91,7 @@ function asBuilt(root: Object3D): void {
       object.visible = object.userData[HIDDEN] as boolean
       delete object.userData[HIDDEN]
     }
+    delete object.userData[GHOST]
   })
 }
 
@@ -117,7 +120,7 @@ function nodesNamed(root: Object3D, map: RefMap, refs: Iterable<string>): Map<st
  * of its materials cut. It is made again whenever the content, the item's place, the controls or what lies over the
  * content (`highlight.ts`) change.
  */
-export function applyControls(root: Object3D, map: RefMap, clip: Plane | null, controls: Readonly<SceneControls> = NO_CONTROLS): void {
+export function applyControls(root: Object3D, map: RefMap, clip: Plane | null, controls: Readonly<SceneControls> = NO_CONTROLS, ghosts: readonly string[] = []): void {
   asBuilt(root)
   for (const [ref, nodes] of nodesNamed(root, map, Object.keys(controls.offsets))) {
     const by = controls.offsets[ref]!
@@ -136,6 +139,14 @@ export function applyControls(root: Object3D, map: RefMap, clip: Plane | null, c
       node.visible = false
     }
   }
+  // Of what is hidden, what is drawn as a ghost: seen again, and tagged as not drawn.
+  for (const nodes of nodesNamed(root, map, ghosts).values()) {
+    for (const node of nodes) {
+      if (!(HIDDEN in node.userData)) continue
+      node.visible = true
+      node.userData[GHOST] = true
+    }
+  }
   const planes = clip ? [clip] : null
   root.traverse((object) => {
     const { material } = object as Object3D & { material?: Material | Material[] }
@@ -143,9 +154,9 @@ export function applyControls(root: Object3D, map: RefMap, clip: Plane | null, c
   })
 }
 
-/** Whether something of a content is drawn: it and all above it, up to the content's root. */
+/** Whether something of a content is drawn: it and all above it, up to the content's root. A ghost is not. */
 export function isDrawn(object: Object3D, root: Object3D): boolean {
-  for (let at: Object3D | null = object; at && at !== root; at = at.parent) if (!at.visible) return false
+  for (let at: Object3D | null = object; at && at !== root; at = at.parent) if (!at.visible || at.userData[GHOST]) return false
   return true
 }
 

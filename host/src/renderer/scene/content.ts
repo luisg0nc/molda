@@ -50,6 +50,11 @@ export interface SceneItem {
   empty?: true
   /** What is drawn of it is of an older build, in words that follow its id. */
   stale?: string
+  /**
+   * Drawn faint, as what "Only" took away: it has no layers, pins, legend, parts or place in the status, is never picked
+   * or framed, covers nothing and is not covered.
+   */
+  ghost?: true
 }
 
 /** Puts an item's group where its frame says, by the SDK's matrix, which main and the engines use too. */
@@ -157,6 +162,8 @@ export interface Drawn {
   covered?: boolean
   /** What was read of it is drawn with the depth offset. */
   offset?: boolean
+  /** It is drawn as a ghost (`SceneItem.ghost`). */
+  ghost?: boolean
   problem: string | null
   /** The address its content is, or is to be, read from. */
   url: string | null
@@ -230,8 +237,10 @@ export class SceneItems {
     if (content.glb === drawn.url) {
       // The same file: nothing is read again.
       if (drawn.root && !drawn.loading) {
-        const other = drawn.alternate?.name !== content.alternate?.name
+        // Another alternate, or a ghost that is one no more or the other way: what is laid over it goes and comes again.
+        const other = drawn.alternate?.name !== content.alternate?.name || (drawn.ghost ?? false) !== (drawn.item.ghost ?? false)
         if (other) this.leave(id)
+        drawn.ghost = drawn.item.ghost ?? false
         drawn.refs = content.refs
         drawn.legend = content.legend
         drawn.build = content.build
@@ -255,8 +264,9 @@ export class SceneItems {
         const first = drawn.root === null
         // Between the main content and an alternate, or two of those, is a change of what the item is drawn as: what
         // is laid over it goes before the content does, and comes again to the new one.
-        const other = !first && drawn.alternate?.name !== drawn.item.content!.alternate?.name
+        const other = !first && (drawn.alternate?.name !== drawn.item.content!.alternate?.name || (drawn.ghost ?? false) !== (drawn.item.ghost ?? false))
         if (other) this.leave(id)
+        drawn.ghost = drawn.item.ghost ?? false
         this.takeOut(drawn)
         drawn.root = root
         drawn.refs = drawn.item.content!.refs
@@ -298,12 +308,12 @@ export class SceneItems {
    */
   cover(hiddenOf: (id: string) => readonly string[]): void {
     const covered = new Set(
-      this.all().flatMap(({ item, root, refs, covers }) =>
-        covers && root && refs && item.placedWith !== undefined && !hiddenWhole(item.id, refs, hiddenOf(item.id)) ? [item.placedWith] : []
+      this.all().flatMap(({ item, root, refs, covers, ghost }) =>
+        covers && !ghost && root && refs && item.placedWith !== undefined && !hiddenWhole(item.id, refs, hiddenOf(item.id)) ? [item.placedWith] : []
       )
     )
     for (const drawn of this.entries.values()) {
-      drawn.covered = covered.has(drawn.item.id)
+      drawn.covered = !drawn.ghost && covered.has(drawn.item.id)
       if (drawn.root) drawn.root.visible = !drawn.covered
     }
   }
@@ -348,8 +358,9 @@ export class SceneItems {
     return [...this.entries.values()]
   }
 
+  /** Of the items that are no ghosts. */
   status(): SceneStatus {
-    const all = this.all()
+    const all = this.all().filter((one) => !one.item.ghost)
     const stale = all.flatMap((one) => (one.root && one.item.stale ? [{ id: one.item.id, words: one.item.stale }] : []))
     return {
       ...(stale.length > 0 ? { stale } : {}),

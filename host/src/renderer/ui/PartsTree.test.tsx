@@ -5,12 +5,14 @@ import type { ItemState } from '../../shared/items'
 import { plainText } from '../../test/plainText'
 import type { ScenePart } from '../scene/parts'
 import { onlyShown } from '../state/onlyShown'
+import { pointed } from '../state/pointed'
 import { partsView } from '../state/partsView'
 import { PartsTree, showAll } from './PartsTree'
 
 beforeEach(() => {
   partsView.reset()
   onlyShown.reset()
+  pointed.reset()
 })
 
 const part = (ref: string, over: Partial<ScenePart> = {}): ScenePart => ({ ref, item: ref.split('/')[0]!, name: ref.split('/')[1]!, above: [], covered: false, ...over })
@@ -208,5 +210,24 @@ describe('Show all', () => {
     showAll('p1', [part('lid/top')], () => [], undefined, (hidden) => told.push(hidden))
     expect(onlyShown.of('p1')).toBeNull()
     expect(told).toEqual([])
+  })
+})
+
+describe('what is pointed at', () => {
+  test("lights the row of the part the pointer is over in the view, and a folded row for what is within it", () => {
+    pointed.set({ projectId: 'p1', scene: 'todo', ref: 'todo/knob', from: 'scene' })
+    let html = draw(LID)
+    expect(row(html, 'todo/knob')).toContain('data-pointed="true"')
+    expect(row(html, 'todo/lid')).not.toContain('data-pointed')
+    partsView.setFolded('p1', 'todo/lid', true)
+    html = draw(LID)
+    expect(row(html, 'todo/lid')).toContain('data-pointed="true"')
+  })
+
+  test("of another scene lights nothing, and in the Assembly a folded item's row stands for its parts", () => {
+    pointed.set({ projectId: 'p1', scene: 'assembly', ref: 'todo/base', from: 'scene' })
+    expect(draw(LID)).not.toContain('data-pointed')
+    partsView.setFolded('p1', 'todo', true)
+    expect(row(drawAssembly(LID, [placed('todo')]), 'todo')).toContain('data-pointed="true"')
   })
 })
