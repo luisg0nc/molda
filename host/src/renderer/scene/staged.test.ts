@@ -224,3 +224,17 @@ describe('a staged scene', () => {
     expect(assemblyExplode.of(project.id)).toEqual({ on: true, amount: 1 })
   })
 })
+
+describe('pointing in a staged scene', () => {
+  test('lights nothing: the pointer over a part points at nothing', async () => {
+    const one = make(stage())
+    one.items([todo, ideas])
+    await vi.waitFor(() => expect(one.report().drawn).toEqual(['todo', 'ideas']))
+    const scene = (one as unknown as { scene: Scene }).scene
+    const told: Array<string | null> = []
+    scene.onPoint((ref) => told.push(ref))
+    const at = scene.project([0, 10, 4])!
+    scene.pointAt(at.x, at.y)
+    expect(told).toEqual([])
+  })
+})

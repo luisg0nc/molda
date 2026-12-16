@@ -16,19 +16,24 @@ describe('whether the chat moved on its own, which no resize of the window says'
 })
 
 describe('telling the window that it was resized', () => {
-  test('once a frame at most, however many moves were drawn before it', () => {
+  test('at once where nothing was said in this frame, and a second one in the next frame, once for all that asked', () => {
     const frames: Array<() => void> = []
     let told = 0
     const say = saysOnceAFrame(() => told++, (fn) => void frames.push(fn))
     say()
-    say()
-    say()
-    expect(told).toBe(0)
-    expect(frames.length).toBe(1)
-    frames.shift()!()
     expect(told).toBe(1)
     say()
+    say()
+    expect(told).toBe(1)
     frames.shift()!()
     expect(told).toBe(2)
+    say()
+    expect(told).toBe(2)
+    frames.shift()!()
+    expect(told).toBe(3)
+    frames.shift()!()
+    expect(frames).toEqual([])
+    say()
+    expect(told).toBe(4)
   })
 })

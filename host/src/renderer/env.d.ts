@@ -32,6 +32,8 @@ declare global {
       drawn(): string | null
       /** The floor grid of the scene on show; null for none. */
       floor(): Floor | null
+      /** The opacity of each line a content brings of its own, as drawn, by item. */
+      ownLines(): Record<string, number[]> | null
       /** Where the middle of a ref is in the scene on show, in the pixels of its canvas from the top left. */
       point(ref: string): { x: number; y: number } | null
       /** A click at that point of the scene on show: what is there, which it selects. */

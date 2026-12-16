@@ -3,7 +3,7 @@
 // nor the look of what is drawn (`fade.ts`) is made again for it. And how often a scene looks for what is under the
 // pointer, so that a large scene does not stutter for it.
 
-import { BufferAttribute, BufferGeometry, Color, type Material, Mesh, MeshBasicMaterial } from 'three'
+import { BufferAttribute, BufferGeometry, Color, type Material, Mesh, MeshBasicMaterial, type Plane } from 'three'
 import { OVERLAY, type Part, triangleCount } from './picking'
 
 /** How much of the accent is laid over what is pointed at. */
@@ -33,53 +33,89 @@ function trianglesOf(mesh: Mesh, spans: Array<[number, number]>): BufferGeometry
 interface Lit {
   part: Part
   over: Mesh<BufferGeometry, MeshBasicMaterial>
+  /** What its material is of: the accent and what it copies of the material under it. */
+  key: string
 }
 
-export class Glow {
-  private lit: Lit[] = []
-  private accent = ''
+const planeIds = new WeakMap<Plane, number>()
+let planesMade = 0
+const planeId = (plane: Plane): number => planeIds.get(plane) ?? (planeIds.set(plane, ++planesMade), planesMade)
 
-  /** Lights these parts, and no others. The same parts again make nothing new. */
+/** What a glow copies of the material it lies on: its side, its cut, its depth offset and whether it is a wireframe. */
+function keyOf(mesh: Mesh, accent: string): string {
+  const under = first(mesh.material) as (Material & { wireframe?: boolean }) | undefined
+  const offset = under?.polygonOffset ? under.polygonOffsetFactor : 0
+  const planes = (under?.clippingPlanes ?? []).map(planeId).join(',')
+  return [accent, under?.side ?? 0, under?.wireframe === true, offset, planes].join('|')
+}
+
+const sameSpans = (a: Part['spans'], b: Part['spans']): boolean => a === b || (a !== 'all' && b !== 'all' && JSON.stringify(a) === JSON.stringify(b))
+
+export class Glow {
+  private lit = new Map<Mesh, Lit>()
+  /** One material for all that copy the same of what they lie on. */
+  private materials = new Map<string, MeshBasicMaterial>()
+
+  /**
+   * Lights these parts, and no others. A part lit already whose material under it is as it was keeps its glow, so a
+   * drawing that changes nothing of it makes nothing new.
+   */
   set(parts: readonly Part[], accent: string): void {
-    const same =
-      accent === this.accent &&
-      parts.length === this.lit.length &&
-      parts.every((part, i) => this.lit[i]!.part.mesh === part.mesh && JSON.stringify(this.lit[i]!.part.spans) === JSON.stringify(part.spans))
-    if (same) return
-    this.clear()
-    this.accent = accent
+    const next = new Map<Mesh, Lit>()
     for (const part of parts) {
-      const { mesh, spans } = part
-      const under = first(mesh.material) as (Material & { wireframe?: boolean }) | undefined
-      // A step in front of the surface it lies on, whatever depth offset that has (`content.ts`, `fade.ts`).
-      const offset = (under?.polygonOffset ? under.polygonOffsetFactor : 0) - 1
-      const material = new MeshBasicMaterial({
-        color: new Color(accent),
-        transparent: true,
-        opacity: GLOW,
-        depthWrite: false,
-        side: under?.side,
-        wireframe: under?.wireframe ?? false,
-        polygonOffset: true,
-        polygonOffsetFactor: offset,
-        polygonOffsetUnits: offset
-      })
-      material.clippingPlanes = under?.clippingPlanes ?? null
-      const over = new Mesh(spans === 'all' ? mesh.geometry : trianglesOf(mesh, spans), material)
+      const key = keyOf(part.mesh, accent)
+      const was = this.lit.get(part.mesh)
+      if (was && was.key === key && sameSpans(was.part.spans, part.spans)) {
+        this.lit.delete(part.mesh)
+        next.set(part.mesh, was)
+        continue
+      }
+      const over = new Mesh(part.spans === 'all' ? part.mesh.geometry : trianglesOf(part.mesh, part.spans), this.materialOf(key, part.mesh, accent))
       over.userData[OVERLAY] = true
       over.raycast = () => {}
-      mesh.add(over)
-      this.lit.push({ part, over })
+      part.mesh.add(over)
+      next.set(part.mesh, { part, over, key })
+    }
+    // What was lit and is no longer, or is lit anew.
+    for (const one of this.lit.values()) this.takeOff(one)
+    this.lit = next
+    const used = new Set([...next.values()].map(({ key }) => key))
+    for (const [key, material] of this.materials) {
+      if (used.has(key)) continue
+      material.dispose()
+      this.materials.delete(key)
     }
   }
 
   clear(): void {
-    for (const { part, over } of this.lit.splice(0)) {
-      over.removeFromParent()
-      over.material.dispose()
-      if (part.spans !== 'all') over.geometry.dispose()
-    }
-    this.accent = ''
+    this.set([], '')
+  }
+
+  private materialOf(key: string, mesh: Mesh, accent: string): MeshBasicMaterial {
+    const made = this.materials.get(key)
+    if (made) return made
+    const under = first(mesh.material) as (Material & { wireframe?: boolean }) | undefined
+    // A step in front of the surface it lies on, whatever depth offset that has (`content.ts`, `fade.ts`).
+    const offset = (under?.polygonOffset ? under.polygonOffsetFactor : 0) - 1
+    const material = new MeshBasicMaterial({
+      color: new Color(accent),
+      transparent: true,
+      opacity: GLOW,
+      depthWrite: false,
+      side: under?.side,
+      wireframe: under?.wireframe ?? false,
+      polygonOffset: true,
+      polygonOffsetFactor: offset,
+      polygonOffsetUnits: offset
+    })
+    material.clippingPlanes = under?.clippingPlanes ?? null
+    this.materials.set(key, material)
+    return material
+  }
+
+  private takeOff({ part, over }: Lit): void {
+    over.removeFromParent()
+    if (part.spans !== 'all') over.geometry.dispose()
   }
 }
 

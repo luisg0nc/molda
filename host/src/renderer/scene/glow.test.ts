@@ -1,4 +1,4 @@
-import { BoxGeometry, type Material, Mesh, MeshStandardMaterial, Object3D } from 'three'
+import { BoxGeometry, DoubleSide, type Material, Mesh, type MeshBasicMaterial, MeshStandardMaterial, type Object3D } from 'three'
 import { describe, expect, test } from 'vitest'
 import { Glow, GLOW, Pacer } from './glow'
 import { OVERLAY } from './picking'
@@ -86,5 +86,35 @@ describe('the pace of pointing', () => {
     pacer.stop()
     time.pass(500)
     expect(asked).toEqual([[1, 1], [3, 3]])
+  })
+})
+
+describe('the materials of the glow', () => {
+  const meshOf = (over: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}) => new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial(over))
+  const glowOf = (one: Object3D) => one.children.find((child) => child.userData[OVERLAY]) as Mesh
+  const materialOf = (one: Object3D) => glowOf(one).material as Material
+
+  test('are one where side, cut, offset and wireframe are the same, and another where they are not', () => {
+    const [a, b, c] = [meshOf(), meshOf(), meshOf({ wireframe: true })]
+    const glow = new Glow()
+    glow.set([{ mesh: a, spans: 'all' }, { mesh: b, spans: 'all' }, { mesh: c, spans: 'all' }], '#f5c400')
+    expect(materialOf(a)).toBe(materialOf(b))
+    expect(materialOf(c)).not.toBe(materialOf(a))
+    expect((materialOf(c) as MeshBasicMaterial).wireframe).toBe(true)
+  })
+
+  test('are made again only where what they copy of the material under them changed', () => {
+    const a = meshOf()
+    const glow = new Glow()
+    glow.set([{ mesh: a, spans: 'all' }], '#f5c400')
+    const first = glowOf(a)
+    a.material = new MeshStandardMaterial()
+    glow.set([{ mesh: a, spans: 'all' }], '#f5c400')
+    expect(glowOf(a)).toBe(first)
+    a.material = new MeshStandardMaterial({ side: DoubleSide })
+    glow.set([{ mesh: a, spans: 'all' }], '#f5c400')
+    expect(glowOf(a)).not.toBe(first)
+    expect(materialOf(a).side).toBe(DoubleSide)
+    expect(a.children.filter((child) => child.userData[OVERLAY]).length).toBe(1)
   })
 })

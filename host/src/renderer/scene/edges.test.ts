@@ -57,20 +57,15 @@ describe('the lines of a mesh', () => {
     ['indexed', new SphereGeometry(10, 390, 390)],
     ['with no index', new SphereGeometry(10, 390, 390).toNonIndexed()]
   ] as const) {
-    test(`of a mesh of 300 000 triangles, ${name}, take no step over 20 ms`, () => {
-      expect((geometry.index ?? geometry.getAttribute('position')).count / 3).toBeGreaterThan(300_000)
+    test(`of a mesh of 300 000 triangles, ${name}, are worked out a few thousand points or triangles a step`, () => {
+      // Counted, not timed: a step's work is held by how much it takes, whatever else the computer is doing.
+      const triangles = (geometry.index ?? geometry.getAttribute('position')).count / 3
+      const points = geometry.getAttribute('position').count
+      expect(triangles).toBeGreaterThan(300_000)
       const work = edgesOf(geometry)
-      let longest = 0
       let steps = 0
-      for (;;) {
-        const begun = performance.now()
-        const step = work.next()
-        longest = Math.max(longest, performance.now() - begun)
-        steps++
-        if (step.done) break
-      }
-      expect(steps).toBeGreaterThan(10)
-      expect(longest).toBeLessThan(20)
+      while (!work.next().done) steps++
+      expect(steps).toBeGreaterThanOrEqual(Math.floor(points / 8192) + Math.floor(triangles / 4096))
     })
   }
 })
