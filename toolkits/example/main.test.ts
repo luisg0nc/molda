@@ -458,7 +458,10 @@ test('the features of a note: its box, the face on top and the hole through it; 
 
 test('the check says-words passes when the text the build holds has the words, and fails when it has not', async () => {
   await aNote('# todo\nbuy milk\n', async ({ item, open, build }, seen) => {
-    expect(seen.requirements.map(({ id, kind, name }) => ({ id, kind, name }))).toEqual([{ id: 'says-words', kind: 'note', name: 'Says words' }])
+    expect(seen.requirements.map(({ id, kind, name }) => ({ id, kind, name }))).toEqual([
+      { id: 'says-words', kind: 'note', name: 'Says words' },
+      { id: 'depth', kind: 'note', name: 'Depth' }
+    ])
     const [check] = seen.requirements
     const input = z.strictObject(check.input)
     expect(input.safeParse({ words: 'milk' }).success).toBe(true)
@@ -471,6 +474,45 @@ test('the check says-words passes when the text the build holds has the words, a
     expect(await run('eggs')).toEqual({ state: 'failing', words: 'Failing, the note does not say "eggs"' })
     await expect(run('milk', join(open.dir, 'gone'))).rejects.toThrow('ENOENT')
   })
+})
+
+test("the surfaces of a note: its front face, by either name, and the face on top; of any other ref, null", async () => {
+  const seen = recording()
+  await activate(seen.host)
+  const item = { id: 'todo', toolkit: 'example', kind: 'note', dir: '/projects/lamp/todo' }
+  const surface = (ref: string) => seen.kinds[0].surface!(ref, item, { project, build: { number: 1, out: '/out' }, signal: new AbortController().signal })
+  // In the item's frame, as the scene draws the sheet: the normal points out of it.
+  const front = { type: 'plane', at: [0, -15, 1], normal: [0, -1, 0] }
+  expect(await surface('todo/F2')).toEqual(front)
+  expect(await surface('todo/front')).toEqual(front)
+  expect(await surface('todo/face')).toEqual({ type: 'plane', at: [0, 0, 2], normal: [0, 0, 1] })
+  for (const ref of ['todo', 'todo/body', 'todo/title', 'todo/hole', 'todo/F2/x', 'lid/F2']) expect(await surface(ref)).toBeNull()
+})
+
+test('the check depth holds a wall measured from the front face, and no other size', async () => {
+  const seen = recording()
+  await activate(seen.host)
+  const check = seen.requirements.find((one) => one.id === 'depth')!
+  const wall = { measure: 'wall' as const, a: { ref: 'todo/F2' }, at: [0, -15, 1] as [number, number, number], value: 30, exact: true }
+  const kept = check.fromSize!(wall, { target: 30, tolerance: 0.5 })
+  expect(kept).toEqual({ mm: 30, tolerance: 0.5 })
+  expect(z.strictObject(check.input).safeParse(kept).success).toBe(true)
+  // Asked with no tolerance before the person presses, and filled in.
+  expect(check.fromSize!({ ...wall, a: { ref: 'todo/front' } }, { target: 30 })).toEqual({ mm: 30, tolerance: 0.1 })
+  for (const size of [{ ...wall, a: { ref: 'todo/body' } }, { ...wall, measure: 'distance' as const, b: { ref: 'todo/face' } }]) {
+    expect(check.fromSize!(size, { target: 30 })).toBeNull()
+  }
+})
+
+test('the check depth passes where the note is as deep as was kept, within the tolerance', async () => {
+  const seen = recording()
+  await activate(seen.host)
+  const check = seen.requirements.find((one) => one.id === 'depth')!
+  const item = { id: 'todo', toolkit: 'example', kind: 'note', dir: '/projects/lamp/todo' }
+  const run = (mm: number, tolerance: number) =>
+    check.run(item, { mm, tolerance }, { project, build: { number: 1, out: '/out' }, signal: new AbortController().signal })
+  expect(await run(30.4, 0.5)).toEqual({ state: 'passing', words: 'Passing, 30.00 mm from front to back', value: 30 })
+  expect(await run(20, 0.5)).toEqual({ state: 'failing', words: 'Failing, 30.00 mm from front to back, not 20.00 mm', value: 30 })
 })
 
 test("a note's title is described as note.md has it, and a ref it does not know is not", async () => {

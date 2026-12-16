@@ -13,8 +13,9 @@
 // - Add a member to a union the host hands a toolkit: `BuildState.status`, `EntryKind`, `EntryScope`, the `test` of an
 //   `EntryCheck`, `Verdict.state`, a mark's `kind` and `status`, `Selection.from`, the `type` of an entry's reference,
 //   the `state` of its question, the `why` of `KindDef.forget`, the marking tool of `ViewContext.tool`, the `type`
-//   of a `LayerPointer`, `BuildCause.by`, the `in` of a `MarkAnchor` and the `severity` of a `BuildProblem` as a toolkit
-//   is handed it back. A toolkit passes over one it does not know, and never treats such a list as closed.
+//   of a `LayerPointer`, `BuildCause.by`, the `in` of a `MarkAnchor`, the `severity` of a `BuildProblem` as a toolkit
+//   is handed it back and the `measure` of a `MeasuredSize`. A toolkit passes over one it does not know, and never treats
+//   such a list as closed.
 // - Loosen a limit, never tighten one: a time limit may grow, a size or a count that is accepted may grow, and what the
 //   host keeps of a text may grow.
 // - Change words that are for a person to read, such as those of a refusal, a problem or a warning.

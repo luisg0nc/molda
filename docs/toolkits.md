@@ -187,9 +187,9 @@ A later 1.y may do these things, so write your toolkit to cope with them:
 - It may add a value to a union that MOLDA hands you. These are `BuildState.status`, `EntryKind`, `EntryScope`, the
   `test` of an `EntryCheck`, `Verdict.state`, a mark's `kind` and `status`, `Selection.from`, the `type` of an entry's
   `reference`, the `state` of its `question`, the `why` of a kind's `forget`, the marking tool in `ctx.tool`, the
-  `type` of a `LayerPointer`, the `by` of a build's `cause`, the `in` of a mark's anchor and the `severity` of a problem
-  you're handed back. Pass over a value you don't know, and don't write code that takes any of these lists to be
-  complete.
+  `type` of a `LayerPointer`, the `by` of a build's `cause`, the `in` of a mark's anchor, the `severity` of a problem
+  you're handed back and the `measure` of a measured size. Pass over a value you don't know, and don't write code that
+  takes any of these lists to be complete.
 - It may loosen a limit, but never tighten one. A time limit may get longer, MOLDA may accept a larger size or count,
   and it may keep more of a text.
 - It may reword anything written for a person to read, such as a refusal, a problem or a warning. Don't match on those
@@ -226,6 +226,10 @@ key that a later 1.y adds and still load on an older one.
   container, `environment()` answers `asked: false` when Docker or Podman gave no answer about the image, and
   `containerChecks` then says so and offers no pull ([In a container](#in-a-container)). A manifest may say
   `startsOff`, so that a new project starts with the toolkit switched off ([The manifest](#the-manifest)).
+- **1.5**: a kind may say what face a ref is, with `surface` ([Faces, for exact sizes](#faces-for-exact-sizes)), and a
+  requirement check may take a size the person measured, with `fromSize` ([A measured size, kept as a
+  requirement](#a-measured-size-kept-as-a-requirement)). An older MOLDA ignores both, so a toolkit can add them and
+  keep its range.
 
 ### Using something newer
 
@@ -658,6 +662,39 @@ distance between them.
 
 Switch the example off in the project and the check reads `Not checked: Example is switched off in this project`, with
 the cables dashed.
+
+#### Faces, for exact sizes
+
+Since 1.5. MOLDA measures from the mesh it draws, and writes such a size with "≈". A kind that knows its faces
+exactly can say what each one is with `surface(ref, item, { project, build, signal })`, which is optional. A size is
+exact, with no "≈", when the faces at all of its ends came from a kind's answer, whichever toolkits their items are.
+
+The example's note answers for its front face, `<item>/F2` and its alias `<item>/front`, and for `<item>/face` on top:
+
+```ts
+async surface(ref, item) {
+  if (ref === `${item.id}/F2` || ref === `${item.id}/front`) return { type: 'plane', at: [0, -15, 1], normal: [0, -1, 0] }
+  if (ref === `${item.id}/face`) return { type: 'plane', at: [0, 0, 2], normal: [0, 0, 1] }
+  return null
+}
+```
+
+| `type` | Fields | What it is |
+|---|---|---|
+| `plane` | `at`, `normal` | A flat face: a point on it, and the direction out of the material. |
+| `cylinder` | `at`, `direction`, `radius` | A round face: a point on its axis, the axis's direction and its radius. |
+
+- The numbers are in the item's frame, in millimetres with Z up. A `normal` or `direction` doesn't have to be of
+  length 1, but it can't be of length zero. Every number is finite and within 1e9 mm of zero, and `radius` is above 0.
+- Return `null` for a face that is neither, and for a ref you don't know.
+- `build` is the item's newest good build: read from its folder, `out`, only. MOLDA doesn't call `surface` for an item
+  with no good build.
+- You have 5 seconds. `signal` aborts when they are up, and also when your toolkit is released or the project closes.
+- If `surface` throws, takes too long or returns something else, the size stays as MOLDA worked it out from the mesh,
+  with "≈". The person is told nothing. MOLDA keeps an answer for the build, so it asks for a face once.
+
+A ref that means something only in one build, such as a face by its number, is carried to the next one as the
+selection's refs are, so write [`carry`](#carrying-refs) if a size on such a face should outlast a build.
 
 #### When an item goes
 
@@ -2256,6 +2293,37 @@ item's entries and of its links then run again.
 The agent's next prompt lists the failing checks after the word `Failing:`. If your `words` begin with `Failing,` or
 `Failing:`, MOLDA leaves that off there, so it isn't said twice.
 
+#### A measured size, kept as a requirement
+
+Since 1.5. The person can measure a size in MOLDA's view and keep it as a requirement. Where the size's ends are all on
+one item, a check of that item's kind can take it, if its definition has `fromSize(size, { target, tolerance })`. It
+answers the params that hold the size, or `null` where the check has nothing to do with it. The example's notes have a
+check, `depth`, that takes a wall measured from a note's front face:
+
+```ts
+fromSize: ({ measure, a }, { target, tolerance = 0.1 }) =>
+  measure === 'wall' && (a.ref.endsWith('/F2') || a.ref.endsWith('/front')) ? { mm: target, tolerance } : null
+```
+
+`size` is a `MeasuredSize`:
+
+| Field | What it is |
+|---|---|
+| `measure` | `distance`, `angle`, `diameter`, `radius` or `wall`. |
+| `a`, `b` | The ends, each `{ ref, axis? }`. `axis` is true where the end is the axis of a round face, not the face. `b` is there for a distance and an angle only. |
+| `at` | For a wall only: the point the person pressed, in the item's frame. |
+| `value` | Millimetres, or degrees for an angle. An angle between two flat faces is between their outward normals, 0 to 180. One with an axis is 0 to 90. |
+| `exact` | `true` when the value came wholly from what kinds said of the faces (`surface`), `false` when MOLDA worked it out from the mesh. |
+
+- `target` is the value the person wants, in the size's own unit, and `tolerance` how far off it may be.
+- MOLDA also calls `fromSize` before the person presses, to say whether anything checks the size. It passes the size's
+  own value as `target` and no `tolerance`, so fill in your own.
+- It is synchronous and changes nothing.
+- Checks are asked in the order you registered them, and the first that answers takes the size. A throw, or params that
+  don't fit `input`, counts as `null`.
+- A size that no check takes is still kept, as a requirement that nothing checks. MOLDA says so before the press.
+- A ref of the size that goes into a param named in `refs` is carried to later builds as [any other](#carrying-refs).
+
 `host.brief.list(project, itemId)` returns the entries that apply to the item, which are its own and those of its links,
 oldest first. You get a copy. Each is a `BriefEntry`:
 
@@ -3464,6 +3532,7 @@ A name in capitals is the constant in MOLDA's source. A later 1.y may make a lim
 | `show`, or a toolkit's `host.scene.show`, for the window's answer | 10 s |
 | `look`, or a toolkit's `host.scene.look`, the whole of it | 15 s |
 | A kind's `features` (`FEATURES_TIMEOUT_MS`) | 10 s |
+| A kind's `surface` (`SURFACE_TIMEOUT_MS`) | 5 s |
 | A kind's `needs` (`NEEDS_TIMEOUT_MS`) | 5 s |
 | A kind's `cardLine` (`CARD_LINE_TIMEOUT_MS`) | 2 s |
 | A toolkit's requirement check (`CHECK_TIMEOUT_MS`) | 20 s |
