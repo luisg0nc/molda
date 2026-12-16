@@ -979,6 +979,11 @@
   position: relative;
   height: 100%;
   background-color: var(--sunk);
+}
+
+/* The background chosen (ui/DisplayCard.tsx): the squares, which have no scale. The floor grid is drawn in the scene
+   itself, and like Plain has the ground's colour alone behind it. */
+.scene-view[data-ground='pattern'] {
   background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
   background-position: -1px -1px;
   background-size: 32px 32px;
@@ -1208,31 +1213,54 @@
   font: 12px/1.3 var(--font-ui);
 }
 
+/* The top of a scene: the chips in the middle, the camera's controls in the right. The two sides are as wide as each
+   other while there is room, which centres the chips; where there is not, the chips give way and never cover the
+   controls. The left side keeps the tool bar's edge clear. It lets the pointer through, and stops above the hint. */
+.scene-top {
+  position: absolute;
+  top: 10px;
+  right: 0;
+  bottom: 28px;
+  left: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(46px, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: 8px;
+  padding: 0 12px;
+  pointer-events: none;
+  container: scene-top / inline-size;
+}
+
 /* What the scene controls do to an item here, each with its way off. Over the line of an empty scene too. */
 .scene-controls {
-  position: absolute;
-  top: 12px;
-  /* Beside the camera's controls, which have the corner. */
-  right: 192px;
-  z-index: 2;
+  grid-area: 1 / 2;
+  align-self: start;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: 6px;
-  max-width: 70%;
+  min-width: 0;
   max-height: 50%;
+  margin: 0;
+  padding: 1px;
   overflow-y: auto;
   list-style: none;
+  pointer-events: auto;
 }
 
 .scene-controls li {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   padding: 3px 3px 3px 6px;
   border-radius: var(--radius-control);
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--line-2);
+  overflow-wrap: anywhere;
 }
 
 /* ---- The camera's controls, in the top right of a scene: the cube, the projection and Fit ---- */
@@ -1397,22 +1425,121 @@
   background: var(--sunk);
 }
 
-.view-pill button[aria-pressed='true'] {
+/* Fit, the projection and Display, a pill each. */
+.view-pills {
+  display: flex;
+  gap: 6px;
+}
+
+.view-pill button[aria-expanded='true'] {
   background: var(--ink);
   color: var(--surface);
 }
 
-.view-pill button[aria-pressed='true'] kbd {
-  color: var(--ink);
+.view-pill button[aria-expanded='true'] kbd {
+  color: inherit;
 }
 
-/* Where the camera's controls stand: the view's top right corner. */
+.display-card h4 kbd {
+  margin-left: 4px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* In a narrow view the pills stand one under another, so that the chips keep some room. */
+@container scene-top (max-width: 480px) {
+  .view-pills {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+
+/* Where the camera's controls stand, and the Display card under them: the view's top right corner. */
 .view-side {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  z-index: 3;
-  max-width: calc(100% - 24px);
+  grid-area: 1 / 3;
+  justify-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  min-height: 0;
+}
+
+.view-camera,
+.display-card {
+  pointer-events: auto;
+}
+
+/* ---- The Display card (ui/DisplayCard.tsx). It scrolls inside itself where the view is low. ---- */
+
+.display-card {
+  flex: 0 1 auto;
+  width: 268px;
+  max-width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2), var(--shadow-tag);
+}
+
+.display-card h4 {
+  margin: 10px 0 5px;
+  font-family: var(--font-name);
+  font-size: 14px;
+}
+
+.display-card h4:first-child {
+  margin-top: 0;
+}
+
+.display-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: var(--sunk);
+}
+
+.display-row button {
+  display: flex;
+  flex: 1 0 auto;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.display-row button[aria-pressed='true'] {
+  background: var(--raised);
+  box-shadow: 0 1px 3px var(--line-2);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.display-row svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.display-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 /* ---- The tree of parts, the app's own panel of the left column (PartsTree.tsx) ---- */

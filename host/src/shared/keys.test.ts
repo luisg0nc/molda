@@ -123,6 +123,8 @@ it('on linux every row reads as before', () => {
     'view.projection [view]: O',
     'view.fit [view]: F',
     'view.parts [view]: L',
+    'view.display [view]: D',
+    'view.ground [view]: G',
     'view.keys [view]: ?',
     'builds.next [builds]: Down',
     'builds.previous [builds]: Up',

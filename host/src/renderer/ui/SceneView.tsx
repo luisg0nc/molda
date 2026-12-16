@@ -19,6 +19,7 @@ import type { ScenePart } from '../scene/parts'
 import { type Projection, Scene } from '../scene/Scene'
 import { alternates } from '../state/alternates'
 import { assemblySwitches } from '../state/assemblySwitches'
+import { useDisplay } from '../state/display'
 import { itemsStore } from '../state/items'
 import { type Only, onlyShown } from '../state/onlyShown'
 import { markActions } from '../state/marks'
@@ -188,6 +189,7 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
   const [controls, setControls] = useState<Record<string, SceneControls>>(() => (projectId ? sceneControls.of(projectId) : {}))
   const readOnly = (): Only | null => (projectId ? onlyShown.of(projectId) : null)
   const only = useSyncExternalStore(onlyShown.subscribe, readOnly, readOnly)
+  const { ground } = useDisplay()
 
   useEffect(() => {
     const project = store.getState().project
@@ -393,28 +395,32 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
   const nothing = note ?? (problem === null ? emptyLine(status) : null)
 
   return (
-    <div className="scene-view" data-scene={label}>
+    // The background behind the canvas is the one chosen, on a side of Compare too.
+    <div className="scene-view" data-scene={label} data-ground={ground}>
       <div ref={holder} className="scene-canvas" />
       {problem !== null && (
         <p className="scene-no-gl selectable" role="alert">
           {problem}
         </p>
       )}
-      <ControlsChips of={of} ids={items.map((item) => item.id)} controls={asDrawn(controls, drawnAlternates)} only={compared ? null : only} onPress={pressChip} />
-      {/* In the top right. A scene that draws nothing has no camera to control. */}
-      {!compared && nothing === null && (
-        <div className="view-side">
-          <ViewControls
-            projection={projection}
-            onView={(view) => shownScene.current?.setView(view)}
-            onProjection={(next) => {
-              chosenProjection = next
-              shownScene.current?.setProjection(next)
-            }}
-            onFit={() => shownScene.current?.fit()}
-          />
-        </div>
-      )}
+      {/* The chips in the top middle and the camera's controls in the top right, side by side so that neither covers the other. */}
+      <div className="scene-top">
+        <ControlsChips of={of} ids={items.map((item) => item.id)} controls={asDrawn(controls, drawnAlternates)} only={compared ? null : only} onPress={pressChip} />
+        {/* A scene that draws nothing has no camera to control. */}
+        {!compared && nothing === null && (
+          <div className="view-side">
+            <ViewControls
+              projection={projection}
+              onView={(view) => shownScene.current?.setView(view)}
+              onProjection={(next) => {
+                chosenProjection = next
+                shownScene.current?.setProjection(next)
+              }}
+              onFit={() => shownScene.current?.fit()}
+            />
+          </div>
+        )}
+      </div>
       {/* Over the whole view, in the place of an empty grid. The canvas stays under it, for what is built next. */}
       {nothing !== null && (
         <p className="scene-empty" role="status">

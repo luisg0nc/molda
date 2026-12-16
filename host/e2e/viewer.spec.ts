@@ -79,15 +79,17 @@ test('the cube, the projection and Fit move the camera of a scene, by a press an
     ;[todo, ideas] = await settled(page)
     expect(ideas!.x).toBeGreaterThan(todo!.x + 50)
 
-    const ortho = named('Ortho')
+    // One press says the projection in use and turns to the other.
+    const projection = camera.getByRole('button', { name: /^(Perspective|Ortho)$/ })
+    await expect(projection).toHaveText(/^Perspective/)
     await page.keyboard.press('o')
-    await expect(ortho).toHaveAttribute('aria-pressed', 'true')
+    await expect(projection).toHaveText(/^Ortho/)
     // The choice holds from one view to another.
     await assembly.getByRole('button', { name: 'Back to the map' }).click()
     await openAssembly(page)
-    await expect(ortho).toHaveAttribute('aria-pressed', 'true')
-    await named('Perspective').click()
-    await expect(ortho).toHaveAttribute('aria-pressed', 'false')
+    await expect(projection).toHaveText(/^Ortho/)
+    await projection.click()
+    await expect(projection).toHaveText(/^Perspective/)
 
     // A double click frames what is under it; F with the note selected too, and again all of it.
     await page.keyboard.press('4')
@@ -109,7 +111,7 @@ test('the cube, the projection and Fit move the camera of a scene, by a press an
     await composer(page).click()
     await page.keyboard.type('1f3o')
     expect(await settled(page)).toEqual(still)
-    await expect(ortho).toHaveAttribute('aria-pressed', 'false')
+    await expect(projection).toHaveText(/^Perspective/)
   } finally {
     await app.close()
   }

@@ -64,6 +64,8 @@ const ROWS = [
   row('view.projection', ['O'], 'In 3D: perspective or orthographic', 'view'),
   row('view.fit', ['F'], 'In 3D: fit what is selected in view; again, or with nothing selected, all of it', 'view'),
   row('view.parts', ['L'], 'The tree of parts, or in the Assembly of items: fold it or open it', 'view'),
+  row('view.display', ['D'], 'In 3D: open or close the Display card, with the background and the style', 'view'),
+  row('view.ground', ['G'], 'In 3D: the next background: floor grid, pattern, plain', 'view'),
   row('view.keys', ['?'], 'This sheet of keys', 'view'),
 
   row('builds.next', ['Down'], 'Build history: the row below, an older build', 'builds'),
