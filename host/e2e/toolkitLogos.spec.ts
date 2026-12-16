@@ -149,9 +149,8 @@ test.describe('the toolkits of the lock', () => {
           image.src = src
         })))
       })
-      // A large one each, and a small one for two of them: each toolkit's tile is one file for both themes. guia names a
-      // light one alone, which is 24 wide.
-      expect(widths.sort((a, b) => a - b)).toEqual([16, 16, 24, 64, 64, 64, 64])
+      // A large one each, and a small one for two of them: each toolkit's tile is one file for both themes.
+      expect(widths.sort((a, b) => a - b)).toEqual([16, 16, 64, 64, 64, 64, 64])
     } finally {
       await app.close()
     }
