@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, InterleavedBuffer, InterleavedBufferAttribute,
+  Box3, BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, InterleavedBuffer, InterleavedBufferAttribute,
   LatheGeometry, Matrix4, PlaneGeometry, SphereGeometry, Vector2, Vector3
 } from 'three'
 import { describe, expect, test } from 'vitest'
@@ -112,6 +112,16 @@ describe('a flat face', () => {
   test('has no surface where the pressed triangle has no area', () => {
     const flat = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 2, 0, 0]), 3))
     expect(patchAt(flat, 0)).toEqual({ triangles: [0], surface: null })
+  })
+
+  test('is found among corners that are no numbers, as a broken file has them', () => {
+    const corners = new Float32Array(9 + 9 * 2000).fill(Number.NaN)
+    corners.set([0, 0, 0, 1, 0, 0, 0, 1, 0])
+    const broken = new BufferGeometry().setAttribute('position', new BufferAttribute(corners, 3))
+    broken.boundingBox = new Box3(new Vector3(0, 0, 0), new Vector3(1, 1, 0))
+    const patch = patchAt(broken, 0)
+    expect(patch.triangles).toEqual([0])
+    near(planeOf(patch).normal, [0, 0, 1])
   })
 
   test('has no surface where there is no such triangle', () => {

@@ -102,6 +102,11 @@ function placesOf(mesh: MeshRead, near: number): { ids: Int32Array; places: numb
     const x = xyz[at]
     const y = xyz[at + 1]
     const z = xyz[at + 2]
+    // A corner that is no number is at no place: it is like no other, and is not looked for.
+    if (!Number.isFinite(x + y + z)) {
+      ids[i] = places++
+      continue
+    }
     const atX = x / cell
     const atY = y / cell
     const atZ = z / cell
