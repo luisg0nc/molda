@@ -88,6 +88,45 @@ test('a drag turns about what is under the pointer, and with Shift pans as befor
   }
 })
 
+test('the wheel does nothing while a turn is under way, so the turn never jumps, and zooms again once it ends', async () => {
+  const { project, toolkits } = projectOfNotes()
+  const { app, page } = await launch({ project, env: { MOLDA_TOOLKITS: toolkits } })
+  try {
+    await assembly(page).click()
+    await drawn(page, ['todo', 'ideas'])
+    const view = (await page.locator('.scene-view canvas').boundingBox())!
+    const far = ({ position, target }: { position: number[]; target: number[] }) => Math.hypot(...position.map((n, i) => n - target[i]!))
+    const start = { x: view.x + view.width / 2 + 40, y: view.y + view.height / 2 + 20 }
+    const before = (await camera(page))!
+    for (const ends of ['up', 'blur'] as const) {
+      await page.mouse.move(start.x, start.y)
+      await page.mouse.down()
+      await page.mouse.move(start.x + 30, start.y + 10, { steps: 3 })
+      await settled(page)
+      const turning = (await camera(page))!
+      await page.mouse.wheel(0, -360)
+      await settled(page)
+      // Nothing zoomed, and the next move goes on from where the turn was.
+      expect(far((await camera(page))!)).toBeCloseTo(far(turning), 6)
+      await page.mouse.move(start.x + 45, start.y + 15, { steps: 2 })
+      await settled(page)
+      expect(far((await camera(page))!)).toBeCloseTo(far(before), 6)
+      // However it ends, the wheel zooms again.
+      if (ends === 'up') await page.mouse.up()
+      else await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+      const ended = (await camera(page))!
+      await page.mouse.wheel(0, -120)
+      await expect.poll(async () => far((await camera(page))!)).toBeLessThan(far(ended) - 1e-3)
+      if (ends === 'blur') await page.mouse.up()
+      await settled(page)
+      before.position = (await camera(page))!.position
+      before.target = (await camera(page))!.target
+    }
+  } finally {
+    await app.close()
+  }
+})
+
 test('the wheel zooms towards what is under the pointer, in both projections, with the target in the middle', async () => {
   const { project, toolkits } = projectOfNotes()
   const { app, page } = await launch({ project, env: { MOLDA_TOOLKITS: toolkits } })

@@ -103,6 +103,22 @@ describe('an alternate of an item', () => {
     expect([one.draws('todo'), one.draws('todo/title'), one.draws(null)]).toEqual([false, false, true])
   })
 
+  test('turns the camera about what is drawn of it, though nothing of it is picked', async () => {
+    const one = await scene(alternate('flat'))
+    one.setCamera({ position: [180, -260, 200], target: [30, 30, 0], fov: FOV })
+    // The middle of the title, on its face: what the press is over.
+    const title: Vec3 = [0, 10, 4]
+    const at = one.project(title)!
+    expect(one.pick(at.x, at.y)).toEqual({ ref: null, item: null, point: null })
+    one.beginTurn(at.x, at.y)
+    one.turnTo(80, -30)
+    const now = one.project(title)!
+    expect(now.x).toBeCloseTo(at.x, 3)
+    expect(now.y).toBeCloseTo(at.y, 3)
+    // Not about the target, which would have moved the title in the view.
+    expect(one.camera().target).not.toEqual([30, 30, 0])
+  })
+
   test('the main content has all of them again, and what was selected and pinned is drawn as before', async () => {
     const one = await scene(item('todo'))
     one.select(['todo/title'])

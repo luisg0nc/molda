@@ -508,7 +508,7 @@ export class Scene {
 
   private goBox(box: Box3, from: Vector3, swing = true): void {
     // The camera is sent elsewhere: a turn under way would bring it back to where the turn began.
-    this.turning = null
+    this.stopTurn()
     const sphere = box.getBoundingSphere(new Sphere())
     const { fov, aspect } = this.perspective
     const half = MathUtils.degToRad(fov / 2)
@@ -536,7 +536,7 @@ export class Scene {
 
   setCamera(camera: CameraState): void {
     this.move.drop()
-    this.turning = null
+    this.stopTurn()
     this.placed = true
     this.dropFrame()
     this.fitted = null
@@ -582,7 +582,7 @@ export class Scene {
     if (this.disposed || projection === this.projection) return
     const { position, target, fov, zoom = 1 } = this.move.goal ?? this.camera()
     this.move.drop()
-    this.turning = null
+    this.stopTurn()
     if (projection === 'ortho') this.put({ position, target, fov, zoom: 1 })
     else this.put({ position: position.map((n, i) => target[i]! + (n - target[i]!) / zoom) as Vec3, target, fov })
     this.invalidate()
@@ -807,11 +807,14 @@ export class Scene {
     return { ref: refOfHit(one.item.id, one.refs!, hit), item: one.item.id, point: point.toArray(), ...(one.build === undefined ? {} : { build: one.build }) }
   }
 
-  /** The nearest of what is picked at a point of the view, where it is drawn, with its item; null for nothing. */
-  private hit(x: number, y: number): { hit: Intersection; one: Drawn } | null {
+  /**
+   * The nearest of what is picked at a point of the view, where it is drawn, with its item; null for nothing. With
+   * `alternates`, what is drawn of an alternate too, which no pick answers but a turn goes about.
+   */
+  private hit(x: number, y: number, alternates = false): { hit: Intersection; one: Drawn } | null {
     const ray = this.ray(x, y)
     // What a follower covers is not drawn, so a click there is on the follower. Nothing in an alternate is picked.
-    const drawn = this.items.all().filter((one) => one.root && !one.covered && !one.alternate)
+    const drawn = this.items.all().filter((one) => one.root && !one.covered && (alternates || !one.alternate))
     const owner = new Map(drawn.flatMap((one) => contentMeshes(one.root!).map((mesh) => [mesh, one] as const)))
     const seen = [...owner].filter(([mesh, one]) => isDrawn(mesh, one.root!)).map(([mesh]) => mesh)
     const ownerOf = (object: unknown): Drawn => owner.get(object as Parameters<typeof owner.get>[0])!
@@ -825,15 +828,23 @@ export class Scene {
    * began.
    */
   beginTurn(x: number, y: number): boolean {
-    this.turning = null
+    this.stopTurn()
     if (this.disposed || this.holding) return false
     // The person takes the camera, as at the start of the controls' own turn.
     this.move.drop()
     this.placed = true
     this.fitted = null
     const { position, target } = this.camera()
-    this.turning = { eye: { position, target }, pivot: this.hit(x, y)?.hit.point.toArray() ?? target }
+    this.turning = { eye: { position, target }, pivot: this.hit(x, y, true)?.hit.point.toArray() ?? target }
+    // As the controls hear no wheel while they turn: a zoom now would be undone by the next move, from the eye kept here.
+    if (this.controls) this.controls.enableZoom = false
     return true
+  }
+
+  /** The turn under way is no more, told to nobody: the wheel zooms again. */
+  private stopTurn(): void {
+    this.turning = null
+    if (this.controls) this.controls.enableZoom = true
   }
 
   /**
@@ -853,7 +864,7 @@ export class Scene {
   /** Ends the turn under way, which is told as the controls' end is. Says whether there was one. */
   endTurn(): boolean {
     if (!this.turning) return false
-    this.turning = null
+    this.stopTurn()
     this.cameraSet()
     return true
   }
@@ -1014,7 +1025,7 @@ export class Scene {
     this.busy(false)
     this.disposed = true
     this.move.drop()
-    this.turning = null
+    this.stopTurn()
     if (this.tick) cancelAnimationFrame(this.tick)
     for (const off of this.offDom.splice(0)) off()
     this.controls?.dispose()
