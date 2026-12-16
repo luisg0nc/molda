@@ -36,19 +36,22 @@ export const inGltfSpace = (primitive: TestPrimitive): TestPrimitive => primitiv
  * The bytes of a `.glb` with these nodes and meshes. Every node that is no child of another is in the scene. `claim`
  * changes what the file says of its accessors, whatever its bytes hold. With `colours` each mesh has a material of its
  * own, of that colour (red, green, blue, from 0 to 1, as the file says them); without, no mesh names a material.
+ * `modes` says each primitive's mode by mesh, where it is not triangles: 1 for `LINES`, whose points are its corners in
+ * order, two to a line.
  */
 export function testGlb(
   nodes: TestNode[],
   meshes: TestPrimitive[][],
   claim?: (accessors: Array<{ count: number }>) => void,
-  colours?: Array<[number, number, number]>
+  colours?: Array<[number, number, number]>,
+  modes?: Array<Array<number | undefined>>
 ): ArrayBuffer {
   const parts: Buffer[] = []
   const bufferViews: object[] = []
   const accessors: object[] = []
   let offset = 0
   const meshDefs = meshes.map((primitives, mesh) => ({
-    primitives: primitives.map((triangles) => {
+    primitives: primitives.map((triangles, at) => {
       const corners = triangles.flat()
       const data = Buffer.alloc(corners.length * 12)
       corners.forEach((corner, i) => corner.forEach((n, axis) => data.writeFloatLE(n, i * 12 + axis * 4)))
@@ -57,7 +60,8 @@ export function testGlb(
       parts.push(data)
       const across = (pick: (...n: number[]) => number) => [0, 1, 2].map((axis) => pick(...corners.map((corner) => corner[axis])))
       accessors.push({ bufferView: bufferViews.length - 1, componentType: 5126, count: corners.length, type: 'VEC3', min: across(Math.min), max: across(Math.max) })
-      return { attributes: { POSITION: accessors.length - 1 }, ...(colours ? { material: mesh } : {}) }
+      const mode = modes?.[mesh]?.[at]
+      return { attributes: { POSITION: accessors.length - 1 }, ...(colours ? { material: mesh } : {}), ...(mode === undefined ? {} : { mode }) }
     })
   }))
   claim?.(accessors as Array<{ count: number }>)

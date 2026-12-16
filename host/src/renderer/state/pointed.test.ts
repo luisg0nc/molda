@@ -27,3 +27,19 @@ test("lights a row that is what is pointed at, and a folded one for what is unde
   expect(isPointed(at, 'p1', 'todo', 'todo/knob', false, above)).toBe(false)
   expect(isPointed(null, 'p1', 'assembly', 'todo/knob', false, above)).toBe(false)
 })
+
+test('tells a row only when whether it is lit changes, so a move of the pointer draws two rows, not all', () => {
+  const above: Record<string, string[]> = {}
+  const refs = Array.from({ length: 200 }, (_, i) => `todo/p${i}`)
+  let told = 0
+  const offs = refs.map((ref) => pointed.watchRow({ projectId: 'p1', scene: 'todo', ref, folded: false, above }, () => told++))
+  pointed.set({ projectId: 'p1', scene: 'todo', ref: refs[0]!, from: 'scene' })
+  expect(told).toBe(1)
+  for (let i = 1; i < 50; i++) pointed.set({ projectId: 'p1', scene: 'todo', ref: refs[i]!, from: 'scene' })
+  expect(told).toBe(1 + 49 * 2)
+  pointed.set({ projectId: 'p1', scene: 'other', ref: refs[60]!, from: 'scene' })
+  expect(told).toBe(1 + 49 * 2 + 1)
+  for (const off of offs) off()
+  pointed.set(null)
+  expect(told).toBe(1 + 49 * 2 + 1)
+})

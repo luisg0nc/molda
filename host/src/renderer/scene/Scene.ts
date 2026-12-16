@@ -4,8 +4,8 @@
 
 import { type Frame, frameMatrix, type Mark, type ProjectRef, type Ref, type SceneControls, type Vec3 } from '@molda/sdk'
 import {
-  Box3, Group, type Intersection, type Material, MathUtils, Matrix4, type Mesh, OrthographicCamera, PerspectiveCamera, Plane, Raycaster,
-  Scene as World, Sphere, Vector2, Vector3, WebGLRenderer
+  Box3, Group, type Intersection, type Line, type Material, MathUtils, Matrix4, type Mesh, OrthographicCamera, PerspectiveCamera, Plane, Raycaster,
+  type Object3D, Scene as World, Sphere, Vector2, Vector3, WebGLRenderer
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { AlternateName } from '../../shared/alternates'
@@ -17,9 +17,9 @@ import { parseRef } from '../../shared/ref'
 import { type CameraState, CameraMove, swings } from './cameraMoves'
 import { type Drawn, loadGlb, type LoadContent, type SceneItem, SceneItems, type SceneStatus } from './content'
 import { applyControls, isCutAway, isDrawn, offsetInProject } from './controls'
-import { Edges, ownLines } from './edges'
+import { Edges, FAINT_OPACITY, ownLines } from './edges'
 import { FIRST_LOOK } from './facing'
-import { Fader, type Look } from './fade'
+import { type Drawable, Fader, type Look } from './fade'
 import { type Floor, FloorGrid, floorOf } from './floor'
 import { Glow, Pacer } from './glow'
 import { isLightSurface, themeInks } from './ink'
@@ -28,7 +28,7 @@ import { type LayerBuilds, type LayerKind, SceneLayers } from './layers'
 import { aimKeyLight, makeLights } from './lights'
 import { MarkPins } from './marks'
 import { partsIn, type ScenePart } from './parts'
-import { contentMeshes, nodeRefOfHit, partsOfRef, refOfHit, type Part } from './picking'
+import { contentMeshes, NODE, nodeRefOfHit, OVERLAY, partsOfRef, refOfHit, type Part } from './picking'
 import { type Eye, turnAbout } from './turn'
 
 export type { CameraState } from './cameraMoves'
@@ -165,7 +165,8 @@ export class Scene {
   private glowRef: Ref | null = null
   /** What the pointer over the view points at, as last told. */
   private pointedRef: Ref | null = null
-  private pointing = true
+  /** Off until whoever shows the scene to the person turns it on (`SceneView`): a picture or a staged view lights nothing. */
+  private pointing = false
   private pacer: Pacer | null = null
   private readonly pointListeners = new Set<(ref: Ref | null) => void>()
   /** The opacity of each part that is drawn to be seen through, by its ref. */
@@ -475,16 +476,39 @@ export class Scene {
     return found
   }
 
+  /**
+   * A content's own lines that are a ghost's: all of a ghost item's, and of a ghost part those under its node, a sibling
+   * primitive of its mesh and a node of lines alone within it alike. Ours (`OVERLAY`) are not a content's own.
+   */
+  private ghostLines(): Set<Line> {
+    const found = new Set<Line>()
+    for (const { item, root, refs, ghost, alternate } of this.items.all()) {
+      if (!root || (!ghost && (!refs || alternate || !Object.hasOwn(this.ghosts, item.id)))) continue
+      const ghostRefs = ghost ? null : new Set(this.ghosts[item.id])
+      root.traverse((object) => {
+        if (!(object as Line).isLine || object.userData[OVERLAY]) return
+        if (!ghostRefs) return void found.add(object as Line)
+        for (let at: Object3D | null = object; at && at !== root.parent; at = at.parent) {
+          const name = at.userData[NODE] as string | undefined
+          if (name !== undefined && Object.hasOwn(refs!.nodes, name) && ghostRefs.has(`${item.id}/${refs!.nodes[name]}`)) return void found.add(object as Line)
+        }
+      })
+    }
+    return found
+  }
+
   /** Each mesh of the content as the style draws it, times the opacity of the part it is of; a ghost as a ghost. */
-  private fade(ghosts: ReadonlySet<Mesh>): void {
+  private fade(ghosts: ReadonlySet<Mesh>, ghostLines: ReadonlySet<Line>): void {
     const base = { ...styleLook(this.display.style), ...(this.display.style === 'wireframe' ? { ink: tokenNow('--ink', INK) } : {}) }
-    const wanted = new Map<Mesh, Look>()
+    const wanted = new Map<Drawable, Look>()
     for (const { root } of this.items.all()) if (root) for (const mesh of contentMeshes(root)) wanted.set(mesh, base)
     for (const [ref, opacity] of Object.entries(this.opacity)) {
       if (opacity < 1) for (const { mesh } of this.partsOf(ref)?.parts ?? []) wanted.set(mesh, { ...base, opacity: base.opacity * opacity })
     }
     const grey = tokenNow('--muted', MUTED)
     for (const mesh of ghosts) wanted.set(mesh, { opacity: GHOST_OPACITY, grey, behind: true })
+    // A ghost's own lines, as faint as ours of a ghost, in its grey.
+    for (const line of ghostLines) wanted.set(line, { opacity: FAINT_OPACITY, grey })
     this.fader.apply(wanted)
   }
 
@@ -576,6 +600,19 @@ export class Scene {
     for (const listener of [...this.floorListeners]) listener(next)
   }
 
+  /** The opacity of each line a content brings of its own that is drawn, by item, as its material has it: for tests. */
+  ownLinesDrawn(): Record<string, number[]> {
+    const found: Record<string, number[]> = {}
+    for (const { item, root } of this.items.all()) {
+      if (!root) continue
+      root.traverse((object) => {
+        if (!(object as Line).isLine || object.userData[OVERLAY] || !object.visible) return
+        ;(found[item.id] ??= []).push(([] as Material[]).concat((object as Line).material)[0]!.opacity)
+      })
+    }
+    return found
+  }
+
   /** The opacity of each part that is drawn to be seen through, as its material has it: for tests. */
   faded(): Record<Ref, number> {
     const found: Record<Ref, number> = {}
@@ -593,12 +630,11 @@ export class Scene {
   }
 
   private paint(): void {
-    // Off first: it lies over the materials that are about to change.
-    this.glow.clear()
+    // The glow stays: it has a material of its own, and `relight` at the end keeps it where nothing of it changed.
     this.highlight.clear()
     const ghosts = (this.ghostsNow = this.ghostMeshes())
     // Under the highlight, which then keeps a faded part faded.
-    this.fade(ghosts)
+    this.fade(ghosts, this.ghostLines())
     // Before the highlight, whose accent says nothing of how light a part is.
     this.lines(ghosts)
     const accent = tokenNow('--accent', ACCENT)
@@ -1004,10 +1040,15 @@ export class Scene {
     return this.items.all().flatMap(({ item, root, alternate, ghost }) => (root && alternate && !ghost ? [{ item: item.id, ...alternate }] : []))
   }
 
-  /** The box of all that is drawn, and with it how far the camera has to see. */
+  /**
+   * The box of all that is drawn, which Fit frames, and with it how far the camera has to see: the ghosts too, which
+   * are drawn and never framed.
+   */
   private measure(): Box3 | null {
     const whole = this.boxOf(null)
-    this.reach = whole ? Math.max(whole.min.length(), whole.max.length()) : 0
+    const seen = whole?.clone() ?? new Box3()
+    for (const { item, root, ghost } of this.items.all()) if (root && (ghost || Object.hasOwn(this.ghosts, item.id))) seen.expandByObject(root)
+    this.reach = seen.isEmpty() ? 0 : Math.max(seen.min.length(), seen.max.length())
     return whole
   }
 

@@ -1,7 +1,7 @@
 // A move of the chat changes the room of the open page with the window as it was. A toolkit's view that watches its
 // element hears of it; one that listens for the window to be resized, as MOLDA's own floating cards do, is told in the
 // same words, once a frame at most: a drag draws once a frame (`chatResize.tsx`), but its release draws at once, and a
-// slow frame can let that land in the frame of the draw before it.
+// slow frame can let that land in the frame of the draw before it, so a second in one frame waits for the next.
 import { useEffect, useRef } from 'react'
 
 interface Sizes {
@@ -9,16 +9,27 @@ interface Sizes {
   window: number
 }
 
-/** What says `say` in the next frame, once for all that asked before it. */
+/**
+ * What says `say` at once where it was not said in this frame, and else once in the next frame for all that asked
+ * meanwhile: never twice in one frame, and never later than it must be.
+ */
 export function saysOnceAFrame(say: () => void, frame: (fn: () => void) => void = (fn) => void requestAnimationFrame(fn)): () => void {
-  let asked = false
-  return () => {
-    if (asked) return
-    asked = true
+  /** It was said in this frame. */
+  let spent = false
+  /** Asked again in this frame: said in the next. */
+  let owed = false
+  const atNextFrame = (): void =>
     frame(() => {
-      asked = false
+      if (!owed) return void (spent = false)
+      owed = false
       say()
+      atNextFrame()
     })
+  return () => {
+    if (spent) return void (owed = true)
+    spent = true
+    say()
+    atNextFrame()
   }
 }
 

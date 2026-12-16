@@ -16,6 +16,24 @@ export interface Pointed {
 let now: Pointed | null = null
 const listeners = new Set<() => void>()
 
+/** A row of a scene's list of parts, which is lit while what is pointed at is it, or, folded, within it. */
+export interface Row {
+  projectId: string
+  scene: string
+  ref: Ref
+  folded: boolean
+  /** By a part's ref, the refs of the parts it is within. */
+  above: Readonly<Record<string, readonly Ref[]>>
+}
+
+interface Watched {
+  row: Row
+  lit: boolean
+  fn: () => void
+}
+const rows = new Set<Watched>()
+const litNow = ({ projectId, scene, ref, folded, above }: Row): boolean => isPointed(now, projectId, scene, ref, folded, above)
+
 const same = (a: Pointed | null, b: Pointed | null): boolean =>
   a === b || (a !== null && b !== null && a.projectId === b.projectId && a.scene === b.scene && a.ref === b.ref && a.from === b.from)
 
@@ -25,15 +43,28 @@ export const pointed = {
     if (same(next, now)) return
     now = next && { ...next }
     for (const listener of [...listeners]) listener()
+    for (const watched of [...rows]) {
+      const lit = litNow(watched.row)
+      if (lit === watched.lit) continue
+      watched.lit = lit
+      watched.fn()
+    }
   },
   subscribe(fn: () => void): () => void {
     listeners.add(fn)
     return () => void listeners.delete(fn)
   },
+  /** Tells `fn` only when whether this row is lit changes: a move of the pointer draws the rows it leaves and reaches, no others. */
+  watchRow(row: Row, fn: () => void): () => void {
+    const watched = { row, lit: litNow(row), fn }
+    rows.add(watched)
+    return () => void rows.delete(watched)
+  },
   /** As the window began: for tests. */
   reset(): void {
     now = null
     listeners.clear()
+    rows.clear()
   }
 }
 
