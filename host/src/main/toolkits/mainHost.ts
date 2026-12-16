@@ -27,6 +27,7 @@ import { refused, type Reply, text } from '../mcp/reply'
 import { ownFolder } from '../own'
 import type { CardLines } from '../cardLines'
 import type { NeedsDesk } from '../needs'
+import type { SizesDesk } from '../sizes'
 import type { SceneViews } from '../sceneViews'
 import type { UiCalls } from '../uiCalls'
 import { asker, asking, buildMark, pressedIn } from './asker'
@@ -90,6 +91,8 @@ export interface HostParts {
   libraries?: { release(id: string): void }
   /** What an item needs, asked of its kind (`needs.ts`): a toolkit that is released has its calls under way stopped and its answers dropped. */
   needs?: Pick<NeedsDesk, 'ask' | 'release'>
+  /** What faces kinds say (`sizes.ts`): the same for a toolkit that is released. */
+  sizes?: Pick<SizesDesk, 'release'>
   /** The lines of items' cards, asked of their kinds (`cardLines.ts`): a toolkit that is released has its asks stopped and its lines dropped. */
   cardLines?: Pick<CardLines, 'ask' | 'release'>
   /**
@@ -185,10 +188,11 @@ function checkPick({ createInput, createPick }: KindDef): void {
 
 /** A kind builds with its sources named, or has neither, and shares files only with them. */
 /**
- * The members of SDK 1.4: a kind's `needs` and `cardLine` are functions, and `drawsNothing` is `true` alone, with no
- * `scene`, on a kind the manifest gives a view of its own (`hasView`).
+ * The members of SDK 1.4 and 1.5: a kind's `needs`, `cardLine` and `surface` are functions, and `drawsNothing` is `true`
+ * alone, with no `scene`, on a kind the manifest gives a view of its own (`hasView`).
  */
-function checkNewMembers({ needs, cardLine, drawsNothing, scene }: KindDef, hasView: boolean): void {
+function checkNewMembers({ needs, cardLine, surface, drawsNothing, scene }: KindDef, hasView: boolean): void {
+  if (surface !== undefined && typeof surface !== 'function') throw new Error("a kind's surface is a function")
   if (needs !== undefined && typeof needs !== 'function') throw new Error("a kind's needs is a function")
   if (cardLine !== undefined && typeof cardLine !== 'function') throw new Error("a kind's cardLine is a function")
   if (drawsNothing === undefined) return
@@ -363,7 +367,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
    */
   const registerCheck = (def: RequirementCheckDef): void => {
     check()
-    const { id: checkId, kind, name: title, description, input, refs, run } = def
+    const { id: checkId, kind, name: title, description, input, refs, run, fromSize } = def
     if (typeof checkId !== 'string' || !CHECK_ID.test(checkId)) {
       throw new Error(`${JSON.stringify(checkId)} is no id of a check: small letters, digits and hyphens, a letter first`)
     }
@@ -372,6 +376,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
     if (!title || !description || typeof run !== 'function') throw new Error(`the check ${checkId} needs a name, a description and a run`)
     if (!isShape(input)) throw new Error(`the check ${checkId}'s input is a zod shape, and it was given something else`)
     checkRefs(def)
+    if (fromSize !== undefined && typeof fromSize !== 'function') throw new Error(`the check ${checkId}'s fromSize is a function`)
     mine.checks.set(checkId, {
       id: checkId,
       kind,
@@ -379,6 +384,7 @@ export function makeMainHost(manifest: ToolkitManifest, dir: string, parts: Host
       description,
       input,
       ...(refs === undefined ? {} : { refs: [...refs] }),
+      ...(fromSize === undefined ? {} : { fromSize: (size, held) => fromSize.call(def, size, held) }),
       run: async (item, params, ctx) => {
         const open = parts.project(ctx.project.id)
         const call = parts.calls.begin(id, ctx.project.id, open ? parts.switchedOn(open, id) : false, ctx.signal)
@@ -749,6 +755,7 @@ export function release(id: string, parts: HostParts): void {
   parts.previews?.release(id)
   parts.libraries?.release(id)
   parts.needs?.release(id)
+  parts.sizes?.release(id)
   parts.cardLines?.release(id)
   releaseRecognizer(id, parts)
   parts.jobs.cancelOwner(id)

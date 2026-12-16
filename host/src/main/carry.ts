@@ -110,11 +110,11 @@ export class Carry {
     return older ? drawn : latest
   }
 
-  /** The same for each ref of a check on `scope`, by the ref. */
-  namedBy(project: ProjectInfo, scope: EntryScope, check: EntryCheck): Record<Ref, number> {
+  /** The same for each ref of a check on `scope`, by the ref. `drawn` is the build each was measured in, by the ref. */
+  namedBy(project: ProjectInfo, scope: EntryScope, check: EntryCheck, drawn?: Record<Ref, unknown>): Record<Ref, number> {
     return Object.fromEntries(
       this.refsNamed(scope, check).flatMap((ref) => {
-        const build = this.builtOf(project, ref)
+        const build = this.builtOf(project, ref, drawn?.[ref])
         return build === undefined ? [] : [[ref, build]]
       })
     )
@@ -155,6 +155,34 @@ export class Carry {
       if (this.lines.get(key) === done) this.lines.delete(key)
     })
     return done
+  }
+
+  /**
+   * What refs of one build of the item have become in its newest good one, for one who holds them itself, as the window
+   * does with what it measured: by the rules of what is carried, and writing nothing. A ref with no like is null, and so
+   * is what is no ref of the item. With no kind, no newer build or no `carry` they are what they were; `build` says of
+   * which build the answer is.
+   */
+  async likes(project: ProjectInfo, item: ItemInfo, from: number, refs: Ref[]): Promise<{ build: number; refs: Record<Ref, Ref | null> }> {
+    const kind = this.deps.kinds(item)
+    const latest = this.deps.latestGood(project, item.id)
+    const out = latest === null ? null : this.deps.out(project, item.id, latest)
+    const parsed = refs.map((ref) => ({ ref, read: parseRef(ref) }))
+    const answer = (build: number, like: (ref: Ref) => Ref | null) => ({
+      build,
+      refs: Object.fromEntries(parsed.map(({ ref, read }) => [ref, read?.item === item.id ? like(ref) : null]))
+    })
+    if (!kind || latest === null || out === null || from >= latest) return answer(Math.min(from, latest ?? from), (ref) => ref)
+    if (!kind.carry) return answer(latest, (ref) => ref)
+
+    const due = parsed.flatMap(({ ref, read }) => (read?.item === item.id && read.rest !== null && !this.lasts(kind, read.rest) ? [{ ref, build: from }] : []))
+    const likes = due.length ? await this.ask(project, item, kind, due, { number: latest, out }) : new Map<string, Ref | null>()
+    // A toolkit that went while it was asked has not said anything of them.
+    if (this.deps.kinds(item) !== kind) return answer(from, (ref) => ref)
+    return answer(latest, (ref) => {
+      const key = keyOf({ ref, build: from })
+      return likes.has(key) ? likes.get(key)! : ref
+    })
   }
 
   private async carryNow(project: ProjectInfo, item: ItemInfo, to: number): Promise<CarryResult> {
