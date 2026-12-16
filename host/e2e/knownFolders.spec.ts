@@ -130,7 +130,8 @@ test('two toolkits that know one folder show two blocks, and either can be taken
     await offer(page).getByRole('button', { name: 'Take what Example offers' }).click()
     await offer(page).getByRole('button', { name: 'Make them items', exact: true }).click()
     await expect(offer(page)).toHaveCount(0)
-    await expect.poll(() => molda(dir).items.map((one) => [one.id, one.toolkit])).toEqual([['box', 'offers'], ['lid', 'offers']])
+    // The offer goes from the page before its items are written.
+    await expect.poll(() => (existsSync(join(dir, 'molda.json')) ? molda(dir).items : []).map((one) => [one.id, one.toolkit])).toEqual([['box', 'offers'], ['lid', 'offers']])
     expect(existsSync(join(dir, '.molda', 'brief.json'))).toBe(false)
   } finally {
     await app.close()
