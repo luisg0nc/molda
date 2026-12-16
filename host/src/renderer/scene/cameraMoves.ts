@@ -17,6 +17,14 @@ export interface CameraState {
 /** How long the camera takes to go to where it is sent. */
 export const MOVE_MS = 240
 
+/**
+ * Whether the camera swings to where it is sent, asked at each move: not where reduced motion is asked for, where it
+ * goes there at once. Under test it swings, as `motionOn` would not say.
+ */
+export function swings(): boolean {
+  return typeof matchMedia !== 'function' || !matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
 /** Where a camera on its way from one place to another is, a share `k` of the way (0 to 1). */
 export function between(from: CameraState, to: CameraState, k: number): CameraState {
   const vec = (a: Vec3): Vector3 => new Vector3().fromArray(a)

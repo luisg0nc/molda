@@ -16,6 +16,7 @@ import type { Scene } from '../scene/Scene'
 import { reason } from '../ui/reason'
 import { alternates } from './alternates'
 import { assemblySwitches } from './assemblySwitches'
+import { cameras } from './cameras'
 import { itemsStore } from './items'
 import { selectionActions } from './selection'
 
@@ -332,6 +333,8 @@ export function isTextField(target: EventTarget | null): boolean {
 /** What main asks of the window to show, and what the person types, for this project from now on. Returns what stops it. */
 export function connectNav(project: string): () => void {
   projectId = project
+  // The cameras kept of its views are of this opening alone: none from before, and none once it is closed.
+  cameras.forget(project)
 
   const keyed = (e: Event): void => {
     if (isTextField(e.target)) lastKey = Date.now()
@@ -353,6 +356,7 @@ export function connectNav(project: string): () => void {
     offAsk()
     window.removeEventListener('keydown', keyed, true)
     projectId = null
+    cameras.forget(project)
     navActions.reset()
   }
 }
