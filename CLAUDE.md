@@ -1075,13 +1075,14 @@ project has opened. A project made by "What are you making?" is not.
     kept by geometry. Past `MOST_EDGE_TRIANGLES` there are none and the card says so. In Edges a part's lines are dark
     or light by its own colour (`scene/ink.ts`). A wireframe is unlit, since a line has no surface to light.
   - Ghosts are what "Only" took away since its first press (`ui/ghosts.ts`), in the scene it was pressed in alone. A
-    ghost has no pick, frame, part, legend, pin, layer or status, and covers nothing.
+    ghost has no pick, frame, part, legend, pin, layer or status, and covers nothing. Lines its content brings of its own
+    (torno's edges) are faint with it, and the far plane takes it in.
 - **The camera of a 3D view.** A drag turns about the point pressed (`scene/turn.ts`), which no `CameraState` says: its
   target stays in the middle of the view. The wheel goes to the pointer, and does nothing during a turn. The camera of
   the Assembly and of each item's view is kept for the run until the project closes (`state/cameras.ts`); a `show` comes
   after it and wins. With reduced motion no move of the camera swings. The cube
   (`ui/ViewCube.tsx`) and the axis marker (`ui/AxisMarker.tsx`) are drawn from the camera; their `--axis-*` are tokens.
-- **Pointing** (`scene/glow.ts`, `state/pointed.ts`): one thing at a time, from the view or its list, is lit in both. It
+- **Pointing** (`scene/glow.ts`, `state/pointed.ts`, off until `SceneView` turns it on): one thing at a time, from the view or its list, is lit in both. It
   is a mesh laid over, and touches no material, so a move of the pointer never paints the scene's materials again. None
   with a button down, with a toolkit's tool held, in Compare, or in a staged view.
 - A row of `shared/keys.ts` that has `Ctrl` says its form on a Mac too (`mac`), none of them a key macOS or the app's
