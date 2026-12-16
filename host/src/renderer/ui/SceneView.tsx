@@ -19,6 +19,7 @@ import type { ScenePart } from '../scene/parts'
 import { type Projection, Scene } from '../scene/Scene'
 import { alternates } from '../state/alternates'
 import { assemblySwitches } from '../state/assemblySwitches'
+import { cameras } from '../state/cameras'
 import { itemsStore } from '../state/items'
 import { type Only, onlyShown } from '../state/onlyShown'
 import { markActions } from '../state/marks'
@@ -202,8 +203,15 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
     const scene = new Scene(canvas, { project: { id, dir, name }, builds })
     setProblem(scene.problem)
     shownScene.current = scene
-    // Before anything is read, so that what is framed first is framed in it.
-    if (!compared) scene.setProjection(chosenProjection)
+    if (!compared) {
+      // The camera the person left this view with, before anything is read, so that nothing read moves it; the first
+      // time, all is framed. What Claude shows, or "Back to my view", comes after it (`sceneShown`) and wins.
+      const kept = cameras.of(id, of)
+      if (kept) scene.setCamera(kept)
+      // Before anything is read too, so that what is framed first is framed in it: the projection in use now, whatever
+      // it was when the camera was left.
+      scene.setProjection(chosenProjection)
+    }
     setProjection(scene.projection)
 
     const sized = (): void => scene.resize(holder.current!.clientWidth, holder.current!.clientHeight, window.devicePixelRatio)
@@ -322,6 +330,9 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
     }
     layers()
     return () => {
+      // Kept as the view goes, where a camera on its way goes, once it was put somewhere: but not of a project that is
+      // closing or that another took the place of, whose cameras are forgotten.
+      if (!compared && scene.wasPlaced && store.getState().project?.id === id) cameras.keep(id, of, scene.cameraGoing())
       for (const off of offs) off()
       pressedOn.removeEventListener('pointerdown', pressing, true)
       if (!compared) sceneTools.drawn(of, null)

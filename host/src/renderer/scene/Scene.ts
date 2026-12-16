@@ -545,6 +545,19 @@ export class Scene {
     this.cameraSet()
   }
 
+  /**
+   * Whether the camera has been put somewhere, by what was read or by whoever placed it, so that it is worth keeping.
+   * Not while a frame waits for what is read, unless it had been put somewhere before.
+   */
+  get wasPlaced(): boolean {
+    return this.toFrame === undefined ? this.placed : this.toFrame.placed
+  }
+
+  /** The camera as it stands, or of one on its way, where it goes. */
+  cameraGoing(): CameraState {
+    return this.move.goal ?? this.camera()
+  }
+
   /** Told after the camera is put somewhere (`setCamera`) and after the person lets go of a turn, a pan or a zoom. */
   onCamera(fn: (camera: CameraState) => void): () => void {
     this.cameraListeners.add(fn)

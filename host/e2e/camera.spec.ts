@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
-import { needsWebGL } from './helpers'
+import { closeProject, needsWebGL, openFolder } from './helpers'
 import { exampleToolkitAlone, launch, tempProject } from './launch'
 
 function projectOfNotes(): { project: string; toolkits: string } {
@@ -151,6 +151,86 @@ test('with reduced motion asked for, the camera goes where it is sent at once; e
     // Asked at each move.
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     expect(await asItIsPressed('4')).not.toEqual([0, 0, 1])
+  } finally {
+    await app.close()
+  }
+})
+
+test('the camera of each view is as it was left until the project is closed, and then all is framed', async () => {
+  const { project, toolkits } = projectOfNotes()
+  const { app, page } = await launch({ project, env: { MOLDA_TOOLKITS: toolkits } })
+  /** A drag over the view, which turns it, let go once the window has drawn it. */
+  const turn = async (dx: number): Promise<void> => {
+    const view = (await page.locator('.scene-view canvas').boundingBox())!
+    await page.mouse.move(view.x + 60, view.y + view.height - 80)
+    await page.mouse.down()
+    await page.mouse.move(view.x + 60 + dx, view.y + view.height - 100, { steps: 5 })
+    await page.mouse.up()
+    await settled(page)
+  }
+  /** The camera, to a thousandth. */
+  const now = async () => {
+    const { position, target, zoom } = (await camera(page))!
+    const round = (n: number) => Math.round(n * 1000) / 1000
+    return { position: position.map(round), target: target.map(round), zoom }
+  }
+  const bar = page.getByRole('navigation', { name: 'Project' })
+  const toItem = async (id: string) => {
+    // Its name says how it stands after its id.
+    await bar.getByRole('link', { name: id }).click()
+    await expect(page.getByRole('region', { name: `Item ${id}` }).getByRole('tab', { name: '3D', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await drawn(page, [id])
+  }
+  try {
+    await assembly(page).click()
+    await drawn(page, ['todo', 'ideas'])
+    const framed = await now()
+    await turn(90)
+    const assemblyLeft = await now()
+    expect(assemblyLeft).not.toEqual(framed)
+
+    // An item's view the first time: all of it framed, as ever. Turned, and left.
+    await toItem('todo')
+    const itemFramed = await now()
+    await turn(-70)
+    const itemLeft = await now()
+    expect(itemLeft).not.toEqual(itemFramed)
+
+    // Back in the Assembly, it is as it was left; in the item's view, the same.
+    await assembly(page).click()
+    await drawn(page, ['todo', 'ideas'])
+    expect(await now()).toEqual(assemblyLeft)
+    await toItem('todo')
+    expect(await now()).toEqual(itemLeft)
+    // Another item's, never seen, is framed.
+    await toItem('ideas')
+    expect(await now()).not.toEqual(itemLeft)
+
+    // Left in orthographic, the projection turned back elsewhere: the same target, in the projection now in use.
+    await assembly(page).click()
+    await drawn(page, ['todo', 'ideas'])
+    await page.locator('.scene-view canvas').focus()
+    await page.keyboard.press('o')
+    await expect.poll(async () => (await camera(page))?.zoom).toBe(1)
+    const ortho = await now()
+    await toItem('todo')
+    await page.locator('.scene-view canvas').focus()
+    await page.keyboard.press('o')
+    await expect.poll(async () => (await camera(page))?.zoom).toBeUndefined()
+    await assembly(page).click()
+    await drawn(page, ['todo', 'ideas'])
+    const back = await now()
+    expect(back.zoom).toBeUndefined()
+    expect(back.target).toEqual(ortho.target)
+    expect(from(back)).toEqual(from(ortho))
+
+    // Closed and opened again: all is framed, as at first.
+    await closeProject(page)
+    await expect(bar).toHaveCount(0)
+    await openFolder(page, project)
+    await assembly(page).click()
+    await drawn(page, ['todo', 'ideas'])
+    expect(await now()).toEqual(framed)
   } finally {
     await app.close()
   }

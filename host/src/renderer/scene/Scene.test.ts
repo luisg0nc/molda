@@ -617,6 +617,48 @@ describe('the scene', () => {
   })
 })
 
+describe('a camera to keep', () => {
+  test('is one once the scene was placed: by what it read, or by a camera put there', async () => {
+    const empty = await scene()
+    expect(empty.wasPlaced).toBe(false)
+    const one = await scene(item('todo'))
+    expect(one.wasPlaced).toBe(true)
+    empty.setCamera({ position: [0, -100, 50], target: [0, 0, 0], fov: FOV })
+    expect(empty.wasPlaced).toBe(true)
+  })
+
+  test('is not while a frame waits for what is read, of a scene nobody placed before', () => {
+    const one = new Scene(null, { project, load: () => new Promise(() => {}) })
+    made.push(one)
+    one.setItems([item('todo')])
+    void one.frame('todo/title')
+    expect(one.wasPlaced).toBe(false)
+  })
+
+  test('is where the camera stands, with nothing on its way', async () => {
+    const one = await scene(item('todo'))
+    expect(one.cameraGoing()).toEqual(one.camera())
+  })
+
+  test('put back in another scene, then the projection in use: the same target and direction', async () => {
+    const left = await scene(item('todo'))
+    left.setCamera({ position: [100, -150, 120], target: [3, 4, 5], fov: FOV, zoom: 2 })
+    const kept = left.cameraGoing()
+    const back = await scene(item('todo'))
+    back.setCamera(kept)
+    back.setProjection('perspective')
+    const now = back.camera()
+    expect(back.projection).toBe('perspective')
+    expect(now.zoom).toBeUndefined()
+    expect(now.target).toEqual(kept.target)
+    const way = (c: { position: Vec3; target: Vec3 }) => new Vector3(...c.position).sub(new Vector3(...c.target)).normalize().toArray()
+    way(now).forEach((n, i) => expect(n).toBeCloseTo(way(kept)[i]!, 9))
+    // As large as it was: an orthographic camera at zoom 2 is one in perspective half as far.
+    const far = (c: { position: Vec3; target: Vec3 }) => new Vector3(...c.position).distanceTo(new Vector3(...c.target))
+    expect(far(now)).toBeCloseTo(far(kept) / 2, 6)
+  })
+})
+
 describe('a turn with the pointer', () => {
   /** Where a point of the project is in the view now. */
   const now = (one: Scene, point: Vec3) => one.project(point)!
