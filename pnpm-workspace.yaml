@@ -6,6 +6,14 @@ packages:
 # The example, which authors copy, names the SDK by its release's address. In this workspace that is `sdk/` too.
 overrides:
   'molda-toolkit-example>@molda/sdk': 'workspace:*'
+  # Security fixes in build tools only; each line can go once its parent asks for a fixed version itself.
+  'app-builder-lib>minimatch': '^11.0.8'
+  'app-builder-lib>semver': '^7.8.6'
+  'app-builder-lib>tar': '^8.0.2'
+  'css-select>css-what': '^8.1.0'
+  '@electron/rebuild>node-gyp': '^13.2.0'
+  '@electron/universal>minimatch': '^11.0.8'
+  'svgo>css-what': '^8.1.0'
 onlyBuiltDependencies:
   - electron
   - esbuild
