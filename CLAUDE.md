@@ -138,8 +138,9 @@ there or names none of those missing, those specs and the site's build fail with
 - It reads the repository around it at build: the app's `tokens.css` as it is, the toolkits' logos and manifests, each
   `toolkits/<id>/manual/index.md` as `/<id>/`, `docs/toolkits.md` as `/write-a-toolkit/` and `docs/manual/install.md`
   in `/install/`. A relative link of those files becomes a link to the file on GitHub (`src/rewriteLinks.mjs`).
-- Nothing is fetched from another origin, and there are no analytics or cookies. `test/links.test.mjs` holds that, the
-  links and their anchors, each page's title and description, and that no page or file names a local path.
+- What is built fetches nothing from another origin and sets no cookies. `test/links.test.mjs` holds that, the links and
+  their anchors, each page's title and description, and that no page or file names a local path. Cloudflare, which
+  hosts the site, adds its Web Analytics script as it serves a page: it is wanted, and every page's footer says so.
 - The header's link to the repository has its star count, read once at build from GitHub's public API with no token
   (`src/stars.mjs`, 3 s at most) and written as text: with no answer, or zero, there is no number. `MOLDA_SITE_STARS`
   (a number, or `none`) is taken in its place and GitHub is not asked: CI's step that runs `pnpm test:site` and the
