@@ -51,6 +51,8 @@ export function toolOfKey(e: KeyboardEvent, held: Tool): Tool | null {
 
 /**
  * Whether a key press goes back from what is shown alone: Escape, with Select in hand and no toolkit's tool held, since a
- * held tool and the pin are put down by it first. In the composer it is the chat's stop, which a view never hears.
+ * held tool and the pin are put down by it first. So is a card that is up, which hears it from outside itself too
+ * (`dismiss.ts`). In the composer it is the chat's stop, which a view never hears.
  */
-export const backOfKey = (e: KeyboardEvent, held: Tool, toolkitHeld: boolean): boolean => viewHears(e) && pressed(e, 'view.leave') && held === 'none' && !toolkitHeld
+export const backOfKey = (e: KeyboardEvent, held: Tool, toolkitHeld: boolean): boolean =>
+  viewHears(e) && pressed(e, 'view.leave') && held === 'none' && !toolkitHeld && (typeof document === 'undefined' || document.querySelector('.popover') === null)
