@@ -87,3 +87,71 @@ test('a drag turns about what is under the pointer, and with Shift pans as befor
     await app.close()
   }
 })
+
+test('the wheel zooms towards what is under the pointer, in both projections, with the target in the middle', async () => {
+  const { project, toolkits } = projectOfNotes()
+  const { app, page } = await launch({ project, env: { MOLDA_TOOLKITS: toolkits } })
+  try {
+    await assembly(page).click()
+    await drawn(page, ['todo', 'ideas'])
+    const view = (await page.locator('.scene-view canvas').boundingBox())!
+    for (const projection of ['perspective', 'ortho'] as const) {
+      if (projection === 'ortho') {
+        await page.locator('.scene-view canvas').focus()
+        await page.keyboard.press('o')
+        await expect.poll(async () => (await camera(page))?.zoom).toBeDefined()
+      }
+      const middleOf = (await point(page, 'ideas/title'))!
+      const at = { x: Math.round(middleOf.x), y: Math.round(middleOf.y) }
+      const picked = (await page.evaluate(({ x, y }) => window.__moldaTest!.pick(x, y), at))!
+      expect(picked.ref).toBe('ideas/title')
+      const before = (await camera(page))!
+      await page.mouse.move(view.x + at.x, view.y + at.y)
+      for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -120)
+      await expect.poll(async () => JSON.stringify(await camera(page))).not.toBe(JSON.stringify(before))
+      await settled(page)
+      const after = (await camera(page))!
+      // Nearer, or larger: what is under the pointer stays there, within a pixel.
+      if (projection === 'ortho') expect(after.zoom!).toBeGreaterThan(before.zoom!)
+      else expect(Math.hypot(...after.position.map((n, i) => n - picked.point![i]!))).toBeLessThan(Math.hypot(...before.position.map((n, i) => n - picked.point![i]!)))
+      const still = (await page.evaluate((one) => window.__moldaTest!.project(one), picked.point!))!
+      expect(Math.hypot(still.x - at.x, still.y - at.y)).toBeLessThan(1)
+      const middle = (await page.evaluate((target) => window.__moldaTest!.project(target), after.target as [number, number, number]))!
+      expect(Math.hypot(middle.x - view.width / 2, middle.y - view.height / 2)).toBeLessThan(1)
+    }
+  } finally {
+    await app.close()
+  }
+})
+
+test('with reduced motion asked for, the camera goes where it is sent at once; else it swings', async () => {
+  const { project, toolkits } = projectOfNotes()
+  const { app, page } = await launch({ project, env: { MOLDA_TOOLKITS: toolkits } })
+  try {
+    await assembly(page).click()
+    await drawn(page, ['todo', 'ideas'])
+    /** The way the camera looks from, as a view key is pressed, before anything is drawn. */
+    const asItIsPressed = (key: string) =>
+      page.evaluate((one) => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: one, bubbles: true }))
+        const { position, target } = window.__moldaTest!.camera()!
+        const d = position.map((n, i) => n - target[i]!)
+        const length = Math.hypot(...d)
+        return d.map((n) => Math.round((n / length) * 1000) / 1000)
+      }, key)
+    const fromFront = [0, -1, 0]
+    // It swings: the camera has not moved yet as the key is heard.
+    expect(await asItIsPressed('2')).not.toEqual(fromFront)
+    await expect.poll(async () => from((await camera(page))!)).toEqual(fromFront)
+    await asItIsPressed('1')
+    await expect.poll(async () => from((await camera(page))!)).not.toEqual(fromFront)
+    await settled(page)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    expect(await asItIsPressed('2')).toEqual(fromFront)
+    // Asked at each move.
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    expect(await asItIsPressed('4')).not.toEqual([0, 0, 1])
+  } finally {
+    await app.close()
+  }
+})

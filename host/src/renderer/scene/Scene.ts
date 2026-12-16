@@ -10,7 +10,7 @@ import { APP_TITLE } from '../../shared/app'
 import { clipOf, hiddenWhole } from '../../shared/controls'
 import { legendsShown, type SceneLegends } from '../../shared/legend'
 import { parseRef } from '../../shared/ref'
-import { type CameraState, CameraMove } from './cameraMoves'
+import { type CameraState, CameraMove, swings } from './cameraMoves'
 import { type Drawn, loadGlb, type LoadContent, type SceneItem, SceneItems, type SceneStatus } from './content'
 import { applyControls, isCutAway, isDrawn, offsetInProject } from './controls'
 import { Fader } from './fade'
@@ -176,6 +176,9 @@ export class Scene {
   /** The controls of a scene on the screen, and what is heard of the pointer. */
   private listen(canvas: HTMLCanvasElement): void {
     const controls = (this.controls = new OrbitControls(this.eye, canvas))
+    // The wheel zooms towards what is under the pointer, in both projections, and the target stays in the middle of the
+    // view (the controls pan in the plane of the screen).
+    controls.zoomToCursor = true
     controls.addEventListener('change', () => {
       this.target.copy(controls.target)
       this.lens()
@@ -517,7 +520,7 @@ export class Scene {
       // An orthographic camera as far, at no zoom, takes in as much.
       ...(this.projection === 'ortho' ? { zoom: 1 } : {})
     }
-    if (swing && this.controls) this.move.begin(this.camera(), to, performance.now())
+    if (swing && this.controls && swings()) this.move.begin(this.camera(), to, performance.now())
     else this.put(to)
     this.invalidate()
   }
