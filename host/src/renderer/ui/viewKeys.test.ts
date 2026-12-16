@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { hostKeys, toolKeys } from '../../shared/sceneTools'
 import { backOfKey, cameraOfKey, foldsParts, toolOfKey, viewHears } from './viewKeys'
 
@@ -71,5 +71,18 @@ describe('the keys of a view', () => {
     expect(backOfKey(press('Escape', { target: { tagName: 'TEXTAREA' } }), 'none', false)).toBe(false)
     expect(backOfKey(press('Escape', { inside: '[role="dialog"]' }), 'none', false)).toBe(false)
     expect(backOfKey(press('x'), 'none', false)).toBe(false)
+  })
+
+  test('Escape puts away a card that is up, and goes back from Show only at the next press', () => {
+    let up = true
+    // The focus is on nothing, as when the switch of the card that had it is greyed.
+    vi.stubGlobal('document', { querySelector: (selector: string) => (up && selector === '.popover' ? {} : null) })
+    try {
+      expect(backOfKey(press('Escape', { target: { tagName: 'BODY' } }), 'none', false)).toBe(false)
+      up = false
+      expect(backOfKey(press('Escape', { target: { tagName: 'BODY' } }), 'none', false)).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

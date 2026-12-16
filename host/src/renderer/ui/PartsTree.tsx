@@ -283,6 +283,8 @@ const isOnly = (only: Only | null, scene: string, ref: string): boolean => only 
 export function showAll(projectId: string, parts: readonly ScenePart[], hiddenOf: HiddenOf, assembly: Assembly | undefined, onHidden: (hidden: Hidden) => void): void {
   if (assembly && inAssembly(assembly.items).some((item) => switchedOffBy(item, assembly.switched))) assemblySwitches.showAll(projectId)
   if (parts.some((part) => !isShown(part, hiddenOf(part.item)))) onHidden(showAllParts(parts, hiddenOf))
+  // A change of either ended it already. Where it left nothing out there was none, and it ends here.
+  onlyShown.end(projectId)
 }
 
 export function PartsTree(props: PartsTreeProps) {

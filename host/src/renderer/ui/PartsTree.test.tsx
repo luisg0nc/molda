@@ -6,7 +6,7 @@ import { plainText } from '../../test/plainText'
 import type { ScenePart } from '../scene/parts'
 import { onlyShown } from '../state/onlyShown'
 import { partsView } from '../state/partsView'
-import { PartsTree } from './PartsTree'
+import { PartsTree, showAll } from './PartsTree'
 
 beforeEach(() => {
   partsView.reset()
@@ -194,5 +194,19 @@ describe('show only, as a toggle', () => {
     const html = drawAssembly([], [placed('bracket'), placed('lid')])
     expect(control(html, 'Draw lid only')).toContain('aria-pressed="true"')
     expect(control(html, 'Draw bracket only')).toContain('aria-pressed="false"')
+  })
+})
+
+describe('Show all', () => {
+  test('ends Show only where that left nothing out, so that its chip is never a press that does nothing', () => {
+    // The one item of the Assembly, or the one part of an item: shown alone, nothing is drawn otherwise.
+    const told: unknown[] = []
+    onlyShown.toggle('p1', { scene: 'assembly', ref: 'lid', name: 'lid' }, () => {})
+    showAll('p1', [part('lid/top')], () => [], { items: [placed('lid')], switched: new Map([['lid', true]]) }, (hidden) => told.push(hidden))
+    expect(onlyShown.of('p1')).toBeNull()
+    onlyShown.toggle('p1', { scene: 'lid', ref: 'lid/top', name: 'top' }, () => {})
+    showAll('p1', [part('lid/top')], () => [], undefined, (hidden) => told.push(hidden))
+    expect(onlyShown.of('p1')).toBeNull()
+    expect(told).toEqual([])
   })
 })
