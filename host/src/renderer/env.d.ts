@@ -1,7 +1,8 @@
 import type { Bridge, OpenResult } from '../shared/bridge'
 import type { AddResult, AddSource } from '../shared/toolkits'
 import type { ComparedScene, PicturedScene, SceneReport, StagedReport } from './state/testHooks'
-import type { Pick } from './scene/Scene'
+import type { Floor } from './scene/floor'
+import type { CameraState, Pick } from './scene/Scene'
 import type { AppState } from './state/store'
 
 declare global {
@@ -27,10 +28,20 @@ declare global {
       staged(): StagedReport[]
       /** Draws the scene on show, and answers how many pixels of it something is on. */
       painted(): number
+      /** The scene on show drawn now, over its view's background, as a PNG's data address; null for none. */
+      drawn(): string | null
+      /** The floor grid of the scene on show; null for none. */
+      floor(): Floor | null
+      /** The opacity of each line a content brings of its own, as drawn, by item. */
+      ownLines(): Record<string, number[]> | null
       /** Where the middle of a ref is in the scene on show, in the pixels of its canvas from the top left. */
       point(ref: string): { x: number; y: number } | null
       /** A click at that point of the scene on show: what is there, which it selects. */
       pick(x: number, y: number): Pick | null
+      /** The camera of the scene on show; null for none. */
+      camera(): CameraState | null
+      /** Where a point of the project is in the scene on show, in the pixels of its canvas; null for none, or behind it. */
+      project(point: [number, number, number]): { x: number; y: number } | null
     }
   }
 }

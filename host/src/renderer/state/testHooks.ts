@@ -113,6 +113,31 @@ function painted({ scene, canvas }: NonNullable<typeof onShow>): number {
   return count
 }
 
+/**
+ * The scene drawn now, over its view's background as the window paints it (the ground's colour, and the squares of
+ * Pattern), as a PNG's data address: what a spec compares, and keeps as a picture with no screenshot.
+ */
+function drawnPng({ scene, canvas }: NonNullable<typeof onShow>): string | null {
+  const view = canvas.closest<HTMLElement>('.scene-view')
+  if (scene.problem !== null || !view || !canvas.width || !canvas.height) return null
+  const copy = canvas.ownerDocument.createElement('canvas')
+  copy.width = canvas.width
+  copy.height = canvas.height
+  const on = copy.getContext('2d')!
+  const style = getComputedStyle(view)
+  on.fillStyle = style.backgroundColor
+  on.fillRect(0, 0, copy.width, copy.height)
+  if (view.dataset.ground === 'pattern') {
+    const k = canvas.width / (canvas.clientWidth || canvas.width)
+    on.fillStyle = getComputedStyle(view.ownerDocument.documentElement).getPropertyValue('--line').trim()
+    for (let x = 31; x < copy.width / k; x += 32) on.fillRect(x * k, 0, k, copy.height)
+    for (let y = 31; y < copy.height / k; y += 32) on.fillRect(0, y * k, copy.width, k)
+  }
+  scene.render()
+  on.drawImage(canvas, 0, 0)
+  return copy.toDataURL('image/png')
+}
+
 if (underTest()) {
   if (window.requestAnimationFrame) {
     const paced = pacedFrames({ request: window.requestAnimationFrame.bind(window), cancel: window.cancelAnimationFrame.bind(window) })
@@ -132,7 +157,12 @@ if (underTest()) {
     staged: () => [...stagedViews].map((view) => ({ toolkit: view.toolkit, ...view.report() })),
     compared: () => [...sides].map(([side, one]) => ({ side, ...whatItDraws(one.scene), painted: painted(one) })),
     painted: () => (onShow ? painted(onShow) : 0),
+    drawn: () => (onShow ? drawnPng(onShow) : null),
+    floor: () => onShow?.scene.floor() ?? null,
+    ownLines: () => onShow?.scene.ownLinesDrawn() ?? null,
     point: (ref) => onShow?.scene.screenPoint(ref) ?? null,
-    pick: (x, y) => onShow?.scene.click(x, y) ?? null
+    pick: (x, y) => onShow?.scene.click(x, y) ?? null,
+    camera: () => onShow?.scene.camera() ?? null,
+    project: (point) => onShow?.scene.project(point) ?? null
   }
 }

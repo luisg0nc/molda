@@ -4,7 +4,7 @@
 // and under them the legends of what is drawn.
 // At the top, what the scene controls do to an item here, with the way to undo it.
 
-import { NO_CONTROLS, type SceneControls } from '@molda/sdk'
+import { type Frame, NO_CONTROLS, ORIGIN, type SceneControls } from '@molda/sdk'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { AlternateName } from '../../shared/alternates'
 import type { ItemState } from '../../shared/items'
@@ -14,15 +14,20 @@ import type { SceneStatus } from '../scene/content'
 import { sceneControls } from '../scene/controls'
 import { SceneFeed } from '../scene/feed'
 import { type LayerBuilds, uiLayers } from '../scene/layers'
+import { type Floor, stepWords } from '../scene/floor'
 import { pinOfClick } from '../scene/marks'
 import type { ScenePart } from '../scene/parts'
 import { type Projection, Scene } from '../scene/Scene'
 import { alternates } from '../state/alternates'
 import { assemblySwitches } from '../state/assemblySwitches'
+import { cameras } from '../state/cameras'
+import { useDisplay } from '../state/display'
+import { floorBoxes } from '../state/floorBoxes'
 import { itemsStore } from '../state/items'
 import { type Only, onlyShown } from '../state/onlyShown'
 import { markActions } from '../state/marks'
 import { navActions } from '../state/nav'
+import { pointed } from '../state/pointed'
 import { type PartsView, partsView } from '../state/partsView'
 import { sceneParts } from '../state/sceneParts'
 import { sceneTools } from '../state/sceneTools'
@@ -31,10 +36,12 @@ import { buildsStore } from '../state/builds'
 import { store } from '../state/store'
 import { registerScene } from '../state/testHooks'
 import { goodBuild, layersNow, uiViews } from '../toolkits/views'
+import { AxisMarker } from './AxisMarker'
 import { Button } from './kit/Button'
 import { Chip } from './kit/Chip'
 import { showAll } from './PartsTree'
 import { SceneLegend } from './SceneLegend'
+import { ghostParts } from './ghosts'
 import { emptyLine, notDrawn, saidStale,SCENE_HINT, selectionOfClick } from './sceneWords'
 import { ViewControls } from './ViewControls'
 import { backOfKey } from './viewKeys'
@@ -63,6 +70,13 @@ export interface SceneViewProps {
   compared?: { side: 'from' | 'to'; build: number }
   /** The line over a scene that has nothing to draw, in the place of what the scene would say. */
   note?: string
+  /**
+   * The items the floor grid stands under, each at its place as built: of the Assembly, those it begins with or are
+   * switched on, or were before "Only", where they stand before Explode. None said is the items drawn, where they are.
+   */
+  floorItems?: ReadonlyArray<{ id: string; frame: Frame }>
+  /** Items drawn as ghosts, besides `items`: in the Assembly, those "Only" switched off. */
+  ghosts?: ItemState[]
 }
 
 /**
@@ -173,10 +187,14 @@ export function ControlsChips({ of, ids, controls, only, onPress }: ControlsChip
   )
 }
 
-export function SceneView({ label, of, items, compared, note }: SceneViewProps) {
+const NO_GHOSTS: ItemState[] = []
+
+export function SceneView({ label, of, items, compared, note, floorItems, ghosts = NO_GHOSTS }: SceneViewProps) {
   const holder = useRef<HTMLDivElement>(null)
   const feed = useRef<SceneFeed | null>(null)
   const shownScene = useRef<Scene | null>(null)
+  /** The same scene, for what is drawn over it and turns with its camera. */
+  const [turning, setTurning] = useState<Scene | null>(null)
   const [projection, setProjection] = useState<Projection>(chosenProjection)
   const [status, setStatus] = useState<SceneStatus>(NOTHING_YET)
   const [parts, setParts] = useState<ScenePart[]>([])
@@ -188,6 +206,11 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
   const [controls, setControls] = useState<Record<string, SceneControls>>(() => (projectId ? sceneControls.of(projectId) : {}))
   const readOnly = (): Only | null => (projectId ? onlyShown.of(projectId) : null)
   const only = useSyncExternalStore(onlyShown.subscribe, readOnly, readOnly)
+  const { ground, style, others } = useDisplay()
+  /** The floor drawn, for the words of its step. */
+  const [floor, setFloor] = useState<Floor | null>(null)
+  /** What could not be drawn as the Display card chose, which the card says. */
+  const [displayNote, setDisplayNote] = useState<string | null>(null)
 
   useEffect(() => {
     const project = store.getState().project
@@ -202,8 +225,17 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
     const scene = new Scene(canvas, { project: { id, dir, name }, builds })
     setProblem(scene.problem)
     shownScene.current = scene
-    // Before anything is read, so that what is framed first is framed in it.
-    if (!compared) scene.setProjection(chosenProjection)
+    if (!compared) {
+      // The camera the person left this view with, before anything is read, so that nothing read moves it; the first
+      // time, all is framed. What Claude shows, or "Back to my view", comes after it (`sceneShown`) and wins.
+      const kept = cameras.of(id, of)
+      if (kept) scene.setCamera(kept)
+      // Before anything is read too, so that what is framed first is framed in it: the projection in use now, whatever
+      // it was when the camera was left.
+      scene.setProjection(chosenProjection)
+    }
+    // Once its camera is where it starts, so that the cube and the marker show that from their first drawing.
+    setTurning(scene)
     setProjection(scene.projection)
 
     const sized = (): void => scene.resize(holder.current!.clientWidth, holder.current!.clientHeight, window.devicePixelRatio)
@@ -278,6 +310,21 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
         if (markActions.tool() === 'none' && sceneTools.held() === null) scene.frameAt(e.offsetX, e.offsetY)
       }),
       selectionActions.on((selection) => scene.select(selection.refs)),
+      // What the pointer is over here is lit in the list of parts too, and a row pointed at is lit here.
+      scene.onPoint((ref) => {
+        const now = pointed.get()
+        if (ref !== null) pointed.set({ projectId: id, scene: of, ref, from: 'scene' })
+        else if (now?.from === 'scene' && now.projectId === id && now.scene === of) pointed.set(null)
+      }),
+      pointed.subscribe(() => {
+        const now = pointed.get()
+        scene.point(now && now.projectId === id && now.scene === of ? now.ref : null)
+      }),
+      // Nothing is pointed at while a toolkit's tool is held.
+      sceneTools.subscribe(() => scene.setPointing(sceneTools.held() === null)),
+      () => {
+        if (pointed.get()?.projectId === id && pointed.get()?.scene === of) pointed.set(null)
+      },
       markActions.on((marks) => scene.setMarks(marks)),
       // Where Claude's `show` frames, and what says the person has a button down here.
       navActions.sceneShown(of, scene)
@@ -304,7 +351,9 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
       alternates.subscribe(choose),
       sceneControls.subscribe(dress),
       partsView.subscribe(seeThrough),
+      scene.onFloor(setFloor),
       scene.onChange(() => {
+        setDisplayNote(scene.displayNote())
         setStatus(scene.status())
         setParts(scene.parts())
         setLegends(scene.legends())
@@ -316,12 +365,17 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
       registerScene(scene, canvas, compared?.side),
       ...(compared ? [] : asNow())
     ]
+    // A side of Compare has no pointing.
+    scene.setPointing(!compared && sceneTools.held() === null)
     if (!compared) {
       scene.select(selectionActions.get().refs)
       scene.setMarks(markActions.all())
     }
     layers()
     return () => {
+      // Kept as the view goes, where a camera on its way goes, once it was put somewhere: but not of a project that is
+      // closing or that another took the place of, whose cameras are forgotten.
+      if (!compared && scene.wasPlaced && store.getState().project?.id === id) cameras.keep(id, of, scene.cameraGoing())
       for (const off of offs) off()
       pressedOn.removeEventListener('pointerdown', pressing, true)
       if (!compared) sceneTools.drawn(of, null)
@@ -337,9 +391,47 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
 
   // After the one above, which makes the feed.
   useEffect(() => {
-    feed.current?.set(items)
+    feed.current?.ghosts(new Set(ghosts.map((item) => item.id)))
+    feed.current?.set(ghosts.length === 0 ? items : [...items, ...ghosts])
     if (!compared) feed.current?.builds(buildsStore.getState().items)
-  }, [items, projectId, compared?.side, compared?.build])
+  }, [items, ghosts, projectId, compared?.side, compared?.build])
+
+  // What "Only" hid in this scene is drawn as ghosts, while the Display card says so: never in Compare.
+  useEffect(() => {
+    if (!turning || !projectId) return
+    const ghostly = !compared && others === 'ghosts' && only?.scene === of
+    const lay = (): void => {
+      const before = ghostly ? onlyShown.before(projectId) : null
+      const now = Object.fromEntries(Object.entries(sceneControls.of(projectId)).map(([item, controls]) => [item, controls.hidden]))
+      turning.setGhosts(before ? ghostParts(before.hidden, now) : {})
+    }
+    lay()
+    return ghostly ? sceneControls.subscribe(lay) : undefined
+  }, [turning, projectId, of, only, others, compared?.side])
+
+  // How it draws, as the Display card chose: a side of Compare too.
+  useEffect(() => {
+    if (!turning) return
+    turning.setDisplay({ style, floor: ground === 'floor' })
+    setDisplayNote(turning.displayNote())
+  }, [turning, style, ground])
+
+  // What the floor stands under. The two sides of Compare stand on one floor: each says what it draws, and is told the other's.
+  const standing = floorItems ?? items
+  useEffect(() => {
+    if (!turning) return
+    const under = standing.map(({ id, frame }) => ({ id, frame: frame ?? ORIGIN }))
+    if (!compared) return turning.setFloorItems(under)
+    const { side } = compared
+    const lay = (): void => turning.setFloorItems(under, floorBoxes.other(side))
+    lay()
+    const offs = [floorBoxes.subscribe(lay), turning.onFloor(() => floorBoxes.set(side, turning.floorBox()))]
+    floorBoxes.set(side, turning.floorBox())
+    return () => {
+      for (const off of offs) off()
+      floorBoxes.forget(side)
+    }
+  }, [turning, standing, compared?.side])
 
   const own = compared || of === 'assembly' ? null : of
   const builds = buildsStore.getState().items
@@ -393,35 +485,49 @@ export function SceneView({ label, of, items, compared, note }: SceneViewProps) 
   const nothing = note ?? (problem === null ? emptyLine(status) : null)
 
   return (
-    <div className="scene-view" data-scene={label}>
+    // The background behind the canvas is the one chosen, on a side of Compare too.
+    <div className="scene-view" data-scene={label} data-ground={ground}>
       <div ref={holder} className="scene-canvas" />
       {problem !== null && (
         <p className="scene-no-gl selectable" role="alert">
           {problem}
         </p>
       )}
-      <ControlsChips of={of} ids={items.map((item) => item.id)} controls={asDrawn(controls, drawnAlternates)} only={compared ? null : only} onPress={pressChip} />
-      {/* In the top right. A scene that draws nothing has no camera to control. */}
-      {!compared && nothing === null && (
-        <div className="view-side">
-          <ViewControls
-            projection={projection}
-            onView={(view) => shownScene.current?.setView(view)}
-            onProjection={(next) => {
-              chosenProjection = next
-              shownScene.current?.setProjection(next)
-            }}
-            onFit={() => shownScene.current?.fit()}
-          />
-        </div>
-      )}
+      {/* The chips in the top middle and the camera's controls in the top right, side by side so that neither covers the other. */}
+      <div className="scene-top">
+        <ControlsChips of={of} ids={items.map((item) => item.id)} controls={asDrawn(controls, drawnAlternates)} only={compared ? null : only} onPress={pressChip} />
+        {/* A scene that draws nothing has no camera to control. */}
+        {!compared && nothing === null && (
+          <div className="view-side">
+            <ViewControls
+              scene={turning}
+              projection={projection}
+              onView={(view) => shownScene.current?.setView(view)}
+              onProjection={(next) => {
+                chosenProjection = next
+                shownScene.current?.setProjection(next)
+              }}
+              onFit={() => shownScene.current?.fit()}
+              note={displayNote ?? undefined}
+            />
+          </div>
+        )}
+      </div>
       {/* Over the whole view, in the place of an empty grid. The canvas stays under it, for what is built next. */}
       {nothing !== null && (
         <p className="scene-empty" role="status">
           {nothing}
         </p>
       )}
-      {/* In the lower left, one above the other: the legends stand where a picture has them. */}
+      {!compared && nothing === null && <AxisMarker scene={turning} />}
+      {/* Beside the marker, while the floor grid is drawn. */}
+      {!compared && nothing === null && floor !== null && (
+        <p className="floor-step">
+          <i aria-hidden="true" />
+          {stepWords(floor)}
+        </p>
+      )}
+      {/* In the lower left, one above the other, over the axis marker where there is one. */}
       {nothing === null && (
         <div className="scene-corner">
           {(status.problems.length > 0 || stale.length > 0) && (

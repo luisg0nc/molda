@@ -122,6 +122,10 @@ export const onlyShown = {
     kept.set(projectId, { only: { ...only }, before, known: knownNow(projectId) })
     told()
   },
+  /** What was shown before the first press, while something is shown alone; null where nothing is. */
+  before(projectId: string): Shown['before'] | null {
+    return kept.get(projectId)?.before ?? null
+  },
   /** Puts back what was shown before; false where nothing is shown alone. */
   back(projectId: string): boolean {
     const shown = kept.get(projectId)

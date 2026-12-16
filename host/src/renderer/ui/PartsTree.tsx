@@ -6,12 +6,13 @@
 // what stands on an item is under it.
 
 import type { Ref, SceneControls } from '@molda/sdk'
-import { type ReactNode, useSyncExternalStore } from 'react'
+import { type ReactNode, useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { ItemState } from '../../shared/items'
 import { drawnInAssembly, placedFor, switchedOffBy } from '../../shared/place'
 import { type Hidden, type HiddenOf, isShown, onlyPart, type PartNode, partTree, type ScenePart, showAllParts, showGroup } from '../scene/parts'
 import { assemblySwitches } from '../state/assemblySwitches'
 import { type Only, onlyShown } from '../state/onlyShown'
+import { isPointed, pointed } from '../state/pointed'
 import { LEAST_OPACITY, partsView, type PartsView } from '../state/partsView'
 import { Chevron } from './Chevron'
 import { Face, rowSwitches, targetOf, useSceneTools } from './SceneToolBar'
@@ -119,6 +120,8 @@ export const isLit = (ref: Ref, selected: readonly Ref[]): boolean => selected.s
 
 interface RowsProps extends Pick<PartsTreeProps, 'projectId' | 'scene' | 'parts' | 'selected' | 'onHidden' | 'onSelect' | 'onFrame'> {
   nodes: PartNode[]
+  /** By a part's ref, those it is within. */
+  above: Readonly<Record<string, Ref[]>>
   view: PartsView
   hiddenOf: HiddenOf
   /** What is shown alone in the project, if anything. */
@@ -129,7 +132,7 @@ interface RowsProps extends Pick<PartsTreeProps, 'projectId' | 'scene' | 'parts'
 
 /** The rows of these parts, each with those within it under it. */
 export function PartRows(props: RowsProps) {
-  const { nodes, view, hiddenOf, only, byRef, projectId, scene, parts, selected, onHidden, onSelect, onFrame } = props
+  const { nodes, view, hiddenOf, only, byRef, projectId, scene, parts, selected, onHidden, onSelect, onFrame, above } = props
   return (
     <ul>
       {nodes.map(({ part, children }) => {
@@ -141,7 +144,7 @@ export function PartRows(props: RowsProps) {
         const opacity = view.opacity[ref] ?? 1
         return (
           <li key={ref}>
-            <div className="parts-row" data-ref={ref} data-hidden={shown ? undefined : true} data-selected={isLit(ref, selected) ? true : undefined}>
+            <RowBox projectId={projectId} scene={scene} of={ref} by="ref" folded={folded} above={above} hidden={!shown} selected={isLit(ref, selected)}>
               <Fold name={name} folded={folded} onFold={group ? (next) => partsView.setFolded(projectId, ref, next) : undefined} />
               {part.colour !== undefined && <span className="parts-swatch" style={{ background: part.colour }} aria-hidden="true" />}
               <button
@@ -175,7 +178,7 @@ export function PartRows(props: RowsProps) {
                 onClick={() => onlyShown.toggle(projectId, { scene, ref, name }, () => onHidden(onlyPart(parts, hiddenOf, ref)))}
               />
               <Eye name={`Show ${name}`} shown={shown} onChange={(next) => onHidden(showGroup(parts, hiddenOf, ref, next))} />
-            </div>
+            </RowBox>
             {group && !folded && <PartRows {...props} nodes={children} />}
           </li>
         )
@@ -224,7 +227,7 @@ function Followers({ on, ...props }: Omit<ItemRowsProps, 'item'> & { on: string 
 
 /** An item of the Assembly: its row, and unless it is folded its parts and what stands on it. */
 function ItemRows(props: ItemRowsProps) {
-  const { item, assembly, parts, every, under, view, only, projectId, scene, selected, onSelect, onFrame } = props
+  const { item, assembly, parts, every, under, view, only, projectId, scene, selected, onSelect, onFrame, above } = props
   const { id, kindName, frame } = item
   const drawn = frame !== null && drawnInAssembly(item, assembly.switched)
   const own = parts.filter((part) => part.item === id)
@@ -234,7 +237,7 @@ function ItemRows(props: ItemRowsProps) {
   const lit = selected.includes(id) || (folded && isLit(id, selected))
   return (
     <li data-item={id}>
-      <div className="parts-row" data-item={id} data-hidden={drawn ? undefined : true} data-selected={lit ? true : undefined}>
+      <RowBox projectId={projectId} scene={scene} of={id} by="item" folded={folded} above={above} hidden={!drawn} selected={lit}>
         <Fold name={id} folded={folded} onFold={group ? (next) => partsView.setFolded(projectId, id, next) : undefined} />
         <button
           type="button"
@@ -261,7 +264,7 @@ function ItemRows(props: ItemRowsProps) {
         )}
         <RowSwitches item={item} />
         <Eye name={`Draw ${id}`} shown={drawn} disabled={!frame} onChange={(next) => assemblySwitches.set(projectId, id, next)} />
-      </div>
+      </RowBox>
       {!frame && <p className="parts-why">{placedFor(assembly.items, item).id} is not placed</p>}
       {group && !folded && (
         <>
@@ -270,6 +273,51 @@ function ItemRows(props: ItemRowsProps) {
         </>
       )}
     </li>
+  )
+}
+
+/** A row points at its part, or its item, while the pointer is over it or the keys' focus is in it. */
+function pointsAt(projectId: string, scene: string, ref: Ref) {
+  const on = (): void => pointed.set({ projectId, scene, ref, from: 'list' })
+  const off = (): void => {
+    const now = pointed.get()
+    if (now?.from === 'list' && now.projectId === projectId && now.scene === scene && now.ref === ref) pointed.set(null)
+  }
+  return { onPointerEnter: on, onPointerLeave: off, onFocus: on, onBlur: off }
+}
+
+interface RowBoxProps {
+  projectId: string
+  scene: string
+  /** The part's ref, or the item's id. */
+  of: Ref
+  by: 'ref' | 'item'
+  folded: boolean
+  above: Readonly<Record<string, readonly Ref[]>>
+  hidden: boolean
+  selected: boolean
+  children: ReactNode
+}
+
+/**
+ * A row's box, which reads by itself whether it is pointed at (`pointed.watchRow`): a move of the pointer draws the
+ * rows it leaves and reaches, and no other, not the tree.
+ */
+function RowBox({ projectId, scene, of, by, folded, above, hidden, selected, children }: RowBoxProps) {
+  const subscribe = useCallback((fn: () => void) => pointed.watchRow({ projectId, scene, ref: of, folded, above }, fn), [projectId, scene, of, folded, above])
+  const read = (): boolean => isPointed(pointed.get(), projectId, scene, of, folded, above)
+  const lit = useSyncExternalStore(subscribe, read, read)
+  return (
+    <div
+      className="parts-row"
+      {...{ [`data-${by}`]: of }}
+      data-hidden={hidden ? true : undefined}
+      data-selected={selected ? true : undefined}
+      data-pointed={lit ? true : undefined}
+      {...pointsAt(projectId, scene, of)}
+    >
+      {children}
+    </div>
   )
 }
 
@@ -293,6 +341,7 @@ export function PartsTree(props: PartsTreeProps) {
   const view = useSyncExternalStore(partsView.subscribe, read, read)
   const readOnly = (): Only | null => onlyShown.of(projectId)
   const only = useSyncExternalStore(onlyShown.subscribe, readOnly, readOnly)
+  const above = useMemo(() => Object.fromEntries(parts.map((part) => [part.ref, part.above])), [parts])
   const hiddenOf: HiddenOf = (item) => (Object.hasOwn(controls, item) ? controls[item]!.hidden : [])
   const drawn = parts.filter((part) => !part.covered)
   const rows = assembly ? inAssembly(assembly.items) : []
@@ -313,7 +362,7 @@ export function PartsTree(props: PartsTreeProps) {
   )
   const tree = (): ReactNode => {
     const under = standingOn(rows)
-    const shared = { ...props, assembly: assembly!, parts: drawn, every: parts, under, view, hiddenOf, only }
+    const shared = { ...props, assembly: assembly!, parts: drawn, every: parts, under, view, hiddenOf, only, above }
     /** What is stood on and has no row of its own, such as an item that is not placed yet. */
     const elsewhere = [...under.keys()].filter((id) => !rows.some((item) => item.id === id))
     return (
@@ -348,7 +397,15 @@ export function PartsTree(props: PartsTreeProps) {
           {items.map((item) => (
             <div key={item}>
               {many && <h4 className="num">{item}</h4>}
-              <PartRows {...props} nodes={partTree(drawn.filter((part) => part.item === item))} view={view} hiddenOf={hiddenOf} only={only} byRef={many} />
+              <PartRows
+                {...props}
+                nodes={partTree(drawn.filter((part) => part.item === item))}
+                view={view}
+                hiddenOf={hiddenOf}
+                only={only}
+                byRef={many}
+                above={above}
+              />
             </div>
           ))}
           {allButton}

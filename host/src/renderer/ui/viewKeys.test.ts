@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { hostKeys, toolKeys } from '../../shared/sceneTools'
-import { backOfKey, cameraOfKey, foldsParts, toolOfKey, viewHears } from './viewKeys'
+import { backOfKey, cameraOfKey, displayOfKey, foldsParts, toolOfKey, viewHears } from './viewKeys'
 
 /** A key press from something: `inside` is the selector it would answer `closest` for. */
 const press = (key: string, over: Partial<{ target: object; inside: string; defaultPrevented: boolean; repeat: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => {
@@ -46,6 +46,21 @@ describe('the keys of a view', () => {
       expect(foldsParts(press('l', over))).toBe(false)
     }
     expect(toolKeys([{ id: 'level', key: 'l' }], hostKeys()).dropped).toEqual([{ id: 'level', key: 'l', why: "the host's own key" }])
+  })
+
+  test('open and close the Display card with D and step the background with G, which no toolkit tool is given', () => {
+    expect(displayOfKey(press('d'))).toBe('card')
+    expect(displayOfKey(press('g'))).toBe('ground')
+    expect(displayOfKey(press('f'))).toBeNull()
+    for (const over of [{ target: { tagName: 'TEXTAREA' } }, { inside: '[role="dialog"]' }, { inside: '[role="menu"]' }, { ctrlKey: true }, { repeat: true }, { defaultPrevented: true }]) {
+      expect([over, displayOfKey(press('d', over)), displayOfKey(press('g', over))]).toEqual([over, null, null])
+    }
+    // With the focus on a button, as on one of the card's, they are still heard.
+    expect(displayOfKey(press('g', { target: { tagName: 'BUTTON' } }))).toBe('ground')
+    expect(toolKeys([{ id: 'dig', key: 'd' }, { id: 'gauge', key: 'g' }], hostKeys()).dropped).toEqual([
+      { id: 'dig', key: 'd', why: "the host's own key" },
+      { id: 'gauge', key: 'g', why: "the host's own key" }
+    ])
   })
 
   test('take up Select with V and Pin with P, and Escape goes back to Select', () => {

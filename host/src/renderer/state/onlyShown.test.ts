@@ -48,6 +48,19 @@ describe('showing one thing only, and going back from it', () => {
     expect(switches()).toEqual({ todo: false })
   })
 
+  test('says what was shown before the first press while it is on, and nothing after', () => {
+    sceneControls.set('p1', 'ideas', { hidden: ['ideas/title'] })
+    assemblySwitches.set('p1', 'todo', false)
+    expect(onlyShown.before('p1')).toBeNull()
+    onlyShown.toggle('p1', ...partOnly('todo/body'))
+    onlyShown.toggle('p1', ...itemOnly('ideas'))
+    const before = onlyShown.before('p1')!
+    expect(Object.fromEntries(before.switches)).toEqual({ todo: false })
+    expect(before.hidden).toEqual({ ideas: ['ideas/title'] })
+    onlyShown.back('p1')
+    expect(onlyShown.before('p1')).toBeNull()
+  })
+
   test('on another row while it is on, shows that one alone, and going back is to what was before the first', () => {
     sceneControls.set('p1', 'ideas', { hidden: ['ideas/title'] })
     onlyShown.toggle('p1', ...partOnly('todo/body'))

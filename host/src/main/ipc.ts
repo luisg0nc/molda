@@ -14,6 +14,7 @@ import type { ProjectInfo } from '../shared/project'
 import { MAX_REF } from '../shared/ref'
 import { isChatWidth } from '../shared/chatWidth'
 import { type Columns, isAppliesChoice, isPanelKey, isPanelsWidth, isStripKey, MOST_FOLDED_PANELS, MOST_OPEN_STRIPS } from '../shared/columns'
+import { displayKept, displayOf, isDisplay } from '../shared/display'
 import { isMapZoom } from '../shared/mapZoom'
 import { isTheme, type Theme } from '../shared/theme'
 import type { AddHow, AddSource } from '../shared/toolkits'
@@ -53,7 +54,7 @@ import type { ViewDesk } from './window'
 //            projects:pickParent, projects:forget, projects:archive, projects:reveal, projects:trash, projects:close, projects:current, theme:get, theme:set,
 //            layout:chatWidth, layout:setChatWidth, layout:columns,
 //            layout:setPanelsWidth, layout:setPanelFolded, layout:setApplies, layout:setStripOpen,
-//            layout:mapZoom, layout:setMapZoom,
+//            layout:mapZoom, layout:setMapZoom, layout:display, layout:setDisplay,
 //            session:current, session:start, session:trust, session:stop,
 //            chat:history, chat:lastConversation, chat:send, chat:interrupt, chat:setModel, chat:setMode,
 //            chat:setEffort, chat:models, chat:choice, chat:setChoice,
@@ -309,6 +310,14 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
     if (applies !== null && !isAppliesChoice(applies)) throw new Error('That is not a way to show what applies')
     const { applies: _, ...rest } = config.read()
     return save(applies === null ? rest : { ...rest, applies })
+  })
+
+  handle('layout:display', () => displayOf(config.read().display))
+  handle('layout:setDisplay', (display: unknown) => {
+    if (!isDisplay(display)) throw new Error('That is not a way to draw a view')
+    const { display: _, ...rest } = config.read()
+    const kept = displayKept(display)
+    return save(kept ? { ...rest, display: kept } : rest)
   })
 
   handle('layout:mapZoom', (dir: unknown) => knownEntry(config.read().projects, String(dir))?.zoom ?? null)
