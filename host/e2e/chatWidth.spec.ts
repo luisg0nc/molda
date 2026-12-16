@@ -128,13 +128,17 @@ test('as the chat moves, what listens for the window to be resized is told, once
     await page.mouse.move(box.x + 3, box.y + 200)
     await page.mouse.down()
     await page.mouse.move(box.x + 3 - 200, box.y + 200, { steps: 60 })
+    await expect.poll(() => width(chat(page))).toBe(572)
+    const dragged = await resizes(page)
+    expect(dragged.told).toBeGreaterThan(0)
+    expect(dragged.mostInAFrame).toBe(1)
     await page.mouse.up()
     await expect.poll(() => width(chat(page))).toBe(572)
     expect(await width(scene)).toBe(before - 200)
 
+    // Letting go draws at once where the pointer is, and here it was drawn there already.
     const after = await resizes(page)
-    expect(after.told).toBeGreaterThan(0)
-    expect(after.mostInAFrame).toBe(1)
+    expect(after.told).toBe(dragged.told)
 
     await handle(page).press('Home')
     await expect.poll(async () => (await resizes(page)).told).toBe(after.told + 1)

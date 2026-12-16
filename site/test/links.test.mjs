@@ -178,6 +178,12 @@ test('nothing is fetched from another origin', () => {
   assert.deepEqual(found, [])
 })
 
+test('every page says that its host counts visits', () => {
+  for (const page of all) {
+    assert(words(page.html).includes('Cloudflare hosts it and counts visits with a script of its own.'), `${page.path} does not say it`)
+  }
+})
+
 test('every page says whose MOLDA is not, and no page of the site’s own writes a long dash', () => {
   for (const page of all) {
     assert(words(page.html).includes('MOLDA is not affiliated with Anthropic.'), `${page.path} does not say it`)
