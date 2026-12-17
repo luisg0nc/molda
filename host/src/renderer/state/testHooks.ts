@@ -28,6 +28,8 @@ export type SceneReport = SceneStatus & {
   cutFaces: Array<{ ref: string | null; item: string; filled: boolean }>
   /** The middle of each of those faces as drawn, in the project, by its part's ref (its item's id for none). */
   cutAt: Record<string, Vec3>
+  /** How many times the tools of the view worked out their bars, boxes and cuts in this scene. */
+  worked: { bars: number; boxes: number; cuts: number }
 }
 /** A picture of a stage says so, and the texts of the labels it painted. */
 export type PicturedScene = SceneReport & { view: string; staged?: true; labels?: string[] }
@@ -101,7 +103,8 @@ function whatItDraws(scene: Scene): SceneReport {
     alternates: scene.alternates().map(({ item, name }) => `${item} ${name}`),
     frames: scene.framesDrawn(),
     cutFaces: scene.sectionFacesDrawn(),
-    cutAt: scene.sectionFaceMiddles()
+    cutAt: scene.sectionFaceMiddles(),
+    worked: scene.worked()
   }
 }
 

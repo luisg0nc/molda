@@ -178,3 +178,51 @@ test('Explode in the Assembly with Section on: the items move whole, the bars st
     await app.close()
   }
 })
+
+test('With the tools off an item page works none of them out, and opened with Explode on its parts never come together while it is read', async () => {
+  const dir = project()
+  const { app, page } = await launch({ project: dir, env: { MOLDA_TOOLKITS: exampleToolkitAlone() } })
+  try {
+    const call = await calls(app, page)
+    await expect.poll(async () => (await call('builds', { item: 'todo' })).content[0]!.text).toContain('todo #1 ok')
+    const nav = page.getByRole('navigation', { name: 'Project' })
+    await page.getByRole('region', { name: 'Items' }).getByRole('button', { name: 'todo', exact: true }).click()
+    await expect.poll(async () => (await scene(page))?.drawn).toEqual(['todo'])
+    needsWebGL((await scene(page))!.problem)
+
+    // A new build, and a part hidden: what the scene draws changes, and no tool of the view is worked out.
+    writeFileSync(join(dir, 'todo', 'note.md'), '# todo\n\nAnother line of the body.\n')
+    await expect.poll(async () => (await call('builds', { item: 'todo' })).content[0]!.text).toContain('todo #2 ok')
+    const show = page.getByRole('switch', { name: 'Show title', exact: true })
+    await show.uncheck()
+    await expect.poll(async () => (await page.evaluate(() => window.__moldaTest!.controlsOf('todo')))?.hidden ?? []).toEqual(['todo/title'])
+    await show.check()
+    expect((await scene(page))!.worked).toEqual({ bars: 0, boxes: 0, cuts: 0 })
+
+    // On, its parts move apart; then the page is left and opened again, every frame watched.
+    const bar = page.getByRole('toolbar', { name: 'Tools of the view' })
+    await bar.getByRole('button', { name: 'Explode', exact: true }).click()
+    await expect.poll(async () => Math.hypot(...((await offsetsOf(page, 'todo'))['todo/title'] ?? [0, 0, 0]))).toBeGreaterThan(1)
+    await page.waitForTimeout(400)
+    const apart = Math.hypot(...(await offsetsOf(page, 'todo'))['todo/title']!)
+    await nav.getByRole('link', { name: 'Assembly', exact: true }).click()
+    await page.evaluate(() => {
+      const seen: number[] = []
+      ;(window as unknown as { seen: number[] }).seen = seen
+      const look = (): void => {
+        const at = window.__moldaTest!.controlsOf('todo')?.offsets['todo/title'] ?? [0, 0, 0]
+        seen.push(Math.hypot(...at))
+        if (seen.length < 2000) requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+    await nav.getByRole('link', { name: 'todo' }).click()
+    await expect.poll(async () => (await scene(page))?.drawn).toEqual(['todo'])
+    await page.waitForTimeout(600)
+    const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen)
+    expect(seen.length).toBeGreaterThan(10)
+    expect(Math.min(...seen)).toBeGreaterThan(apart * 0.99)
+  } finally {
+    await app.close()
+  }
+})

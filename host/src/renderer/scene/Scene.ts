@@ -196,6 +196,8 @@ export class Scene {
   private itemMoves: Readonly<Record<string, Vec3>> = {}
   /** The plane each mesh the Section cuts is cut by, moved as the mesh is drawn. */
   private readonly sectionPlanes = new Map<Mesh, Plane>()
+  /** How many times the view's tools had their work done here, for tests: bars, part boxes and cuts set. */
+  private readonly work = { bars: 0, boxes: 0, cuts: 0 }
   /** Those planes by the step they are moved by, kept so that a drag changes their numbers and makes no material anew. */
   private readonly planesByStep = new Map<string, Plane>()
   private sectionFaces: SectionFaces | null = null
@@ -774,6 +776,7 @@ export class Scene {
     if (was && cut && was.axis === cut.axis && was.at === cut.at && was.flip === cut.flip && was.whole.join(' ') === cut.whole.join(' ')) return
     if (!was && !cut) return
     this.cut = cut && { ...cut, whole: [...cut.whole] }
+    if (cut) this.work.cuts++
     // Its own copies of the materials are made or let go as it comes and goes.
     if ((was === null) !== (cut === null) || was?.whole.join(' ') !== cut?.whole.join(' ')) this.paint()
     else this.dressSection()
@@ -928,6 +931,7 @@ export class Scene {
    * of the project, as the parts stand together, whole or not. An alternate, or what is within no part, is its item's bar.
    */
   sectionBars(axis: Axis, by: 'item' | 'part' = 'part'): SectionBar[] {
+    this.work.bars++
     const i = AXIS_INDEX[axis]
     const bars: SectionBar[] = []
     this.world.updateMatrixWorld()
@@ -984,6 +988,11 @@ export class Scene {
   /** From a mesh's own space to its item's frame, as it stands with the others: no step of Explode or a toolkit. */
   private toItem(mesh: Mesh, drawn: Drawn): Matrix4 {
     this.world.updateMatrixWorld()
+    return this.toItemAsIs(mesh, drawn)
+  }
+
+  /** The same, with the matrices as they were last worked out: for many meshes after one update. */
+  private toItemAsIs(mesh: Mesh, drawn: Drawn): Matrix4 {
     const frame = new Matrix4().fromArray(frameMatrix(drawn.item.frame ?? ORIGIN)).invert()
     const step = this.stepOf(mesh, drawn)
     return frame.multiply(new Matrix4().makeTranslation(-step.x, -step.y, -step.z)).multiply(mesh.matrixWorld)
@@ -1116,6 +1125,7 @@ export class Scene {
    */
   partBoxes(item: string): Array<{ ref: Ref; min: Vec3; max: Vec3 }> {
     const drawn = this.items.get(item)
+    this.work.boxes++
     if (!drawn?.root || drawn.alternate || !drawn.refs || drawn.ghost) return []
     this.world.updateMatrixWorld()
     return cutPartsOf(item, drawn.root, drawn.refs).flatMap((part) => {
@@ -1123,7 +1133,7 @@ export class Scene {
       const box = new Box3()
       for (const mesh of part.meshes) {
         if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
-        box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(this.toItem(mesh, drawn)))
+        box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(this.toItemAsIs(mesh, drawn)))
       }
       return box.isEmpty() ? [] : [{ ref: part.ref, min: box.min.toArray(), max: box.max.toArray() }]
     })
@@ -1404,6 +1414,11 @@ export class Scene {
     this.marks.set(marks)
     this.syncMarks()
     this.invalidate()
+  }
+
+  /** How many times the bars of the Section, the boxes of Explode's parts and a cut were worked out here: for tests. */
+  worked(): { bars: number; boxes: number; cuts: number } {
+    return { ...this.work }
   }
 
   /** The pins drawn here, each with where it is in the project. */
