@@ -5,7 +5,7 @@ import type { Ref } from '@molda/sdk'
 import type { Axis, SectionBar } from '../../scene/section'
 import { heldIn, section, type SectionState } from '../../state/section'
 import { Ruler } from './Ruler'
-import { placeWords, typedPlace } from './ruler'
+import { placeWords, typedPlace } from './rulerScale'
 
 export interface SectionLaneProps {
   projectId: string
