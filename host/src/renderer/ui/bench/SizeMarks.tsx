@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react'
 import type { Scene } from '../../scene/Scene'
-import { MEASURE_WORDS, sizedOf, sizes, type SizesState, textOf } from '../../state/sizes'
+import { measureWords, sizedOf, sizes, type SizesState, textOf } from '../../state/sizes'
 
 interface Drawn {
   id: number
@@ -31,12 +31,12 @@ export function SizeMarks({ scene, projectId, of, state, measuring }: { scene: S
           state.sizes.flatMap((size) => {
             const sized = sizedOf(size, frameOf)
             if (!sized) return []
-            const last = size.b && size.measure !== 'diameter' && size.measure !== 'radius' ? size.b : size.a
+            const last = size.b && (size.measure === 'between' || size.measure === 'wall') ? size.b : size.a
             const from = scene.drawnAt(size.a.item, size.a.mesh, sized.points[0])
             const to = scene.drawnAt(last.item, last.mesh, sized.points[1])
             if (!from || !to) return []
             const words = textOf(sized)
-            return [{ id: size.id, from, to, words, label: `${MEASURE_WORDS[size.measure]} ${words}` }]
+            return [{ id: size.id, from, to, words, label: `${measureWords(size, sized)} ${words}` }]
           })
         )
       })

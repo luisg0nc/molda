@@ -273,9 +273,8 @@ describe('a picture of a 3D view', () => {
         item: 'todo', ref: 'todo/F1', part: 'todo/body', build: 1, point: [0, -10, 0], surface: { type: 'plane', at: [0, -10, 0], normal: [0, -1, 0] },
         alternate: false, mesh: {} as Mesh, triangles: [0], ...over
       })
-      const frameOf = (one: string) => items.find((it) => it.id === one)?.frame ?? null
-      const first = pressFace(NO_SIZES, face({}), frameOf, 1)!
-      const both = pressFace(first, face({ item: 'ideas', ref: null, part: 'ideas/body', point: [0, 10, 0], surface: { type: 'plane', at: [0, 10, 0], normal: [0, 1, 0] } }), frameOf, 2)!
+      const first = pressFace(NO_SIZES, face({}), 1)!
+      const both = pressFace(first, face({ item: 'ideas', ref: null, part: 'ideas/body', point: [0, 10, 0], surface: { type: 'plane', at: [0, 10, 0], normal: [0, 1, 0] } }), 2)!
       sizes.put('p1', 'assembly', both)
       expect((await pictured(request({ own: true }))).tools).toEqual({ sizes: ['Distance from todo/F1 to a face of ideas: ≈ 20.0 mm'] })
       expect((await pictured(request())).tools).toBeUndefined()

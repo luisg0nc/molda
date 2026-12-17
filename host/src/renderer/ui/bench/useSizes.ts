@@ -18,7 +18,6 @@ export function useSizes(scene: Scene | null, projectId: string, of: string): Si
 
   useEffect(() => {
     if (!scene) return
-    const frameOf = (item: string) => scene.frameOf(item)
     /** Faces already asked of their toolkit, by `faceKey`: each once. */
     const asked = new Set<string>()
     /** What they answered: a face pressed again takes it from here. */
@@ -42,7 +41,7 @@ export function useSizes(scene: Scene | null, projectId: string, of: string): Si
 
     const offClick = scene.onClick((_picked, at) => {
       if (markActions.tool() !== 'measure' || sceneTools.held() !== null) return
-      sizes.change(projectId, of, (now) => pressFace(now, scene.faceAt(at.x, at.y), frameOf, sizes.nextId()))
+      sizes.change(projectId, of, (now) => pressFace(now, scene.faceAt(at.x, at.y), sizes.nextId()))
     })
 
     /** Items whose new build is being taken in, so that it is taken once. */

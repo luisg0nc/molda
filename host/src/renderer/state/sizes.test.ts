@@ -32,7 +32,7 @@ function face(over: Partial<FaceHit> = {}): FaceHit {
 const AT: Record<string, Frame> = { lamp: { position: [0, 0, 0], rotation: [0, 0, 0] }, fan: { position: [100, 0, 0], rotation: [0, 0, 90] } }
 const frameOf = (item: string): Frame | null => AT[item] ?? null
 
-const press = (state: SizesState, hit: FaceHit | 'cut' | null, id = 1): SizesState => pressFace(state, hit, frameOf, id) ?? state
+const press = (state: SizesState, hit: FaceHit | 'cut' | null, id = 1): SizesState => pressFace(state, hit, id) ?? state
 
 afterEach(() => sizes.reset())
 
@@ -51,18 +51,17 @@ describe('a press of Measure', () => {
     expect(waiting.first?.ref).toBe('lamp/F1')
     expect(waiting.sizes).toHaveLength(0)
     const back = press(waiting, face({ ref: 'lamp/F2', point: [0, 10, 1], surface: plane([0, 10, 0], [0, 1, 0]), triangles: [6, 7] }))
-    expect(back.sizes[0]!.measure).toBe('distance')
-    expect(sizedOf(back.sizes[0]!, frameOf)!.value).toBeCloseTo(20)
+    expect(back.sizes[0]!.measure).toBe('between')
+    expect(sizedOf(back.sizes[0]!, frameOf)!).toMatchObject({ measure: 'distance', value: expect.closeTo(20) })
     const top = press(waiting, face({ ref: 'lamp/F3', point: [0, 0, 2], surface: plane([0, 0, 2], [0, 0, 1]), triangles: [8, 9] }))
-    expect(top.sizes[0]!.measure).toBe('angle')
-    expect(sizedOf(top.sizes[0]!, frameOf)!.value).toBeCloseTo(90)
+    expect(sizedOf(top.sizes[0]!, frameOf)!).toMatchObject({ measure: 'angle', value: expect.closeTo(90) })
   })
 
   test('takes a second face on any item, in the project as the items stand, turned and moved', () => {
     const waiting = press(NO_SIZES, face())
     // fan is turned a quarter about Z and stands at x 100: its face whose normal is -X in its frame looks along -Y.
     const there = press(waiting, face({ item: 'fan', ref: 'fan/F1', mesh: OTHER, point: [-5, 0, 0], surface: plane([-5, 0, 0], [-1, 0, 0]) }))
-    expect(there.sizes[0]!.measure).toBe('distance')
+    expect(sizedOf(there.sizes[0]!, frameOf)!.measure).toBe('distance')
     // lamp's face at y -10; fan's at y -5 in the project.
     expect(sizedOf(there.sizes[0]!, frameOf)!.value).toBeCloseTo(5)
   })
@@ -70,9 +69,9 @@ describe('a press of Measure', () => {
   test('says why a face that is neither flat nor round gives nothing, and lets the same face twice be', () => {
     expect(press(NO_SIZES, face({ surface: null })).note).toBe(NEITHER)
     const waiting = press(NO_SIZES, face())
-    expect(pressFace(waiting, face(), frameOf, 2)).toBeNull()
-    expect(pressFace(NO_SIZES, null, frameOf, 2)).toBeNull()
-    expect(pressFace(NO_SIZES, 'cut', frameOf, 2)).toBeNull()
+    expect(pressFace(waiting, face(), 2)).toBeNull()
+    expect(pressFace(NO_SIZES, null, 2)).toBeNull()
+    expect(pressFace(NO_SIZES, 'cut', 2)).toBeNull()
   })
 
   test('takes the axis of a round second face, said so', () => {
@@ -137,6 +136,33 @@ describe('a size in the lane', () => {
     expect(withAnswers(press(NO_SIZES, face({ ref: null })), flat).first?.exact).toBeFalsy()
     // Nothing to answer: the very same state, so that nobody is told of a change.
     expect(withAnswers(again, known)).toBe(again)
+  })
+
+  test('is a distance or an angle as its ends now say, in its tag, its words and what is kept', () => {
+    // Two faces a mesh's tenth of a degree takes as parallel; the toolkit's answers are 0.05 degrees apart.
+    const tilt = (0.05 * Math.PI) / 180
+    const leaning = plane([0, 10, 0], [0, Math.cos(tilt), Math.sin(tilt)])
+    const waiting = press(NO_SIZES, face())
+    const pressed = press(waiting, face({ ref: 'lamp/F2', point: [0, 10, 1], surface: leaning, triangles: [6] }))
+    const size = pressed.sizes[0]!
+    expect(sizedOf(size, frameOf)!.measure).toBe('distance')
+    const answered = withAnswers(pressed, new Map([['lamp\nlamp/F1\n3', plane([0, -10, 0], [0, -1, 0])], ['lamp\nlamp/F2\n3', leaning]])).sizes[0]!
+    const sized = sizedOf(answered, frameOf)!
+    expect(sized).toMatchObject({ measure: 'angle', value: expect.closeTo(179.95, 6) })
+    expect(keptWords(answered, sized)).toBe(`Angle from lamp/F1 to lamp/F2: ${textOf(sized)}`)
+    expect(sizeWords(answered, sized)).toBe(keptWords(answered, sized))
+    expect(measuredOf(answered, sized)!.size).toMatchObject({ measure: 'angle', exact: true })
+  })
+
+  test("passes over a toolkit's answer of another type than its face, and works out nothing that cannot be, never throwing", () => {
+    const round = press(NO_SIZES, face({ surface: hole, ref: 'lamp/H1' }))
+    const crossed = withAnswers(round, new Map([['lamp\nlamp/H1\n3', plane([0, 0, 0], [0, 0, 1])]]))
+    expect(crossed).toBe(round)
+    expect(textOf(sizedOf(crossed.sizes[0]!, frameOf)!)).toBe('≈ ⌀ 8.0 mm')
+    expect(withSurface(round.sizes[0]!.a, plane([0, 0, 0], [0, 0, 1]))).toBe(round.sizes[0]!.a)
+    // A diameter whose face is somehow flat is nothing to draw, not a throw.
+    const flatDiameter = { ...round.sizes[0]!, a: { ...round.sizes[0]!.a, surface: plane([0, 0, 0], [0, 0, 1]) } }
+    expect(sizedOf(flatDiameter, frameOf)).toBeNull()
   })
 
   test('is kept with its refs and builds, a round end by its axis; one with no name or on an alternate is not', () => {

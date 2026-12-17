@@ -19,9 +19,15 @@ export interface SizeEnd extends FaceHit {
   axis?: true
 }
 
+/**
+ * What a size is taken as: across a round face, through a wall, or between two faces, which is a distance or an angle
+ * as its ends say each time it is worked out (`sizedOf`), never as they said at the press.
+ */
+export type TakenAs = 'between' | 'diameter' | 'radius' | 'wall'
+
 export interface ViewSize {
   id: number
-  measure: SizeMeasure
+  measure: TakenAs
   a: SizeEnd
   /** The second face of a distance or an angle, and the far face of a wall. */
   b?: SizeEnd
@@ -60,12 +66,12 @@ function faceIn(end: SizeEnd, frame: Frame): SizeFace {
   return { surface: placed(end.surface, frame), point: applyFrame(frame, end.point), exact: end.exact, ...(end.axis ? { axis: true as const } : {}) }
 }
 
-/** What a size comes to with its items at these frames; null where an item has none. */
+/** What a size comes to with its items at these frames; null where an item has none, or its faces cannot give it. */
 export function sizedOf(size: ViewSize, frameOf: (item: string) => Frame | null): Sized | null {
   const one = frameOf(size.a.item)
   if (!one) return null
   const a = faceIn(size.a, one)
-  if (size.measure === 'diameter' || size.measure === 'radius') return round(a, size.measure)
+  if (size.measure === 'diameter' || size.measure === 'radius') return a.surface.type === 'cylinder' ? round(a, size.measure) : null
   const two = size.b && frameOf(size.b.item)
   if (!size.b || !two) return null
   const b = faceIn(size.b, two)
@@ -84,8 +90,12 @@ export function whereOf(size: ViewSize): string {
 /** What a size is, in words. */
 export const MEASURE_WORDS: Record<SizeMeasure, string> = { distance: 'Distance', angle: 'Angle', diameter: 'Diameter', radius: 'Radius', wall: 'Wall' }
 
+/** What a size is in words: as it is worked out, and for one that cannot be, as it was taken. */
+export const measureWords = (size: ViewSize, sized: Sized | null): string =>
+  sized ? MEASURE_WORDS[sized.measure] : size.measure === 'between' ? 'Size' : MEASURE_WORDS[size.measure]
+
 /** What changes of a scene's sizes at a press of a face; null where nothing does. */
-export function pressFace(state: SizesState, face: FaceHit | 'cut' | null, frameOf: (item: string) => Frame | null, id: number): SizesState | null {
+export function pressFace(state: SizesState, face: FaceHit | 'cut' | null, id: number): SizesState | null {
   if (face === null || face === 'cut') return null
   const end = endOf(face)
   if (!end) return { ...state, note: NEITHER }
@@ -98,8 +108,7 @@ export function pressFace(state: SizesState, face: FaceHit | 'cut' | null, frame
   }
   const a = first.surface.type === 'cylinder' ? { ...first, axis: true as const } : first
   const b = end.surface.type === 'cylinder' ? { ...end, axis: true as const } : end
-  const sized = sizedOf({ id, measure: 'distance', a, b }, frameOf)
-  return add({ ...state, first: null }, { id, measure: sized?.measure ?? 'distance', a, b })
+  return add({ ...state, first: null }, { id, measure: 'between', a, b })
 }
 
 function add(state: SizesState, size: ViewSize): SizesState {
@@ -141,11 +150,11 @@ export function cannotKeep(size: ViewSize): string | null {
 /** The size as a check or the brief takes it, with the build each ref was measured in; null where it cannot be kept. */
 export function measuredOf(size: ViewSize, sized: Sized): { size: MeasuredSize; of: Record<string, number> } | null {
   if (cannotKeep(size) !== null) return null
-  const endOfSize = (end: SizeEnd) => ({ ref: end.ref!, ...(end.surface.type === 'cylinder' && (size.measure === 'distance' || size.measure === 'angle') ? { axis: true as const } : {}) })
+  const endOfSize = (end: SizeEnd) => ({ ref: end.ref!, ...(end.surface.type === 'cylinder' && size.measure === 'between' ? { axis: true as const } : {}) })
   const of: Record<string, number> = { [size.a.ref!]: size.a.build! }
   if (size.b && size.measure !== 'wall') of[size.b.ref!] = size.b.build!
   const measured: MeasuredSize = {
-    measure: size.measure,
+    measure: sized.measure,
     a: endOfSize(size.a),
     ...(size.b && size.measure !== 'wall' ? { b: endOfSize(size.b) } : {}),
     ...(size.measure === 'wall' ? { at: size.a.point } : {}),
@@ -159,18 +168,19 @@ export function measuredOf(size: ViewSize, sized: Sized): { size: MeasuredSize; 
 export function keptWords(size: ViewSize, sized: Sized): string {
   const ends = [size.a.ref, ...(size.b && size.measure !== 'wall' ? [size.b.ref] : [])].filter((ref): ref is Ref => ref !== null)
   const of = ends.length === 2 ? `from ${ends[0]} to ${ends[1]}` : `of ${ends[0]}`
-  return `${MEASURE_WORDS[size.measure]} ${of}: ${textOf(sized)}`
+  return `${MEASURE_WORDS[sized.measure]} ${of}: ${textOf(sized)}`
 }
 
 /** A size in words for whoever reads a picture: each end by its ref, or for one with no name the item it is a face of. */
 export function sizeWords(size: ViewSize, sized: Sized): string {
   const name = (end: SizeEnd): string => end.ref ?? `a face of ${end.item}`
   const of = size.b && size.measure !== 'wall' ? `from ${name(size.a)} to ${name(size.b)}` : `of ${name(size.a)}`
-  return `${MEASURE_WORDS[size.measure]} ${of}: ${textOf(sized)}`
+  return `${MEASURE_WORDS[sized.measure]} ${of}: ${textOf(sized)}`
 }
 
-/** An end with the toolkit's answer for its ref, where it answered. */
-export const withSurface = (end: SizeEnd, surface: SizeEnd['surface'] | null): SizeEnd => (surface ? { ...end, surface, exact: true } : end)
+/** An end with the toolkit's answer for its ref, where it answered with a face of the type the mesh has: another is passed over. */
+export const withSurface = (end: SizeEnd, surface: SizeEnd['surface'] | null): SizeEnd =>
+  surface && surface.type === end.surface.type ? { ...end, surface, exact: true } : end
 
 /** Whose face its toolkit is asked about: its item, ref and build; null for an end that is not asked about. */
 export const faceKey = (end: SizeEnd): string | null => (end.ref === null || end.build === undefined || end.alternate ? null : `${end.item}\n${end.ref}\n${end.build}`)
@@ -185,9 +195,9 @@ export function withAnswers(state: SizesState, answers: ReadonlyMap<string, Size
   const answered = (end: SizeEnd): SizeEnd => {
     const key = end.exact ? null : faceKey(end)
     const surface = key === null ? undefined : answers.get(key)
-    if (!surface) return end
-    changed = true
-    return withSurface(end, surface)
+    const next = surface ? withSurface(end, surface) : end
+    if (next !== end) changed = true
+    return next
   }
   const next: SizesState = {
     ...state,

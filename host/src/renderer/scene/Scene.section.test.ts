@@ -3,11 +3,11 @@
 
 import { ORIGIN, type Vec3 } from '@molda/sdk'
 import { BoxGeometry, type Line, type Material, type Mesh, type Object3D } from 'three'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { RefMap } from '../../shared/refMap'
 import { type TestPrimitive, testGlb } from '../../test/glb'
 import { parseGlb, type SceneItem } from './content'
-import { contentMeshes } from './picking'
+import { contentMeshes, OVERLAY } from './picking'
 import { FOV, Scene } from './Scene'
 
 const project = { id: 'p1', dir: '/projects/lamp', name: 'lamp' }
@@ -95,6 +95,35 @@ const lineMaterials = (one: Scene): Material[] => {
 }
 
 describe('the Section in a scene', () => {
+  test("cuts the lines of Edges and See-through as their part, laid before it or after, moved apart too", async () => {
+    const one = await scene(item('lamp'))
+    const roots = (one as unknown as { items: { all(): Array<{ root: Object3D }> } }).items.all().map(({ root }) => root)
+    const laid = (): Array<number[] | null> => {
+      const found: Array<number[] | null> = []
+      for (const root of roots) {
+        root.traverse((object) => {
+          if (!(object as Line).isLine || !object.userData[OVERLAY]) return
+          const plane = ((object as Line).material as Material).clippingPlanes?.[0]
+          found.push(plane ? [...plane.normal.toArray(), plane.constant].map((n) => n + 0) : null)
+        })
+      }
+      return found
+    }
+    one.setDisplay({ style: 'edges', floor: false })
+    await vi.waitFor(() => expect(laid()).toHaveLength(2))
+    one.setSection({ axis: 'z', at: 8, flip: false, whole: [] })
+    expect(laid()).toEqual([[0, 0, -1, 8], [0, 0, -1, 8]])
+    one.setControls({ lamp: { clip: null, offsets: { 'lamp/lid': [0, 0, 40] }, hidden: [] } })
+    expect(laid()).toEqual([[0, 0, -1, 8], [0, 0, -1, 48]])
+    one.setSection({ axis: 'z', at: 8, flip: false, whole: ['lamp/lid'] })
+    expect(laid()).toEqual([[0, 0, -1, 8], null])
+    one.setDisplay({ style: 'see-through', floor: false })
+    await vi.waitFor(() => expect(laid()).toHaveLength(2))
+    expect(laid()).toEqual([[0, 0, -1, 8], null])
+    one.setSection(null)
+    expect(laid()).toEqual([null, null])
+  })
+
   test("cuts a content's own lines as their part, none of a part left whole, and puts their materials back", async () => {
     const one = new Scene(null, { project, load: async () => parseGlb(glbWithLines()) })
     made.push(one)

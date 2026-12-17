@@ -7,7 +7,7 @@ import { placed, wall as wallOf } from '../../../shared/sizes'
 import type { FaceHit } from '../../scene/measure'
 import type { Scene } from '../../scene/Scene'
 import {
-  cannotKeep, endOf, fromAxis, keptWords, MEASURE_WORDS, measuredOf, type SizeEnd, sizedOf, sizes, type SizesState, takeWall, textOf, turnRound, type ViewSize,
+  cannotKeep, endOf, fromAxis, keptWords, measuredOf, measureWords, type SizeEnd, sizedOf, sizes, type SizesState, takeWall, textOf, turnRound, type ViewSize,
   whereOf
 } from '../../state/sizes'
 import { reason } from '../reason'
@@ -76,12 +76,12 @@ export function MeasureLane({ scene, projectId, of, state, held }: MeasureLanePr
                   type="button"
                   className="bench-size-name"
                   aria-pressed={size.id === state.open}
-                  aria-label={`${MEASURE_WORDS[size.measure]} ${words}, ${whereOf(size)}`}
+                  aria-label={`${measureWords(size, sized)} ${words}, ${whereOf(size)}`}
                   onClick={() => sizes.change(projectId, of, (now) => ({ ...now, open: now.open === size.id ? null : size.id }))}
                 >
                   <b className="num">{words}</b> <span>{whereOf(size)}</span>
                 </button>
-                <button type="button" className="bench-x" aria-label={`Remove ${MEASURE_WORDS[size.measure].toLowerCase()} ${words}`} onClick={() => sizes.remove(projectId, of, size.id)}>
+                <button type="button" className="bench-x" aria-label={`Remove ${measureWords(size, sized).toLowerCase()} ${words}`} onClick={() => sizes.remove(projectId, of, size.id)}>
                   <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
                     <path d="M4 4l8 8M12 4l-8 8" />
                   </svg>
@@ -152,7 +152,7 @@ function OpenSize({ scene, projectId, of, size }: { scene: Scene | null; project
   }
 
   return (
-    <div className="bench-open" role="group" aria-label={`${MEASURE_WORDS[size.measure]}, ${whereOf(size)}`}>
+    <div className="bench-open" role="group" aria-label={`${measureWords(size, sized)}, ${whereOf(size)}`}>
       {round && (
         <div className="bench-row">
           <button type="button" className="bench-b bench-line" onClick={() => sizes.change(projectId, of, (now) => turnRound(now, size.id))}>
@@ -193,7 +193,7 @@ function OpenSize({ scene, projectId, of, size }: { scene: Scene | null; project
           type="button"
           className="bench-b bench-line"
           onClick={() => {
-            setTarget(sized ? sized.value.toFixed(size.measure === 'angle' ? 1 : 2) : '')
+            setTarget(sized ? sized.value.toFixed(sized.measure === 'angle' ? 1 : 2) : '')
             setTolerance('')
             setSaid(null)
             setForm(true)

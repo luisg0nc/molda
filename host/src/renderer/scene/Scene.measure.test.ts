@@ -140,7 +140,7 @@ describe("the Assembly's Explode in a scene", () => {
     // A pin, and the point a toolkit's layer is told, are in the item's own frame: the move is not taken off twice.
     const picked = one.pick(at.x, at.y)
     const pin = pinOfClick(one, picked)!
-    expect(pin.anchor.point![0]).toBeCloseTo(0)
+    expect((pin.anchor as { point: Vec3 }).point[0]).toBeCloseTo(0)
     const told = (one as unknown as { pickedOn(item: string, pick: typeof picked): { point: Vec3 | null } }).pickedOn('fan', picked)
     expect(told.point![0]).toBeCloseTo(0)
     expect(one.inItemFrame('fan', [110, 0, 5])![0]).toBeCloseTo(10)
