@@ -26,6 +26,8 @@ export type SceneReport = SceneStatus & {
   frames: Record<string, Vec3>
   /** The Section's faces drawn: one for each part cut and each place it is drawn at, filled or an outline alone. */
   cutFaces: Array<{ ref: string | null; item: string; filled: boolean }>
+  /** The middle of each of those faces as drawn, in the project, by its part's ref (its item's id for none). */
+  cutAt: Record<string, Vec3>
 }
 /** A picture of a stage says so, and the texts of the labels it painted. */
 export type PicturedScene = SceneReport & { view: string; staged?: true; labels?: string[] }
@@ -98,7 +100,8 @@ function whatItDraws(scene: Scene): SceneReport {
     faded: scene.faded(),
     alternates: scene.alternates().map(({ item, name }) => `${item} ${name}`),
     frames: scene.framesDrawn(),
-    cutFaces: scene.sectionFacesDrawn()
+    cutFaces: scene.sectionFacesDrawn(),
+    cutAt: scene.sectionFaceMiddles()
   }
 }
 
@@ -172,6 +175,14 @@ if (underTest()) {
     clip: (item, clip) => {
       const project = store.getState().project
       if (project) sceneControls.set(project.id, item, { clip })
+    },
+    offsets: (item, offsets) => {
+      const project = store.getState().project
+      if (project) sceneControls.set(project.id, item, { offsets })
+    },
+    controlsOf: (item) => {
+      const project = store.getState().project
+      return project ? sceneControls.get(project.id, item) : null
     }
   }
 }

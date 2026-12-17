@@ -18,6 +18,7 @@ import { alternates } from './alternates'
 import { assemblySwitches } from './assemblySwitches'
 import { cameras } from './cameras'
 import { itemsStore } from './items'
+import { assemblyExplode } from './assemblyExplode'
 import { partsExplode } from './partsExplode'
 import { section } from './section'
 import { selectionActions } from './selection'
@@ -372,4 +373,5 @@ function forgetViewTools(project: string): void {
   section.forget(project)
   sizes.forget(project)
   partsExplode.forget(project)
+  assemblyExplode.forget(project)
 }

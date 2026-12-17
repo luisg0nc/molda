@@ -1,0 +1,74 @@
+// The parts' Explode on an item's own page: its offsets set over 220 ms (at once with reduced motion), from where the
+// parts are to where its way and amount put them. What turns it off (a cut, offsets of another's) is heard by
+// `state/partsExplode.ts`, whose rules these are.
+
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import type { Ref, Vec3 } from '@molda/sdk'
+import { sceneControls } from '../../scene/controls'
+import type { Scene } from '../../scene/Scene'
+import { EXPLODE_MS, nothingApart, offsetWords, type PartBox, partsExplode, type PartsExplode, partsOffsets } from '../../state/partsExplode'
+
+const STILL: Vec3 = [0, 0, 0]
+
+const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** The item's top parts as the scene has them, read again at each change of what it draws; null until first read. */
+function useParts(scene: Scene | null, item: string): PartBox[] | null {
+  const [parts, setParts] = useState<PartBox[] | null>(null)
+  useEffect(() => {
+    if (!scene) return setParts(null)
+    let words = ''
+    const read = (): void => {
+      const now = scene.partBoxes(item)
+      const said = JSON.stringify(now)
+      if (said === words) return
+      words = said
+      setParts(now)
+    }
+    read()
+    return scene.onChange(read)
+  }, [scene, item])
+  return parts
+}
+
+export interface ExplodeParts {
+  state: PartsExplode
+  /** Why nothing moves apart; null where something does. */
+  nothing: string | null
+}
+
+export function useExplodeParts(scene: Scene | null, projectId: string, item: string, enabled: boolean): ExplodeParts {
+  const read = () => partsExplode.of(projectId, item)
+  const state = useSyncExternalStore(partsExplode.subscribe, read, read)
+  const parts = useParts(enabled ? scene : null, item)
+  const target = useMemo(() => (state.on && parts ? partsOffsets(parts, state) : {}), [parts, state])
+
+  // The parts go to where they are to be, from where they are now: only while the offsets there are its own, and once
+  // the parts are known.
+  useEffect(() => {
+    if (!enabled || parts === null || !partsExplode.owns(projectId, item)) return
+    const from = sceneControls.get(projectId, item).offsets
+    if (offsetWords(from) === offsetWords(target)) return
+    if (reducedMotion()) return partsExplode.move(projectId, item, target)
+    const refs = [...new Set([...Object.keys(from), ...Object.keys(target)])]
+    let start: number | null = null
+    let frame = requestAnimationFrame(function step(time) {
+      start ??= time
+      const done = Math.min(1, (time - start) / EXPLODE_MS)
+      // Eased out: quick at first, slow as it arrives.
+      const k = 1 - (1 - done) ** 3
+      const at: Record<Ref, Vec3> = {}
+      for (const ref of refs) {
+        const [a, b] = [from[ref] ?? STILL, target[ref] ?? STILL]
+        const by = a.map((n, i) => n + (b[i]! - n) * k) as Vec3
+        if (by.some((n) => n !== 0)) at[ref] = by
+      }
+      partsExplode.move(projectId, item, done >= 1 ? target : at)
+      if (done < 1) frame = requestAnimationFrame(step)
+    })
+    return () => cancelAnimationFrame(frame)
+    // `parts` is in `target`; only whether it is known yet is wanted here.
+  }, [enabled, projectId, item, target, parts === null])
+
+  return { state, nothing: enabled && parts ? nothingApart(parts, state.way) : null }
+}

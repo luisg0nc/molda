@@ -46,6 +46,10 @@ declare global {
       project(point: [number, number, number]): { x: number; y: number } | null
       /** Sets an item's clip in the open project, as a toolkit's `scene.controls.set` does; null clears it. */
       clip(item: string, clip: { at: [number, number, number]; normal: [number, number, number] } | null): void
+      /** Sets an item's offsets in the open project, as a toolkit's `scene.controls.set` does. */
+      offsets(item: string, offsets: Record<string, [number, number, number]>): void
+      /** An item's scene controls in the open project. */
+      controlsOf(item: string): import('@molda/sdk').SceneControls | null
     }
   }
 }

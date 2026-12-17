@@ -121,6 +121,37 @@ describe('a face pressed for Measure', () => {
   })
 })
 
+describe("the Assembly's Explode in a scene", () => {
+  test('draws an item moved while what reads its place reads where it stands: a pick, a face, its bars', async () => {
+    const one = await scene(item('lamp'), item('fan', { frame: { position: [100, 0, 0], rotation: [0, 0, 0] } }))
+    const bars = one.sectionBars('x', 'item')
+    one.setItemMoves({ fan: [50, 0, 0] })
+    expect(one.framesDrawn()).toEqual({ lamp: [0, 0, 0], fan: [150, 0, 0] })
+    expect(one.frameOf('fan')!.position).toEqual([100, 0, 0])
+    // A press where fan is drawn answers where it stands.
+    one.setCamera({ position: [150, 0, 300], target: [150, 0, 0], fov: FOV })
+    const at = one.project([150, 0, 5])!
+    expect(one.pick(at.x, at.y)).toMatchObject({ item: 'fan', point: [100, expect.any(Number), expect.any(Number)] })
+    const face = one.faceAt(at.x, at.y) as FaceHit
+    expect(face.point[0]).toBeCloseTo(0)
+    // The bars stay where the items stand.
+    expect(one.sectionBars('x', 'item')).toEqual(bars)
+    one.setItemMoves({})
+    expect(one.framesDrawn().fan).toEqual([100, 0, 0])
+  })
+
+  test("has the boxes of an item's top parts in its frame, with no offsets", async () => {
+    const one = await scene(item('lamp', { frame: { position: [0, 50, 0], rotation: [0, 0, 90] } }))
+    one.setControls({ lamp: { clip: null, offsets: { 'lamp/lid': [0, 0, 40] }, hidden: [] } })
+    const boxes = one.partBoxes('lamp')
+    expect(boxes.map(({ ref }) => ref)).toEqual(['lamp/body', 'lamp/lid'])
+    const lid = boxes[1]!
+    expect(lid.min.map((n) => Math.round(n))).toEqual([7, -5, 5])
+    expect(lid.max.map((n) => Math.round(n))).toEqual([17, 5, 9])
+    expect(one.partBoxes('gone')).toEqual([])
+  })
+})
+
 describe('a surface of a mesh brought into its frame', () => {
   test('keeps its outside under a matrix that mirrors, and scales a radius', () => {
     const mirrored = new Matrix4().makeScale(-1, 1, 1)

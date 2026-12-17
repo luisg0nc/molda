@@ -2,12 +2,13 @@
 // listed over it, each with a Place button. In the tree beside it (`PartsTree.tsx`, in the left column) each placed
 // item has a switch, which draws it or leaves it out, and one that draws it alone. Those that stand on another are
 // listed under that one, their switch off until the person turns it on: they have no place of their own to be moved to.
-// The bar's Explode moves the items out from the middle of those, for the run (`state/assemblyExplode.ts`).
+// The bar's Explode moves the items out from the middle of those, or along one axis, for the run
+// (`state/assemblyExplode.ts`): the scene draws them moved, and the rest reads where they stand.
 
 import { useMemo, useSyncExternalStore } from 'react'
 import type { ItemState } from '../../shared/items'
 import { assemblyEmptyLine, assemblyOf, switchedOffBy } from '../../shared/place'
-import { assemblyExplode, explodedItems } from '../state/assemblyExplode'
+import { assemblyExplode, explodeMoves } from '../state/assemblyExplode'
 import { assemblySwitches } from '../state/assemblySwitches'
 import { useDisplay } from '../state/display'
 import { onlyShown } from '../state/onlyShown'
@@ -18,7 +19,6 @@ import { selectionStore } from '../state/selection'
 import { store } from '../state/store'
 import { BackToMap, SizedPanels } from './ItemPage'
 import { Button } from './kit/Button'
-import { ExplodeCard } from './ExplodeTool'
 import { Chip } from './kit/Chip'
 import { AssemblyItems } from './PartsPanel'
 import { inAssembly } from './PartsTree'
@@ -51,8 +51,9 @@ export function AssemblyPage({ items, builds, problem, onPlace, onMap }: Assembl
   const readExplode = (): ReturnType<typeof assemblyExplode.of> => assemblyExplode.of(projectId)
   const explode = useSyncExternalStore(assemblyExplode.subscribe, readExplode, readExplode)
   // The same lists until the items or the switches are others, so that the scene's content is not asked for at every drawing.
-  // What the scene draws is where explode puts the items; the list of parts and the rest are of where they are.
-  const { placed, unplaced } = useMemo(() => assemblyOf(explodedItems(items, explode), switched), [items, switched, explode])
+  // The scene is given where the items stand, and draws each as far from there as Explode moves it.
+  const { placed, unplaced } = useMemo(() => assemblyOf(items, switched), [items, switched])
+  const itemMoves = useMemo(() => explodeMoves(items, explode), [items, explode])
   const assembly = useMemo(() => ({ items, switched }), [items, switched])
   // The floor stands under what the Assembly draws as the person switched it, and what it drew before "Only", where it
   // all stands before Explode: so that neither moves it.
@@ -63,14 +64,14 @@ export function AssemblyPage({ items, builds, problem, onPlace, onMap }: Assembl
     for (const one of [switched, ...(before ? [before] : [])]) for (const item of assemblyOf(items, one).placed) under.set(item.id, item)
     return [...under.values()].map(({ id, frame }) => ({ id, frame: frame! }))
   }, [items, switched, before])
-  // What "Only" switched off here is drawn as ghosts, where Explode puts it as it puts the rest: only while
-  // the Display card says so, and only of an Only pressed in the Assembly.
+  // What "Only" switched off here is drawn as ghosts, where Explode puts it as it puts the rest (a ghost has its item's
+  // id, so its move): only while the Display card says so, and only of an Only pressed in the Assembly.
   const { others } = useDisplay()
   const readOnly = () => onlyShown.of(projectId)?.scene ?? null
   const onlyIn = useSyncExternalStore(onlyShown.subscribe, readOnly, readOnly)
   const ghosts = useMemo(
-    () => (before && others === 'ghosts' && onlyIn === 'assembly' ? ghostItems(explodedItems(items, explode), before, switched) : []),
-    [items, before, switched, others, onlyIn, explode]
+    () => (before && others === 'ghosts' && onlyIn === 'assembly' ? ghostItems(items, before, switched) : []),
+    [items, before, switched, others, onlyIn]
   )
   const readSelection = () => selectionStore.getState().selection.refs
   const selected = itemInHand('assembly', null, useSyncExternalStore(selectionStore.subscribe, readSelection, readSelection))
@@ -118,10 +119,10 @@ export function AssemblyPage({ items, builds, problem, onPlace, onMap }: Assembl
           <ViewStage
             tools={{ projectId, scene: 'assembly' }}
             toolkitTools={<SceneToolBar of="assembly" item={chosen} />}
-            cards={<SceneToolCards of="assembly" item={chosen} before={explode.on ? <ExplodeCard projectId={projectId} /> : undefined} />}
+            cards={<SceneToolCards of="assembly" item={chosen} />}
           >
             <div className="item-view item-scene">
-              <SceneView label="assembly" of="assembly" items={placed} note={empty ?? undefined} floorItems={floorItems} ghosts={ghosts} tools />
+              <SceneView label="assembly" of="assembly" items={placed} itemMoves={itemMoves} note={empty ?? undefined} floorItems={floorItems} ghosts={ghosts} tools />
             </div>
           </ViewStage>
         </div>

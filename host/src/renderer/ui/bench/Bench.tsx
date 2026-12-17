@@ -7,11 +7,15 @@ import { sceneControls } from '../../scene/controls'
 import type { Scene } from '../../scene/Scene'
 import type { SectionBar } from '../../scene/section'
 import { cutOf, section } from '../../state/section'
+import { assemblyExplode } from '../../state/assemblyExplode'
 import { useMarks } from '../../state/marks'
+import { partsExplode } from '../../state/partsExplode'
+import { ExplodeLane } from './ExplodeLane'
 import { MeasureLane } from './MeasureLane'
 import { SectionArrow } from './SectionArrow'
 import { SectionLane } from './SectionLane'
 import { SizeMarks } from './SizeMarks'
+import { useExplodeParts } from './useExplodeParts'
 import { useSizes } from './useSizes'
 
 /** The gap between the bench and the foot of the view. */
@@ -73,8 +77,14 @@ export function Bench({ scene, projectId, of, items, alternate, onFoot }: BenchP
   const sized = useSizes(scene, projectId, of)
   const measureLane = measuring || sized.sizes.length > 0
 
+  // Explode: the Assembly's moves its items (`AssemblyPage` tells the scene), an item's page its parts.
+  const readAssembly = () => assemblyExplode.of(projectId)
+  const assembly = useSyncExternalStore(assemblyExplode.subscribe, readAssembly, readAssembly)
+  const parts = useExplodeParts(scene, projectId, of, of !== 'assembly')
+  const exploding = of === 'assembly' ? assembly : parts.state
+
   const bench = useRef<HTMLElement>(null)
-  const lanes = (state.on ? 1 : 0) + (measureLane ? 2 : 0)
+  const lanes = (state.on ? 1 : 0) + (measureLane ? 2 : 0) + (exploding.on ? 4 : 0)
   useLayoutEffect(() => {
     const el = bench.current
     const tell = (pixels: number): void => {
@@ -98,6 +108,16 @@ export function Bench({ scene, projectId, of, items, alternate, onFoot }: BenchP
       {scene && state.on && <SectionArrow scene={scene} projectId={projectId} of={of} bars={bars} />}
       {lanes > 0 && (
         <section ref={bench} className="bench" aria-label="Bench">
+          {exploding.on && (
+            <ExplodeLane
+              way={exploding.way}
+              amount={exploding.amount}
+              moves={of === 'assembly' ? 'items' : 'parts'}
+              nothing={of === 'assembly' ? null : parts.nothing}
+              onWay={(way) => (of === 'assembly' ? assemblyExplode.set(projectId, { way }) : partsExplode.set(projectId, of, { way }))}
+              onAmount={(amount) => (of === 'assembly' ? assemblyExplode.set(projectId, { amount }) : partsExplode.set(projectId, of, { amount }))}
+            />
+          )}
           {measureLane && <MeasureLane scene={scene} projectId={projectId} of={of} state={sized} held={measuring} />}
           {state.on && <SectionLane projectId={projectId} scene={of} state={state} bars={bars} alternate={alternate} />}
         </section>

@@ -750,7 +750,11 @@ export class Scene {
       let clip: Plane | null = null
       if (controls?.clip) {
         const { normal, constant } = clipOf(controls.clip, item.frame)
-        this.clips.set(item.id, (clip = new Plane(new Vector3(...normal), constant)))
+        clip = new Plane(new Vector3(...normal), constant)
+        // A toolkit's clip goes with its item where the Assembly's Explode draws it.
+        const moved = this.moveOf(item.id)
+        if (moved) clip.translate(moved)
+        this.clips.set(item.id, clip)
       }
       applyControls(root, refs, clip, controls, Object.hasOwn(this.ghosts, item.id) ? this.ghosts[item.id] : [])
     }
@@ -777,17 +781,30 @@ export class Scene {
   /** How far the Assembly's Explode draws each item from its place, by item id: what a cut moves by with it. */
   setItemMoves(byItem: Readonly<Record<string, Vec3>>): void {
     if (this.disposed) return
-    this.itemMoves = Object.fromEntries(Object.entries(byItem).map(([id, by]) => [id, [...by] as Vec3]))
-    if (!this.cut) return
-    this.dressSection()
+    const next = Object.fromEntries(Object.entries(byItem).filter(([, by]) => by.some((n) => n !== 0)).map(([id, by]) => [id, [...by] as Vec3]))
+    const same = (a: Readonly<Record<string, Vec3>>, b: Readonly<Record<string, Vec3>>): boolean =>
+      Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([id, by]) => Object.hasOwn(b, id) && by.every((n, i) => n === b[id]![i]))
+    if (same(next, this.itemMoves)) return
+    this.itemMoves = next
+    // Each item's group is drawn moved, with all it holds: its pins, its layers, what is laid over it.
+    this.items.setMoves(next)
+    this.world.updateMatrixWorld()
+    this.dress()
     this.invalidate()
+    // What is drawn over the view at the items' places (sizes, the arrow) is laid out again.
+    for (const listener of [...this.changeListeners]) listener()
+  }
+
+  /** How far an item is drawn from its place: the Assembly's Explode. */
+  private moveOf(id: string): Vector3 | null {
+    return Object.hasOwn(this.itemMoves, id) ? new Vector3(...this.itemMoves[id]!) : null
   }
 
   /** How far a mesh is drawn from where it stands with the others: its toolkit's step and its item's move. */
   private stepOf(mesh: Object3D, { item }: Drawn): Vector3 {
     const step = offsetInProject(mesh, item.frame)
-    const moved = Object.hasOwn(this.itemMoves, item.id) ? this.itemMoves[item.id]! : null
-    return moved ? step.add(new Vector3(...moved)) : step
+    const moved = this.moveOf(item.id)
+    return moved ? step.add(moved) : step
   }
 
   /** The items the Section may cut: drawn, no ghost and not covered, without a toolkit's clip. */
@@ -863,6 +880,11 @@ export class Scene {
   /** The parts the Section's faces are drawn for, each with whether it is filled: for tests. */
   sectionFacesDrawn(): Array<{ ref: Ref | null; item: string; filled: boolean }> {
     return this.sectionFaces?.drawnFaces() ?? []
+  }
+
+  /** The middle of each of the Section's faces as drawn, by part (or item), in the project. */
+  sectionFaceMiddles(): Record<string, Vec3> {
+    return this.sectionFaces?.faceMiddles() ?? {}
   }
 
   /** Whether the Section's faces wait for the cut to stand before they are worked out. */
@@ -1055,6 +1077,25 @@ export class Scene {
   /** The frame each item drawn stands at, as it stands with the others. */
   frameOf(item: string): Frame | null {
     return this.items.get(item)?.item.frame ?? null
+  }
+
+  /**
+   * The top parts of an item, each a group of parts as one, with its box in the item's frame as it stands: no offsets,
+   * hidden or not. None for an alternate, which has no parts, nor for content with no ref map.
+   */
+  partBoxes(item: string): Array<{ ref: Ref; min: Vec3; max: Vec3 }> {
+    const drawn = this.items.get(item)
+    if (!drawn?.root || drawn.alternate || !drawn.refs || drawn.ghost) return []
+    this.world.updateMatrixWorld()
+    return cutPartsOf(item, drawn.root, drawn.refs).flatMap((part) => {
+      if (!part.ref) return []
+      const box = new Box3()
+      for (const mesh of part.meshes) {
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+        box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(this.toItem(mesh, drawn)))
+      }
+      return box.isEmpty() ? [] : [{ ref: part.ref, min: box.min.toArray(), max: box.max.toArray() }]
+    })
   }
 
   /**
@@ -1422,9 +1463,15 @@ export class Scene {
     )
   }
 
-  /** Where each item that draws stands, by item id: the position of its frame. */
+  /** Where each item that draws is drawn, by item id: the position of its frame, and the Assembly's Explode's move. */
   framesDrawn(): Record<string, Vec3> {
-    return Object.fromEntries(this.items.all().flatMap(({ item, root, ghost }) => (root && !ghost ? [[item.id, [...item.frame.position] as Vec3]] : [])))
+    return Object.fromEntries(
+      this.items.all().flatMap(({ item, root, ghost }) => {
+        if (!root || ghost) return []
+        const moved = this.moveOf(item.id)
+        return [[item.id, (moved ? new Vector3(...item.frame.position).add(moved).toArray() : [...item.frame.position]) as Vec3]]
+      })
+    )
   }
 
   /** Answers once each item draws or says why not: what a picture waits for. */
@@ -1506,7 +1553,7 @@ export class Scene {
     const found = this.hit(x, y)
     if (!found) return { ref: null, item: null, point: null }
     const { hit, one } = found
-    const point = hit.point.clone().sub(offsetInProject(hit.object, one.item.frame))
+    const point = hit.point.clone().sub(this.stepOf(hit.object, one))
     return { ref: refOfHit(one.item.id, one.refs!, hit), item: one.item.id, point: point.toArray(), ...(one.build === undefined ? {} : { build: one.build }) }
   }
 

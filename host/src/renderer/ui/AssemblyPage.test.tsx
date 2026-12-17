@@ -45,16 +45,15 @@ describe('the Assembly', () => {
     expect(draw([item('lid', { frame: null })])).not.toContain('view-tool')
   })
 
-  test('has an Explode switch in its bar, off at first and with no amount until it is on, for the run and for none else', () => {
+  test('has an Explode switch in its bar, off at first, for the run and for none else; its amount is in the bench', () => {
     const list = [item('todo'), item('ideas')]
     const off = draw(list)
     expect(off).toMatch(/<button[^>]*data-tool="explode"[^>]*aria-label="Explode"[^>]*aria-pressed="false"/)
-    expect(off).not.toContain('aria-label="Explode amount"')
     assemblyExplode.set('p1', { on: true, amount: 0.25 })
     const on = draw(list)
     expect(on).toMatch(/<button[^>]*data-tool="explode"[^>]*aria-pressed="true"/)
-    expect(on).toMatch(/<input type="range" aria-label="Explode amount"[^>]*value="0.25"/)
-    expect(plainText(on)).toContain('25 %')
+    // No card of the bar's has it any more (`ExplodeLane.test.tsx`).
+    expect(on).not.toContain('explode-card')
     // It is no scene control of an item: nothing says so over the view.
     expect(on).not.toContain('aria-label="Scene controls"')
     // An item's own page has no such switch.

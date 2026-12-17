@@ -83,8 +83,8 @@ describe('the Section in a scene', () => {
   })
 
   test('has bars of the parts as they stand together, wherever they are drawn', async () => {
-    // Drawn 500 along X by the Assembly's Explode, which tells the scene so.
-    const one = await scene(item('lamp', [500, 0, 0]))
+    // Standing at the origin and drawn 500 along X by the Assembly's Explode, which tells the scene so.
+    const one = await scene(item('lamp'))
     one.setControls({ lamp: { clip: null, offsets: { 'lamp/lid': [0, 0, 40] }, hidden: [] } })
     one.setItemMoves({ lamp: [500, 0, 0] })
     expect(one.sectionBars('z').map(({ from, to }) => [from, to])).toEqual([[-5, 5], [5, 9]])

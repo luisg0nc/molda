@@ -1887,16 +1887,3 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-
-/* The Assembly's Explode: its amount, in a card of the bar's cards (ExplodeTool.tsx). */
-.explode-amount {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 10px;
-}
-
-.explode-amount input {
-  min-width: 0;
-  accent-color: var(--ink);
-}

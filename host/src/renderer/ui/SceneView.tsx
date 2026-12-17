@@ -4,7 +4,7 @@
 // and under them the legends of what is drawn.
 // At the top, what the scene controls do to an item here, with the way to undo it.
 
-import { type Frame, NO_CONTROLS, ORIGIN, type SceneControls } from '@molda/sdk'
+import { type Frame, NO_CONTROLS, ORIGIN, type SceneControls, type Vec3 } from '@molda/sdk'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { AlternateName } from '../../shared/alternates'
 import type { ItemState } from '../../shared/items'
@@ -25,6 +25,7 @@ import { useDisplay } from '../state/display'
 import { floorBoxes } from '../state/floorBoxes'
 import { itemsStore } from '../state/items'
 import { type Only, onlyShown } from '../state/onlyShown'
+import { partsExplode } from '../state/partsExplode'
 import { markActions } from '../state/marks'
 import { navActions } from '../state/nav'
 import { pointed } from '../state/pointed'
@@ -80,7 +81,11 @@ export interface SceneViewProps {
   ghosts?: ItemState[]
   /** It has the view's Section, Measure and Explode, with the bench at its foot: never a side of Compare. */
   tools?: boolean
+  /** How far the Assembly's Explode draws each item from where it stands, by item id. */
+  itemMoves?: Readonly<Record<string, Vec3>>
 }
+
+const NO_MOVES: Readonly<Record<string, Vec3>> = Object.freeze({})
 
 /**
  * What a chip's press takes off: `all` is what the tree's Show all does; `hidden` empties what those items hide and
@@ -106,6 +111,8 @@ export interface ControlsChipsProps {
   controls: Readonly<Record<string, SceneControls>>
   /** What is shown alone in the project, if anything: a chip of its own where it is of this scene. */
   only: Only | null
+  /** Whether an item's offsets are its page's Explode's own: on the item's own page they have no chip, the switch says so. */
+  ownApart?: (id: string) => boolean
   onPress(does: ChipDoes): void
 }
 
@@ -114,7 +121,13 @@ export interface ControlsChipsProps {
  * scene, one says so in the place of what is hidden; else one says all that is hidden here. Then a cut and a move apart,
  * a chip each for each item.
  */
-export function controlChips(of: string, ids: readonly string[], controls: Readonly<Record<string, SceneControls>>, only: Only | null): ControlChip[] {
+export function controlChips(
+  of: string,
+  ids: readonly string[],
+  controls: Readonly<Record<string, SceneControls>>,
+  only: Only | null,
+  ownApart: (id: string) => boolean = () => false
+): ControlChip[] {
   const itsOwn = (id: string): SceneControls | null => (Object.hasOwn(controls, id) ? controls[id]! : null)
   const hiding = ids.filter((id) => (itsOwn(id)?.hidden.length ?? 0) > 0)
   const where = (id: string): string => (id === of ? '' : ` in ${id}`)
@@ -130,7 +143,7 @@ export function controlChips(of: string, ids: readonly string[], controls: Reado
     const own = itsOwn(id)
     if (!own) continue
     if (own.clip) chips.push({ key: `clip:${id}`, words: `Cut${where(id)}`, press: 'Clear', label: `Clear the cut of ${id}`, does: { clip: id } })
-    if (Object.values(own.offsets).some((by) => by.some((n) => n !== 0))) {
+    if (Object.values(own.offsets).some((by) => by.some((n) => n !== 0)) && !(id === of && ownApart(id))) {
       chips.push({ key: `offsets:${id}`, words: `Moved apart${where(id)}`, press: 'Clear', label: `Clear the moves of ${id}`, does: { offsets: id } })
     }
   }
@@ -173,8 +186,8 @@ export function onlyGone(only: Only, ids: readonly string[], status: Pick<SceneS
 }
 
 /** The chips of `controlChips`, each with its press. */
-export function ControlsChips({ of, ids, controls, only, onPress }: ControlsChipsProps) {
-  const chips = controlChips(of, ids, controls, only)
+export function ControlsChips({ of, ids, controls, only, ownApart, onPress }: ControlsChipsProps) {
+  const chips = controlChips(of, ids, controls, only, ownApart)
   if (chips.length === 0) return null
   return (
     <ul className="scene-controls" aria-label="Scene controls">
@@ -192,7 +205,7 @@ export function ControlsChips({ of, ids, controls, only, onPress }: ControlsChip
 
 const NO_GHOSTS: ItemState[] = []
 
-export function SceneView({ label, of, items, compared, note, floorItems, ghosts = NO_GHOSTS, tools = false }: SceneViewProps) {
+export function SceneView({ label, of, items, compared, note, floorItems, ghosts = NO_GHOSTS, tools = false, itemMoves = NO_MOVES }: SceneViewProps) {
   /** The height the bench covers at the foot, which what stands there stands over. */
   const [foot, setFoot] = useState(0)
   const holder = useRef<HTMLDivElement>(null)
@@ -423,6 +436,11 @@ export function SceneView({ label, of, items, compared, note, floorItems, ghosts
     setDisplayNote(turning.displayNote())
   }, [turning, style, ground])
 
+  // Where the Assembly's Explode draws the items.
+  useEffect(() => {
+    turning?.setItemMoves(itemMoves)
+  }, [turning, itemMoves])
+
   // What the floor stands under. The two sides of Compare stand on one floor: each says what it draws, and is told the other's.
   const standing = floorItems ?? items
   useEffect(() => {
@@ -502,7 +520,10 @@ export function SceneView({ label, of, items, compared, note, floorItems, ghosts
       )}
       {/* The chips in the top middle and the camera's controls in the top right, side by side so that neither covers the other. */}
       <div className="scene-top">
-        <ControlsChips of={of} ids={items.map((item) => item.id)} controls={asDrawn(controls, drawnAlternates)} only={compared ? null : only} onPress={pressChip} />
+        <ControlsChips of={of} ids={items.map((item) => item.id)} controls={asDrawn(controls, drawnAlternates)} only={compared ? null : only}
+          ownApart={(id) => projectId !== undefined && !compared && tools && partsExplode.apart(projectId, id)}
+          onPress={pressChip}
+        />
         {/* A scene that draws nothing has no camera to control. */}
         {!compared && nothing === null && (
           <div className="view-side">

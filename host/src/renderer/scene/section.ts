@@ -314,6 +314,19 @@ export class SectionFaces {
     return [...this.faces.values()].map(({ part, fill }) => ({ ref: part.ref, item: part.item, filled: fill !== null }))
   }
 
+  /** The middle of each face as it is drawn, in the project, by its part's ref (its item's id for none): for the specs. */
+  faceMiddles(): Record<string, [number, number, number]> {
+    const middles: Record<string, [number, number, number]> = {}
+    for (const { part, fill, outline } of this.faces.values()) {
+      const one = fill ?? outline
+      if (!one) continue
+      one.geometry.computeBoundingBox()
+      const middle = one.geometry.boundingBox!.getCenter(new Vector3()).applyMatrix4(one.matrixWorld)
+      middles[part.ref ?? part.item] = [middle.x, middle.y, middle.z]
+    }
+    return middles
+  }
+
   private stopWaiting(): void {
     if (this.waiting === null) return
     clearTimeout(this.waiting)
