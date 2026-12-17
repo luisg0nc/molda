@@ -92,7 +92,8 @@ test("each side of Compare draws the cut faces and the shown size of its own bui
     const own = page.getByRole('region', { name: 'Item box' })
     await expect.poll(async () => (await page.evaluate(() => window.__moldaTest!.scene()))?.drawn, { timeout: 30_000 }).toEqual(['box'])
     needsWebGL((await page.evaluate(() => window.__moldaTest!.scene()))!.problem)
-    await own.getByRole('toolbar', { name: 'Tools of the view' }).getByRole('button', { name: 'Section', exact: true }).click({ timeout: 30_000 })
+    // torno's own Section, in its toolkit's group: the bar has the app's Section too.
+    await own.getByRole('toolbar', { name: 'Tools of the view' }).locator('[data-group="toolkits"]').getByRole('button', { name: 'Section', exact: true }).click({ timeout: 30_000 })
     await expect.poll(() => drawn(page), { timeout: 30_000 }).toEqual({ '#3': ['cut of lid from #3', 'cut of placeholder from #3', 'size from #3'] })
 
     await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Map', exact: true }).click()

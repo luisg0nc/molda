@@ -240,7 +240,12 @@ span.bench-bar {
   paint-order: stroke;
 }
 
-/* ---- Explode's lane: the way and the amount ---- */
+/* ---- Explode's lane: the way and the amount, which goes under them where it would have under 160 px ---- */
+
+.bench-explode {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
 
 .bench-explode > h4 {
   flex: none;
@@ -255,10 +260,10 @@ span.bench-bar {
 
 .bench-amount {
   display: flex;
-  flex: 1;
+  flex: 1 1 160px;
   gap: 10px;
   align-items: center;
-  min-width: 0;
+  min-width: 160px;
 }
 
 .bench-amount input {
@@ -285,13 +290,14 @@ span.bench-bar {
   width: 104px;
 }
 
+/* The tags and what to press next wrap where the lane is narrow: nothing of them is cut or scrolled out of sight. */
 .bench-tape {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   min-width: 0;
-  overflow-x: auto;
 }
 
 .bench-sizes {
@@ -359,7 +365,6 @@ span.bench-bar {
 .bench-hint {
   margin: 0;
   color: var(--ink-2);
-  white-space: nowrap;
 }
 
 /* The chosen size, under the tags: from the lane's own left edge past its name. */

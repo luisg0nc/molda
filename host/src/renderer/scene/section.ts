@@ -38,10 +38,11 @@ export interface SectionBar {
 
 /**
  * The most triangles of the parts a cut crosses that are cut again as the cut moves: past it, the cut moves with the drag
- * and the faces are filled once it has stood for `SETTLE_MS`. Measured in the app: the cut and the upload of its faces
- * within 12 ms.
+ * and the faces are filled once it has stood for `SETTLE_MS`. Measured in the app's hidden window under test (a closed
+ * mesh cut through its middle, its fill and outline made and drawn): the cut and the upload of its faces held 12 ms up
+ * to 200,000 triangles (11.3 ms), and took 26.5 ms at 750,000.
  */
-export const MOST_LIVE_TRIANGLES = 750_000
+export const MOST_LIVE_TRIANGLES = 200_000
 export const SETTLE_MS = 120
 /** The pitch of the hatch, in pixels of the screen, and how much of it is a line. */
 const HATCH_PX = 7

@@ -26,7 +26,7 @@ const scene = (page: Page) => page.evaluate(() => window.__moldaTest!.scene())
 const offsetsOf = async (page: Page, item: string): Promise<Record<string, Vec3>> =>
   (await page.evaluate((one) => window.__moldaTest!.controlsOf(one), item))?.offsets ?? {}
 const bench = (page: Page) => page.getByRole('region', { name: 'Bench' })
-/** Each of the Section's bars, by its words, where it lies along the ruler. */
+/** Each of the Section's bars, by its words, where it lies along the ruler, in hundredths of the ruler's width. */
 async function bars(page: Page): Promise<Record<string, [number, number]>> {
   const lane = bench(page).getByRole('group', { name: 'Section' })
   const rule = (await lane.locator('.bench-rule').boundingBox())!
@@ -36,13 +36,14 @@ async function bars(page: Page): Promise<Record<string, [number, number]>> {
       return [el.getAttribute('aria-label')!, box.x, box.width] as const
     })
   )
-  return Object.fromEntries(all.map(([label, x, width]) => [label, [Math.round(x - rule.x), Math.round(width)]]))
+  return Object.fromEntries(all.map(([label, x, width]) => [label, [Math.round(((x - rule.x) / rule.width) * 100), Math.round((width / rule.width) * 100)]]))
 }
 const near = (a: Vec3, b: Vec3, by = 0.01): boolean => a.every((n, i) => Math.abs(n - b[i]!) <= by)
 const plus = (a: Vec3, b: Vec3 = [0, 0, 0]): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 
 test("Explode on an item's page: its parts apart from the lane, the cut faces with them and the bars still, and what turns it off", async () => {
-  const { app, page } = await launch({ project: project(), env: { MOLDA_TOOLKITS: exampleToolkitAlone() } })
+  // At the smallest window, where the lane is narrowest.
+  const { app, page } = await launch({ project: project(), env: { MOLDA_TOOLKITS: exampleToolkitAlone(), MOLDA_TEST_SIZE: '1120x700' } })
   try {
     const call = await calls(app, page)
     await expect.poll(async () => (await call('builds', { item: 'todo' })).content[0]!.text).toContain('todo #1 ok')
@@ -68,6 +69,8 @@ test("Explode on an item's page: its parts apart from the lane, the cut faces wi
     await expect(lane.getByRole('button', { name: 'Out from the middle' })).toHaveAttribute('aria-pressed', 'true')
     const amount = lane.getByRole('slider', { name: 'How far the parts move apart' })
     await expect(amount).toHaveValue('0.5')
+    // Wide enough to be moved, though the lane is narrow: it goes under the ways where it must.
+    expect((await amount.boundingBox())!.width).toBeGreaterThanOrEqual(100)
 
     // Both parts move, each by its offset, and each cut face by its part's.
     await expect.poll(async () => Object.keys(await offsetsOf(page, 'todo')).sort()).toEqual(['todo/body', 'todo/title'])
@@ -118,6 +121,13 @@ test("Explode on an item's page: its parts apart from the lane, the cut faces wi
     // And on again, the cut goes.
     await explode.click()
     await expect.poll(async () => (await page.evaluate(() => window.__moldaTest!.controlsOf('todo')))?.clip ?? null).toBeNull()
+    await expect.poll(async () => (await offsetsOf(page, 'todo'))['todo/title']?.[2] ?? 0).toBeGreaterThan(9)
+
+    // Turned off and the page left at once, before the parts are back: they are put back all the same.
+    await explode.click()
+    await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Assembly', exact: true }).click()
+    await expect.poll(() => offsetsOf(page, 'todo')).toEqual({})
+    await expect(page.getByRole('list', { name: 'Scene controls' })).toHaveCount(0)
   } finally {
     await app.close()
   }

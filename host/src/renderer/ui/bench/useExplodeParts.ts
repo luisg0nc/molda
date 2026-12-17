@@ -2,7 +2,7 @@
 // parts are to where its way and amount put them. What turns it off (a cut, offsets of another's) is heard by
 // `state/partsExplode.ts`, whose rules these are.
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Ref, Vec3 } from '@molda/sdk'
 import { sceneControls } from '../../scene/controls'
 import type { Scene } from '../../scene/Scene'
@@ -43,15 +43,27 @@ export function useExplodeParts(scene: Scene | null, projectId: string, item: st
   const parts = useParts(enabled ? scene : null, item)
   const target = useMemo(() => (state.on && parts ? partsOffsets(parts, state) : {}), [parts, state])
 
+  /** A move cut short by the page going to another item, or away: it ends where it was going, at once. */
+  const cut = useRef<{ projectId: string; item: string; target: Record<Ref, Vec3> } | null>(null)
+  const endCut = (): void => {
+    const was = cut.current
+    cut.current = null
+    if (was && partsExplode.owns(was.projectId, was.item)) partsExplode.move(was.projectId, was.item, was.target)
+  }
+
   // The parts go to where they are to be, from where they are now: only while the offsets there are its own, and once
   // the parts are known.
   useEffect(() => {
+    // The same item goes on from where the move was cut; another ends it.
+    if (enabled && cut.current?.projectId === projectId && cut.current.item === item) cut.current = null
+    else endCut()
     if (!enabled || parts === null || !partsExplode.owns(projectId, item)) return
     const from = sceneControls.get(projectId, item).offsets
     if (offsetWords(from) === offsetWords(target)) return
     if (reducedMotion()) return partsExplode.move(projectId, item, target)
     const refs = [...new Set([...Object.keys(from), ...Object.keys(target)])]
     let start: number | null = null
+    let ended = false
     let frame = requestAnimationFrame(function step(time) {
       start ??= time
       const done = Math.min(1, (time - start) / EXPLODE_MS)
@@ -64,11 +76,17 @@ export function useExplodeParts(scene: Scene | null, projectId: string, item: st
         if (by.some((n) => n !== 0)) at[ref] = by
       }
       partsExplode.move(projectId, item, done >= 1 ? target : at)
-      if (done < 1) frame = requestAnimationFrame(step)
+      ended = done >= 1
+      if (!ended) frame = requestAnimationFrame(step)
     })
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(frame)
+      if (!ended) cut.current = { projectId, item, target }
+    }
     // `parts` is in `target`; only whether it is known yet is wanted here.
   }, [enabled, projectId, item, target, parts === null])
+  // Declared after the move's, so that its cleanup has run when this one ends what it cut.
+  useEffect(() => endCut, [])
 
   return { state, nothing: enabled && parts ? nothingApart(parts, state.way) : null }
 }
