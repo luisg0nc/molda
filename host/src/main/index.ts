@@ -54,6 +54,7 @@ import { shelfTools } from './mcp/shelfTools'
 import { LibraryDesk } from './library/desk'
 import { librariesOf } from './library/registry'
 import { goodBuild, NeedsDesk } from './needs'
+import { SizesDesk } from './sizes'
 import { forgetWhenReadinessChanges } from './previews/again'
 import { PREVIEWS, WORKING } from './previews/cache'
 import { Previews } from './previews/queue'
@@ -741,7 +742,7 @@ async function start(): Promise<void> {
     project: openProject,
     scopes,
     notices,
-    namedBy: (project, scope, check) => carrier.namedBy(project, scope, check),
+    namedBy: (project, scope, check, drawn) => carrier.namedBy(project, scope, check, drawn),
     ofOneBuild: (project, scope, check) => carrier.ofOneBuild(project, scope, check)
   })
   const links = new Links({ book: (id) => (openProject(id) ? (opened?.book() ?? undefined) : undefined), items: (project) => items.list(project), brief })
@@ -861,6 +862,25 @@ async function start(): Promise<void> {
     log: (id, line) => toolkitLog(id, line)
   })
   parts.needs = needs
+  // What the window asks about the sizes the person measures: faces, checks and keeping one. `carrier`, the brief and
+  // the offered checks are made below or above, and are asked for as they are needed.
+  const sizes = new SizesDesk({
+    find: (project, itemId) => items.find(project, itemId),
+    info: (project, itemId) => items.all(project).find((one) => one.id === itemId) ?? null,
+    good: (_project, itemId, number) => goodBuild(building, itemId, number),
+    toolkitVersion: (id) => loader.loaded().find((one) => one.manifest.id === id)?.manifest.version,
+    likes: (project, item, from, refs) => carrier.likes(project, item, from, refs),
+    checks: (project) => offeredChecks(project),
+    links: (project) => linkList(project),
+    brief,
+    checkSoon: (project, entry) => {
+      if (openProject(project.id)) checker.soon(project, { entry })
+    },
+    latestGood: (project, itemId) => (openProject(project.id) ? building.newestGood(itemId) : null),
+    overtaken: (project, itemId) => stamps.overtaken?.(project.id, itemId),
+    log: (line) => console.error(`[${APP.name}] ${line}`)
+  })
+  parts.sizes = sizes
   // The line of an item's card on the Map, asked of its kind at set moments (below), kept in memory and told when another.
   const cardLines = (cardLinesDesk = new CardLines({
     find: async (projectId, itemId) => {
@@ -946,6 +966,7 @@ async function start(): Promise<void> {
       // First: no export that waits for a job starts as the jobs are cancelled.
       savedExports.close(project.id)
       needs.closed(project.id)
+      sizes.closed(project.id)
       cardLines.closed(project.id)
       // Not waited for: one that does not heed its signal is given up on by itself.
       jobs.cancelProject(project.id)
@@ -1255,6 +1276,7 @@ async function start(): Promise<void> {
     builds: building,
     compare,
     goBack: goBackDesk,
+    sizes,
     jobs,
     exports: {
       store: exportStore,

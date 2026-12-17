@@ -1,24 +1,30 @@
 // A picture of a 3D view, the Assembly or one item's: a scene of its own off the screen draws what the one on screen
 // would, with the selection, the marks and the toolkits' layers, is read once, and is let go with its WebGL context. The view the
-// person has is not touched.
+// person has is not touched. The agent's own `look` (`own`) draws the Section and Explode the person has in the view too,
+// and says them with the sizes they took there; no other picture has any of it.
 
+import type { Frame } from '@molda/sdk'
 import type { Picture, ThemeToken } from '@molda/sdk/ui'
 import { controlsAlone } from '../../shared/controls'
 import type { ItemState } from '../../shared/items'
 import { LEGEND_BOX, legendFigure, legendTitle, markPlaces, type SceneLegends } from '../../shared/legend'
-import { type LookRequest, type NotDrawn, type PictureSize, tooSlow } from '../../shared/look'
+import { type LookRequest, type NotDrawn, type PicturedTools, type PictureSize, tooSlow } from '../../shared/look'
 import { stagedScene } from '../../shared/stage'
 import { assemblyOf } from '../../shared/place'
 import { alternates } from '../state/alternates'
-import { assemblyExplode, explodedItems } from '../state/assemblyExplode'
+import { assemblyExplode, explodeMoves } from '../state/assemblyExplode'
 import { assemblySwitches } from '../state/assemblySwitches'
 import { markActions } from '../state/marks'
+import { partsExplode } from '../state/partsExplode'
+import { cutOf, section } from '../state/section'
+import { sizedOf, sizes, sizeWords } from '../state/sizes'
 import { selectionActions } from '../state/selection'
 import { store } from '../state/store'
 import { notePicture } from '../state/testHooks'
 import { goodBuild, layersNow } from '../toolkits/views'
 import { notDrawn } from '../ui/sceneWords'
 import type { LoadContent } from './content'
+import { sceneControls } from './controls'
 import { SceneFeed } from './feed'
 import { FOV, Scene, tokenNow } from './Scene'
 
@@ -193,11 +199,11 @@ export function drawLabels(pen: Pen, labels: Array<{ text: string; x: number; y:
  * which items are left out of it.
  */
 export async function scenePicture(
-  { projectId, view, ref, camera, size, bare, controls, stage, alternate }: LookRequest,
+  { projectId, view, ref, camera, size, bare, controls, stage, alternate, own: agents }: LookRequest,
   items: ItemState[],
   signal: AbortSignal,
   { load, read = (scene, _size, over) => scene.png(over) }: PictureDeps = {}
-): Promise<Picture & { notDrawn: NotDrawn[]; followers?: string[]; hidden?: string[]; references?: string[]; looking?: string; exploded?: true }> {
+): Promise<Picture & { notDrawn: NotDrawn[]; followers?: string[]; hidden?: string[]; references?: string[]; looking?: string; tools?: PicturedTools }> {
   const project = store.getState().project
   if (!project) throw new Error(`${view} cannot be pictured: no project is open.`)
   const { id, dir, name } = project
@@ -207,10 +213,17 @@ export async function scenePicture(
   // The Assembly is of what it draws on screen, but a picture MOLDA takes for itself (`bare`) is as the Assembly
   // begins, whatever the person switched there. An item's own view is of it, placed or not.
   const switched = bare || staged ? new Map<string, boolean>() : assemblySwitches.of(id)
-  // Exploded as the person has it on screen, never in a picture MOLDA takes for itself or of one item.
-  const explode = itemId === null && !bare && !staged ? assemblyExplode.of(id) : null
+  // The person's view tools are in the agent's own look alone: never a toolkit's, a stage or a picture MOLDA takes for itself.
+  const own = agents === true && !bare && !staged
+  /** The scene of the person's tools: the Assembly, or the item's own view. */
+  const of = itemId ?? 'assembly'
+  // Exploded as the person has it on screen, of the Assembly: the items are drawn moved, and stand where they are.
+  const explode = itemId === null && own ? assemblyExplode.of(id) : null
   const exploded = explode !== null && explode.on && explode.amount > 0
-  const drawn = staged ? staged.drawn : itemId === null ? assemblyOf(explode ? explodedItems(items, explode) : items, switched).placed : items.filter((item) => item.id === itemId)
+  const drawn = staged ? staged.drawn : itemId === null ? assemblyOf(items, switched).placed : items.filter((item) => item.id === itemId)
+  // The items whose parts their Explode moves apart, by its offsets: those are the item's in every view.
+  const apart = own ? drawn.filter((item) => partsExplode.of(id, item.id).on && partsExplode.apart(id, item.id)).map((item) => item.id) : []
+  const cutState = own ? section.of(id, of) : null
   /** The placed items the person switched off, which whoever asked is told of. Those that begin off are none. */
   const hidden = itemId === null && !staged ? items.filter((item) => item.frame && !item.placedWith && switched.get(item.id) === false).map((item) => item.id) : []
 
@@ -233,6 +246,10 @@ export async function scenePicture(
     // Those the picture was asked with, and never the window's: what the person has cut or moved is their view's.
     if (staged) scene.setControls(staged.controls)
     else if (controls) scene.setControls(controlsAlone(controls))
+    else if (apart.length > 0) {
+      scene.setControls(Object.fromEntries(apart.map((one) => [one, { clip: null, offsets: { ...sceneControls.get(id, one).offsets }, hidden: [] }])))
+    }
+    if (exploded) scene.setItemMoves(explodeMoves(items, explode))
     feed = new SceneFeed(projectId, window.molda.scene, (next) => scene.setItems(next))
     // The main content, whatever the person's own view is switched to, unless one is asked for by name.
     if (alternate !== undefined && itemId !== null) feed.show({ [itemId]: alternate })
@@ -258,6 +275,13 @@ export async function scenePicture(
     // Another build may have landed since main looked: the main content is not pictured as what was asked for.
     if (alternate !== undefined && !scene.alternates().some((one) => one.name === alternate)) {
       throw new Error(`${view} cannot be pictured: its build has no alternate ${JSON.stringify(alternate)} now.`)
+    }
+    // The person's Section, held within what this picture draws, with its faces worked out before it is read.
+    const cut = cutState?.on ? cutOf(cutState, scene.sectionBars(cutState.axis, itemId === null ? 'item' : 'part')) : null
+    if (cut) {
+      scene.setSection(cut)
+      await scene.sectionDrawn()
+      inTime()
     }
     if (ref !== null) {
       if (!scene.draws(ref)) throw new Error(`${ref} cannot be framed in ${view}: nothing of it is drawn.`)
@@ -285,16 +309,41 @@ export async function scenePicture(
     const references = itemId === null ? drawn.flatMap((one) => (one.reference && !one.placedWith ? [one.id] : [])) : []
     /** The alternate of the item the person has on screen, which a picture of the main content is not of. */
     const looking = itemId !== null && alternate === undefined && !bare ? alternates.onScreen(projectId, itemId) : null
+    const tools = own ? toolsOf(of, cut, exploded ? explode : null, apart, (item) => scene.frameOf(item)) : null
     return {
       ...(looking !== null ? { looking } : {}),
       data, mimeType: 'image/png', ...size, notDrawn: problems.map(({ id, problem }) => ({ id, problem })),
       ...(followers.length ? { followers } : {}),
       ...(references.length ? { references } : {}),
       ...(hidden.length ? { hidden } : {}),
-      ...(exploded ? { exploded: true as const } : {})
+      ...(tools ? { tools } : {})
     }
   } finally {
     signal.removeEventListener('abort', letGo)
     letGo()
   }
+}
+
+/** What of the person's view tools a picture drew, and the sizes they took in the view; null for none of it. */
+function toolsOf(
+  of: string,
+  cut: { axis: 'x' | 'y' | 'z'; at: number; flip: boolean; whole: readonly string[] } | null,
+  explode: { way: PicturedTools['exploded'] } | null,
+  apart: string[],
+  frameOf: (item: string) => Frame | null
+): PicturedTools | null {
+  const project = store.getState().project
+  const said = project
+    ? sizes.of(project.id, of).sizes.flatMap((size) => {
+        const sized = sizedOf(size, frameOf)
+        return sized ? [sizeWords(size, sized)] : []
+      })
+    : []
+  const tools: PicturedTools = {
+    ...(cut ? { section: { axis: cut.axis, at: cut.at, flip: cut.flip, whole: [...cut.whole] } } : {}),
+    ...(explode ? { exploded: explode.way } : {}),
+    ...(apart.length ? { apart } : {}),
+    ...(said.length ? { sizes: said } : {})
+  }
+  return Object.keys(tools).length > 0 ? tools : null
 }

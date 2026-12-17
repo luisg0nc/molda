@@ -4,7 +4,7 @@
 // cannot be drawn says why, and costs no other. One that is placed with another is drawn over that one's content, or
 // in its place when its own covers it.
 
-import { type Frame, frameMatrix, type Legend } from '@molda/sdk'
+import { type Frame, frameMatrix, type Legend, type Vec3 } from '@molda/sdk'
 import type * as THREE from 'three'
 import { Group } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -57,10 +57,19 @@ export interface SceneItem {
   ghost?: true
 }
 
-/** Puts an item's group where its frame says, by the SDK's matrix, which main and the engines use too. */
-export function placeGroup(group: THREE.Group, frame: Frame): void {
+/**
+ * Puts an item's group where its frame says, by the SDK's matrix, which main and the engines use too, and as far from
+ * there as `move` says, in the project's frame.
+ */
+export function placeGroup(group: THREE.Group, frame: Frame, move: Vec3 | null = null): void {
   group.matrixAutoUpdate = false
   group.matrix.fromArray(frameMatrix(frame))
+  if (move) {
+    const at = group.matrix.elements
+    at[12]! += move[0]
+    at[13]! += move[1]
+    at[14]! += move[2]
+  }
   group.matrixWorldNeedsUpdate = true
 }
 
@@ -202,6 +211,22 @@ export class SceneItems {
     private readonly hooks: ItemHooks
   ) {}
 
+  /**
+   * How far each item's group is drawn from its frame, by item id: the Assembly's Explode. What reads an item's place
+   * reads its frame, which stays where the item stands.
+   */
+  setMoves(byItem: Readonly<Record<string, Vec3>>): void {
+    this.moves = byItem
+    for (const drawn of this.entries.values()) placeGroup(drawn.group, drawn.item.frame, this.moveOf(drawn.item.id))
+  }
+
+  /** How far an item is drawn from its frame; null for not at all. */
+  moveOf(id: string): Vec3 | null {
+    return Object.hasOwn(this.moves, id) ? this.moves[id]! : null
+  }
+
+  private moves: Readonly<Record<string, Vec3>> = {}
+
   set(items: SceneItem[]): void {
     const wanted = new Map(items.map((item) => [item.id, item]))
     for (const [id, drawn] of this.entries) {
@@ -218,7 +243,7 @@ export class SceneItems {
       }
       this.entries.set(item.id, drawn)
       drawn.item = item
-      placeGroup(drawn.group, item.frame)
+      placeGroup(drawn.group, item.frame, this.moveOf(item.id))
       this.take(drawn)
     }
     this.changed()

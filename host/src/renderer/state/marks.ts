@@ -9,7 +9,11 @@ import type { NewMark } from '../../shared/marks'
 import { reason } from '../ui/reason'
 import { store } from './store'
 
-export type Tool = ReturnType<ViewContext['tool']['get']>
+/** The app's tool in hand: Select (`none`), Pin, or Measure. */
+export type Tool = ReturnType<ViewContext['tool']['get']> | 'measure'
+
+/** What a toolkit's view is told of the tool in hand: it knows Select and Pin alone, and Measure is Select to it. */
+export const toolkitTool = (tool: Tool): ReturnType<ViewContext['tool']['get']> => (tool === 'measure' ? 'none' : tool)
 
 interface MarksState {
   /** All of them, oldest first. */

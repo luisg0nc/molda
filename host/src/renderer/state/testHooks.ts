@@ -5,6 +5,7 @@ import type { StageCamera, Vec3 } from '@molda/sdk'
 import { APP } from '../../shared/app'
 import type { NotDrawn } from '../../shared/look'
 import type { SceneStatus } from '../scene/content'
+import { sceneControls } from '../scene/controls'
 import type { Scene } from '../scene/Scene'
 import { pacedFrames } from './pacedFrames'
 import { projects } from './projects'
@@ -23,6 +24,12 @@ export type SceneReport = SceneStatus & {
   alternates: string[]
   /** Where each item drawn stands: the position of its frame. */
   frames: Record<string, Vec3>
+  /** The Section's faces drawn: one for each part cut and each place it is drawn at, filled or an outline alone. */
+  cutFaces: Array<{ ref: string | null; item: string; filled: boolean }>
+  /** The middle of each of those faces as drawn, in the project, by its part's ref (its item's id for none). */
+  cutAt: Record<string, Vec3>
+  /** How many times the tools of the view worked out their bars, boxes and cuts in this scene. */
+  worked: { bars: number; boxes: number; cuts: number }
 }
 /** A picture of a stage says so, and the texts of the labels it painted. */
 export type PicturedScene = SceneReport & { view: string; staged?: true; labels?: string[] }
@@ -94,7 +101,10 @@ function whatItDraws(scene: Scene): SceneReport {
     covered: scene.covered(),
     faded: scene.faded(),
     alternates: scene.alternates().map(({ item, name }) => `${item} ${name}`),
-    frames: scene.framesDrawn()
+    frames: scene.framesDrawn(),
+    cutFaces: scene.sectionFacesDrawn(),
+    cutAt: scene.sectionFaceMiddles(),
+    worked: scene.worked()
   }
 }
 
@@ -163,6 +173,19 @@ if (underTest()) {
     point: (ref) => onShow?.scene.screenPoint(ref) ?? null,
     pick: (x, y) => onShow?.scene.click(x, y) ?? null,
     camera: () => onShow?.scene.camera() ?? null,
-    project: (point) => onShow?.scene.project(point) ?? null
+    look: (camera) => onShow?.scene.setCamera(camera),
+    project: (point) => onShow?.scene.project(point) ?? null,
+    clip: (item, clip) => {
+      const project = store.getState().project
+      if (project) sceneControls.set(project.id, item, { clip })
+    },
+    offsets: (item, offsets) => {
+      const project = store.getState().project
+      if (project) sceneControls.set(project.id, item, { offsets })
+    },
+    controlsOf: (item) => {
+      const project = store.getState().project
+      return project ? sceneControls.get(project.id, item) : null
+    }
   }
 }

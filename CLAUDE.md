@@ -996,7 +996,7 @@ project has opened. A project made by "What are you making?" is not.
   view of it `renderer/toolkits/uiParts/stage.ts` (`host.scene.stage`), at most 4 live at once for a toolkit (one more
   throws). A view is a second `Scene` with its own canvas in the toolkit's element; a `look` with a stage draws the
   same into a picture (`renderer/scene/picture.ts`, `view` `assembly`, no `controls`, `size` 400 to 2000). It reads and
-  writes none of the person's state: not `assemblySwitches`, `assemblyExplode`, the selection, the marks or
+  writes none of the person's state: not `assemblySwitches`, the viewer's tools, the selection, the marks or
   `sceneControls`; it has no legends, picks nothing and has no scene tools. Moves are millimetres in the project's frame,
   a ref's turned into the item's frame, and what is placed with an item moves with it. Only the items named are drawn
   (the newest good build of each); one not placed, gone, not ready or of a kind that draws nothing is said as not drawn, and a
@@ -1106,11 +1106,8 @@ project has opened. A project made by "What are you making?" is not.
   (`press`), while `set` throws for it. An offer that hides or turns off lets go of a held tool and turns a switch off, and
   a choice whose option is gone moves to the first offered, all one change that `changed` and `on` hear. An offer for an
   item that has gone does nothing, and none throws in the window.
-- The Assembly's bar has **Explode** (`ui/ExplodeTool.tsx`, `state/assemblyExplode.ts`): one switch with an amount, the
-  window's for the run and no `SceneControls`. Each placed item that stands by itself moves out from the mean of
-  those places by its distance from it times the amount, and what stands on it moves with it (`explodedItems`); an item's
-  parts are its toolkit's. The list of parts and the rest go by the real places. A picture the app takes for itself
-  (`bare`) and one of an item are never exploded; `look` draws what the window shows and its line says so.
+- **Section, Measure and Explode** are the app's own tools, in the bar of the Assembly and of an item's own 3D view
+  (`S`, `M`, `E`; "The viewer's tools").
 - On its row of the Assembly's Items tree an item shows its toolkit's **switch** tools alone (`rowSwitches`, never a hold
   or a choice), as its offer says (`shown: false` hides, `off` dims with the words), with no card, and turns one for an
   item that is not in hand: the toolkit's `changed` and `on` are told for that item.
@@ -1121,6 +1118,38 @@ project has opened. A project made by "What are you making?" is not.
 - A prompt's lines from the host: its own part (the view and the selection) is cut to 2000 characters (`HOST_LIMIT`),
   the selection's line to 900, and the line of the marks it carries has its own limit of 900 (`MARKS_LINE_LIMIT`). The
   whole, toolkits included, is cut to 6000.
+
+## The viewer's tools
+
+Section, Measure and Explode, with one lane each in the bench at the foot of the view (`ui/bench/`, `styles/bench.css`),
+in the Assembly and an item's own 3D view. Compare, staged views, a toolkit's `host.scene.look` and the app's own
+pictures (`bare`) have none. Only MOLDA's own `look` (`LookRequest.own`) draws the person's cut and Explode, and says
+them with the sizes (`toolsLines` of `shared/look.ts`). All their state is the window's, by project and scene, for the
+run, in no file, and goes at the project's close (`forgetViewTools` of `state/nav.ts`). With all three off a view works
+out no bars, boxes or cuts (`Scene.worked`, for tests).
+
+- **Section** (`state/section.ts`, `scene/section.ts`) is never `SceneControls.clip`, and the two are never on at once:
+  turning it on empties the `clip` of what the scene draws, and a `clip` set by anyone turns it off. Its axes are the
+  project's. Each part is cut by the plane moved as far as the part is drawn moved, so it is cut as it stood together,
+  its own lines too, and picks go by that plane. A ref of `whole` is left uncut. The faces are worked out from the mesh
+  (`scene/cutFaces.ts`), all meshes of a part together (`cutOfAll`), since a file may have a mesh for each face. A cut that
+  does not close has an outline and no fill. Past `MOST_LIVE_TRIANGLES` they wait 120 ms after the last move. They are
+  overlay: a click on one is on its part.
+- **Measure** (`state/sizes.ts`, `state/sizesFollow.ts`, the sums in `shared/sizes.ts`) is a tool of the app's like
+  the pin: a toolkit is told `none` for it. A face is the ref map's range under the press, else grown over the mesh
+  (`scene/facePatch.ts`), and it is a plane or a cylinder or cannot be measured. An end is kept in its item's frame as
+  the item stands, never where Explode draws it. A size has no `≈` only where each end is its toolkit's answer
+  (`KindDef.surface`, `main/sizes.ts`) for the build drawn. An answer of another type than the mesh's is passed over.
+  Whether a size of two faces is a distance or an angle is worked out each time, never stored. At most 100 in a scene.
+  After a good build the refs are carried and measured again, and the lane counts those lost.
+- **Keeping a size** (`SizesDesk.keep`) is the one thing here that writes: a requirement of the person's, checked by
+  the first check of the kind whose `fromSize` takes it, where both ends are of one item, else with no check, which the
+  lane says before the press.
+- **Explode**: in the Assembly (`state/assemblyExplode.ts`) the scene is told how far to draw each item from where it
+  stands (`Scene.setItemMoves`), and what stands on an item moves with it. All else reads the real places. On an item's
+  page (`state/partsExplode.ts`) its top parts are moved by `SceneControls.offsets`, so they are apart in the Assembly
+  too. The store knows its own offsets: any others, or a `clip`, turn it off.
+- What is drawn over the model (sizes, the arrow) is placed on `Scene.onRendered`, with no React render for a frame.
 
 ## The tree of parts
 

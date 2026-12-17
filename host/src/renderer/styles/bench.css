@@ -1,0 +1,481 @@
+/* ---- The bench along the foot of a 3D view (ui/bench/): a lane for each of the view's tools that is on ---- */
+
+/*
+ * Clear of the bar of tools on the left, at most two fifths of the view high: what is more scrolls in its lane. The
+ * scene moves what it draws up by half of what it covers (`Scene.setFoot`).
+ */
+.bench {
+  position: absolute;
+  right: 24px;
+  bottom: 16px;
+  left: 60px;
+  z-index: 2;
+  display: grid;
+  max-height: 40%;
+  overflow-y: auto;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2), var(--shadow-tag);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.bench-lane {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  min-width: 0;
+  padding: 10px 16px;
+}
+
+.bench-lane + .bench-lane {
+  border-top: 1px solid var(--line);
+}
+
+.bench-lane h4 {
+  margin: 0;
+  font: 600 15px var(--font-name);
+}
+
+.bench-side {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  justify-items: start;
+  width: 104px;
+}
+
+/* The axes: one pressed at a time. */
+.bench-seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: var(--sunk);
+}
+
+.bench-seg button {
+  width: 32px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bench-seg button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.bench-at {
+  box-sizing: border-box;
+  width: 104px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--sunk);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.bench-row {
+  display: flex;
+  gap: 0;
+}
+
+/* A pill: with a line, or quiet. */
+.bench-b {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 13px var(--font-ui);
+  cursor: pointer;
+}
+
+.bench-b:hover {
+  background: var(--sunk);
+}
+
+.bench-line {
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.bench-b[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.bench-note {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* ---- The Section's ruler ---- */
+
+.bench-rule {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin-top: 14px;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.bench-ticks {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.bench-ticks line {
+  stroke: var(--ink-2);
+}
+
+.bench-ticks text {
+  fill: var(--muted);
+  font: 500 11px var(--font-mono);
+  text-anchor: middle;
+}
+
+/* A part's place along the axis, in its colour: hollow where it is left whole. Its words take the colour's ink. */
+.bench-bar {
+  position: absolute;
+  height: 13px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.bench-bar > span {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  padding: 0 5px;
+  font: 600 11px/13px var(--font-ui);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.bench-bar[aria-pressed='true'] > span {
+  color: var(--ink);
+}
+
+.bench-bar:hover {
+  filter: brightness(1.15);
+}
+
+span.bench-bar {
+  cursor: inherit;
+}
+
+/*
+ * Drawn over the bars, and pressed through but for its number: a bar it crosses can still be pressed, and the ruler
+ * under it drags it as anywhere else.
+ */
+.bench-needle {
+  position: absolute;
+  top: -4px;
+  z-index: 1;
+  width: 0;
+  border-left: 2px solid var(--ink);
+  filter: drop-shadow(0 0 1px var(--raised));
+  pointer-events: none;
+}
+
+.bench-needle > b {
+  position: absolute;
+  top: -17px;
+  left: -1px;
+  pointer-events: auto;
+  cursor: ew-resize;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 12px;
+  transform: translateX(-50%);
+}
+
+.bench-needle:focus-visible > b {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ---- The arrow on the model that drags the cut ---- */
+
+.bench-knob {
+  position: absolute;
+  z-index: 2;
+  width: 0;
+  height: 0;
+}
+
+.bench-grab {
+  position: absolute;
+  top: -15px;
+  left: -24px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 30px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.bench-grab path {
+  fill: var(--ink);
+  stroke: var(--raised);
+  stroke-width: 2;
+  paint-order: stroke;
+}
+
+/* ---- Explode's lane: the way and the amount, which goes under them where it would have under 160 px ---- */
+
+.bench-explode {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.bench-explode > h4 {
+  flex: none;
+  width: 104px;
+}
+
+.bench-ways button {
+  width: auto;
+  min-width: 32px;
+  padding: 0 8px;
+}
+
+.bench-amount {
+  display: flex;
+  flex: 1 1 160px;
+  gap: 10px;
+  align-items: center;
+  min-width: 160px;
+}
+
+.bench-amount input {
+  flex: 1;
+  min-width: 0;
+  max-width: 360px;
+  accent-color: var(--ink);
+}
+
+.bench-amount > span {
+  min-width: 44px;
+  color: var(--ink-2);
+  font: 500 13px var(--font-mono);
+}
+
+/* ---- Measure's lane: a tag for each size, what to press next, and the chosen size's actions ---- */
+
+.bench-measure {
+  flex-wrap: wrap;
+}
+
+.bench-measure > h4 {
+  flex: none;
+  width: 104px;
+}
+
+/* The tags and what to press next wrap where the lane is narrow: nothing of them is cut or scrolled out of sight. */
+.bench-tape {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.bench-sizes {
+  display: contents;
+}
+
+.bench-size {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 3px 4px 3px 8px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  list-style: none;
+}
+
+.bench-size[data-open] {
+  background: var(--sunk);
+}
+
+.bench-size-name {
+  display: grid;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.bench-size-name > b {
+  font: 500 13px var(--font-mono);
+}
+
+.bench-size-name > span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.bench-x {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.bench-x:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.bench-x path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.6;
+}
+
+.bench-hint {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* The chosen size, under the tags: from the lane's own left edge past its name. */
+.bench-open {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-left: 120px;
+}
+
+.bench-req {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+
+.bench-req label {
+  display: grid;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bench-req input {
+  box-sizing: border-box;
+  width: 78px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--sunk);
+  color: var(--ink);
+  font: 500 13px var(--font-mono);
+}
+
+.bench-ink {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.bench-ink:hover {
+  background: var(--ink-2);
+}
+
+/* ---- The sizes over the model: lines in ink and a tag at each middle; only the tags take the pointer ---- */
+
+.size-marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.size-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.size-lines line {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+
+.size-lines line.size-halo {
+  opacity: 0.7;
+  stroke: var(--raised);
+  stroke-width: 5;
+}
+
+.size-lines circle {
+  fill: var(--ink);
+  stroke: var(--raised);
+  stroke-width: 1.5;
+}
+
+.size-tag {
+  position: absolute;
+  z-index: 1;
+  padding: 3px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2), var(--shadow-tag);
+  color: var(--ink);
+  font: 500 13px var(--font-mono);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.size-marks[data-measuring] .size-tag {
+  pointer-events: none;
+}
+
+.size-tag[aria-pressed='true'] {
+  z-index: 2;
+  background: var(--ink);
+  color: var(--surface);
+}
+
+/*
+ * What stands at the foot of the view (the axis marker, the floor's step, the corner and the hint), in a room whose foot
+ * the bench raises. It lets the pointer through, but for what of it says otherwise.
+ */
+.scene-foot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}

@@ -176,7 +176,8 @@ describe('where the bar shows', () => {
   test("in the item's scene, in the toolkits' place after the app's own tools, with the cards on the view", () => {
     sceneTools.press(target, 'frame')
     const html = page('scene')
-    expect(names(html)).toEqual(['Select', 'Pin', 'Probe', 'Frame', 'Size', 'Keys'])
+    // The app's Section, Measure and Explode of its own scene come after Select and Pin, in a group of their own.
+    expect(names(html)).toEqual(['Select', 'Pin', 'Section', 'Measure', 'Explode', 'Probe', 'Frame', 'Size', 'Keys'])
     expect(slot(html)).toContain('data-tool="probe"')
     expect(html).toContain('class="scene-tool-cards"')
   })

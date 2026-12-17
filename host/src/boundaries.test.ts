@@ -55,3 +55,18 @@ test("nothing under host/ imports a toolkit's source", () => {
   const others = files.filter((file) => file !== 'host/src/boundaries.test.ts')
   expect(others.flatMap((file) => intoToolkits(file, readFileSync(join(ROOT, file), 'utf8')))).toEqual([])
 })
+
+/** The files that one import could mean on a disk where capitals make no difference, as a Mac's: their paths with no extension. */
+function oneNameOnAMac(files: readonly string[]): string[][] {
+  const named = new Map<string, string[]>()
+  for (const file of files) {
+    const name = file.replace(SOURCE, '').toLowerCase()
+    named.set(name, [...(named.get(name) ?? []), file])
+  }
+  return [...named.values()].filter((all) => all.length > 1)
+}
+
+test('no two sources have names that differ by capitals alone: on a Mac an import of one finds the other', () => {
+  expect(oneNameOnAMac(['a/Ruler.tsx', 'a/ruler.ts', 'a/ruler.test.ts', 'b/ruler.ts'])).toEqual([['a/Ruler.tsx', 'a/ruler.ts']])
+  expect(oneNameOnAMac([...sources('host'), ...sources('sdk'), ...sources('toolkits/example')])).toEqual([])
+})

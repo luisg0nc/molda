@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { hostKeys, toolKeys } from '../../shared/sceneTools'
-import { backOfKey, cameraOfKey, displayOfKey, foldsParts, toolOfKey, viewHears } from './viewKeys'
+import { backOfKey, cameraOfKey, displayOfKey, foldsParts, switchOfKey, toolOfKey, viewHears } from './viewKeys'
 
 /** A key press from something: `inside` is the selector it would answer `closest` for. */
 const press = (key: string, over: Partial<{ target: object; inside: string; defaultPrevented: boolean; repeat: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => {
@@ -28,6 +28,24 @@ describe('the keys of a view', () => {
 
   test('are not heard in a chord, as a key held down, or once something else took the key', () => {
     for (const over of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { repeat: true }, { defaultPrevented: true }]) expect(viewHears(press('f', over))).toBe(false)
+  })
+
+  test('turn Section and Explode on and off with S and E, and take Measure up and put it down with M', () => {
+    expect([switchOfKey(press('s')), switchOfKey(press('e')), switchOfKey(press('m'))]).toEqual(['section', 'explode', null])
+    expect([toolOfKey(press('m'), 'none'), toolOfKey(press('m'), 'pin'), toolOfKey(press('m'), 'measure')]).toEqual(['measure', 'measure', 'none'])
+    // Escape puts Measure down as it does Pin.
+    expect(toolOfKey(press('Escape'), 'measure')).toBe('none')
+    expect(switchOfKey(press('s', { target: { tagName: 'INPUT' } }))).toBeNull()
+  })
+
+  test("leave an entry's card its own letters while it has the focus, and only those", () => {
+    // E edits and M makes it the person's there.
+    expect([switchOfKey(press('e', { inside: '[data-entry]' })), toolOfKey(press('m', { inside: '[data-entry]' }), 'none')]).toEqual([null, null])
+    expect(switchOfKey(press('s', { inside: '[data-entry]' }))).toBe('section')
+  })
+
+  test('are kept from a toolkit: S, M and E are the host\'s', () => {
+    expect(['S', 'M', 'E'].every((key) => hostKeys().has(key))).toBe(true)
   })
 
   test('turn to Iso, Front, Right and Top with 1 to 4, fit with F and change the projection with O', () => {

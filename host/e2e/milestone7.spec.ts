@@ -1,5 +1,5 @@
 // Stage 7's milestone, in the real app (`pnpm build` first), with the stand-in agent: never the real claude. An old
-// torno workspace is opened and worked on: how a part is made, a value tried, a requirement from the Measure tool that
+// torno workspace is opened and worked on: how a part is made, a value tried, a requirement from the app's Measure that
 // follows its faces, a cut, exports, Go back and the shelf. Then pino's fab files and its sub-agent. Both toolkits run
 // their stand-in engines, so no Python, KiCad or router runs. The window is never shown, and no screenshot is taken.
 import { createHash } from 'node:crypto'
@@ -152,29 +152,33 @@ test('an old workspace is opened, and its part is made, measured, cut, exported,
     await turn(page, 'say what is tried', SLOW)
     await expect(await added(page)).toContainText(/bracket tries Params: wall=3(\.0)? \(file 2(\.0)?\)\./)
 
-    // A requirement kept from the Measure tool, with two real clicks on faces of what is drawn.
+    // A requirement kept from Measure, with two real clicks on faces of what is drawn, which torno says exactly.
     const bar = own.getByRole('toolbar', { name: 'Tools of the view' })
     const measure = bar.getByRole('button', { name: 'Measure', exact: true })
     await measure.click()
-    const card = own.locator('.scene-tool-cards').getByRole('region', { name: 'Measure', exact: true })
-    await expect(card).toContainText('Click a face on the part.')
-    const click = async (ref: string): Promise<void> => {
+    const lane = own.getByRole('region', { name: 'Bench' }).getByRole('group', { name: 'Measure', exact: true })
+    await expect(lane).toContainText('Press a face, or a round one for its diameter')
+    const click = async (ref: string, from: [number, number, number]): Promise<void> => {
       await expect.poll(async () => (await scene(page))?.loading, { timeout: SLOW }).toBe(false)
+      await page.evaluate((position) => window.__moldaTest!.look({ position, target: [0, 0, 0], fov: 30 }), from)
       const at = await page.evaluate((face) => window.__moldaTest!.point(face), ref)
       const view = (await own.locator('.scene-view canvas').boundingBox())!
       await page.mouse.click(view.x + at!.x, view.y + at!.y)
     }
-    // The two faces of the cube that the first view looks at: -Y and +Z.
-    await click('bracket/placeholder/F2')
-    await expect(card).toContainText('Click the second face.', { timeout: SLOW })
-    await click('bracket/placeholder/F5')
-    await expect(card.getByRole('button', { name: 'Show it', exact: true })).toBeVisible({ timeout: SLOW })
-    await card.getByRole('textbox', { name: 'Tolerance' }).fill('0.1')
-    await card.getByRole('button', { name: 'Keep as a requirement', exact: true }).click()
-    // Kept, the tool is put down.
-    await expect(measure).toHaveAttribute('aria-pressed', 'false', { timeout: SLOW })
+    // Two sides of the cube that look away from each other: -Y and +Y.
+    await click('bracket/placeholder/F2', [20, -150, 60])
+    await expect(lane).toContainText('Now a second face', { timeout: SLOW })
+    await click('bracket/placeholder/F3', [20, 150, 60])
+    // The size is opened as it is taken.
+    await expect(lane.getByRole('button', { name: /^Distance 20\.00 mm/ })).toBeVisible({ timeout: SLOW })
+    await expect(lane).toContainText('Checked by Dimension', { timeout: SLOW })
+    await lane.getByRole('button', { name: 'Keep as a requirement' }).click()
+    await lane.getByRole('textbox', { name: 'Tolerance' }).fill('0.1')
+    await lane.getByRole('button', { name: 'Add to the brief' }).click()
+    await expect(lane).toContainText(/In the brief: E\d+/, { timeout: SLOW })
+    await measure.click()
     const mine = () => entries(dir).find((one) => one.kind === 'requirement' && one.adopted === undefined)
-    await expect.poll(() => mine()?.check, { timeout: SLOW }).toMatchObject({ check: 'dimension', params: { a: 'bracket/placeholder/F2', b: 'bracket/placeholder/F5', expected: 20, tolerance: 0.1 } })
+    await expect.poll(() => mine()?.check, { timeout: SLOW }).toMatchObject({ check: 'dimension', params: { a: 'bracket/placeholder/F2', b: 'bracket/placeholder/F3', expected: 20, tolerance: 0.1 } })
     const id = mine()!.id
     await expect.poll(() => verdict(dir, id), { timeout: SLOW }).toMatchObject({ state: 'passing', builds: { bracket: last } })
 
@@ -182,7 +186,7 @@ test('an old workspace is opened, and its part is made, measured, cut, exported,
     const source = readFileSync(model, 'utf8')
     writeFileSync(model, `${source}# stand-in-faces: [0,1,5,3,4,2]\n`)
     last = (await builtAfter(dir, last)).number
-    await expect.poll(() => mine()!.check!.params, { timeout: SLOW }).toMatchObject({ a: 'bracket/placeholder/F5', b: 'bracket/placeholder/F2' })
+    await expect.poll(() => mine()!.check!.params, { timeout: SLOW }).toMatchObject({ a: 'bracket/placeholder/F5', b: 'bracket/placeholder/F3' })
     await expect.poll(() => verdict(dir, id), { timeout: SLOW }).toMatchObject({ state: 'passing', builds: { bracket: last } })
 
     // A size that is only shown is no entry of the brief.
@@ -193,11 +197,11 @@ test('an old workspace is opened, and its part is made, measured, cut, exported,
 
     // A face is removed: the requirement is not checked, in words, and nothing says it fails.
     const had = last
-    writeFileSync(model, `${source}# stand-in-faces: [0,1,3,4,2]\n`)
+    writeFileSync(model, `${source}# stand-in-faces: [0,1,5,4,2]\n`)
     last = (await builtAfter(dir, last)).number
-    await expect.poll(() => verdict(dir, id), { timeout: SLOW }).toMatchObject({ state: 'unchecked', words: `Not checked: bracket/placeholder/F2 of #${had} has no like in #${last}` })
+    await expect.poll(() => verdict(dir, id), { timeout: SLOW }).toMatchObject({ state: 'unchecked', words: `Not checked: bracket/placeholder/F3 of #${had} has no like in #${last}` })
 
-    // A cut part is pictured cut. Cut and drawn apart at once is refused, by the tool and by the panel.
+    // A cut part is pictured cut. Cut and drawn apart at once is refused, by the tool.
     writeFileSync(model, source.replace('stand-in: fine', 'stand-in: moved'))
     last = (await builtAfter(dir, last)).number
     const whole = await call('torno_view', { view: 'bracket', section: null })
@@ -209,15 +213,6 @@ test('an old workspace is opened, and its part is made, measured, cut, exported,
     expect(words(cut)).not.toContain('The cut faces are not drawn')
     expect(digest(picture(cut))).not.toBe(digest(picture(whole)))
     expect(await refused('torno_view', { view: 'bracket', section: { axis: 'z', at: 0 }, explode: 0.5 })).toBe('A part cut and drawn apart reads wrong: ask for one')
-    const section = bar.getByRole('button', { name: 'Section', exact: true })
-    await section.click({ timeout: SLOW })
-    const explode = bar.getByRole('button', { name: 'Explode', exact: true })
-    await explode.click()
-    const exploding = own.locator('.scene-tool-cards').getByRole('region', { name: 'Explode', exact: true })
-    await expect(exploding.getByRole('status')).toHaveText('Take the section away to draw the parts apart', { timeout: SLOW })
-    await explode.click()
-    await own.locator('.scene-tool-cards').getByRole('button', { name: 'Off', exact: true }).click()
-    await section.click()
     // A whole part takes a pin and is shown, though each of its triangles has a face's ref.
     expect(await said('mark_add', { ref: 'bracket/placeholder', note: 'This part.' })).toContain('on bracket/placeholder: a pin at [0, 0, 0] mm')
     await said('show', { view: 'bracket', ref: 'bracket/placeholder' })

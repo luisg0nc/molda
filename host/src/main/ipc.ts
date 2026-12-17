@@ -23,6 +23,7 @@ import { type ExportsIpcDeps, registerExportsIpc } from './ipc/exports'
 import { type FoldersDesk, registerFoldersIpc } from './ipc/folders'
 import { registerGoBackIpc } from './ipc/goBack'
 import type { IpcSeam } from './ipc/seam'
+import { registerSizesIpc, type SizesIpcDesk } from './ipc/sizes'
 import { type LibraryIpcDesk, registerLibraryIpc } from './ipc/library'
 import { registerShelfIpc, type ShelfDesk } from './ipc/shelf'
 import type { GoBackDesk } from './goBack'
@@ -68,7 +69,8 @@ import type { ViewDesk } from './window'
 //            toolkits:removeOther, toolkits:cancelDownload,
 //            toolkits:action, toolkits:cancelAction,
 //            items:list, items:kinds, items:create, items:createFor, items:place, items:removal, items:remove, builds:state, builds:request, builds:cancel, builds:list, builds:compare, builds:away, builds:cancelAway, jobs:list, jobs:cancel, toolkit:call,
-//            view:selectShown, view:resolveShow, builds:problems, goBack:plan, goBack:go, and those of `ipc/exports.ts`,
+//            view:selectShown, view:resolveShow, builds:problems, goBack:plan, goBack:go, sizes:surface, sizes:carry,
+//            sizes:checkedBy, sizes:keep, and those of `ipc/exports.ts`,
 //            which sends exports:change
 //   sent:    chat:answer, view:answer, view:heard, view:looking, toolkits:answer, toolkit:uiState, notices:listen, window:minimize, window:toggleMaximize, window:close
 //   to the window: projects:change, session:status, chat:item, chat:meta, chat:capabilities,
@@ -133,6 +135,8 @@ export interface IpcDeps {
   compare(project: ProjectInfo, ask: CompareAsk): Promise<CompareAnswer>
   /** Go back, which is the person's alone. */
   goBack: Pick<GoBackDesk, 'plan' | 'go'>
+  /** The sizes the person measures in a view (`sizes.ts`). */
+  sizes: SizesIpcDesk
   /** The long jobs of items. */
   jobs: Pick<Jobs, 'running' | 'cancel' | 'onChange'>
   /** What the channels of exports are made with (`ipc/exports.ts`). */
@@ -182,7 +186,7 @@ function readShow(asked: unknown): ShowAsked | null {
   return { ...named, problem, ...(build === undefined ? {} : { build }) }
 }
 
-export function registerIpc({ opened, config, showTheme, sessions, trust, models, window, pickFolder, hostReady, toolkits, projectToolkits, uiCalls, scene, selection, selectionSaid, views, resolveShow, marks, pinOnRef, brief, createWith, pictures, notices, items, newItem, createFor, placeBeside, itemRemoval, builds, compare, goBack, jobs, exports, shelf, library, folders, rename, reveal, trash, underTest }: IpcDeps): void {
+export function registerIpc({ opened, config, showTheme, sessions, trust, models, window, pickFolder, hostReady, toolkits, projectToolkits, uiCalls, scene, selection, selectionSaid, views, resolveShow, marks, pinOnRef, brief, createWith, pictures, notices, items, newItem, createFor, placeBeside, itemRemoval, builds, compare, goBack, jobs, exports, shelf, library, folders, rename, reveal, trash, underTest, sizes }: IpcDeps): void {
   const live = (): BrowserWindow | null => {
     const win = window()
     return win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win : null
@@ -225,6 +229,7 @@ export function registerIpc({ opened, config, showTheme, sessions, trust, models
   registerLibraryIpc(seam, library)
   registerGoBackIpc(seam, goBack)
   registerFoldersIpc(seam, folders)
+  registerSizesIpc(seam, sizes)
 
   /** Saves the config. A save that fails costs the list its newest change, never what the person asked for. */
   const save = async (next: Config): Promise<void> => {

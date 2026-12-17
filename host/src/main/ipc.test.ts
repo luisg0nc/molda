@@ -215,6 +215,7 @@ beforeEach(async () => {
     shelf: { onChange: () => () => {}, onPreviewsAgain: () => () => {} } as unknown as IpcDeps['shelf'],
     library: { onChange: () => () => {} } as unknown as IpcDeps['library'],
     folders: { onChange: () => () => {} } as unknown as IpcDeps['folders'],
+    sizes: {} as IpcDeps['sizes'],
     rename: async (_dir, name) => {
       if (name === '') throw new Error('Give the project a name.')
     },

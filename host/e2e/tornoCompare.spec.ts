@@ -87,12 +87,11 @@ test("each side of Compare draws the cut faces and the shown size of its own bui
     const shown = await call('torno_dimension_show', { item: 'box', measure: 'distance', a: 'box/placeholder/F0', b: 'box/placeholder/F1' })
     expect(shown.isError, shown.content[0].text).toBeFalsy()
 
-    // The person cuts the part on its page, and the cut stays as they go to compare.
+    // The part is cut on its page as Claude's `torno_view` cuts it, and the cut stays as the person goes to compare.
     await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'box' }).click()
-    const own = page.getByRole('region', { name: 'Item box' })
     await expect.poll(async () => (await page.evaluate(() => window.__moldaTest!.scene()))?.drawn, { timeout: 30_000 }).toEqual(['box'])
     needsWebGL((await page.evaluate(() => window.__moldaTest!.scene()))!.problem)
-    await own.getByRole('toolbar', { name: 'Tools of the view' }).getByRole('button', { name: 'Section', exact: true }).click({ timeout: 30_000 })
+    await page.evaluate(() => window.__moldaTest!.clip('box', { at: [0, 0, 0], normal: [1, 0, 0] }))
     await expect.poll(() => drawn(page), { timeout: 30_000 }).toEqual({ '#3': ['cut of lid from #3', 'cut of placeholder from #3', 'size from #3'] })
 
     await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Map', exact: true }).click()

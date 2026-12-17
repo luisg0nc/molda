@@ -159,7 +159,8 @@ describe.each([
   ['release-1.3.1.md', '1.3.1'],
   ['release-1.4.0.md', '1.4.0'],
   ['release-1.4.1.md', '1.4.1'],
-  ['release-1.5.0.md', '1.5.0']
+  ['release-1.5.0.md', '1.5.0'],
+  ['release-1.6.0.md', '1.6.0']
 ])('docs/%s', (file, version) => {
   const text = (): string => readFileSync(new URL(`../../../docs/${file}`, import.meta.url), 'utf8')
   /** Prose is wrapped in the file where the app wraps it as it draws. */

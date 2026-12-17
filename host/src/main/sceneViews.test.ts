@@ -53,9 +53,12 @@ describe('a picture a toolkit asks for', () => {
     expect(shown).toEqual([])
   })
 
-  test('with no controls asks for none', async () => {
+  test("with no controls asks for none, nor for the person's view tools, which are the agent's own look's alone", async () => {
     const views = sceneViews(deps())
     await views.look(project, { view: 'a/scene', ref: 'a/one' })
+    await views.look(project, { view: 'assembly' })
+    await views.look(project, { view: 'assembly', stage: { items: ['a'] } })
+    expect(looked.map((one) => one.own)).toEqual([undefined, undefined, undefined])
     expect(looked[0]).not.toHaveProperty('controls')
     expect(looked[0]).toMatchObject({ view: 'a/scene', ref: 'a/one' })
   })

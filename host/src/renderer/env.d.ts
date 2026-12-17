@@ -40,8 +40,16 @@ declare global {
       pick(x: number, y: number): Pick | null
       /** The camera of the scene on show; null for none. */
       camera(): CameraState | null
+      /** Puts the camera of the scene on show here. */
+      look(camera: CameraState): void
       /** Where a point of the project is in the scene on show, in the pixels of its canvas; null for none, or behind it. */
       project(point: [number, number, number]): { x: number; y: number } | null
+      /** Sets an item's clip in the open project, as a toolkit's `scene.controls.set` does; null clears it. */
+      clip(item: string, clip: { at: [number, number, number]; normal: [number, number, number] } | null): void
+      /** Sets an item's offsets in the open project, as a toolkit's `scene.controls.set` does. */
+      offsets(item: string, offsets: Record<string, [number, number, number]>): void
+      /** An item's scene controls in the open project. */
+      controlsOf(item: string): import('@molda/sdk').SceneControls | null
     }
   }
 }

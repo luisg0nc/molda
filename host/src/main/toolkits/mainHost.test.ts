@@ -274,6 +274,43 @@ describe('the host a toolkit is handed', () => {
     })
   })
 
+  describe('the sizes of 1.5', () => {
+    const kind = (over: object) => ({ kind: 'note', name: 'Note', ...over }) as never
+    const check = { id: 'gap', kind: 'note', name: 'Gap', description: 'A fixture', input: { mm: z.number() }, run: async () => ({ state: 'passing' as const, words: 'Passing' }) }
+    const size = { measure: 'distance' as const, a: { ref: 'todo/a' }, b: { ref: 'todo/b' }, value: 30, exact: false }
+
+    test("a kind's surface is a function, or not there", () => {
+      for (const wrong of ['a', {}, null, true]) {
+        expect(() => host.items.registerKind(kind({ surface: wrong }))).toThrow("a kind's surface is a function")
+      }
+      expect(() => host.items.registerKind(kind({ surface: async () => null }))).not.toThrow()
+    })
+
+    test("a check's fromSize is held with it, and is called as its own definition's", () => {
+      const def = { ...check, mm: 4, fromSize(this: { mm: number }, _size: unknown, held: { target: number }) { return { mm: held.target + this.mm } } }
+      host.brief.registerCheck(def as never)
+      expect(checkOf('example', parts, 'gap')!.fromSize!(size, { target: 30 })).toEqual({ mm: 34 })
+    })
+
+    test('a check with none is held with none', () => {
+      host.brief.registerCheck(check)
+      expect(checkOf('example', parts, 'gap')).not.toHaveProperty('fromSize')
+    })
+
+    test('a fromSize that is no function refuses the check', () => {
+      expect(() => host.brief.registerCheck({ ...check, fromSize: {} } as never)).toThrow("the check gap's fromSize is a function")
+      expect(checksOf('example', parts).size).toBe(0)
+    })
+
+    test('a toolkit that is released has its faces dropped', () => {
+      const released: string[] = []
+      const withDesk = { ...parts, sizes: { release: (id: string) => void released.push(id) } }
+      makeMainHost(manifest, dir, withDesk)
+      release('example', withDesk)
+      expect(released).toEqual(['example'])
+    })
+  })
+
   describe('items.needs', () => {
     const answer = { build: 3, needs: [{ key: 'a', group: 'buy' as const, count: 1, name: 'A' }] }
 

@@ -221,7 +221,7 @@ describe('a staged scene', () => {
     expect(one.report().frames).toEqual({ todo: [0, 0, 0], ideas: [60, 0, 0] })
     expect(one.report().highlighted).toEqual([])
     expect(selectionStore.getState().selection.refs).toEqual(['todo/title'])
-    expect(assemblyExplode.of(project.id)).toEqual({ on: true, amount: 1 })
+    expect(assemblyExplode.of(project.id)).toEqual({ on: true, amount: 1, way: 'middle' })
   })
 })
 

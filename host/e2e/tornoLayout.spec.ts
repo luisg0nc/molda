@@ -95,8 +95,10 @@ test('a part with a print layout shows As printed with the bed under it; one wit
     await expect.poll(() => beds(page), { timeout: 30_000 }).toEqual(['box printables bed'])
     await expect.poll(() => page.evaluate(() => window.__moldaTest!.painted())).toBeGreaterThan(500)
 
-    // Parts are not drawn apart there: pressed, the Explode switch goes straight off again.
+    // Parts are not drawn apart there, and the app's Explode says so.
     const explode = bar.getByRole('button', { name: 'Explode', exact: true })
+    await explode.click()
+    await expect(own.getByRole('region', { name: 'Bench' }).getByRole('group', { name: 'Explode', exact: true }).getByRole('status')).toHaveText('Nothing here moves apart')
     await explode.click()
     await expect(explode).toHaveAttribute('aria-pressed', 'false')
 

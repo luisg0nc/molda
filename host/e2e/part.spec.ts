@@ -77,7 +77,7 @@ test('a part is made, saved by the agent, built, and drawn in the Assembly', asy
     // Each build has a folder of its own, the failed one's with nothing in it.
     const builds = join(dir, '.molda', 'torno', 'builds', 'box')
     expect(readdirSync(builds).sort()).toEqual(['1', '2', '3'])
-    expect(['1', '2', '3'].map((n) => readdirSync(join(builds, n)).sort())).toEqual([['facts.json', 'params.json'], [], ['facts.json', 'params.json', 'part.glb', 'part.refs.json', 'prints.json', 'solids']])
+    expect(['1', '2', '3'].map((n) => readdirSync(join(builds, n)).sort())).toEqual([['facts.json', 'params.json'], [], ['faces.json', 'facts.json', 'params.json', 'part.glb', 'part.refs.json', 'prints.json', 'solids']])
     const hash = records(dir).at(-1)!.sources['box.py']
     expect(existsSync(join(dir, '.molda', 'history', 'files', hash.slice(0, 2), hash))).toBe(true)
     // Python wrote nothing into the item's folder.

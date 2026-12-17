@@ -6,6 +6,7 @@ import type { FoldersBridge } from './bridge/folders'
 import type { GoBackBridge } from './bridge/goBack'
 import type { LibraryBridge } from './bridge/library'
 import type { ShelfBridge } from './bridge/shelf'
+import type { SizesBridge } from './bridge/sizes'
 import type { Space } from './space'
 import type { AlternateName } from './alternates'
 import type { BuildProblem, EntryCheck, EntryScope, Legend, Mark, Ref, Selection } from '@molda/sdk'
@@ -84,7 +85,7 @@ export type RenameResult = { ok: true } | { ok: false; problem: string }
 export type TrashResult = { ok: true } | { ok: false; problem: string }
 
 /** Each area with a file of its own, in `bridge/`, adds its part. */
-export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBackBridge, FoldersBridge {
+export interface Bridge extends ExportsBridge, ShelfBridge, LibraryBridge, GoBackBridge, FoldersBridge, SizesBridge {
   /** The platform the app runs on, as Node names it (`process.platform`). The window asks it in `state/platform.ts`. */
   platform: 'linux' | 'darwin' | 'win32' | string
   window: {

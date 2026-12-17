@@ -76,7 +76,7 @@ test('stage 5a: a part through a raw engine, measured in a hold and compared, a 
     await first.app.close()
   }
   // The part's files are in the folder of that build, which the app made.
-  expect(readdirSync(join(dir, '.molda', 'torno', 'builds', 'box', '1')).sort()).toEqual(['facts.json', 'params.json', 'part.glb', 'part.refs.json', 'prints.json', 'solids'])
+  expect(readdirSync(join(dir, '.molda', 'torno', 'builds', 'box', '1')).sort()).toEqual(['faces.json', 'facts.json', 'params.json', 'part.glb', 'part.refs.json', 'prints.json', 'solids'])
 
   const { app, page } = await launch({ agent: true, project: dir, env })
   const held = holds(app)
