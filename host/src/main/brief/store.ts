@@ -60,8 +60,11 @@ export interface BriefDeps {
   /** The ids of the items and of the links the project has now. */
   scopes(project: ProjectInfo): { items: ReadonlySet<string>; links: ReadonlySet<string> }
   notices: Pick<Notices, 'notify'>
-  /** The build each ref of a check set now is of, by the ref, for those that name something of one (`Carry.namedBy`). */
-  namedBy?(project: ProjectInfo, scope: EntryScope, check: EntryCheck): Record<string, number>
+  /**
+   * The build each ref of a check set now is of, by the ref, for those that name something of one (`Carry.namedBy`).
+   * `drawn` is the build each was picked in, by the ref, where whoever adds the entry holds that.
+   */
+  namedBy?(project: ProjectInfo, scope: EntryScope, check: EntryCheck, drawn?: Record<string, unknown>): Record<string, number>
   /** The refs of a check that name something of one build (`Carry.ofOneBuild`). */
   ofOneBuild?(project: ProjectInfo, scope: EntryScope, check: EntryCheck): string[]
 }
@@ -338,8 +341,9 @@ export class BriefStore {
     return held ? referenceIn(held.view, file) : null
   }
 
-  async add(projectId: string, wanted: NewEntry, who: Who): Promise<Entry> {
-    const { entry, written } = this.put(projectId, wanted, who)
+  /** `drawn`: of a check's refs that were picked before now, the build of each, by the ref. */
+  async add(projectId: string, wanted: NewEntry, who: Who, drawn?: Record<string, unknown>): Promise<Entry> {
+    const { entry, written } = this.put(projectId, wanted, who, undefined, drawn)
     await written
     return entry
   }
@@ -355,7 +359,7 @@ export class BriefStore {
   }
 
   /** `add` for one who needs the id before the entry is on file: what is wrong with it is thrown at once. */
-  put(projectId: string, wanted: NewEntry, who: Who, adopted?: string): { entry: Entry; written: Promise<void> } {
+  put(projectId: string, wanted: NewEntry, who: Who, adopted?: string, drawn?: Record<string, unknown>): { entry: Entry; written: Promise<void> } {
     const held = this.writable(projectId)
     const { kind, text } = wanted
     if (!Object.hasOwn(KIND_WORDS, kind)) throw new Error(`${JSON.stringify(kind)} is not a kind of entry.`)
@@ -386,7 +390,7 @@ export class BriefStore {
       madeAt: now(),
       ...(adopted === undefined ? {} : { adopted }),
       ...(who.by === 'agent' && who.turn ? { turn: { ...who.turn } } : {}),
-      ...(check ? { check, ...(adopted === undefined ? this.stampOfCheck(held, scope, check) : this.stampOfBrought(held, scope, check)) } : {}),
+      ...(check ? { check, ...(adopted === undefined ? this.stampOfCheck(held, scope, check, drawn) : this.stampOfBrought(held, scope, check)) } : {}),
       ...(question ? { question } : {}),
       ...(reference ? { reference } : {}),
       seq
@@ -632,8 +636,8 @@ export class BriefStore {
   }
 
   /** The host's `of` for a check set now; nothing when no ref of it names something of a build. */
-  private stampOfCheck(held: Held, scope: EntryScope, check: EntryCheck): Pick<Entry, 'of'> {
-    const of = this.deps.namedBy?.(held.project, scope, check) ?? {}
+  private stampOfCheck(held: Held, scope: EntryScope, check: EntryCheck, drawn?: Record<string, unknown>): Pick<Entry, 'of'> {
+    const of = this.deps.namedBy?.(held.project, scope, check, drawn) ?? {}
     return Object.keys(of).length ? { of } : {}
   }
 

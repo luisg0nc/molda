@@ -649,3 +649,61 @@ describe('after a good build', () => {
     expect(selection.get(project.id).refs).toEqual(['a/title'])
   })
 })
+
+describe('what refs the window holds have become', () => {
+  const likes = (from: number, refs: Ref[]) => carry.likes(project, info('a'), from, refs)
+  beforeEach(() => built('a', 4))
+
+  test('each is its like in the newest good build, or null with none, by one call of the kind', async () => {
+    expect(await likes(3, ['a/face-1', 'a/face-3', 'a/face-1'])).toEqual({ build: 4, refs: { 'a/face-1': 'a/face-2', 'a/face-3': null } })
+    expect(asked.map(({ refs, from, to }) => ({ refs, from, to }))).toEqual([{ refs: ['a/face-1', 'a/face-3'], from: 3, to: 4 }])
+  })
+
+  test("the item's own ref and one that lasts are kept, and are not asked of", async () => {
+    expect(await likes(3, ['a', 'a/title'])).toEqual({ build: 4, refs: { a: 'a', 'a/title': 'a/title' } })
+    expect(asked).toEqual([])
+  })
+
+  test('what is no ref of the item is null', async () => {
+    expect(await likes(3, ['b/face-1', 'no ref at all'])).toEqual({ build: 4, refs: { 'b/face-1': null, 'no ref at all': null } })
+    expect(asked).toEqual([])
+  })
+
+  test('refs of the newest good build are what they were', async () => {
+    expect(await likes(4, ['a/face-3'])).toEqual({ build: 4, refs: { 'a/face-3': 'a/face-3' } })
+    expect(asked).toEqual([])
+  })
+
+  test('with no carry they are kept', async () => {
+    delete kind.carry
+    expect(await likes(3, ['a/face-3'])).toEqual({ build: 4, refs: { 'a/face-3': 'a/face-3' } })
+  })
+
+  test('with its toolkit away they are kept, as of the build they were', async () => {
+    there = false
+    expect(await likes(3, ['a/face-1'])).toEqual({ build: 3, refs: { 'a/face-1': 'a/face-1' } })
+  })
+
+  test('where the folder of their build has gone, they have no like', async () => {
+    outs.delete('a 3')
+    expect(await likes(3, ['a/face-1', 'a/title'])).toEqual({ build: 4, refs: { 'a/face-1': null, 'a/title': 'a/title' } })
+    expect(asked).toEqual([])
+  })
+
+  test('a carry that throws leaves each with no like, and says so in the log', async () => {
+    answer = async () => {
+      throw new Error('it broke')
+    }
+    expect(await likes(3, ['a/face-1'])).toEqual({ build: 4, refs: { 'a/face-1': null } })
+    expect(logged.join('\n')).toContain('it broke')
+  })
+
+  test('it writes nothing: the selection and the marks hold what they held', async () => {
+    built('a', 3)
+    good.set('a', 3)
+    selection.set(project.id, ['a/face-1'], 'scene')
+    built('a', 4)
+    await likes(3, ['a/face-1'])
+    expect(selection.refsHeld(project.id, 'a')).toEqual([{ ref: 'a/face-1', build: 3 }])
+  })
+})

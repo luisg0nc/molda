@@ -7,6 +7,7 @@ import { goBackBridge } from './goBack'
 import { invoke, subscribe } from './ipc'
 import { libraryBridge } from './library'
 import { shelfBridge } from './shelf'
+import { sizesBridge } from './sizes'
 
 // Channel names are those of src/main/ipc.ts.
 const bridge: Bridge = {
@@ -15,6 +16,7 @@ const bridge: Bridge = {
   ...libraryBridge,
   ...goBackBridge,
   ...foldersBridge,
+  ...sizesBridge,
   platform: process.platform,
   window: {
     minimize: () => ipcRenderer.send('window:minimize'),
