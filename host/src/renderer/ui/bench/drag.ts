@@ -9,6 +9,9 @@ export interface Dragged {
   back(): void
 }
 
+/** In this form, and not as `true`: Node 22's own `EventTarget`, which the tests use, takes no listener away by that. */
+const CAPTURE = { capture: true }
+
 /**
  * Follows a press on `el` until it is let go. `keys` hears Escape before anyone else (the window, in its capture).
  * Returns what ends it with nothing put back.
@@ -29,11 +32,11 @@ export function followDrag(el: EventTarget, keys: EventTarget, { move, back }: D
     el.removeEventListener('pointermove', moved)
     el.removeEventListener('pointerup', end)
     el.removeEventListener('pointercancel', end)
-    keys.removeEventListener('keydown', key, true)
+    keys.removeEventListener('keydown', key, CAPTURE)
   }
   el.addEventListener('pointermove', moved)
   el.addEventListener('pointerup', end)
   el.addEventListener('pointercancel', end)
-  keys.addEventListener('keydown', key, true)
+  keys.addEventListener('keydown', key, CAPTURE)
   return end
 }
