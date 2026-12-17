@@ -233,11 +233,11 @@ export class SectionFaces {
       for (const [key, { cut, together }] of wanted) if (!this.faces.has(key)) this.make(key, cut, together, plane)
       this.pitch(pixelRatio)
     }
-    if (live && toWork <= MOST_LIVE_TRIANGLES) return work()
+    if (live && toWork <= MOST_LIVE_TRIANGLES) return this.done(work)
     this.pitch(pixelRatio)
     this.waiting = setTimeout(() => {
       this.waiting = null
-      work()
+      this.done(work)
       this.drawn()
     }, SETTLE_MS)
   }
@@ -245,6 +245,20 @@ export class SectionFaces {
   /** Whether faces are still to be worked out once the cut stands. */
   get pending(): boolean {
     return this.waiting !== null
+  }
+
+  /** Who waits for the faces to be worked out: a picture. */
+  private waiters: Array<() => void> = []
+
+  /** Once no face waits to be worked out: at once where none does. */
+  whenDrawn(): Promise<void> {
+    if (this.waiting === null) return Promise.resolve()
+    return new Promise((done) => this.waiters.push(done))
+  }
+
+  private done(work: () => void): void {
+    work()
+    for (const one of this.waiters.splice(0)) one()
   }
 
   /** The hatch is as many pixels of the screen at any pixel ratio. */
@@ -336,6 +350,7 @@ export class SectionFaces {
   clear(): void {
     this.stopWaiting()
     for (const [key, face] of [...this.faces]) this.drop(key, face)
+    for (const one of this.waiters.splice(0)) one()
   }
 }
 

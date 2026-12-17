@@ -1,7 +1,7 @@
 import type { Frame } from '@molda/sdk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ItemState } from '../../shared/items'
-import { assemblyExplode, type Explode, type ExplodeWay, explodedItems, explodeMoves } from './assemblyExplode'
+import { assemblyExplode, type Explode, type ExplodeWay, explodeMoves } from './assemblyExplode'
 
 beforeEach(() => assemblyExplode.reset())
 
@@ -10,6 +10,18 @@ const item = (id: string, frame: Frame | null, placedWith: string | null = null)
   ({ id, toolkit: 't', kind: 'k', kindName: 'K', state: 'ready', frame, placedWith }) as unknown as ItemState
 const positions = (items: ItemState[]): Record<string, number[]> => Object.fromEntries(items.map((one) => [one.id, one.frame ? [...one.frame.position] : []]))
 const ex = (on: boolean, amount: number, way: ExplodeWay = 'middle'): Explode => ({ on, amount, way })
+
+/** The items as the Assembly's scene draws them, each frame moved by `explodeMoves`; the same list when nothing moves. */
+function explodedItems(items: ItemState[], explode: Explode): ItemState[] {
+  const moves = explodeMoves(items, explode)
+  if (Object.keys(moves).length === 0) return items
+  return items.map((one) => {
+    const move = Object.hasOwn(moves, one.id) ? moves[one.id]! : null
+    if (!move || !one.frame) return one
+    const { position, rotation } = one.frame
+    return { ...one, frame: { position: [position[0] + move[0], position[1] + move[1], position[2] + move[2]], rotation: [...rotation] } }
+  })
+}
 
 describe('what the person set for the Assembly, for the run', () => {
   test('is off at first, then what they set, for each project by itself', () => {

@@ -3,7 +3,7 @@ import type { Mesh } from 'three'
 import { afterEach, describe, expect, test } from 'vitest'
 import type { FaceHit } from '../scene/measure'
 import {
-  afterBuild, cannotKeep, fromAxis, keptWords, measuredOf, MOST_SIZES, NEITHER, NO_SIZES, pressFace, sizedOf, sizes, type SizesState, takeWall, textOf, TOO_MANY,
+  afterBuild, cannotKeep, fromAxis, keptWords, measuredOf, MOST_SIZES, NEITHER, NO_SIZES, pressFace, sizedOf, sizes, type SizesState, sizeWords, takeWall, textOf, TOO_MANY,
   turnRound, wentWords, withoutItem, withSurface
 } from './sizes'
 
@@ -137,6 +137,10 @@ describe('a size in the lane', () => {
     expect(wallKept.size.b).toBeUndefined()
     const nameless = press(NO_SIZES, face({ ref: null, surface: hole })).sizes[0]!
     expect(cannotKeep(nameless)).toMatch(/no name/)
+    // In words for a picture, a face with no name is a face of its item, and a wall is of its first face.
+    expect(sizeWords(nameless, sizedOf(nameless, frameOf)!)).toBe('Diameter of a face of lamp: ≈ ⌀ 8.0 mm')
+    expect(sizeWords(wallSize, sizedOf(wallSize, frameOf)!)).toBe('Wall of lamp/F1: ≈ 20.0 mm')
+    expect(sizeWords(size, sizedOf(size, frameOf)!)).toBe(keptWords(size, sizedOf(size, frameOf)!))
     const looking = press(NO_SIZES, face({ ref: null, alternate: true, surface: hole })).sizes[0]!
     expect(cannotKeep(looking)).toMatch(/for looking at only/)
     expect(measuredOf(looking, sizedOf(looking, frameOf)!)).toBeNull()

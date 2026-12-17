@@ -998,7 +998,7 @@ describe('look', () => {
       { type: 'image', data: Buffer.from(pngOf(1280, 800)).toString('base64'), mimeType: 'image/png' }
     ])
     expect(looked).toEqual([
-      { projectId: project.id, view: 'assembly', ref: null, camera: null, size: { width: 1280, height: 800 }, options: {}, timeoutMs: expect.any(Number) }
+      { projectId: project.id, view: 'assembly', ref: null, camera: null, size: { width: 1280, height: 800 }, options: {}, own: true, timeoutMs: expect.any(Number) }
     ])
     expect(looked[0].timeoutMs).toBeGreaterThan(14_000)
     expect(looked[0].timeoutMs).toBeLessThanOrEqual(15_000)
@@ -1198,16 +1198,19 @@ describe('look', () => {
     expect((await lineOf('assembly')).split('\n')[1]).toBe('Stale: box (#2 failed, #1 drawn), lid (#2 failed, #1 drawn)')
   })
 
-  test('of the Assembly says it is exploded when the window says so, and of an item or a window that says nothing else, nothing', async () => {
+  test("asks the window for the person's view tools, and says what it drew of them: the Explode of the Assembly alone", async () => {
     listed = [item('box', { views: [scene] }), item('lid', { views: [scene] })]
-    lookAnswer = async () => ({ picture, exploded: true })
+    lookAnswer = async () => ({ picture, tools: { exploded: 'middle', section: { axis: 'z', at: 5, flip: false, whole: ['lid'] }, sizes: ['Wall of box/F1: ≈ 2.0 mm'] } })
     expect((await lineOf('assembly')).split('\n').slice(1)).toEqual([
-      'The person has the Assembly exploded: the items that stand by themselves are moved out from the middle of their places, with what stands on each, so the picture is not of their places.'
+      'The person has the Assembly exploded: the items that stand by themselves are moved out from the middle of their places, with what stands on each, so the picture is not of their places.',
+      "The person's Section cuts the picture across Z at 5.0 mm, taking away what lies on its higher Z side. Left whole by it: lid.",
+      'Sizes the person took here, not drawn in the picture: Wall of box/F1: ≈ 2.0 mm.'
     ])
-    lookAnswer = async () => ({ picture, exploded: 'yes' })
+    expect(looked.at(-1)!.own).toBe(true)
+    lookAnswer = async () => ({ picture, exploded: true, tools: 'yes' })
     expect((await lineOf('assembly')).split('\n')).toHaveLength(1)
-    lookAnswer = async () => ({ picture, exploded: true })
-    expect((await lineOf('box/scene')).split('\n')).toHaveLength(1)
+    lookAnswer = async () => ({ picture, tools: { exploded: 'x', apart: ['box'] } })
+    expect((await lineOf('box/scene')).split('\n').slice(1)).toEqual(['The person has the parts of box moved apart (Explode), so they are not drawn where they stand.'])
   })
 
   test('of the Assembly names the references in it, which begin off, and calls stale only those that are drawn', async () => {

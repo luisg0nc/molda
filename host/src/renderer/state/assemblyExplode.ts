@@ -1,10 +1,10 @@
 // The Assembly's explode: one switch with an amount and a way, which moves each item that stands by itself out from the
 // middle of those (or along one axis only), and what stands on it with it. It is the window's, kept for the run and for
 // each project, and is no scene control (those are an item's). The scene draws each item moved (`Scene.setItemMoves`),
-// and everything that reads where an item stands reads its frame, where it is. A picture MOLDA takes for itself (`bare`)
-// never has it. An item's parts are moved apart on its own page (`partsExplode.ts`).
+// and everything that reads where an item stands reads its frame, where it is. Of pictures, only the agent's own `look`
+// has it. An item's parts are moved apart on its own page (`partsExplode.ts`).
 
-import type { Frame, Vec3 } from '@molda/sdk'
+import type { Vec3 } from '@molda/sdk'
 import type { ItemState } from '../../shared/items'
 import { placedFor } from '../../shared/place'
 import { EXPLODE_WAYS, type ExplodeWay } from './partsExplode'
@@ -50,19 +50,6 @@ export function explodeMoves(items: readonly ItemState[], { on, amount, way }: E
     if (move.some((n) => n !== 0)) moves[item.id] = move
   }
   return moves
-}
-
-/** The items as the Assembly draws them, each frame moved as `explodeMoves` says: for a picture. The same list when nothing moves. */
-export function explodedItems(items: ItemState[], explode: Explode): ItemState[] {
-  const moves = explodeMoves(items, explode)
-  if (Object.keys(moves).length === 0) return items
-  return items.map((item) => {
-    const move = Object.hasOwn(moves, item.id) ? moves[item.id]! : null
-    if (!move || !item.frame) return item
-    const { position, rotation } = item.frame
-    const moved: Frame = { position: [position[0] + move[0], position[1] + move[1], position[2] + move[2]], rotation: [...rotation] }
-    return { ...item, frame: moved }
-  })
 }
 
 export const assemblyExplode = {

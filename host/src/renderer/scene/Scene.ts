@@ -887,6 +887,11 @@ export class Scene {
     return this.sectionFaces?.faceMiddles() ?? {}
   }
 
+  /** Once the Section's faces are worked out: at once with none waiting. */
+  sectionDrawn(): Promise<void> {
+    return this.sectionFaces?.whenDrawn() ?? Promise.resolve()
+  }
+
   /** Whether the Section's faces wait for the cut to stand before they are worked out. */
   get sectionPending(): boolean {
     return this.sectionFaces?.pending ?? false

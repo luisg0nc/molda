@@ -162,6 +162,13 @@ export function keptWords(size: ViewSize, sized: Sized): string {
   return `${MEASURE_WORDS[size.measure]} ${of}: ${textOf(sized)}`
 }
 
+/** A size in words for whoever reads a picture: each end by its ref, or for one with no name the item it is a face of. */
+export function sizeWords(size: ViewSize, sized: Sized): string {
+  const name = (end: SizeEnd): string => end.ref ?? `a face of ${end.item}`
+  const of = size.b && size.measure !== 'wall' ? `from ${name(size.a)} to ${name(size.b)}` : `of ${name(size.a)}`
+  return `${MEASURE_WORDS[size.measure]} ${of}: ${textOf(sized)}`
+}
+
 /** An end with the toolkit's answer for its ref, where it answered. */
 export const withSurface = (end: SizeEnd, surface: SizeEnd['surface'] | null): SizeEnd => (surface ? { ...end, surface, exact: true } : end)
 

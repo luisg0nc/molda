@@ -156,6 +156,14 @@ test('Explode in the Assembly with Section on: the items move whole, the bars st
     // The Assembly's moves are no scene control of an item.
     await expect(page.getByRole('list', { name: 'Scene controls' })).toHaveCount(0)
     expect(await offsetsOf(page, 'todo')).toEqual({})
+
+    // The agent's look draws both as the person has them, and says so.
+    const said = (await call('look', { view: 'assembly' })).content[0]!.text!
+    expect(said).toContain('the items that stand by themselves are moved apart along X')
+    expect(said).toMatch(/The person's Section cuts the picture across [XYZ] at -?\d+\.\d mm/)
+    const pictured = (await page.evaluate(() => window.__moldaTest!.pictured()))!
+    expect(pictured.frames).toEqual({ todo: [-50, 0, 0], ideas: [150, 0, 0] })
+    expect(Object.keys(pictured.cutAt).sort()).toEqual(Object.keys(together).sort())
   } finally {
     await app.close()
   }
