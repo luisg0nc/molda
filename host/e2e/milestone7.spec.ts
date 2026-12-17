@@ -154,7 +154,8 @@ test('an old workspace is opened, and its part is made, measured, cut, exported,
 
     // A requirement kept from the Measure tool, with two real clicks on faces of what is drawn.
     const bar = own.getByRole('toolbar', { name: 'Tools of the view' })
-    const measure = bar.getByRole('button', { name: 'Measure', exact: true })
+    // torno's own Measure, among the toolkits' tools: the app has one of its own too.
+    const measure = bar.locator('[data-group="toolkits"]').getByRole('button', { name: 'Measure', exact: true })
     await measure.click()
     const card = own.locator('.scene-tool-cards').getByRole('region', { name: 'Measure', exact: true })
     await expect(card).toContainText('Click a face on the part.')
@@ -209,9 +210,9 @@ test('an old workspace is opened, and its part is made, measured, cut, exported,
     expect(words(cut)).not.toContain('The cut faces are not drawn')
     expect(digest(picture(cut))).not.toBe(digest(picture(whole)))
     expect(await refused('torno_view', { view: 'bracket', section: { axis: 'z', at: 0 }, explode: 0.5 })).toBe('A part cut and drawn apart reads wrong: ask for one')
-    const section = bar.getByRole('button', { name: 'Section', exact: true })
+    const section = bar.locator('[data-group="toolkits"]').getByRole('button', { name: 'Section', exact: true })
     await section.click({ timeout: SLOW })
-    const explode = bar.getByRole('button', { name: 'Explode', exact: true })
+    const explode = bar.locator('[data-group="toolkits"]').getByRole('button', { name: 'Explode', exact: true })
     await explode.click()
     const exploding = own.locator('.scene-tool-cards').getByRole('region', { name: 'Explode', exact: true })
     await expect(exploding.getByRole('status')).toHaveText('Take the section away to draw the parts apart', { timeout: SLOW })

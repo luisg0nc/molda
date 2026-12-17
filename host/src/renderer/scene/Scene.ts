@@ -2,7 +2,7 @@
 // of what is selected and the toolkits' layers. The Assembly, an item's own 3D view and a picture are each a Scene.
 // Z is up and a unit is a millimetre. With no WebGL it draws nothing and says so; all else of it works.
 
-import { type Frame, frameMatrix, type Mark, type ProjectRef, type Ref, type SceneControls, type Vec3 } from '@molda/sdk'
+import { type Frame, frameMatrix, type Mark, ORIGIN, type ProjectRef, type Ref, type SceneControls, type Vec3 } from '@molda/sdk'
 import {
   Box3, Group, type Intersection, type Line, type Material, MathUtils, Matrix4, type Mesh, OrthographicCamera, PerspectiveCamera, Plane, Raycaster,
   type Object3D, Scene as World, Sphere, Vector2, Vector3, WebGLRenderer
@@ -28,7 +28,9 @@ import { type LayerBuilds, type LayerKind, SceneLayers } from './layers'
 import { aimKeyLight, makeLights } from './lights'
 import { MarkPins } from './marks'
 import { partsIn, type ScenePart } from './parts'
-import { contentMeshes, NODE, nodeRefOfHit, OVERLAY, partsOfRef, refOfHit, type Part } from './picking'
+import { patchAt } from './facePatch'
+import { type FaceHit, litFace, surfaceThrough, UNCUT, unitOf } from './measure'
+import { contentMeshes, NODE, nodeRefOfHit, OVERLAY, partsOfRef, rangeOfHit, refOfHit, type Part } from './picking'
 import {
   type Axis, AXIS_INDEX, boxTogether, colourOf, cutPartsOf, cutPlane, isWhole, movedPlane, type SectionBar, type SectionCut, SectionFaces, type ToCut
 } from './section'
@@ -197,6 +199,8 @@ export class Scene {
   /** Those planes by the step they are moved by, kept so that a drag changes their numbers and makes no material anew. */
   private readonly planesByStep = new Map<string, Plane>()
   private sectionFaces: SectionFaces | null = null
+  /** The faces Measure lights, each laid over its mesh. */
+  private litFaces: Mesh[] = []
   /** The height of what stands over the foot of the view: what is drawn moves up by half of it. */
   private foot = 0
   /** The camera has been put somewhere: what is read from now on does not move it. */
@@ -232,7 +236,7 @@ export class Scene {
   private readonly renderedListeners = new Set<() => void>()
   private readonly cameraListeners = new Set<(camera: CameraState) => void>()
   private readonly changeListeners = new Set<() => void>()
-  private readonly clickListeners = new Set<(pick: Pick) => void>()
+  private readonly clickListeners = new Set<(pick: Pick, at: { x: number; y: number }) => void>()
   private readonly offDom: Array<() => void> = []
 
   /** `canvas` null is a scene off the screen, for pictures: it is drawn when `render` is called, and nothing moves it. */
@@ -835,6 +839,7 @@ export class Scene {
           this.sectionPlanes.set(mesh, plane)
           const planes = [plane]
           mesh.traverse((object) => {
+            if (object.userData[UNCUT]) return
             const { material } = object as Object3D & { material?: Material | Material[] }
             for (const one of Array.isArray(material) ? material : material ? [material] : []) one.clippingPlanes = planes
           })
@@ -921,6 +926,135 @@ export class Scene {
     const ahead = this.project(anchor.clone().setComponent(i, this.cut.at + 1).toArray())
     if (!at || !ahead) return null
     return { at, along: { x: ahead.x - at.x, y: ahead.y - at.y } }
+  }
+
+  /** From a mesh's own space to its item's frame, as it stands with the others: no step of Explode or a toolkit. */
+  private toItem(mesh: Mesh, drawn: Drawn): Matrix4 {
+    this.world.updateMatrixWorld()
+    const frame = new Matrix4().fromArray(frameMatrix(drawn.item.frame ?? ORIGIN)).invert()
+    const step = this.stepOf(mesh, drawn)
+    return frame.multiply(new Matrix4().makeTranslation(-step.x, -step.y, -step.z)).multiply(mesh.matrixWorld)
+  }
+
+  /** The face a hit of the mesh is on, of a ref map's range where it is in one, else grown from the mesh. */
+  private faceOfHit(mesh: Mesh, triangle: number, world: Vector3, drawn: Drawn): FaceHit {
+    const alternate = drawn.alternate !== undefined
+    const range = alternate || !drawn.refs ? null : rangeOfHit(drawn.item.id, drawn.refs, { object: mesh, faceIndex: triangle })
+    const toItem = this.toItem(mesh, drawn)
+    const patch = patchAt(mesh.geometry, triangle, range?.span, unitOf(toItem))
+    const item = drawn.item.id
+    const step = this.stepOf(mesh, drawn)
+    const frame = new Matrix4().fromArray(frameMatrix(drawn.item.frame ?? ORIGIN)).invert()
+    return {
+      item,
+      ref: range?.ref ?? null,
+      part: (!alternate && drawn.refs && nodeRefOfHit(item, drawn.refs, mesh)) || item,
+      ...(drawn.build === undefined ? {} : { build: drawn.build }),
+      point: world.clone().sub(step).applyMatrix4(frame).toArray(),
+      surface: patch.surface && surfaceThrough(patch.surface, toItem),
+      alternate,
+      mesh,
+      triangles: patch.triangles
+    }
+  }
+
+  /**
+   * The face of the content at a point of the view, for Measure: flat, round or neither. `cut` where it is a face of the
+   * Section, which is no face of the part; null for nothing. What is cut away is passed through, as for any pick.
+   */
+  faceAt(x: number, y: number): FaceHit | 'cut' | null {
+    const found = this.hit(x, y, true)
+    if (!found) return null
+    const { hit, one } = found
+    if (typeof hit.faceIndex !== 'number' || !(hit.object as Mesh).isMesh) return 'cut'
+    return this.faceOfHit(hit.object as Mesh, hit.faceIndex, hit.point, one)
+  }
+
+  /** The face a ref names in what is drawn of its item now, as a range of its ref map: for a size taken again. */
+  faceOfRef(item: string, ref: Ref, point: Vec3): FaceHit | null {
+    const drawn = this.items.get(item)
+    const rest = parseRef(ref)?.rest ?? null
+    if (!drawn?.root || !drawn.refs || drawn.alternate || rest === null) return null
+    for (const { mesh, spans } of partsOfRef(drawn.root, drawn.refs, rest)) {
+      if (spans === 'all') continue
+      const [from] = spans[0]!
+      const world = new Vector3(...point).applyMatrix4(new Matrix4().fromArray(frameMatrix(drawn.item.frame ?? ORIGIN))).add(this.stepOf(mesh, drawn))
+      const face = this.faceOfHit(mesh, from, world, drawn)
+      // The face was asked for by its ref, which is what it stays.
+      return { ...face, ref }
+    }
+    return null
+  }
+
+  /**
+   * The face behind a flat one, through its part: from where it was pressed, straight in, to the next face of the same
+   * part. Null where there is none, or the face is not flat.
+   */
+  wallBehind(face: FaceHit): FaceHit | null {
+    const drawn = this.items.get(face.item)
+    if (!drawn?.root || face.surface?.type !== 'plane') return null
+    this.world.updateMatrixWorld()
+    const frame = new Matrix4().fromArray(frameMatrix(drawn.item.frame ?? ORIGIN))
+    const inward = new Vector3(...face.surface.normal).transformDirection(frame).negate()
+    const from = new Vector3(...face.point).applyMatrix4(frame).add(this.stepOf(face.mesh, drawn))
+    const ofPart = contentMeshes(drawn.root).filter(
+      (mesh) => isDrawn(mesh, drawn.root!) && ((!drawn.alternate && drawn.refs && nodeRefOfHit(face.item, drawn.refs, mesh)) || face.item) === face.part
+    )
+    const near = Math.max(this.boxOf(face.item)?.getSize(new Vector3()).length() ?? 1, 1) * 1e-6
+    const ray = new Raycaster(from, inward, near)
+    // From inside, the far face is seen from its back: every side is hit while the ray goes, and put back at once.
+    const sides = ofPart.map((mesh) => {
+      const materials = ([] as Material[]).concat(mesh.material)
+      const was = materials.map((material) => material.side)
+      for (const material of materials) material.side = 2
+      return () => materials.forEach((material, i) => (material.side = was[i]!))
+    })
+    let hits: Intersection[]
+    try {
+      hits = ray.intersectObjects(ofPart, false)
+    } finally {
+      for (const putBack of sides) putBack()
+    }
+    const far = hits.find((one) => typeof one.faceIndex === 'number' && !(one.object === face.mesh && face.triangles.includes(one.faceIndex!)))
+    return far ? this.faceOfHit(far.object as Mesh, far.faceIndex!, far.point, drawn) : null
+  }
+
+  /** Lights these faces, over what else is drawn; none for none. */
+  setLitFaces(faces: ReadonlyArray<{ mesh: Mesh; triangles: readonly number[] }>): void {
+    for (const lit of this.litFaces) {
+      lit.removeFromParent()
+      lit.geometry.dispose()
+      ;(lit.material as Material).dispose()
+    }
+    this.litFaces = []
+    if (this.disposed) return
+    const fill = tokenNow('--accent', ACCENT)
+    for (const { mesh, triangles } of faces) {
+      // A face of a build no longer drawn has nothing to light.
+      if (!mesh.parent || triangles.length === 0) continue
+      // Not cut: a chosen face in what a cut takes away is still shown, as its size's line is.
+      const lit = litFace(mesh, triangles, fill, null)
+      mesh.add(lit)
+      this.litFaces.push(lit)
+    }
+    this.invalidate()
+  }
+
+  /** Where a point of an item's part, in the project's frame as it stands with the others, is drawn now, in pixels. */
+  drawnAt(item: string, mesh: Mesh, point: Vec3): { x: number; y: number } | null {
+    const drawn = this.items.get(item)
+    const step = drawn && mesh.parent ? this.stepOf(mesh, drawn) : new Vector3()
+    return this.project(new Vector3(...point).add(step).toArray())
+  }
+
+  /** The build of an item's content that is drawn; none while it draws nothing from one. */
+  buildDrawn(item: string): number | undefined {
+    return this.items.get(item)?.build
+  }
+
+  /** The frame each item drawn stands at, as it stands with the others. */
+  frameOf(item: string): Frame | null {
+    return this.items.get(item)?.item.frame ?? null
   }
 
   /**
@@ -1494,14 +1628,14 @@ export class Scene {
     return centre ? this.project(centre) : null
   }
 
-  /** A click at a point of the view: whoever listens is told what is there. */
+  /** A click at a point of the view: whoever listens is told what is there, and where it was. */
   click(x: number, y: number): Pick {
     const picked = this.pick(x, y)
-    for (const listener of [...this.clickListeners]) listener(picked)
+    for (const listener of [...this.clickListeners]) listener(picked, { x, y })
     return picked
   }
 
-  onClick(fn: (pick: Pick) => void): () => void {
+  onClick(fn: (pick: Pick, at: { x: number; y: number }) => void): () => void {
     this.clickListeners.add(fn)
     return () => void this.clickListeners.delete(fn)
   }
@@ -1603,6 +1737,7 @@ export class Scene {
   dispose(): void {
     if (this.disposed) return
     this.busy(false)
+    this.setLitFaces([])
     this.disposed = true
     this.move.drop()
     this.stopTurn()

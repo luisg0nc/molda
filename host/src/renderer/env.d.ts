@@ -40,6 +40,8 @@ declare global {
       pick(x: number, y: number): Pick | null
       /** The camera of the scene on show; null for none. */
       camera(): CameraState | null
+      /** Puts the camera of the scene on show here. */
+      look(camera: CameraState): void
       /** Where a point of the project is in the scene on show, in the pixels of its canvas; null for none, or behind it. */
       project(point: [number, number, number]): { x: number; y: number } | null
       /** Sets an item's clip in the open project, as a toolkit's `scene.controls.set` does; null clears it. */

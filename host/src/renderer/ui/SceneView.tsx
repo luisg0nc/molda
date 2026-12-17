@@ -298,6 +298,8 @@ export function SceneView({ label, of, items, compared, note, floorItems, ghosts
         heldAtPress = false
         // Nothing in an alternate is picked, so a click on one does nothing: the selection stays as it is.
         if (tools || scene.alternates().length > 0) return
+        // Measure's press is the bench's (`useSizes`): it selects nothing and places no pin.
+        if (markActions.tool() === 'measure') return
         if (markActions.tool() === 'pin') {
           const pin = pinOfClick(scene, picked)
           if (pin) void markActions.pin(pin)

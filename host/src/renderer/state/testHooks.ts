@@ -167,6 +167,7 @@ if (underTest()) {
     point: (ref) => onShow?.scene.screenPoint(ref) ?? null,
     pick: (x, y) => onShow?.scene.click(x, y) ?? null,
     camera: () => onShow?.scene.camera() ?? null,
+    look: (camera) => onShow?.scene.setCamera(camera),
     project: (point) => onShow?.scene.project(point) ?? null,
     clip: (item, clip) => {
       const project = store.getState().project

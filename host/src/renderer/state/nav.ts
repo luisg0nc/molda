@@ -21,6 +21,7 @@ import { itemsStore } from './items'
 import { partsExplode } from './partsExplode'
 import { section } from './section'
 import { selectionActions } from './selection'
+import { sizes } from './sizes'
 
 /** How long after a key in a text field the person is still typing. */
 export const TYPING_MS = 2_000
@@ -369,5 +370,6 @@ export function connectNav(project: string): () => void {
 /** What the person set of a view's Section, Measure and Explode in a project: nothing of it is kept past its opening. */
 function forgetViewTools(project: string): void {
   section.forget(project)
+  sizes.forget(project)
   partsExplode.forget(project)
 }

@@ -1,5 +1,5 @@
 // torno's tools in the bar on a part's view, in the real window (`pnpm build` first): Measure and Section held and let
-// go, each with its card and its key, the Section handle switch, on from the start, and the Explode switch; none of
+// go, each with its card, the Section handle switch, on from the start, with its key, and the Explode switch; none of
 // them a panel any more; and a key another tool already has, which is dropped. The engine is its stand-in, so no Python
 // runs; the agent is never run, the window is never shown, and no screenshot is taken.
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -13,12 +13,15 @@ needsToolkits('torno')
 const TORNO = resolve(__dirname, '../../toolkits/torno')
 const STAND_IN = join(TORNO, 'test', 'fake-kernel.mjs')
 
-/** torno's UI after a tool of the same toolkit and kind that asks for Measure's key, and so has it first. */
+/**
+ * torno's UI after a tool of the same toolkit and kind that asks for the Section handle's key, and so has it first. (M,
+ * S and E are the app's own view keys, which no toolkit's tool has.)
+ */
 const TAKEN = `
 import { activate as torno } from './ui.js'
 
 export function activate(host) {
-  host.scene.tools.register('part', { id: 'first', name: 'First', icon: 'dist/icons/measure.svg', key: 'm', type: 'switch' })
+  host.scene.tools.register('part', { id: 'first', name: 'First', icon: 'dist/icons/measure.svg', key: 'h', type: 'switch' })
   torno(host)
 }
 `
@@ -74,15 +77,17 @@ test("torno's tools in the bar: held with their cards and let go, switched, and 
 
     const bar = barOf(page)
     const slot = bar.locator('[data-group="toolkits"]')
-    const tool = (name: string) => bar.getByRole('button', { name, exact: true })
+    // torno's own, among the toolkits' tools: the app has a Measure, a Section and an Explode of its own.
+    const tool = (name: string) => slot.getByRole('button', { name, exact: true })
     const pressed = async (name: string, on: boolean) => expect(tool(name), name).toHaveAttribute('aria-pressed', String(on))
     // Layout is not here: a part with one layout has no choice to offer (tornoLayout.spec.ts).
     await expect(slot.locator('button.view-tool')).toHaveCount(4)
+    // M, S and E are the app's view keys, so torno's tools that ask for them have none.
     expect(await slot.locator('button.view-tool').evaluateAll((all) => all.map((el) => [el.getAttribute('aria-label'), el.getAttribute('aria-keyshortcuts')]))).toEqual([
-      ['Measure', 'M'],
-      ['Section', 'S'],
+      ['Measure', null],
+      ['Section', null],
       ['Section handle', 'H'],
-      ['Explode', 'E']
+      ['Explode', null]
     ])
     // Each drawn with its own icon.
     await expect(slot.locator('.scene-tool-icon')).toHaveCount(4)
@@ -98,11 +103,11 @@ test("torno's tools in the bar: held with their cards and let go, switched, and 
     await pressed('Measure', false)
     await expect(cardOf(page, 'Measure')).toHaveCount(0)
 
-    // Each by its key. A hold taken up lets go of the other, and Section cuts as it is taken up.
-    await intoTheView(page)
-    await page.keyboard.press('m')
+    // Each by its button (M, S and E are the app's), the handle by its key. A hold taken up lets go of the other, and
+    // Section cuts as it is taken up.
+    await tool('Measure').click()
     await pressed('Measure', true)
-    await page.keyboard.press('s')
+    await tool('Section').click()
     await pressed('Section', true)
     await pressed('Measure', false)
     const section = cardOf(page, 'Section')
@@ -112,15 +117,15 @@ test("torno's tools in the bar: held with their cards and let go, switched, and 
     await pressed('Section handle', false)
     await page.keyboard.press('h')
     await pressed('Section handle', true)
-    await page.keyboard.press('s')
+    await tool('Section').click()
     await pressed('Section', false)
     await expect(section).toHaveCount(0)
 
     // Turned on over a cut, Explode says why nothing moves; turned off, it takes its card with it.
-    await page.keyboard.press('e')
+    await tool('Explode').click()
     await pressed('Explode', true)
     await expect(cardOf(page, 'Explode').getByRole('status')).toHaveText('Take the section away to draw the parts apart')
-    await page.keyboard.press('e')
+    await tool('Explode').click()
     await pressed('Explode', false)
     await expect(cardOf(page, 'Explode')).toHaveCount(0)
 
@@ -128,8 +133,7 @@ test("torno's tools in the bar: held with their cards and let go, switched, and 
     // leaves the switch as it was.
     await tool('Section').click()
     await section.getByRole('button', { name: 'Off', exact: true }).click()
-    await intoTheView(page)
-    await page.keyboard.press('e')
+    await tool('Explode').click()
     const explode = cardOf(page, 'Explode')
     await expect(explode.getByRole('status')).toHaveText('For display only.')
     await expect(explode.getByRole('slider')).toHaveValue('50')
@@ -152,19 +156,21 @@ test('a key another tool already has is dropped for the tool that asks after it'
   test.setTimeout(120_000)
   const { app, page } = await twoParts({ MOLDA_TOOLKITS: tornoWithKeyTaken() })
   try {
-    const tool = (name: string) => barOf(page).getByRole('button', { name, exact: true })
-    await expect(tool('First')).toHaveAttribute('aria-keyshortcuts', 'M')
-    await expect(tool('Measure')).not.toHaveAttribute('aria-keyshortcuts')
-    await tool('Measure').hover()
-    await expect(tool('Measure').locator('.view-tip')).toBeVisible()
-    await expect(tool('Measure').locator('.view-tip kbd')).toHaveCount(0)
+    // torno's own, among the toolkits' tools; the app's view keys (M, S, E) are no toolkit tool's.
+    const tool = (name: string) => barOf(page).locator('[data-group="toolkits"]').getByRole('button', { name, exact: true })
+    await expect(tool('First')).toHaveAttribute('aria-keyshortcuts', 'H')
+    await expect(tool('Section handle')).not.toHaveAttribute('aria-keyshortcuts')
+    await tool('Section handle').hover()
+    await expect(tool('Section handle').locator('.view-tip')).toBeVisible()
+    await expect(tool('Section handle').locator('.view-tip kbd')).toHaveCount(0)
     await intoTheView(page)
-    await page.keyboard.press('m')
+    await page.keyboard.press('h')
     await expect(tool('First')).toHaveAttribute('aria-pressed', 'true')
-    await expect(tool('Measure')).toHaveAttribute('aria-pressed', 'false')
-    // The others have theirs.
+    // The handle is on from the start, and the key left it so.
+    await expect(tool('Section handle')).toHaveAttribute('aria-pressed', 'true')
+    // The app's keys are the app's.
     await page.keyboard.press('s')
-    await expect(tool('Section')).toHaveAttribute('aria-pressed', 'true')
+    await expect(barOf(page).locator('[data-group="view"]').getByRole('button', { name: 'Section', exact: true })).toHaveAttribute('aria-pressed', 'true')
   } finally {
     await app.close()
   }

@@ -8,6 +8,7 @@ import { hint, type KeyId, pressed } from '../state/keys'
 import { markActions, type Tool, useMarks } from '../state/marks'
 import { sceneTools } from '../state/sceneTools'
 import { section } from '../state/section'
+import { sizes } from '../state/sizes'
 import { toggleExplode, useExplodeSwitch } from './explodeSwitch'
 import { ViewKeySheet } from './ViewKeySheet'
 import { switchOfKey, toolOfKey, viewHears } from './viewKeys'
@@ -151,6 +152,11 @@ function ViewTools({ hostTools, toolkitTools, tools }: { hostTools?: ReactNode; 
         e.preventDefault()
         if (switched === 'section') section.toggle(projectId!, scene!)
         else toggleExplode(projectId!, scene!)
+        return
+      }
+      // Escape lets go of what is half done first: a first face of Measure that waits for its second.
+      if (projectId !== undefined && scene !== undefined && viewHears(e) && pressed(e, 'view.leave') && markActions.tool() === 'measure' && sizes.letGoFirst(projectId, scene)) {
+        e.preventDefault()
         return
       }
       const next = toolOfKey(e, markActions.tool())

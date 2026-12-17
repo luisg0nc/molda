@@ -7,8 +7,12 @@ import { sceneControls } from '../../scene/controls'
 import type { Scene } from '../../scene/Scene'
 import type { SectionBar } from '../../scene/section'
 import { cutOf, section } from '../../state/section'
+import { useMarks } from '../../state/marks'
+import { MeasureLane } from './MeasureLane'
 import { SectionArrow } from './SectionArrow'
 import { SectionLane } from './SectionLane'
+import { SizeMarks } from './SizeMarks'
+import { useSizes } from './useSizes'
 
 /** The gap between the bench and the foot of the view. */
 const UNDER_BENCH = 16
@@ -65,8 +69,12 @@ export function Bench({ scene, projectId, of, items, alternate, onFoot }: BenchP
     }
   }, [scene, projectId, of, by])
 
+  const measuring = useMarks((s) => s.tool) === 'measure'
+  const sized = useSizes(scene, projectId, of)
+  const measureLane = measuring || sized.sizes.length > 0
+
   const bench = useRef<HTMLElement>(null)
-  const lanes = state.on ? 1 : 0
+  const lanes = (state.on ? 1 : 0) + (measureLane ? 2 : 0)
   useLayoutEffect(() => {
     const el = bench.current
     const tell = (pixels: number): void => {
@@ -84,13 +92,16 @@ export function Bench({ scene, projectId, of, items, alternate, onFoot }: BenchP
     }
   }, [scene, lanes])
 
-  if (lanes === 0) return null
   return (
     <>
-      {scene && <SectionArrow scene={scene} projectId={projectId} of={of} bars={bars} />}
-      <section ref={bench} className="bench" aria-label="Bench">
-        <SectionLane projectId={projectId} scene={of} state={state} bars={bars} alternate={alternate} />
-      </section>
+      {scene && sized.sizes.length > 0 && <SizeMarks scene={scene} projectId={projectId} of={of} state={sized} measuring={measuring} />}
+      {scene && state.on && <SectionArrow scene={scene} projectId={projectId} of={of} bars={bars} />}
+      {lanes > 0 && (
+        <section ref={bench} className="bench" aria-label="Bench">
+          {measureLane && <MeasureLane scene={scene} projectId={projectId} of={of} state={sized} held={measuring} />}
+          {state.on && <SectionLane projectId={projectId} scene={of} state={state} bars={bars} alternate={alternate} />}
+        </section>
+      )}
     </>
   )
 }

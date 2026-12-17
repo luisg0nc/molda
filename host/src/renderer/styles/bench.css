@@ -240,6 +240,197 @@ span.bench-bar {
   paint-order: stroke;
 }
 
+/* ---- Measure's lane: a tag for each size, what to press next, and the chosen size's actions ---- */
+
+.bench-measure {
+  flex-wrap: wrap;
+}
+
+.bench-measure > h4 {
+  flex: none;
+  width: 104px;
+}
+
+.bench-tape {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.bench-sizes {
+  display: contents;
+}
+
+.bench-size {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 3px 4px 3px 8px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  list-style: none;
+}
+
+.bench-size[data-open] {
+  background: var(--sunk);
+}
+
+.bench-size-name {
+  display: grid;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.bench-size-name > b {
+  font: 500 13px var(--font-mono);
+}
+
+.bench-size-name > span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.bench-x {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.bench-x:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.bench-x path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.6;
+}
+
+.bench-hint {
+  margin: 0;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* The chosen size, under the tags: from the lane's own left edge past its name. */
+.bench-open {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-left: 120px;
+}
+
+.bench-req {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+
+.bench-req label {
+  display: grid;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bench-req input {
+  box-sizing: border-box;
+  width: 78px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--sunk);
+  color: var(--ink);
+  font: 500 13px var(--font-mono);
+}
+
+.bench-ink {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.bench-ink:hover {
+  background: var(--ink-2);
+}
+
+/* ---- The sizes over the model: lines in ink and a tag at each middle; only the tags take the pointer ---- */
+
+.size-marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.size-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.size-lines line {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+
+.size-lines line.size-halo {
+  opacity: 0.7;
+  stroke: var(--raised);
+  stroke-width: 5;
+}
+
+.size-lines circle {
+  fill: var(--ink);
+  stroke: var(--raised);
+  stroke-width: 1.5;
+}
+
+.size-tag {
+  position: absolute;
+  z-index: 1;
+  padding: 3px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-2), var(--shadow-tag);
+  color: var(--ink);
+  font: 500 13px var(--font-mono);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.size-marks[data-measuring] .size-tag {
+  pointer-events: none;
+}
+
+.size-tag[aria-pressed='true'] {
+  z-index: 2;
+  background: var(--ink);
+  color: var(--surface);
+}
+
 /*
  * What stands at the foot of the view (the axis marker, the floor's step, the corner and the hint), in a room whose foot
  * the bench raises. It lets the pointer through, but for what of it says otherwise.
