@@ -31,6 +31,8 @@ const STEP_DEG = 50
 /** Normals nearer than this, in radians, are one direction. A circle goes through any three points, so two are no round face. */
 const ONE_WAY = 1e-3
 const LEAST_WAYS = 3
+/** A flat face beside another is of a size with it where it is more than one part in this of it. */
+const OF_A_SIZE = 4
 /** Two corners this near, as a share of the mesh's reach, are one: a few floats apart. */
 const ONE_PLACE = 2 ** -20
 
@@ -171,14 +173,23 @@ function weldOf(geometry: BufferGeometry, mesh: MeshRead, near: number): Welded 
   return made
 }
 
-/** The triangles of the face at `start`, grown over shared edges. One with no area joins its sides and is not listed. */
-function grown(geometry: BufferGeometry, mesh: MeshRead, start: number, near: number): number[] {
+/**
+ * Walks a mesh from `start` over shared edges, and answers the triangles taken. `takes` is asked of each neighbour that
+ * faces a way, with its way and area and the way of the triangle it is reached from. One with no area faces no way: it
+ * joins its sides, and is not listed. `owner` marks what is taken with `own`, and what it already marks is left alone.
+ */
+function walk(
+  mesh: MeshRead,
+  { ids, first, at }: Welded,
+  start: number,
+  near: number,
+  owner: Int32Array,
+  own: number,
+  takes: (triangle: number, way: Float64Array, area: number, from: number[], i: number) => boolean
+): number[] {
   const way = new Float64Array(3)
-  if (!facing(mesh, start, near, way, 0)) return [start]
-  const { ids, first, at } = weldOf(geometry, mesh, near)
-  const smooth = Math.cos(radians(SMOOTH_DEG))
-  const seen = new Uint8Array(mesh.triangles)
-  seen[start] = 1
+  facing(mesh, start, near, way, 0)
+  owner[start] = own
   const queue = [start]
   /** Three numbers for each in the queue: the normal its neighbours are held to. */
   const ways = [way[0], way[1], way[2]]
@@ -191,11 +202,11 @@ function grown(geometry: BufferGeometry, mesh: MeshRead, start: number, near: nu
       if (a === b) continue
       for (let j = first[a]; j < first[a + 1] && listed.length < MOST_TRIANGLES; j++) {
         const u = at[j]
-        if (seen[u]) continue
+        if (owner[u] === own) continue
         if (ids[cornerOf(mesh, u, 0)] !== b && ids[cornerOf(mesh, u, 1)] !== b && ids[cornerOf(mesh, u, 2)] !== b) continue
         const area = facing(mesh, u, near, way, 0)
-        if (area && !(way[0] * ways[i * 3] + way[1] * ways[i * 3 + 1] + way[2] * ways[i * 3 + 2] > smooth)) continue
-        seen[u] = 1
+        if (area ? !takes(u, way, area, ways, i) : owner[u] !== 0) continue
+        owner[u] = own
         queue.push(u)
         if (area) {
           ways.push(way[0], way[1], way[2])
@@ -207,6 +218,110 @@ function grown(geometry: BufferGeometry, mesh: MeshRead, start: number, near: nu
     }
   }
   return listed
+}
+
+/** The cosine two neighbours of one face have more than. */
+const SMOOTH = Math.cos(radians(SMOOTH_DEG))
+
+const turnsGently = (way: Float64Array, ways: number[], i: number): boolean =>
+  way[0] * ways[i * 3] + way[1] * ways[i * 3 + 1] + way[2] * ways[i * 3 + 2] > SMOOTH
+
+/** The triangles of the face at `start`, grown over its neighbours while the surface turns gently. */
+function grown(mesh: MeshRead, welded: Welded, start: number, near: number): number[] {
+  return walk(mesh, welded, start, near, new Int32Array(mesh.triangles), 1, (_, way, _area, ways, i) => turnsGently(way, ways, i))
+}
+
+/** The diagonal of the box about these triangles. */
+function sizeOf(mesh: MeshRead, triangles: number[]): number {
+  const low = [Infinity, Infinity, Infinity]
+  const high = [-Infinity, -Infinity, -Infinity]
+  for (const triangle of triangles) {
+    for (let k = 0; k < 3; k++) {
+      const at = mesh.offset + cornerOf(mesh, triangle, k) * mesh.stride
+      for (let n = 0; n < 3; n++) {
+        low[n] = Math.min(low[n], mesh.xyz[at + n])
+        high[n] = Math.max(high[n], mesh.xyz[at + n])
+      }
+    }
+  }
+  return Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2])
+}
+
+/** How far from its plane a flat face of this size may have a corner, in the mesh's unit. */
+const flatWithin = (size: number, unit: number): number => Math.max(FLAT_MM / unit, FLAT_OF_SIZE * size)
+
+/**
+ * The triangles in one plane with `start`, over shared edges, and their area. The plane is that of those taken so far,
+ * so that the floats of a small first triangle do not tilt it over a large face. `beside` is told of each neighbour that
+ * turns gently from the face and is not of it, or not yet.
+ */
+function flatFrom(
+  mesh: MeshRead,
+  welded: Welded,
+  start: number,
+  near: number,
+  within: number,
+  owner: Int32Array,
+  own: number,
+  beside: (triangle: number) => void
+): { triangles: number[]; area: number } {
+  const { xyz, stride, offset } = mesh
+  /** The sums, by area, of the normals and of the middles. */
+  const sum = [0, 0, 0]
+  const middle = [0, 0, 0]
+  let total = 0
+  const add = (triangle: number, way: Float64Array, area: number): void => {
+    total += area
+    for (let n = 0; n < 3; n++) {
+      sum[n] += way[n] * area
+      for (let k = 0; k < 3; k++) middle[n] += (xyz[offset + cornerOf(mesh, triangle, k) * stride + n] * area) / 3
+    }
+  }
+  const lies = (triangle: number, way: Float64Array): boolean => {
+    const long = Math.hypot(sum[0], sum[1], sum[2])
+    if (!(way[0] * sum[0] + way[1] * sum[1] + way[2] * sum[2] > 0)) return false
+    for (let k = 0; k < 3; k++) {
+      const at = offset + cornerOf(mesh, triangle, k) * stride
+      let off = 0
+      for (let n = 0; n < 3; n++) off += (xyz[at + n] - middle[n] / total) * (sum[n] / long)
+      if (Math.abs(off) > within) return false
+    }
+    return true
+  }
+  const way = new Float64Array(3)
+  add(start, way, facing(mesh, start, near, way, 0))
+  const triangles = walk(mesh, welded, start, near, owner, own, (triangle, its, area, ways, i) => {
+    if (!turnsGently(its, ways, i)) return false
+    if (owner[triangle] === 0 && lies(triangle, its)) {
+      add(triangle, its, area)
+      return true
+    }
+    beside(triangle)
+    return false
+  })
+  return { triangles, area: total }
+}
+
+/**
+ * The flat face at `start` where what grows from it is neither flat nor round, as a flat side that runs smoothly into a
+ * curve: its neighbours in one plane with it. Null where that is no face of its own but a facet of the curve: a lone
+ * triangle, or a face with one beside it of a size with it that turns gently on into a third. A flat face is much wider
+ * than the facets of the curve it runs into, and two flat faces that meet at a slight crease carry on into nothing.
+ */
+function flatPart(mesh: MeshRead, welded: Welded, start: number, near: number, within: number): number[] | null {
+  /** By triangle, the flat face it is of: 1 the pressed one, then those beside it. */
+  const owner = new Int32Array(mesh.triangles)
+  const around: number[] = []
+  const face = flatFrom(mesh, welded, start, near, within, owner, 1, (triangle) => around.push(triangle))
+  if (face.triangles.length < 2) return null
+  let own = 1
+  for (const first of around) {
+    if (owner[first] !== 0) continue
+    const past: number[] = []
+    const next = flatFrom(mesh, welded, first, near, within, owner, ++own, (triangle) => past.push(triangle))
+    if (next.area * OF_A_SIZE > face.area && past.some((triangle) => owner[triangle] !== own && owner[triangle] !== 1)) return null
+  }
+  return face.triangles
 }
 
 /** The direction in which this symmetric matrix is smallest: Jacobi's turns until it is all but diagonal. */
@@ -386,7 +501,7 @@ function surfaceOf(mesh: MeshRead, triangles: number[], near: number, unit: numb
   }
   if (!facets.count) return null
   const middle: Vec3 = [sum[0] / total, sum[1] / total, sum[2] / total]
-  const within = Math.max(FLAT_MM / unit, FLAT_OF_SIZE * Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]))
+  const within = flatWithin(Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]), unit)
   return flatOf(facets, middle, within) ?? roundOf(facets, middle)
 }
 
@@ -398,11 +513,18 @@ function surfaceOf(mesh: MeshRead, triangles: number[], near: number, unit: numb
 export function patchAt(geometry: BufferGeometry, triangle: number, span?: [number, number], unit = 1): Patch {
   const mesh = readMesh(geometry)
   const near = Math.max(reachOf(geometry) * ONE_PLACE, 1e-12)
-  let triangles: number[] = []
   if (span) {
-    for (let t = Math.max(span[0], 0); t < Math.min(span[1], mesh.triangles); t++) triangles.push(t)
-  } else if (triangle >= 0 && triangle < mesh.triangles) {
-    triangles = grown(geometry, mesh, triangle, near)
+    const named: number[] = []
+    for (let t = Math.max(span[0], 0); t < Math.min(span[1], mesh.triangles); t++) named.push(t)
+    return { triangles: named, surface: surfaceOf(mesh, named, near, unit) }
   }
-  return { triangles, surface: surfaceOf(mesh, triangles, near, unit) }
+  if (!(triangle >= 0 && triangle < mesh.triangles)) return { triangles: [], surface: null }
+  // A pressed triangle with no area faces no way, so nothing is grown from it.
+  if (!facing(mesh, triangle, near, new Float64Array(3), 0)) return { triangles: [triangle], surface: null }
+  const welded = weldOf(geometry, mesh, near)
+  const triangles = grown(mesh, welded, triangle, near)
+  const surface = surfaceOf(mesh, triangles, near, unit)
+  if (surface) return { triangles, surface }
+  const flat = flatPart(mesh, welded, triangle, near, flatWithin(sizeOf(mesh, triangles), unit))
+  return flat ? { triangles: flat, surface: surfaceOf(mesh, flat, near, unit) } : { triangles, surface: null }
 }
