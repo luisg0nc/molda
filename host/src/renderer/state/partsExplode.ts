@@ -26,6 +26,8 @@ export const PARTS_EXPLODE_AT_FIRST: PartsExplode = Object.freeze({ on: false, w
 export const EXPLODE_MS = 220
 
 export const ONE_PART = 'One part: nothing to move apart'
+/** Of an alternate, which has no parts to move though it may show several. */
+export const NOTHING_HERE = 'Nothing here moves apart'
 export const SHARED_MIDDLE = 'These parts share a middle: choose an axis'
 
 /** A top part of an item, its box in the item's frame as it stands, with no offsets. */

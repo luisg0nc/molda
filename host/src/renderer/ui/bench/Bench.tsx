@@ -9,7 +9,7 @@ import type { SectionBar } from '../../scene/section'
 import { cutOf, section } from '../../state/section'
 import { assemblyExplode } from '../../state/assemblyExplode'
 import { useMarks } from '../../state/marks'
-import { partsExplode } from '../../state/partsExplode'
+import { NOTHING_HERE, partsExplode } from '../../state/partsExplode'
 import { ExplodeLane } from './ExplodeLane'
 import { MeasureLane } from './MeasureLane'
 import { SectionArrow } from './SectionArrow'
@@ -115,7 +115,7 @@ export function Bench({ scene, projectId, of, items, alternate, onFoot }: BenchP
               way={exploding.way}
               amount={exploding.amount}
               moves={of === 'assembly' ? 'items' : 'parts'}
-              nothing={of === 'assembly' ? null : parts.nothing}
+              nothing={of === 'assembly' ? null : alternate ? NOTHING_HERE : parts.nothing}
               onWay={(way) => (of === 'assembly' ? assemblyExplode.set(projectId, { way }) : partsExplode.set(projectId, of, { way }))}
               onAmount={(amount) => (of === 'assembly' ? assemblyExplode.set(projectId, { amount }) : partsExplode.set(projectId, of, { amount }))}
             />
