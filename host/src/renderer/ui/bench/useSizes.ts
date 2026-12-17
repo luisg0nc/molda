@@ -1,16 +1,12 @@
-// Measure in a scene of the app's: a press of the view while Measure is in hand, the toolkits asked for the faces they
-// know, the sizes taken again after a new build of an item and let go with an item that leaves, and the faces of the
-// chosen size lit. The rules are `state/sizes.ts`'s.
+// Measure in a scene of the app's: a press of the view while Measure is in hand, what keeps the sizes with what the
+// scene draws (`state/sizesFollow.ts`), and the faces of the chosen size lit. The rules are `state/sizes.ts`'s.
 
 import { useEffect, useSyncExternalStore } from 'react'
-import type { Ref } from '@molda/sdk'
 import type { Scene } from '../../scene/Scene'
 import { markActions } from '../../state/marks'
 import { sceneTools } from '../../state/sceneTools'
-import { afterBuild, endOf, faceKey, pressFace, type SizeEnd, sizes, type SizesState, withAnswers, withoutItem } from '../../state/sizes'
-
-/** The ends of a scene's sizes, its first face too. */
-const endsOf = (state: SizesState): SizeEnd[] => [...state.sizes.flatMap((size) => [size.a, ...(size.b ? [size.b] : [])]), ...(state.first ? [state.first] : [])]
+import { pressFace, sizes, type SizesState } from '../../state/sizes'
+import { followSizes } from '../../state/sizesFollow'
 
 export function useSizes(scene: Scene | null, projectId: string, of: string): SizesState {
   const read = () => sizes.of(projectId, of)
@@ -18,77 +14,27 @@ export function useSizes(scene: Scene | null, projectId: string, of: string): Si
 
   useEffect(() => {
     if (!scene) return
-    /** Faces already asked of their toolkit, by `faceKey`: each once. */
-    const asked = new Set<string>()
-    /** What they answered: a face pressed again takes it from here. */
-    const answers = new Map<string, NonNullable<SizeEnd['surface']>>()
-    const ask = (): void => {
-      sizes.change(projectId, of, (now) => withAnswers(now, answers))
-      for (const end of endsOf(sizes.of(projectId, of))) {
-        const key = faceKey(end)
-        if (key === null || end.exact || asked.has(key)) continue
-        asked.add(key)
-        void window.molda.sizes.surface(projectId, end.ref!, end.build!).then(
-          (surface) => {
-            if (!surface) return
-            answers.set(key, surface)
-            sizes.change(projectId, of, (now) => withAnswers(now, answers))
-          },
-          (e: unknown) => console.warn(`A face's surface was not asked: ${String(e)}`)
-        )
-      }
-    }
-
+    const followed = followSizes({
+      read: () => sizes.of(projectId, of),
+      put: (state) => sizes.put(projectId, of, state),
+      change: (change) => sizes.change(projectId, of, change),
+      status: () => scene.status(),
+      buildDrawn: (item) => scene.buildDrawn(item),
+      faceOfRef: (item, ref, near) => scene.faceOfRef(item, ref, near),
+      surface: (ref, build) => window.molda.sizes.surface(projectId, ref, build),
+      carry: (item, from, refs) => window.molda.sizes.carry(projectId, item, from, refs)
+    })
     const offClick = scene.onClick((_picked, at) => {
       if (markActions.tool() !== 'measure' || sceneTools.held() !== null) return
       sizes.change(projectId, of, (now) => pressFace(now, scene.faceAt(at.x, at.y), sizes.nextId()))
     })
-
-    /** Items whose new build is being taken in, so that it is taken once. */
-    const taking = new Set<string>()
-    const follow = (): void => {
-      const { drawn, loading } = scene.status()
-      let now = sizes.of(projectId, of)
-      for (const item of new Set(endsOf(now).map((end) => end.item))) {
-        if (!drawn.includes(item)) {
-          if (!loading) now = withoutItem(now, item)
-          continue
-        }
-        const build = scene.buildDrawn(item)
-        const behind = endsOf(now).filter((end) => end.item === item && build !== undefined && end.build !== undefined && end.build < build)
-        if (behind.length === 0 || taking.has(item)) continue
-        taking.add(item)
-        void retake(item, build!, behind).finally(() => taking.delete(item))
-      }
-      sizes.put(projectId, of, now)
-    }
-    /** What a new build of an item has become of each face of it a size was on, by its ref, as the selection's are carried. */
-    const retake = async (item: string, build: number, behind: SizeEnd[]): Promise<void> => {
-      const carried = new Map<string, Ref | null>()
-      for (const from of new Set(behind.map((end) => end.build!))) {
-        const refs = [...new Set(behind.filter((end) => end.build === from && end.ref !== null).map((end) => end.ref!))]
-        if (refs.length === 0) continue
-        const answer = await window.molda.sizes.carry(projectId, item, from, refs).catch(() => null)
-        for (const ref of refs) carried.set(`${from}\n${ref}`, answer && answer.build === build ? (answer.refs[ref] ?? null) : null)
-      }
-      if (scene.buildDrawn(item) !== build) return
-      sizes.change(projectId, of, (now) => {
-        const { state: after } = afterBuild(now, item, (end) => {
-          if (end.build === build) return end
-          const to = end.ref === null ? null : carried.get(`${end.build}\n${end.ref}`)
-          const face = to ? scene.faceOfRef(item, to, end.point) : null
-          const again = face && endOf(face)
-          return again ? { ...again, build, ...(end.axis ? { axis: true as const } : {}) } : null
-        })
-        return after
-      })
-    }
-
-    follow()
-    ask()
-    const offs = [offClick, scene.onChange(follow), sizes.subscribe(ask)]
+    followed.follow()
+    followed.ask()
+    followed.tool(markActions.tool())
+    const offs = [offClick, scene.onChange(followed.follow), sizes.subscribe(followed.ask), markActions.onTool(followed.tool)]
     return () => {
       for (const off of offs) off()
+      followed.stop()
     }
   }, [scene, projectId, of])
 
