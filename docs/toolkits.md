@@ -95,18 +95,13 @@ On a part, torno has these panels:
   a row. The sizes shown on the part are listed under it.
 - [Meshes](https://github.com/luisg0nc/torno/blob/main/ui/panels/scan.ts), which lists the project's meshes.
 
-And these [scene tools](#scene-tools):
+And one [scene tool](#scene-tools), [Layout](https://github.com/luisg0nc/torno/blob/main/ui/tools/layout.ts), a choice that draws the part assembled
+or as it prints.
 
-- [Measure](https://github.com/luisg0nc/torno/blob/main/ui/measureTool.ts), a hold whose layer takes the clicks on faces. The
-  [dimensions layer](https://github.com/luisg0nc/torno/blob/main/ui/layers/dimensions.ts) draws what it measures.
-- [Section](https://github.com/luisg0nc/torno/blob/main/ui/tools/section.ts), a hold that cuts the part when it's taken up. The
-  [section layer](https://github.com/luisg0nc/torno/blob/main/ui/layers/section.ts) draws the cut faces, and a
-  [switch](https://github.com/luisg0nc/torno/blob/main/ui/tools/sectionHandle.ts) shows or hides the handle that drags the plane. A switch
-  starts off, so the layer turns this one on the first time it draws a part.
-- [Explode](https://github.com/luisg0nc/torno/blob/main/ui/tools/explode.ts), a switch that is on while the parts are drawn apart, whoever drew
-  them apart.
-
-Section and Explode only change what is drawn, through [scene controls](#scene-controls-in-the-ui).
+Section, Measure and Explode are MOLDA's own, on every 3D view it draws, so a toolkit doesn't bring them. torno gives
+them its exact faces ([Faces, for exact sizes](#faces-for-exact-sizes)) and the check a size is kept by. Two of its layers draw what Claude shows: the
+[section layer](https://github.com/luisg0nc/torno/blob/main/ui/layers/section.ts) the cut faces of a plane Claude set through the
+[scene controls](#scene-controls), and the [dimensions layer](https://github.com/luisg0nc/torno/blob/main/ui/layers/dimensions.ts) sizes.
 
 torno's second kind of item, a [mesh](https://github.com/luisg0nc/torno/blob/main/main/scans/kind.ts) (the kind `scan`), has no builds. It is drawn by
 [`scene`](#scene-content) from files a [job](#hostjobs) writes into torno's storage, and it is
@@ -1132,6 +1127,11 @@ A scene can cut an item's content with a plane, draw parts of it moved, or hide 
 | `clip` | A `Plane`, `{ at, normal }`, in the item's frame, or `null` for no cut. What lies on the side `normal` points to is cut away. |
 | `offsets` | By ref: the node your ref map gives that ref, and all under it, is drawn moved by this much, in millimetres in the item's frame. Picking answers the ref as if nothing had moved. |
 | `hidden` | Refs of nodes that aren't drawn or picked. |
+
+The person has tools of their own for the first two, MOLDA's Section and Explode, and only one of you cuts or moves at a
+time. Turning Section on empties the `clip` of each item in that view, and a `clip` set while it is on turns it off.
+Section is the person's own cut, so it is in no item's controls. On an item's page, Explode draws the parts apart
+through `offsets`. Turning it on there empties the item's `clip`, and a `clip` or `offsets` that you set turn it off.
 
 A ref that the ref map doesn't name a node by is ignored. Controls change no build, ref or measurement. They act on
 the item's scene content only. MOLDA doesn't cut or move your [layers](#layers-and-hostscenethree): a layer that
