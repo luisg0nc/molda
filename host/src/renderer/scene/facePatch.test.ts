@@ -1,7 +1,9 @@
 import {
-  Box3, BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, InterleavedBuffer, InterleavedBufferAttribute,
-  LatheGeometry, Matrix4, PlaneGeometry, SphereGeometry, Vector2, Vector3
+  Box3, BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry,
+  InterleavedBuffer, InterleavedBufferAttribute, LatheGeometry, Matrix4, PlaneGeometry, Shape, SphereGeometry,
+  TorusGeometry, Vector2, Vector3
 } from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { describe, expect, test } from 'vitest'
 import { type Patch, patchAt } from './facePatch'
 
@@ -169,16 +171,19 @@ describe('a round face', () => {
     near(new Vector3(...(round.at as [number, number, number])).sub(new Vector3(300, 200, -100)).cross(axis).toArray(), [0, 0, 0], 3)
   })
 
-  test('is not said of two flat faces that meet at a slight crease, though a circle goes through their corners', () => {
+  test('is not said of two flat faces that meet at a slight crease, though a circle goes through their corners: each is flat', () => {
     const [c, s] = [Math.cos((18 * Math.PI) / 180), Math.sin((18 * Math.PI) / 180)]
     // A floor 10 wide, and a second face that leaves its edge 18 degrees up.
     const creased = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([
       -10, 0, 0, 0, 0, 0, 0, 5, 0, -10, 0, 0, 0, 5, 0, -10, 5, 0,
       0, 0, 0, 10 * c, 0, 10 * s, 10 * c, 5, 10 * s, 0, 0, 0, 10 * c, 5, 10 * s, 0, 5, 0
     ]), 3))
-    const patch = patchAt(creased, 0)
-    expect(patch.triangles).toHaveLength(4)
-    expect(patch.surface).toBeNull()
+    const floor = patchAt(creased, 0)
+    expect(floor.triangles).toEqual([0, 1])
+    near(planeOf(floor).normal, [0, 0, 1])
+    const slope = patchAt(creased, 2)
+    expect(slope.triangles).toEqual([2, 3])
+    near(planeOf(slope).normal, [-s, 0, c])
   })
 
   test('has no surface where it turns less than 15 degrees', () => {
@@ -198,6 +203,78 @@ describe('a round face', () => {
     // Metres: a quarter of a round edge of 2 mm radius, which within a millimetre of one plane would read as flat.
     const edge = new CylinderGeometry(0.002, 0.002, 0.03, 8, 1, true, 0, Math.PI / 2)
     expect(cylinderOf(patchAt(edge, 0, undefined, 1000)).radius).toBeCloseTo(0.002, 7)
+  })
+})
+
+describe('a flat face that runs smoothly into a curve', () => {
+  /** The normal of a triangle where it looks along an axis, else null. */
+  const alongAxis = (geometry: BufferGeometry, triangle: number): number[] | null => {
+    const [a, b, c] = cornersOf(geometry, triangle)
+    const normal = b.sub(a).cross(c.sub(a)).normalize()
+    return normal.toArray().some((n) => Math.abs(n) > 0.99999) ? normal.toArray().map((n) => Math.round(n) + 0) : null
+  }
+  /** What each triangle pressed reads as: the flat face's way out, rounded, or none. */
+  const reads = (geometry: BufferGeometry, triangle: number): number[] | null => {
+    const { surface } = patchAt(geometry, triangle)
+    return surface?.type === 'plane' ? surface.normal.map((n) => Math.round(n * 1e6) / 1e6 + 0) : null
+  }
+
+  test('is a side of a box with rounded edges, and no facet of an edge or a corner is flat', () => {
+    const box = new RoundedBoxGeometry(40, 30, 20, 4, 3)
+    let flat = 0
+    for (let t = 0; t < triangles(box); t++) {
+      const side = alongAxis(box, t)
+      expect(reads(box, t), `triangle ${t}`).toEqual(side)
+      if (side) flat++
+    }
+    // Two triangles on each of the six sides.
+    expect(flat).toBe(12)
+  })
+
+  test('is a side of a rounded box that was turned and moved, with corners that are floats', () => {
+    const way = new Vector3(1, 2, 3).normalize()
+    const box = new RoundedBoxGeometry(40, 30, 20, 4, 3)
+    const side = find(box, (_, n) => n.x > 0.99999)
+    box.applyMatrix4(new Matrix4().makeRotationAxis(way, 0.7).setPosition(500, -900, 250))
+    const patch = patchAt(box, side)
+    expect(patch.triangles).toHaveLength(2)
+    near(planeOf(patch).normal, new Vector3(1, 0, 0).applyAxisAngle(way, 0.7).toArray(), 4)
+  })
+
+  test('is a side of a slot, and no facet of its round ends is flat', () => {
+    const slot = new Shape()
+    slot.moveTo(-10, -5).lineTo(10, -5).absarc(10, 0, 5, -Math.PI / 2, Math.PI / 2, false).lineTo(-10, 5).absarc(-10, 0, 5, Math.PI / 2, (3 * Math.PI) / 2, false)
+    const block = new ExtrudeGeometry(slot, { depth: 8, bevelEnabled: false, curveSegments: 24 })
+    const side = find(block, (middle, n) => n.y < -0.999 && Math.abs(middle.x) < 5)
+    const patch = patchAt(block, side)
+    expect(patch.triangles).toHaveLength(2)
+    near(planeOf(patch).normal, [0, -1, 0])
+    near([planeOf(patch).at[1]], [-5])
+    for (let t = 0; t < triangles(block); t++) {
+      const [a, b, c] = cornersOf(block, t)
+      const middle = a.clone().add(b).add(c).divideScalar(3)
+      // Past the ends of the straight sides, and on neither cap: a facet of a half cylinder.
+      const curved = Math.abs(middle.x) > 10 && Math.abs(middle.z - 4) < 3.9 && b.clone().sub(a).cross(c.clone().sub(a)).length() > 1e-6
+      if (curved && Math.abs(b.sub(a).cross(c.sub(a)).normalize().y) < 0.99) expect(reads(block, t), `triangle ${t}`).toBeNull()
+    }
+  })
+
+  test.each<[string, () => BufferGeometry]>([
+    ['a sphere', () => new SphereGeometry(5, 24, 16)],
+    ['a sphere of single facets', () => new IcosahedronGeometry(5, 4)],
+    ['a torus', () => new TorusGeometry(10, 3, 16, 40)],
+    ['a cone', () => new CylinderGeometry(2, 6, 10, 32, 1, true)],
+    ['a cone in bands', () => new CylinderGeometry(2, 6, 10, 32, 6, true)],
+    ['a wave, whose strips are many triangles each', () => {
+      const wave = new PlaneGeometry(40, 20, 40, 8)
+      const position = wave.getAttribute('position')
+      for (let i = 0; i < position.count; i++) position.setZ(i, 3 * Math.sin(position.getX(i) / 5))
+      return wave
+    }]
+  ])('is nowhere on %s', (_what, make) => {
+    const geometry = make()
+    const step = Math.max(1, Math.floor(triangles(geometry) / 200))
+    for (let t = 0; t < triangles(geometry); t += step) expect(patchAt(geometry, t).surface, `triangle ${t}`).toBeNull()
   })
 })
 
