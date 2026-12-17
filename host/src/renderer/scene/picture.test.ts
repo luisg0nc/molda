@@ -21,6 +21,11 @@ import { sceneControls } from './controls'
 import { assemblyExplode } from '../state/assemblyExplode'
 import { assemblySwitches } from '../state/assemblySwitches'
 import { uiLayers } from './layers'
+import type { Mesh } from 'three'
+import { partsExplode } from '../state/partsExplode'
+import { section } from '../state/section'
+import { NO_SIZES, pressFace, sizes } from '../state/sizes'
+import type { FaceHit } from './measure'
 import { drawLabels, drawLegends, type Pen, type PictureDeps, scenePicture } from './picture'
 import { FOV, type Scene } from './Scene'
 
@@ -217,6 +222,66 @@ describe('a picture of a 3D view', () => {
     })
   })
 
+  describe("and the person's view tools", () => {
+    afterEach(() => {
+      section.reset()
+      partsExplode.reset()
+      sizes.reset()
+      sceneControls.reset()
+    })
+    const cutIn = (scene: Scene): unknown => (scene as unknown as { cut: unknown }).cut
+
+    test("draws the view's Section in the agent's own look alone, and says where it cuts and what it leaves whole", async () => {
+      section.set('p1', 'assembly', { on: true, axis: 'x', at: { x: 10 }, flip: true, whole: ['ideas'] })
+      let drawn: unknown = 'not read'
+      const own = await pictured(request({ own: true }), (scene) => (drawn = cutIn(scene)))
+      expect(drawn).toEqual({ axis: 'x', at: 10, flip: true, whole: ['ideas'] })
+      expect(own.tools).toEqual({ section: { axis: 'x', at: 10, flip: true, whole: ['ideas'] } })
+      // Held within what is drawn, as the window holds it.
+      section.set('p1', 'assembly', { at: { x: 500 } })
+      expect((await pictured(request({ own: true }))).tools?.section?.at).toBe(80)
+      // A toolkit's look, a picture the app takes for itself and one of an item whose view has none: no cut.
+      for (const asked of [request(), request({ own: true, bare: true }), request({ own: true, view: 'todo/scene' })]) {
+        const answer = await pictured(asked, (scene) => (drawn = cutIn(scene)))
+        expect(drawn).toBeNull()
+        expect(answer.tools).toBeUndefined()
+      }
+      // An item's own view has a Section of its own.
+      section.set('p1', 'todo', { on: true, axis: 'z', at: { z: 2 }, flip: false, whole: [] })
+      expect((await pictured(request({ own: true, view: 'todo/scene' }))).tools?.section).toEqual({ axis: 'z', at: 2, flip: false, whole: [] })
+    })
+
+    test("draws an item's parts moved apart by its Explode, in its view and the Assembly, and says which; never another's offsets", async () => {
+      partsExplode.set('p1', 'todo', { on: true })
+      partsExplode.move('p1', 'todo', { 'todo/title': [0, 0, 30] })
+      const offsets = (scene: Scene): unknown => (scene as unknown as { dressed: Record<string, { offsets: unknown }> }).dressed.todo?.offsets
+      let drawn: unknown
+      expect((await pictured(request({ own: true, view: 'todo/scene' }), (scene) => (drawn = offsets(scene)))).tools).toEqual({ apart: ['todo'] })
+      expect(drawn).toEqual({ 'todo/title': [0, 0, 30] })
+      expect((await pictured(request({ own: true }), (scene) => (drawn = offsets(scene)))).tools).toEqual({ apart: ['todo'] })
+      expect(drawn).toEqual({ 'todo/title': [0, 0, 30] })
+      await pictured(request(), (scene) => (drawn = offsets(scene)))
+      expect(drawn ?? {}).toEqual({})
+      // Offsets a toolkit set turn it off: they are not the person's Explode.
+      sceneControls.set('p1', 'todo', { offsets: { 'todo/title': [0, 0, 9] } })
+      expect((await pictured(request({ own: true, view: 'todo/scene' }), (scene) => (drawn = offsets(scene)))).tools).toBeUndefined()
+      expect(drawn ?? {}).toEqual({})
+    })
+
+    test('says the sizes the person took in the view, in words, with each end by its ref or its item', async () => {
+      const face = (over: Partial<FaceHit>): FaceHit => ({
+        item: 'todo', ref: 'todo/F1', part: 'todo/body', build: 1, point: [0, -10, 0], surface: { type: 'plane', at: [0, -10, 0], normal: [0, -1, 0] },
+        alternate: false, mesh: {} as Mesh, triangles: [0], ...over
+      })
+      const first = pressFace(NO_SIZES, face({}), 1)!
+      const both = pressFace(first, face({ item: 'ideas', ref: null, part: 'ideas/body', point: [0, 10, 0], surface: { type: 'plane', at: [0, 10, 0], normal: [0, 1, 0] } }), 2)!
+      sizes.put('p1', 'assembly', both)
+      expect((await pictured(request({ own: true }))).tools).toEqual({ sizes: ['Distance from todo/F1 to a face of ideas: ≈ 20.0 mm'] })
+      expect((await pictured(request())).tools).toBeUndefined()
+      expect((await pictured(request({ own: true, view: 'todo/scene' }))).tools).toBeUndefined()
+    })
+  })
+
   test('tells each layer the newest good build of its item, which is fixed', async () => {
     const built = (good: number) => buildsStore.setState({ items: { todo: { item: 'todo', status: 'ok', number: good, stale: false, good } } })
     built(3)
@@ -343,25 +408,29 @@ describe('a picture of a 3D view', () => {
       expect(await said('s1/scene')).toBeUndefined()
     })
 
-    test('of an Assembly the person exploded is exploded, and says so; one the app takes for itself never is, nor an item alone', async () => {
-      const taken = async (over: Partial<LookRequest> = {}): Promise<{ x: number; exploded?: true }> => {
+    test("of an Assembly the person exploded is exploded in the agent's own look, and says so; no other picture is, nor an item alone", async () => {
+      const taken = async (over: Partial<LookRequest> = {}): Promise<{ x: number; exploded?: string }> => {
         let x = 0
         const answer = await scenePicture(request(over), items, new AbortController().signal, {
           load: async () => parseGlb(glb()),
           read: async (scene) => ((x = scene.camera().target[0]), PNG)
         })
-        return { x, ...(answer.exploded ? { exploded: true as const } : {}) }
+        return { x, ...(answer.tools?.exploded ? { exploded: answer.tools.exploded } : {}) }
       }
-      const before = await taken()
+      const before = await taken({ own: true })
       expect(before).toEqual({ x: before.x })
       assemblyExplode.set('p1', { on: true, amount: 1 })
-      const after = await taken()
+      const after = await taken({ own: true })
       // Items at 0, 60 and (not drawn, but placed) 0: the middle is 20, so the first goes 20 left and the other 40
       // right, and the middle of what is framed moves by 10.
-      expect(after.exploded).toBe(true)
+      expect(after.exploded).toBe('middle')
       expect(after.x).toBeCloseTo(before.x + 10, 3)
-      expect(await taken({ bare: true })).toEqual(before)
-      expect((await taken({ view: 'ideas/scene' })).exploded).toBeUndefined()
+      expect(await taken({ own: true, bare: true })).toEqual(before)
+      // A toolkit's look draws what it asked for alone.
+      expect(await taken()).toEqual(before)
+      expect((await taken({ own: true, view: 'ideas/scene' })).exploded).toBeUndefined()
+      assemblyExplode.set('p1', { way: 'y' })
+      expect((await taken({ own: true })).exploded).toBe('y')
     })
 
     test('leaves out an item the person switched off, and says which; one the app takes for itself has it', async () => {

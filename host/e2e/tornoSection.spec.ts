@@ -73,7 +73,8 @@ test("a drag of the section rule's handle moves the plane, and Escape puts it ba
     needsWebGL((await page.evaluate(() => window.__moldaTest!.scene()))!.problem)
 
     // Taken up in the bar, the Section tool cuts, and its card stands.
-    const tool = own.getByRole('toolbar', { name: 'Tools of the view' }).getByRole('button', { name: 'Section', exact: true })
+    // torno's own Section, in its toolkit's group: the bar has the app's Section too.
+    const tool = own.getByRole('toolbar', { name: 'Tools of the view' }).locator('[data-group="toolkits"]').getByRole('button', { name: 'Section', exact: true })
     await tool.click({ timeout: 30_000 })
     const card = own.locator('.scene-tool-cards').getByRole('region', { name: 'Section', exact: true })
     // The card makes a field for the axis it cut across.

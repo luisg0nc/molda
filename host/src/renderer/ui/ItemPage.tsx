@@ -136,7 +136,7 @@ export function BackToMap({ onMap }: { onMap: () => void }) {
 function Alone({ item }: { item: ItemState }) {
   // The same list until the item is another, so that its content is not asked for at every drawing of the window.
   const items = useMemo(() => [item], [item])
-  return <SceneView label={`item ${item.id}`} of={item.id} items={items} />
+  return <SceneView label={`item ${item.id}`} of={item.id} items={items} tools />
 }
 
 /** The view an item's page shows when asked for this one: that one while the item has it, else the first. */
@@ -188,6 +188,8 @@ export function ItemPage({ item, view: asked, onView, onMap, exportButton }: Ite
           <ViewStage
             // Nothing of an item that draws nothing can be picked or pinned.
             bare={item.drawsNothing}
+            // Section, Measure and Explode are of the app's own scene.
+            tools={view.id === 'scene' ? { projectId, scene: item.id } : undefined}
             toolkitTools={view.id === 'scene' && <SceneToolBar of={item.id} item={item} />}
             cards={view.id === 'scene' && <SceneToolCards of={item.id} item={item} />}
           >

@@ -1,4 +1,4 @@
-// The ink of a part's lines in the Edges style: dark on a light part and light on a dark one, in either theme. The two
+// The ink of a part's lines in the Edges style and of its Section's faces: dark on a light part and light on a dark one, in either theme. The two
 // inks are the two themes' --ink (`styles/tokens.css`), read from the window's own stylesheet.
 
 import { Color, type Material } from 'three'
@@ -14,6 +14,9 @@ const MIDDLE = luminance(new Color(0x808080))
 
 type Coloured = Material & { color?: Color; map?: unknown; vertexColors?: boolean }
 
+/** Whether a colour is light: a dark ink goes over it. */
+export const isLightColour = (colour: Color | string): boolean => luminance(new Color(colour)) >= MIDDLE
+
 /**
  * Whether a surface is light, by its first material's colour as read: a texture or colours of its points, which say
  * nothing of one colour, count as light, and so does a material with no colour.
@@ -21,7 +24,7 @@ type Coloured = Material & { color?: Color; map?: unknown; vertexColors?: boolea
 export function isLightSurface(material: Material | Material[]): boolean {
   const first = ([] as Material[]).concat(material)[0] as Coloured | undefined
   if (!first || first.map || first.vertexColors || !first.color) return true
-  return luminance(first.color) >= MIDDLE
+  return isLightColour(first.color)
 }
 
 let read: Inks | null = null

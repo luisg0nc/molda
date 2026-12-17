@@ -20,10 +20,12 @@ export interface Look {
   grey?: string
   /** One depth step farther than its own, so that lines on it are drawn over it. */
   behind?: true
+  /** In a copy of its own even as it was read: it is cut by a plane of its own (`section.ts`), which a shared material cannot be. */
+  own?: true
 }
 
 /** Whether a look draws a mesh as it was read. */
-export const asRead = (look: Look): boolean => look.opacity >= 1 && !look.wireframe && look.grey === undefined && !look.behind
+export const asRead = (look: Look): boolean => look.opacity >= 1 && !look.wireframe && look.grey === undefined && !look.behind && !look.own
 
 interface Held {
   original: Material | Material[]

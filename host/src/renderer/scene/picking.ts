@@ -5,7 +5,7 @@
 import type { Ref } from '@molda/sdk'
 import type * as THREE from 'three'
 import { APP } from '../../shared/app'
-import { pickedAt, type RefMap, restAt, stretchesOf, wantedRests } from '../../shared/refMap'
+import { pickedAt, pickedRest, refAt, type RefMap, restAt, stretchesOf, wantedRests } from '../../shared/refMap'
 
 /** On the object that is a node of the file: the node's name, empty for one with none. */
 export const NODE = `${APP.name}Node`
@@ -44,6 +44,26 @@ export function refOfHit(item: string, map: RefMap, hit: { object: THREE.Object3
   const triangle = typeof hit.faceIndex === 'number' ? trianglesBefore(hit.object) + hit.faceIndex : null
   const rest = pickedAt(map, nodesOf(hit.object), triangle)
   return rest === null ? null : `${item}/${rest}`
+}
+
+/**
+ * The range of the ref map a hit is in, with the mesh's own triangles `[from, to)` it holds there: a face the map names.
+ * Null where the hit is on no range, only on a node.
+ */
+export function rangeOfHit(item: string, map: RefMap, hit: { object: THREE.Object3D; faceIndex?: number | null }): { ref: Ref; span: [number, number] } | null {
+  const own = nodesOf(hit.object)[0]
+  if (typeof hit.faceIndex !== 'number' || own === undefined) return null
+  const before = trianglesBefore(hit.object)
+  const rest = refAt(map, own, before + hit.faceIndex)
+  if (rest === null || rest === refAt(map, own, null)) return null
+  const stretches = stretchesOf(map, own, before, triangleCount(hit.object as THREE.Mesh))
+  const at = stretches.findIndex(([from, to]) => hit.faceIndex! >= from && hit.faceIndex! < to)
+  if (at < 0) return null
+  let [from, to] = stretches[at]!
+  const same = (i: number): boolean => refAt(map, own, before + stretches[i]![0]) === rest
+  for (let i = at - 1; i >= 0 && same(i); i--) from = stretches[i]![0]
+  for (let i = at + 1; i < stretches.length && same(i); i++) to = stretches[i]![1]
+  return { ref: `${item}/${pickedRest(map, rest)}`, span: [from, to] }
 }
 
 /**

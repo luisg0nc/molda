@@ -95,7 +95,7 @@ test('a note\'s Stage view draws the Assembly staged: ideas lifted and lit, its 
     // The Assembly is as the person had it: still exploded, todo still off.
     await nav(page, 'Assembly').click()
     await expect(explode).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByLabel('Explode amount')).toBeVisible()
+    await expect(page.getByLabel('How far the items move apart')).toBeVisible()
     await expect(items.getByRole('switch', { name: 'Draw todo', exact: true })).not.toBeChecked()
     await expect(items.getByRole('switch', { name: 'Draw ideas', exact: true })).toBeChecked()
     // Left, the view is no more.

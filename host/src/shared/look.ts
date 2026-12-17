@@ -50,6 +50,12 @@ export interface LookRequest {
   alternate?: string
   /** Of a picture of a 3D view that the app takes for itself: drawn with no selection and no marks. */
   bare?: true
+  /**
+   * Of a 3D view, the agent's own `look`: drawn with the Section and Explode the person has in that view, which the
+   * answer says (`PicturedTools`), with the sizes they took there in words. A toolkit's `host.scene.look`, a stage and a
+   * picture the app takes for itself have none of it.
+   */
+  own?: true
   /** How long the window has before it gives up. */
   timeoutMs: number
 }
@@ -68,8 +74,66 @@ export interface NotDrawn {
  * alternate the person has on screen in that item's own view.
  */
 export type LookAnswer =
-  | { picture: { data: Uint8Array; mimeType: 'image/png'; width: number; height: number }; notDrawn?: NotDrawn[]; followers?: string[]; hidden?: string[]; references?: string[]; looking?: string; exploded?: true }
+  | { picture: { data: Uint8Array; mimeType: 'image/png'; width: number; height: number }; notDrawn?: NotDrawn[]; followers?: string[]; hidden?: string[]; references?: string[]; looking?: string; tools?: PicturedTools }
   | { error: string }
+
+export type ToolAxis = 'x' | 'y' | 'z'
+export type ToolWay = 'middle' | ToolAxis
+
+/** What of the person's view tools a picture of the agent's own `look` drew, as they have them in that view. */
+export interface PicturedTools {
+  /** Their Section: across which axis, where in mm, whether flipped, and the parts (the items in the Assembly) left whole. */
+  section?: { axis: ToolAxis; at: number; flip: boolean; whole: string[] }
+  /** The Assembly's Explode, by its way. */
+  exploded?: ToolWay
+  /** The items whose parts their Explode moves apart. */
+  apart?: string[]
+  /** The sizes they took in the view, each in words, in the order they took them. */
+  sizes?: string[]
+}
+
+/** The most sizes a `look` names; the rest are counted. */
+export const MOST_SIZES_SAID = 20
+/** The most characters of one size's words, and of one part left whole. */
+const MAX_TOOL_WORDS = 200
+/** The most parts left whole that are named; the rest are counted. */
+const MOST_WHOLE_SAID = 20
+
+const AXES: readonly ToolAxis[] = ['x', 'y', 'z']
+const cut = (words: string): string => (words.length > MAX_TOOL_WORDS ? `${words.slice(0, MAX_TOOL_WORDS - 1)}…` : words)
+const strings = (given: unknown): string[] =>
+  (Array.isArray(given) ? given : []).flatMap((one: unknown) => (typeof one === 'string' && one.trim() !== '' ? [cut(one.replace(/\s+/g, ' ').trim())] : []))
+const listed = (all: string[], most: number): string =>
+  all.length > most ? `${all.slice(0, most).join('; ')}; and ${all.length - most} more` : all.join('; ')
+
+/**
+ * The lines that say what of the person's view tools a picture drew, from the window's word for them, in this order: the
+ * Explode, the Section, the sizes. Of the Assembly (`assembly`) its Explode is said; `items` are the ids an `apart` may
+ * name. What is not as `PicturedTools` says is left out.
+ */
+export function toolsLines(given: unknown, assembly: boolean, items: ReadonlySet<string>): string[] {
+  const tools = (typeof given === 'object' && given !== null ? given : {}) as Record<string, unknown>
+  const lines: string[] = []
+  const { exploded, apart, section, sizes } = tools
+  if (assembly && typeof exploded === 'string' && (exploded === 'middle' || AXES.includes(exploded as ToolAxis))) {
+    const how = exploded === 'middle' ? 'out from the middle of their places' : `apart along ${exploded.toUpperCase()}`
+    lines.push(`The person has the Assembly exploded: the items that stand by themselves are moved ${how}, with what stands on each, so the picture is not of their places.`)
+  }
+  const parted = [...new Set(strings(apart))].filter((id) => items.has(id))
+  if (parted.length > 0) {
+    lines.push(`The person has the parts of ${parted.join(', ')} moved apart (Explode), so they are not drawn where they stand.`)
+  }
+  const { axis, at, flip, whole } = (typeof section === 'object' && section !== null ? section : {}) as Record<string, unknown>
+  if (AXES.includes(axis as ToolAxis) && typeof at === 'number' && Number.isFinite(at) && typeof flip === 'boolean') {
+    const along = (axis as string).toUpperCase()
+    const kept = strings(whole)
+    const left = kept.length > 0 ? ` Left whole by it: ${kept.slice(0, MOST_WHOLE_SAID).join(', ')}${kept.length > MOST_WHOLE_SAID ? `, and ${kept.length - MOST_WHOLE_SAID} more` : ''}.` : ''
+    lines.push(`The person's Section cuts the picture across ${along} at ${at.toFixed(1)} mm, taking away what lies on its ${flip ? 'lower' : 'higher'} ${along} side.${left}`)
+  }
+  const said = strings(sizes)
+  if (said.length > 0) lines.push(`Sizes the person took here, not drawn in the picture: ${listed(said, MOST_SIZES_SAID)}.`)
+  return lines
+}
 
 /** The most items the line of those left out names; the rest are counted. */
 export const MOST_NOT_DRAWN = 10

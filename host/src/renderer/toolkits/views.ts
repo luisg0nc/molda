@@ -7,7 +7,7 @@ import { type PictureSize, tooSlow } from '../../shared/look'
 import { said } from '../../shared/within'
 import { type LayerKind, uiLayers } from '../scene/layers'
 import { buildsStore } from '../state/builds'
-import { markActions } from '../state/marks'
+import { markActions, toolkitTool } from '../state/marks'
 import { navActions } from '../state/nav'
 import { store } from '../state/store'
 
@@ -153,17 +153,22 @@ function contextOf(item: ItemState, listening: Set<() => void>, { shown, compare
     project: { id, dir, name },
     item: { id: item.id, toolkit: item.toolkit, kind: item.kind },
     tool: {
-      get: () => markActions.tool(),
-      on: (fn) =>
-        kept(
+      get: () => toolkitTool(markActions.tool()),
+      on: (fn) => {
+        // Told a change of what it knows of alone: from Pin to Measure is from Pin to Select, and on to Select is none.
+        let told = toolkitTool(markActions.tool())
+        return kept(
           markActions.onTool((tool) => {
+            if (toolkitTool(tool) === told) return
+            told = toolkitTool(tool)
             try {
-              fn(tool)
+              fn(told)
             } catch (e) {
               console.error(e)
             }
           })
         )
+      }
     },
     onShow: (fn) => (shown === undefined ? () => {} : kept(navActions.onPlace(shown, fn))),
     get build() {

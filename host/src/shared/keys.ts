@@ -56,6 +56,9 @@ const ROWS = [
   row('view.select', ['V'], 'Select: a click takes what is under the pointer', 'view'),
   row('view.pin', ['P'], 'Pin: while it is held, a click on something puts a pin there', 'view'),
   row('view.leave', ['Esc'], 'Back to Select; with Select in hand, back from Show only (while something of a view is dragged, it ends the drag)', 'view'),
+  row('view.section', ['S'], 'In 3D: Section, a cut across what is drawn; again, turn it off', 'view'),
+  row('view.measure', ['M'], 'In 3D: Measure, while it is held a click on a face takes a size from it', 'view'),
+  row('view.explode', ['E'], 'In 3D: Explode, the parts or items moved apart; again, put them back', 'view'),
 
   row('view.iso', ['1'], 'In 3D: the Iso view of all that is drawn', 'view'),
   row('view.front', ['2'], 'In 3D: the Front view', 'view'),

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { pngOf } from '../test/png'
-import { DEFAULT_SIZE, MAX_PICTURE_BYTES, MAX_SIZE, MIN_SIZE, pictureProblem, pictureSize } from './look'
+import { DEFAULT_SIZE, MAX_PICTURE_BYTES, MAX_SIZE, MIN_SIZE, pictureProblem, pictureSize, toolsLines } from './look'
 
 describe('the size of a picture', () => {
   test('is 1280 by 800 when none is asked', () => {
@@ -39,5 +39,43 @@ describe('what a capture answers', () => {
     ['one over 8 MB', picture({ data: pngOf(1280, 800, MAX_PICTURE_BYTES + 1) }), 'it is over 8 MB']
   ])('is refused when it is %s', (_name, answer, problem) => {
     expect(pictureProblem(answer, size)).toBe(problem)
+  })
+})
+
+describe("the lines of the person's view tools in a picture", () => {
+  const items = new Set(['todo', 'ideas'])
+
+  test('say the Explode, the Section and the sizes, in that order', () => {
+    expect(
+      toolsLines(
+        { exploded: 'x', apart: ['todo'], section: { axis: 'z', at: 12.345, flip: false, whole: ['todo/title'] }, sizes: ['Distance from todo/front to ideas/front: 40.00 mm'] },
+        true,
+        items
+      )
+    ).toEqual([
+      'The person has the Assembly exploded: the items that stand by themselves are moved apart along X, with what stands on each, so the picture is not of their places.',
+      'The person has the parts of todo moved apart (Explode), so they are not drawn where they stand.',
+      "The person's Section cuts the picture across Z at 12.3 mm, taking away what lies on its higher Z side. Left whole by it: todo/title.",
+      'Sizes the person took here, not drawn in the picture: Distance from todo/front to ideas/front: 40.00 mm.'
+    ])
+    expect(toolsLines({ exploded: 'middle', section: { axis: 'x', at: -2, flip: true, whole: [] } }, true, items)).toEqual([
+      'The person has the Assembly exploded: the items that stand by themselves are moved out from the middle of their places, with what stands on each, so the picture is not of their places.',
+      "The person's Section cuts the picture across X at -2.0 mm, taking away what lies on its lower X side."
+    ])
+  })
+
+  test('name at most 20 sizes, then count the rest', () => {
+    const sizes = Array.from({ length: 23 }, (_, i) => `Wall of todo/F${i}: ≈ ${i}.0 mm`)
+    const [line] = toolsLines({ sizes }, false, items)
+    expect(line).toContain('Wall of todo/F19: ≈ 19.0 mm; and 3 more.')
+    expect(line).not.toContain('todo/F20')
+  })
+
+  test("leave out what is not as it should be, an item's Explode of the Assembly, and items that are not the project's", () => {
+    expect(toolsLines({ exploded: 'x' }, false, items)).toEqual([])
+    expect(toolsLines({ exploded: true, apart: ['gone', 3], section: { axis: 'w', at: 1, flip: false }, sizes: 'Wall' }, true, items)).toEqual([])
+    expect(toolsLines({ section: { axis: 'x', at: Number.NaN, flip: false } }, true, items)).toEqual([])
+    expect(toolsLines(null, true, items)).toEqual([])
+    expect(toolsLines({ sizes: ['  a\n  size  ', ''] }, true, items)).toEqual(['Sizes the person took here, not drawn in the picture: a size.'])
   })
 })

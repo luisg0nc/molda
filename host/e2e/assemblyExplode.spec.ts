@@ -75,12 +75,12 @@ test('Explode in the Assembly moves each item out from the middle, for the run, 
     const bar = page.getByRole('toolbar', { name: 'Tools of the view' })
     const explode = bar.getByRole('button', { name: 'Explode', exact: true })
     await expect(explode).toHaveAttribute('aria-pressed', 'false')
-    await expect(page.getByLabel('Explode amount')).toHaveCount(0)
+    await expect(page.getByLabel('How far the items move apart')).toHaveCount(0)
     const before = [await at(page, 'todo/title'), await at(page, 'ideas/title')]
 
     await explode.click()
     await expect(explode).toHaveAttribute('aria-pressed', 'true')
-    const amount = page.getByLabel('Explode amount')
+    const amount = page.getByLabel('How far the items move apart')
     await expect(amount).toBeVisible()
     await amount.fill('1')
     // Items at 0 and 100: each is twice as far from the middle, so the two are twice as far from each other.
@@ -95,7 +95,7 @@ test('Explode in the Assembly moves each item out from the middle, for the run, 
 
     // Turned off, it is as it was, and look says nothing of it.
     await explode.click()
-    await expect(page.getByLabel('Explode amount')).toHaveCount(0)
+    await expect(page.getByLabel('How far the items move apart')).toHaveCount(0)
     await expect.poll(async () => (await at(page, 'ideas/title')) - (await at(page, 'todo/title'))).toBeCloseTo(before[1]! - before[0]!, 0)
     expect((await call('look', { view: 'assembly' })).content[0]!.text).not.toContain('exploded')
   } finally {

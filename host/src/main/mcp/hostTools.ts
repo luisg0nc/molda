@@ -7,7 +7,7 @@ import { APP_TITLE, toolName } from '../../shared/app'
 import { blockedLine, LONGEST_WAIT_S, longRanLine, outcomeWords, problemLines, progressWords, readWords, waitsWords } from '../../shared/builds'
 import type { CompareAnswer, CompareAsk } from '../../shared/compare'
 import type { ItemState, KindInput } from '../../shared/items'
-import { type Camera, DEFAULT_SIZE, leftOut, LOOK_TIMEOUT_MS, type LookRequest, MAX_SIZE, MIN_SIZE, type NotDrawn, notDrawnLine, notPassedOn, pictureProblem, type PictureSize, pictureSize, type StaleDrawn, staleLine, tooSlow } from '../../shared/look'
+import { type Camera, DEFAULT_SIZE, leftOut, LOOK_TIMEOUT_MS, type LookRequest, MAX_SIZE, MIN_SIZE, type NotDrawn, notDrawnLine, notPassedOn, pictureProblem, type PictureSize, pictureSize, type StaleDrawn, staleLine, tooSlow, toolsLines } from '../../shared/look'
 import { markWhere, MAX_NOTE } from '../../shared/marks'
 import type { ProjectInfo } from '../../shared/project'
 import { MAX_REF } from '../../shared/ref'
@@ -181,7 +181,8 @@ export type LookDeps = Pick<HostToolDeps, 'look' | 'captureOptions' | 'sessionTo
 
 /**
  * What `look` answers. All that is wrong with what was asked is refused before the window is asked. `controls` are a
- * toolkit's (`host.scene.look`), checked by whoever hands them: the tool takes none.
+ * toolkit's (`host.scene.look`), checked by whoever hands them: the tool takes none. `own` is the agent's own `look`, the
+ * one picture that has the person's Section, Explode and sizes of the view.
  */
 export async function picture(
   deps: LookDeps,
@@ -189,7 +190,8 @@ export async function picture(
   { view: asked, ref, camera, size: long, options = {}, alternate, box, stage }: LookInput,
   deadline: number,
   resolved: (view: string) => void,
-  controls?: LookRequest['controls']
+  controls?: LookRequest['controls'],
+  own = false
 ): Promise<Reply> {
   // A staged look is of the items as the window draws them, by `molda.json`'s switches: the chat's start does not limit it.
   const given = stage ? undefined : deps.sessionToolkits?.(project.id)
@@ -249,13 +251,14 @@ export async function picture(
       ...(controls ? { controls } : {}),
       ...(stage ? { stage } : {}),
       ...(alternate === undefined ? {} : { alternate }),
+      ...(own && !stage ? { own: true as const } : {}),
       timeoutMs: Math.max(deadline - Date.now(), 0)
     })
   } catch (e) {
     // What the window itself says of the view is a sentence of its own.
     return refused(e instanceof NoAnswer ? `${view} was not pictured: ${said(e)}.` : said(e))
   }
-  const { picture: taken, notDrawn, followers, hidden, references, looking, exploded } = (answer ?? {}) as { picture?: unknown; notDrawn?: unknown; followers?: unknown; hidden?: unknown; references?: unknown; looking?: unknown; exploded?: unknown }
+  const { picture: taken, notDrawn, followers, hidden, references, looking, tools } = (answer ?? {}) as { picture?: unknown; notDrawn?: unknown; followers?: unknown; hidden?: unknown; references?: unknown; looking?: unknown; tools?: unknown }
   const problem = pictureProblem(taken, size)
   if (problem !== null) return refused(notPassedOn(view, problem))
   if (staged) {
@@ -274,8 +277,9 @@ export async function picture(
   const off = new Set<unknown>(Array.isArray(hidden) ? hidden : [])
   const offThere = item ? [] : items.filter((one) => one.frame && !one.placedWith && off.has(one.id)).map((one) => one.id)
   const switchedOff = offThere.length ? `Switched off in the Assembly by the person, so not in the picture: ${offThere.join(', ')}.` : ''
-  // Of the Assembly alone, as the person has it on screen: where the items stand in the picture is not where they are placed.
-  const apart = !item && exploded === true ? EXPLODED_LINE : ''
+  // Of the agent's own look alone, what the person has of the view's tools there: where the items and parts stand in the
+  // picture may not be where they are placed, a cut takes some away, and the sizes are said, not drawn.
+  const toolLines = own && is3d ? toolsLines(tools, !item, new Set(items.map((one) => one.id))) : []
   // A reference begins off, so only the window can say which of them the Assembly drew.
   const drawnRefs = new Set<unknown>(Array.isArray(references) ? references : [])
   const refsThere = item ? [] : items.filter((one) => one.frame && one.reference && !one.placedWith && drawnRefs.has(one.id)).map((one) => one.id)
@@ -290,7 +294,7 @@ export async function picture(
   const seen = theirs ? `The person is looking at ${theirs.label} (alternate "${theirs.name}").` : ''
   const unplaced = item ? [] : items.filter(awaitsPlace).map((one) => one.id)
   const away = unplaced.length ? `Not placed, so not in the Assembly: ${unplaced.join(', ')}.` : ''
-  const reply = text([first, seen, away, switchedOff, referenced, apart, left, stale].filter(Boolean).join('\n'))
+  const reply = text([first, seen, away, switchedOff, referenced, ...toolLines, left, stale].filter(Boolean).join('\n'))
   const { data } = taken as { data: Uint8Array }
   reply.content.push({ type: 'image', data: Buffer.from(data).toString('base64'), mimeType: 'image/png' })
   return reply
@@ -299,10 +303,6 @@ export async function picture(
 /** Why a stage draws nothing, in a sentence, with the items it named that were left out. */
 const nothingStaged = (notDrawn: NotDrawn[]): string =>
   notDrawn.length === 0 ? 'The stage names no item.' : `Nothing in the stage can be drawn. ${notDrawnLine(notDrawn)}`
-
-/** What the Assembly's picture says when the person has it exploded. */
-const EXPLODED_LINE =
-  'The person has the Assembly exploded: the items that stand by themselves are moved out from the middle of their places, with what stands on each, so the picture is not of their places.'
 
 const BUILDS_DESCRIPTION = `The builds of the open project, or of one item, newest first: each with its verdict and its problems, what is being built now, and any long job that runs on an item. For one item, also what its latest build printed. It gives ${DEFAULT_BUILDS} unless \`most\` says up to ${MOST_BUILDS}.`
 const BUILD_WAIT_DESCRIPTION = `Waits for the builds that are running or about to start, of one item or of all, for 1 to ${LONGEST_WAIT_S} seconds (${DEFAULT_WAIT_S} unless \`seconds\` says), and answers how those that ended did. It answers at once when nothing runs.`
@@ -777,7 +777,7 @@ export function registerHostTools(registry: ToolRegistry, deps: HostToolDeps): v
       const deadline = Date.now() + LOOK_TIMEOUT_MS
       let name = asked.view
       const done = await within(
-        picture(deps, project, asked, deadline, (resolved) => (name = resolved)),
+        picture(deps, project, asked, deadline, (resolved) => (name = resolved), undefined, true),
         LOOK_TIMEOUT_MS
       )
       return done ? done.value : refused(tooSlow(name))
