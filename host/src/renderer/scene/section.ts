@@ -1,6 +1,6 @@
 // What a scene draws of the person's Section: a cut across the axis of the project, a plane for each part moved as the
-// part is drawn, and the faces where it goes through each part, filled in the part's colour with a hatch of the ink, or
-// their outline alone where the part's mesh is not closed. The faces are worked out on the CPU from the meshes
+// part is drawn, and the faces where it goes through each part, filled in the part's colour with a hatch of an ink that
+// stands out on it (dark on a light part, light on a dark one, in either theme: `ink.ts`), or their outline alone where the part's mesh is not closed. The faces are worked out on the CPU from the meshes
 // (`cutFaces.ts`), all the meshes of a part together. They are drawn over the content and are no part of it: never in a
 // box, a part or the floor. With no cut there is nothing of this at all.
 
@@ -11,6 +11,7 @@ import {
 } from 'three'
 import type { RefMap } from '../../shared/refMap'
 import { cutOfAll, fillOf, outlineOf, planeFrame } from './cutFaces'
+import { INKS, type Inks, isLightColour } from './ink'
 import { readMesh } from './meshRead'
 import { COLOUR, contentMeshes, NODE, OVERLAY, triangleCount } from './picking'
 
@@ -173,14 +174,15 @@ void main() {
 interface Face {
   key: string
   part: CutPart
+  colour: string
   /** Null where its mesh is not closed: the outline alone. */
   fill: MeshObject | null
   outline: LineSegments | null
 }
 
-/** What the faces are drawn with. */
+/** What the faces are drawn with: both themes' inks, each face taking the one that stands out on its part's colour. */
 export interface SectionInks {
-  ink: string
+  inks: Inks
   pixelRatio: number
 }
 
@@ -198,7 +200,7 @@ export class SectionFaces {
   readonly group = new Group()
   private faces = new Map<string, Face>()
   private waiting: ReturnType<typeof setTimeout> | null = null
-  private ink = '#1E2427'
+  private inks: Inks = INKS
 
   constructor(private readonly drawn: () => void) {
     this.group.userData[OVERLAY] = true
@@ -208,10 +210,10 @@ export class SectionFaces {
    * Draws the faces of these where a plane, in the project's frame as the parts stand together, goes through them. What
    * is worked again past `MOST_LIVE_TRIANGLES` is left out until the plane has stood for `SETTLE_MS`.
    */
-  set(cuts: readonly ToCut[], plane: Plane, { ink, pixelRatio }: SectionInks, live = true): void {
+  set(cuts: readonly ToCut[], plane: Plane, { inks, pixelRatio }: SectionInks, live = true): void {
     this.stopWaiting()
-    if (ink !== this.ink) {
-      this.ink = ink
+    if (inks.onLight !== this.inks.onLight || inks.onDark !== this.inks.onDark) {
+      this.inks = inks
       this.clear()
     }
     const axis = plane.normal
@@ -272,13 +274,14 @@ export class SectionFaces {
     const place = new Matrix4().makeTranslation(cut.shift).multiply(planeFrame(plane))
     const filled = fillOf(loops)
     const lines = outlineOf(loops)
-    const face: Face = { key, part: cut.part, fill: null, outline: null }
+    const face: Face = { key, part: cut.part, colour: cut.colour, fill: null, outline: null }
+    const ink = isLightColour(cut.colour) ? this.inks.onLight : this.inks.onDark
     if (filled) {
-      const fill = (face.fill = new MeshObject(filled, hatchMaterial(cut.colour, this.ink)))
+      const fill = (face.fill = new MeshObject(filled, hatchMaterial(cut.colour, ink)))
       this.lay(fill, place)
     }
     if (lines) {
-      const outline = (face.outline = new LineSegments(lines, new LineBasicMaterial({ color: this.ink })))
+      const outline = (face.outline = new LineSegments(lines, new LineBasicMaterial({ color: ink })))
       outline.raycast = () => {}
       this.lay(outline, place)
     }
@@ -327,6 +330,15 @@ export class SectionFaces {
   /** The parts that have faces now, each with whether they are filled: for tests. */
   drawnFaces(): Array<{ ref: Ref | null; item: string; filled: boolean }> {
     return [...this.faces.values()].map(({ part, fill }) => ({ ref: part.ref, item: part.item, filled: fill !== null }))
+  }
+
+  /** Each face's part's colour and the ink of its hatch and its outline: for tests. */
+  faceInks(): Array<{ colour: string; fill: string | null; outline: string | null }> {
+    return [...this.faces.values()].map(({ colour, fill, outline }) => ({
+      colour,
+      fill: fill ? `#${((fill.material as ShaderMaterial).uniforms.ink!.value as Color).getHexString()}` : null,
+      outline: outline ? `#${(outline.material as LineBasicMaterial).color.getHexString()}` : null
+    }))
   }
 
   /** The middle of each face as it is drawn, in the project, by its part's ref (its item's id for none): for the specs. */

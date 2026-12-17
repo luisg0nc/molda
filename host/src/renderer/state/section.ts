@@ -34,13 +34,21 @@ export function heldIn(at: number, bars: readonly SectionBar[]): number {
 
 /**
  * Where a first cut goes, from where the camera looks (`look`, from the camera to what it looks at) and where things are
- * along each axis: across the axis it looks most along, through the middle, open towards the viewer.
+ * along each axis: across the axis it looks most along, through the middle, open towards the viewer. Where the middle of
+ * the whole lies in no bar (two items with a gap between them), through the middle of the bar nearest to it, the first
+ * of those as near, so that the first cut meets something.
  */
 export function firstCut(look: Vec3, barsOf: (axis: Axis) => readonly SectionBar[]): Pick<SectionState, 'axis' | 'at' | 'flip'> {
   const most = look.map(Math.abs)
   const axis = (['x', 'y', 'z'] as const)[most.indexOf(Math.max(...most))]!
-  const reach = reachOf(barsOf(axis))
-  const at = reach ? (reach[0] + reach[1]) / 2 : 0
+  const bars = barsOf(axis)
+  const reach = reachOf(bars)
+  let at = reach ? (reach[0] + reach[1]) / 2 : 0
+  if (reach && !bars.some(({ from, to }) => from <= at && at <= to)) {
+    const away = ({ from, to }: SectionBar): number => Math.max(from - at, at - to)
+    const nearest = bars.reduce((best, one) => (away(one) < away(best) ? one : best))
+    at = (nearest.from + nearest.to) / 2
+  }
   // The viewer stands on the far side of where it looks: that side is cut away. Not flipped, what lies past the place is.
   return { axis, at: { [axis]: at }, flip: look[AXIS_INDEX[axis]]! > 0 }
 }

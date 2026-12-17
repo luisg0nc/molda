@@ -874,7 +874,7 @@ export class Scene {
       this.sectionFaces = new SectionFaces(() => this.invalidate())
       this.world.add(this.sectionFaces.group)
     }
-    this.sectionFaces.set(toCut, base, { ink: tokenNow('--ink', INK), pixelRatio: this.renderer?.getPixelRatio() ?? 1 })
+    this.sectionFaces.set(toCut, base, { inks: themeInks(), pixelRatio: this.renderer?.getPixelRatio() ?? 1 })
   }
 
   /** The parts the Section's faces are drawn for, each with whether it is filled: for tests. */

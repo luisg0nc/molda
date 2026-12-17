@@ -21,6 +21,17 @@ describe('a first cut', () => {
     expect(firstCut([-1, 0, 0], () => [])).toEqual({ axis: 'x', at: { x: 0 }, flip: false })
   })
 
+  test('meets something: where the middle of the whole lies in no bar, it goes to the middle of the bar nearest it', () => {
+    // Two items with a gap between them: the middle of the whole, 20, is in neither.
+    expect(firstCut([0, 1, 0], () => [bar(-15, 15), bar(24, 55)])).toEqual({ axis: 'y', at: { y: 39.5 }, flip: true })
+    expect(firstCut([0, 1, 0], () => [bar(-15, 18), bar(25, 55)])).toEqual({ axis: 'y', at: { y: 1.5 }, flip: true })
+    // As near to both: the first of them.
+    expect(firstCut([0, 1, 0], () => [bar(-15, 15), bar(25, 55)])).toEqual({ axis: 'y', at: { y: 0 }, flip: true })
+    // A middle in a bar stays, the edge of one too.
+    expect(firstCut([0, 1, 0], () => [bar(0, 10), bar(10, 30)])).toEqual({ axis: 'y', at: { y: 15 }, flip: true })
+    expect(firstCut([0, 1, 0], () => [bar(0, 15), bar(20, 30)])).toEqual({ axis: 'y', at: { y: 15 }, flip: true })
+  })
+
   test('is held within what is drawn', () => {
     expect([heldIn(50, [bar(0, 10), bar(5, 20)]), heldIn(-50, [bar(0, 10)]), heldIn(Number.NaN, [bar(0, 10)])]).toEqual([20, 0, 5])
     const on = { ...SECTION_OFF, on: true, axis: 'x' as const, at: { x: 99 } }

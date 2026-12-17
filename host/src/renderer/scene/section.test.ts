@@ -6,7 +6,7 @@ import type { RefMap } from '../../shared/refMap'
 import { COLOUR, NODE } from './picking'
 import { boxTogether, colourOf, cutAway, cutPartsOf, cutPlane, isWhole, MOST_LIVE_TRIANGLES, SectionFaces, SETTLE_MS, type ToCut } from './section'
 
-const INKS = { ink: '#1E2427', pixelRatio: 1 }
+const INKS = { inks: { onLight: '#1E2427', onDark: '#E6EAEC' }, pixelRatio: 1 }
 
 /** A node of a file, named as the ref map names it. */
 function node(name: string, ...children: Array<Group | Mesh>): Group {
@@ -154,6 +154,22 @@ describe('the faces of a cut', () => {
     // What did not move is not worked again, whatever its size.
     faces.set([cutOf(many), cutOf(other)], plane, INKS)
     expect(faces.pending).toBe(false)
+  })
+
+  test('are hatched and outlined in the ink of their part: dark on a light part and light on a dark one', () => {
+    const faces = new SectionFaces(() => {})
+    const light = { ...cutOf(box()), colour: '#E8E0CC' }
+    const darkBox = box()
+    darkBox.position.x = 20
+    const dark = { ...cutOf(darkBox), colour: '#2B3A4A' }
+    faces.set([light, dark], plane, INKS)
+    expect(faces.faceInks()).toEqual([
+      { colour: '#E8E0CC', fill: '#1e2427', outline: '#1e2427' },
+      { colour: '#2B3A4A', fill: '#e6eaec', outline: '#e6eaec' }
+    ])
+    // Whatever the theme: the inks are the two themes' own, by the part.
+    faces.set([light, dark], plane, { ...INKS, inks: { onLight: '#101010', onDark: '#F0F0F0' } })
+    expect(faces.faceInks().map(({ fill }) => fill)).toEqual(['#101010', '#f0f0f0'])
   })
 
   test('take no step from a turned matrix as they are placed', () => {
