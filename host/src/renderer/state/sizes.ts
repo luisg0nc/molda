@@ -172,6 +172,34 @@ export function sizeWords(size: ViewSize, sized: Sized): string {
 /** An end with the toolkit's answer for its ref, where it answered. */
 export const withSurface = (end: SizeEnd, surface: SizeEnd['surface'] | null): SizeEnd => (surface ? { ...end, surface, exact: true } : end)
 
+/** Whose face its toolkit is asked about: its item, ref and build; null for an end that is not asked about. */
+export const faceKey = (end: SizeEnd): string | null => (end.ref === null || end.build === undefined || end.alternate ? null : `${end.item}\n${end.ref}\n${end.build}`)
+
+/**
+ * Each end whose face its toolkit has answered (`answers`, by `faceKey`) made exact by the answer, of the sizes and of a
+ * first face that waits. A face is asked about once, so a face pressed again takes the answer from here. The very same
+ * state where nothing changes.
+ */
+export function withAnswers(state: SizesState, answers: ReadonlyMap<string, SizeEnd['surface']>): SizesState {
+  let changed = false
+  const answered = (end: SizeEnd): SizeEnd => {
+    const key = end.exact ? null : faceKey(end)
+    const surface = key === null ? undefined : answers.get(key)
+    if (!surface) return end
+    changed = true
+    return withSurface(end, surface)
+  }
+  const next: SizesState = {
+    ...state,
+    sizes: state.sizes.map((size) => {
+      const [a, b] = [answered(size.a), size.b && answered(size.b)]
+      return a === size.a && b === size.b ? size : { ...size, a, ...(b ? { b } : {}) }
+    }),
+    first: state.first && answered(state.first)
+  }
+  return changed ? next : state
+}
+
 /** What a size's ends are taken again as after a build of an item: each end on it is given, or null where it went. */
 export interface Retaken {
   /** The end it has become; null for none. */

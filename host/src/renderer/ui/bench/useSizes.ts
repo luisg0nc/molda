@@ -7,13 +7,10 @@ import type { Ref } from '@molda/sdk'
 import type { Scene } from '../../scene/Scene'
 import { markActions } from '../../state/marks'
 import { sceneTools } from '../../state/sceneTools'
-import { afterBuild, endOf, pressFace, type SizeEnd, sizes, type SizesState, withoutItem, withSurface } from '../../state/sizes'
+import { afterBuild, endOf, faceKey, pressFace, type SizeEnd, sizes, type SizesState, withAnswers, withoutItem } from '../../state/sizes'
 
 /** The ends of a scene's sizes, its first face too. */
 const endsOf = (state: SizesState): SizeEnd[] => [...state.sizes.flatMap((size) => [size.a, ...(size.b ? [size.b] : [])]), ...(state.first ? [state.first] : [])]
-
-/** Whose face a toolkit is asked about: its item, ref and build. */
-const keyOf = (end: SizeEnd): string | null => (end.ref === null || end.build === undefined || end.alternate ? null : `${end.item}\n${end.ref}\n${end.build}`)
 
 export function useSizes(scene: Scene | null, projectId: string, of: string): SizesState {
   const read = () => sizes.of(projectId, of)
@@ -22,22 +19,21 @@ export function useSizes(scene: Scene | null, projectId: string, of: string): Si
   useEffect(() => {
     if (!scene) return
     const frameOf = (item: string) => scene.frameOf(item)
-    /** Faces already asked of their toolkit, by item, ref and build: each once. */
+    /** Faces already asked of their toolkit, by `faceKey`: each once. */
     const asked = new Set<string>()
+    /** What they answered: a face pressed again takes it from here. */
+    const answers = new Map<string, NonNullable<SizeEnd['surface']>>()
     const ask = (): void => {
+      sizes.change(projectId, of, (now) => withAnswers(now, answers))
       for (const end of endsOf(sizes.of(projectId, of))) {
-        const key = keyOf(end)
+        const key = faceKey(end)
         if (key === null || end.exact || asked.has(key)) continue
         asked.add(key)
         void window.molda.sizes.surface(projectId, end.ref!, end.build!).then(
           (surface) => {
             if (!surface) return
-            const answered = (one: SizeEnd): SizeEnd => (keyOf(one) === key ? withSurface(one, surface) : one)
-            sizes.change(projectId, of, (now) => ({
-              ...now,
-              sizes: now.sizes.map((size) => ({ ...size, a: answered(size.a), ...(size.b ? { b: answered(size.b) } : {}) })),
-              first: now.first && answered(now.first)
-            }))
+            answers.set(key, surface)
+            sizes.change(projectId, of, (now) => withAnswers(now, answers))
           },
           (e: unknown) => console.warn(`A face's surface was not asked: ${String(e)}`)
         )

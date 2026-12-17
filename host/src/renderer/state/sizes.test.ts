@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import type { FaceHit } from '../scene/measure'
 import {
   afterBuild, cannotKeep, fromAxis, keptWords, measuredOf, MOST_SIZES, NEITHER, NO_SIZES, pressFace, sizedOf, sizes, type SizesState, sizeWords, takeWall, textOf, TOO_MANY,
-  turnRound, wentWords, withoutItem, withSurface
+  turnRound, wentWords, withAnswers, withoutItem, withSurface
 } from './sizes'
 
 const mesh = (name: string): Mesh => ({ name }) as unknown as Mesh
@@ -120,6 +120,23 @@ describe('a size in the lane', () => {
     expect(textOf(sizedOf(half, frameOf)!)).toBe('≈ 20.0 mm')
     const whole = { ...half, b: withSurface(half.b!, plane([0, 10, 0], [0, 1, 0])) }
     expect(textOf(sizedOf(whole, frameOf)!)).toBe('20.00 mm')
+  })
+
+  test('of a face its toolkit has answered is exact at once, the second time it is pressed too', () => {
+    const exactHole: Surface = { ...hole, radius: 4.0001 }
+    const known = new Map([['lamp\nlamp/H1\n3', exactHole]])
+    const first = withAnswers(press(NO_SIZES, face({ surface: hole, ref: 'lamp/H1' })), known)
+    expect(textOf(sizedOf(first.sizes[0]!, frameOf)!)).toBe('⌀ 8.00 mm')
+    // The same face again, after its answer: no second ask, and exact all the same.
+    const again = withAnswers(press(first, face({ surface: hole, ref: 'lamp/H1' }), 2), known)
+    expect(again.sizes.map((size) => textOf(sizedOf(size, frameOf)!))).toEqual(['⌀ 8.00 mm', '⌀ 8.00 mm'])
+    // A first face that waits takes it too; another build's face, or one with no ref, does not.
+    const flat = new Map([['lamp\nlamp/F1\n3', plane([0, -10, 0], [0, -1, 0])]])
+    expect(withAnswers(press(NO_SIZES, face()), flat).first?.exact).toBe(true)
+    expect(withAnswers(press(NO_SIZES, face({ build: 4 })), flat).first?.exact).toBeFalsy()
+    expect(withAnswers(press(NO_SIZES, face({ ref: null })), flat).first?.exact).toBeFalsy()
+    // Nothing to answer: the very same state, so that nobody is told of a change.
+    expect(withAnswers(again, known)).toBe(again)
   })
 
   test('is kept with its refs and builds, a round end by its axis; one with no name or on an alternate is not', () => {

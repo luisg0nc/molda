@@ -15,6 +15,22 @@ import { typedPlace } from './ruler'
 
 export const PRESS_FIRST = 'Press a face, or a round one for its diameter'
 export const PRESS_SECOND = 'Now a second face, on any item'
+export const NOTHING_CHECKS = 'Nothing checks this one'
+
+/** What a check answered of a size: its name, or null for none, with the size it was asked about (`JSON` of it). */
+export interface CheckedAnswer {
+  asked: string
+  name: string | null
+}
+
+/**
+ * What the lane says of what checks the chosen size: only an answer about this very size, as it is now. Nothing while
+ * it is asked, so that the answer about another size, or about this one before its toolkit made it exact, is never said.
+ */
+export function checkedNote(answer: CheckedAnswer | null, asked: string | null): string | null {
+  if (asked === null || answer === null || answer.asked !== asked) return null
+  return answer.name === null ? NOTHING_CHECKS : `Checked by ${answer.name}`
+}
 
 export interface MeasureLaneProps {
   scene: Scene | null
@@ -86,7 +102,7 @@ export function MeasureLane({ scene, projectId, of, state, held }: MeasureLanePr
           </p>
         )}
       </div>
-      {open && <OpenSize scene={scene} projectId={projectId} of={of} size={open} />}
+      {open && <OpenSize key={open.id} scene={scene} projectId={projectId} of={of} size={open} />}
     </div>
   )
 }
@@ -100,20 +116,20 @@ function OpenSize({ scene, projectId, of, size }: { scene: Scene | null; project
   const [form, setForm] = useState(false)
   const [target, setTarget] = useState('')
   const [tolerance, setTolerance] = useState('')
-  /** What checks it, once asked: a check's name, or null for nothing. Undefined while not asked. */
-  const [checkedBy, setCheckedBy] = useState<string | null | undefined>(undefined)
+  /** What checks it, as last answered, with the size it was asked about. */
+  const [checked, setChecked] = useState<CheckedAnswer | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const sizeKey = kept ? JSON.stringify(kept.size) : null
+  const note = checkedNote(checked, sizeKey)
 
   useEffect(() => {
     setForm(false)
     setSaid(null)
-    setCheckedBy(undefined)
-    if (!kept) return
+    if (!kept || sizeKey === null) return
     let live = true
     void window.molda.sizes.checkedBy(projectId, kept.size).then(
-      (name) => live && setCheckedBy(name),
-      () => live && setCheckedBy(null)
+      (name) => live && setChecked({ asked: sizeKey, name }),
+      () => live && setChecked({ asked: sizeKey, name: null })
     )
     return () => {
       live = false
@@ -186,8 +202,7 @@ function OpenSize({ scene, projectId, of, size }: { scene: Scene | null; project
           Keep as a requirement
         </button>
       )}
-      {why === null && checkedBy === null && <p className="bench-note">Nothing checks this one</p>}
-      {why === null && checkedBy && <p className="bench-note">Checked by {checkedBy}</p>}
+      {why === null && note && <p className="bench-note">{note}</p>}
       {said && (
         <p className="bench-note" role="status">
           {said}
