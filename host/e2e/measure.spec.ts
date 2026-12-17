@@ -87,6 +87,25 @@ test('Measure in the Assembly: exact between named faces, ≈ elsewhere, a wall,
     // Its value is drawn over the model too, as a tag of its own.
     await expect(page.locator('.size-tag')).toHaveText(['40.00 mm'])
     await expect(lane(page)).toContainText('Nothing checks this one')
+    // Its line goes from todo's front to ideas' plane, level with the press, and follows the model wherever it is drawn:
+    // the bench growing under the view moves it up, with no move of the camera.
+    const follows = async (): Promise<boolean> => {
+      const [line, a, b] = await page.evaluate(async () => {
+        for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
+        const el = document.querySelector('.size-lines g line:not(.size-halo)')!
+        const ends = ['x1', 'y1', 'x2', 'y2'].map((name) => Number(el.getAttribute(name)))
+        return [ends, window.__moldaTest!.project([0, -15, 1])!, window.__moldaTest!.project([0, 25, 1])!] as const
+      })
+      return Math.hypot(line[0]! - a.x, line[1]! - a.y) < 1 && Math.hypot(line[2]! - b.x, line[3]! - b.y) < 1
+    }
+    await expect.poll(follows).toBe(true)
+    const before = (await page.locator('.size-tag').boundingBox())!
+    await page.getByRole('toolbar', { name: 'Tools of the view' }).getByRole('button', { name: 'Section', exact: true }).click()
+    await expect(bench(page).getByRole('group', { name: 'Section' })).toBeVisible()
+    await expect.poll(async () => (await page.locator('.size-tag').boundingBox())!.y).toBeLessThan(before.y - 5)
+    await expect.poll(follows).toBe(true)
+    await page.getByRole('toolbar', { name: 'Tools of the view' }).getByRole('button', { name: 'Section', exact: true }).click()
+    await expect(bench(page).getByRole('group', { name: 'Section' })).toHaveCount(0)
 
     // A wall from the front: the face behind it is the mesh's, so it is about.
     await press(page, FRONT, TODO_FRONT_LEFT)

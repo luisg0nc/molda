@@ -4,9 +4,9 @@
 
 import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { Ref } from '@molda/sdk'
-import { isLightSurface, themeInks } from '../../scene/ink'
+import { isLightColour, themeInks } from '../../scene/ink'
 import type { SectionBar } from '../../scene/section'
-import { Color, MeshBasicMaterial } from 'three'
+import { followDrag } from './drag'
 import { keyedPlace, placeWords, rulerScale, rulerTicks } from './ruler'
 
 const ROW = 16
@@ -39,9 +39,8 @@ export function rowsOf(spans: ReadonlyArray<{ left: number; right: number }>): n
 
 /** The words on a bar, as light or dark as its colour wants. */
 function wordsInk(colour: string): string {
-  const light = isLightSurface(new MeshBasicMaterial({ color: new Color(colour) }))
   const inks = themeInks()
-  return light ? inks.onLight : inks.onDark
+  return isLightColour(colour) ? inks.onLight : inks.onDark
 }
 
 export function Ruler({ axis, bars, at, whole, toggles, onAt, onWhole }: RulerProps) {
@@ -75,17 +74,17 @@ export function Ruler({ axis, bars, at, whole, toggles, onAt, onWhole }: RulerPr
     e.preventDefault()
     const el = rule.current!
     const go = (x: number): void => onAt(Math.min(scale.hi, Math.max(scale.lo, scale.at(x - el.getBoundingClientRect().left))))
+    // Where the cut was before the press, which Escape during the drag puts back.
+    const was = at
     go(e.clientX)
     el.setPointerCapture?.(e.pointerId)
-    const move = (m: globalThis.PointerEvent): void => go(m.clientX)
-    const up = (): void => {
-      el.removeEventListener('pointermove', move)
-      el.removeEventListener('pointerup', up)
-      el.removeEventListener('pointercancel', up)
-    }
-    el.addEventListener('pointermove', move)
-    el.addEventListener('pointerup', up)
-    el.addEventListener('pointercancel', up)
+    followDrag(el, window, {
+      move: (x) => go(x),
+      back: () => {
+        el.releasePointerCapture?.(e.pointerId)
+        onAt(was)
+      }
+    })
     // The needle takes the focus, for its keys after the drag.
     el.querySelector<HTMLElement>('.bench-needle')?.focus({ preventScroll: true })
   }

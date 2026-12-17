@@ -55,6 +55,24 @@ describe('the Section of a scene', () => {
     expect(section.of('q', 'assembly').on).toBe(false)
   })
 
+  test('turned on before anything is read, has its first cut worked out once there are bars, and never moves one set', () => {
+    let bars: SectionBar[] = []
+    const stop = section.provide('p', 'lamp', { look: () => [0, 0, -1], barsOf: () => bars })
+    section.toggle('p', 'lamp')
+    expect(section.of('p', 'lamp')).toMatchObject({ on: true, at: {} })
+    section.placeFirst('p', 'lamp')
+    expect(section.of('p', 'lamp').at).toEqual({})
+    bars = [bar(10, 30)]
+    section.placeFirst('p', 'lamp')
+    expect(section.of('p', 'lamp')).toMatchObject({ on: true, axis: 'z', at: { z: 20 } })
+    // A place set is the person's: no later bars move it.
+    section.set('p', 'lamp', { at: { z: 12 } })
+    bars = [bar(50, 90)]
+    section.placeFirst('p', 'lamp')
+    expect(section.of('p', 'lamp').at).toEqual({ z: 12 })
+    stop()
+  })
+
   test('leaves a ref whole, and cuts it again', () => {
     section.toggleWhole('p', 'lamp', 'lamp/body')
     section.toggleWhole('p', 'lamp', 'lamp/lid')

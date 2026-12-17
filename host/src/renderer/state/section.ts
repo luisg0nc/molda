@@ -108,7 +108,19 @@ export const section = {
     const was = section.of(projectId, scene)
     if (was.on) return
     const placed = Object.keys(was.at).length > 0
-    section.set(projectId, scene, { on: true, ...(placed ? {} : firstCut(look, barsOf)) })
+    const first = placed ? null : firstCut(look, barsOf)
+    // With nothing read yet there is nowhere to cut: on, with its place worked out once there are bars (`placeFirst`).
+    section.set(projectId, scene, { on: true, ...(first && barsOf(first.axis).length > 0 ? first : {}) })
+  },
+
+  /** A Section that is on with no place yet takes its first cut, where the scene on show has bars now. */
+  placeFirst(projectId: string, scene: string): void {
+    const was = section.of(projectId, scene)
+    if (!was.on || Object.keys(was.at).length > 0) return
+    const shown = scenes.get(`${projectId}\n${scene}`)
+    if (!shown) return
+    const first = firstCut(shown.look(), (axis) => shown.barsOf(axis))
+    if (shown.barsOf(first.axis).length > 0) section.set(projectId, scene, first)
   },
 
   /** Off where it is on; else on, the first time across what the scene on show looks at (`provide`). */

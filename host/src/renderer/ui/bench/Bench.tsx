@@ -60,6 +60,8 @@ export function Bench({ scene, projectId, of, items, alternate, onFoot }: BenchP
   useEffect(() => {
     if (!scene) return
     const dress = (): void => {
+      // Turned on before anything was read: its first cut, once there is something to cut.
+      section.placeFirst(projectId, of)
       const now = section.of(projectId, of)
       const along = now.on ? scene.sectionBars(now.axis, by) : []
       setBars((was) => (JSON.stringify(was) === JSON.stringify(along) ? was : along))
