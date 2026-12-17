@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import type { RefMap } from '../../shared/refMap'
 import { type TestPrimitive, testGlb } from '../../test/glb'
 import { parseGlb, type SceneItem } from './content'
+import { pinOfClick } from './marks'
 import { type FaceHit, surfaceThrough, unitOf } from './measure'
 import { OVERLAY } from './picking'
 import { FOV, Scene } from './Scene'
@@ -136,6 +137,13 @@ describe("the Assembly's Explode in a scene", () => {
     expect(face.point[0]).toBeCloseTo(0)
     // The bars stay where the items stand.
     expect(one.sectionBars('x', 'item')).toEqual(bars)
+    // A pin, and the point a toolkit's layer is told, are in the item's own frame: the move is not taken off twice.
+    const picked = one.pick(at.x, at.y)
+    const pin = pinOfClick(one, picked)!
+    expect(pin.anchor.point![0]).toBeCloseTo(0)
+    const told = (one as unknown as { pickedOn(item: string, pick: typeof picked): { point: Vec3 | null } }).pickedOn('fan', picked)
+    expect(told.point![0]).toBeCloseTo(0)
+    expect(one.inItemFrame('fan', [110, 0, 5])![0]).toBeCloseTo(10)
     one.setItemMoves({})
     expect(one.framesDrawn().fan).toEqual([100, 0, 0])
   })

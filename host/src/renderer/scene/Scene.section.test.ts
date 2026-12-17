@@ -2,7 +2,7 @@
 // foot of the view that the bench stands over.
 
 import { ORIGIN, type Vec3 } from '@molda/sdk'
-import { BoxGeometry, type Material, type Mesh } from 'three'
+import { BoxGeometry, type Line, type Material, type Mesh, type Object3D } from 'three'
 import { afterEach, describe, expect, test } from 'vitest'
 import type { RefMap } from '../../shared/refMap'
 import { type TestPrimitive, testGlb } from '../../test/glb'
@@ -60,7 +60,60 @@ const planesOf = (one: Scene): Array<number[] | null> =>
       return plane ? [...plane.normal.toArray(), plane.constant].map((n) => n + 0) : null
     })
 
+/** The same with lines of its own beside each part's triangles, as a toolkit draws its edges: a primitive of each mesh. */
+const glbWithLines = () =>
+  testGlb(
+    [{ name: 'body', mesh: 0 }, { name: 'lid', mesh: 1 }],
+    [
+      // Each three lines, from six points: two to a line, three to an entry.
+      [cube([40, 20, 10]), [[[-20, -10, 5], [20, -10, 5], [-20, -10, -5]], [[20, -10, -5], [-20, 10, 5], [20, 10, 5]]]],
+      [cube([10, 10, 4], [12, 0, 7]), [[[7, -5, 9], [17, -5, 9], [7, 5, 9]], [[17, 5, 9], [7, -5, 5], [17, -5, 5]]]]
+    ],
+    undefined,
+    [[0.36, 0.52, 0.66], [0.72, 0.4, 0.24]],
+    [[undefined, 1], [undefined, 1]]
+  )
+
+/** Of each of a content's own lines, the plane it is cut by, as the plane's normal and constant. */
+const linePlanesOf = (one: Scene): Array<number[] | null> => {
+  const found: Array<number[] | null> = []
+  for (const { root } of (one as unknown as { items: { all(): Array<{ root: Object3D | null }> } }).items.all()) {
+    root?.traverse((object) => {
+      if (!(object as Line).isLine) return
+      const plane = ([] as Material[]).concat((object as Line).material)[0]!.clippingPlanes?.[0]
+      found.push(plane ? [...plane.normal.toArray(), plane.constant].map((n) => n + 0) : null)
+    })
+  }
+  return found
+}
+const lineMaterials = (one: Scene): Material[] => {
+  const found: Material[] = []
+  for (const { root } of (one as unknown as { items: { all(): Array<{ root: Object3D | null }> } }).items.all()) {
+    root?.traverse((object) => void ((object as Line).isLine && found.push(...([] as Material[]).concat((object as Line).material))))
+  }
+  return found
+}
+
 describe('the Section in a scene', () => {
+  test("cuts a content's own lines as their part, none of a part left whole, and puts their materials back", async () => {
+    const one = new Scene(null, { project, load: async () => parseGlb(glbWithLines()) })
+    made.push(one)
+    one.resize(800, 600)
+    one.setItems([item('lamp')])
+    await one.settled()
+    const before = lineMaterials(one)
+    expect(before).toHaveLength(2)
+    one.setControls({ lamp: { clip: null, offsets: { 'lamp/lid': [0, 0, 40] }, hidden: [] } })
+    one.setSection({ axis: 'z', at: 8, flip: false, whole: [] })
+    // As the meshes are: what is under 8 is kept, and the lid's lines are cut 40 up, where the lid is drawn.
+    expect(linePlanesOf(one)).toEqual([[0, 0, -1, 8], [0, 0, -1, 48]])
+    one.setSection({ axis: 'z', at: 8, flip: false, whole: ['lamp/lid'] })
+    expect(linePlanesOf(one)).toEqual([[0, 0, -1, 8], null])
+    one.setSection(null)
+    expect(linePlanesOf(one)).toEqual([null, null])
+    expect(lineMaterials(one).every((material, i) => material === before[i])).toBe(true)
+  })
+
   test('has a bar for each part on an item, and for each item in the Assembly, where they begin and end', async () => {
     const one = await scene(item('lamp'), item('fan', [100, 0, 0]))
     const parts = one.sectionBars('x')

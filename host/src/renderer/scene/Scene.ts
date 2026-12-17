@@ -533,6 +533,8 @@ export class Scene {
     for (const mesh of ghosts) wanted.set(mesh, { opacity: GHOST_OPACITY, grey, behind: true })
     // A ghost's own lines, as faint as ours of a ghost, in its grey.
     for (const line of ghostLines) wanted.set(line, { opacity: FAINT_OPACITY, grey })
+    // And a content's own lines the Section cuts, each by its part's plane.
+    for (const { line } of this.sectionLines()) wanted.set(line, { ...(wanted.get(line) ?? { opacity: 1 }), own: true })
     this.fader.apply(wanted)
   }
 
@@ -821,6 +823,20 @@ export class Scene {
     )
   }
 
+  /** A content's own lines the Section cuts (a toolkit's edges): of the items it may cut, those not left whole. */
+  private sectionLines(): Array<{ line: Line; drawn: Drawn }> {
+    const whole = new Set(this.cut?.whole ?? [])
+    const found: Array<{ line: Line; drawn: Drawn }> = []
+    for (const drawn of this.sectionItems()) {
+      const { item, root, refs, alternate } = drawn
+      root!.traverse((object) => {
+        if (!(object as Line).isLine || object.userData[OVERLAY] || isWhole(whole, item.id, object, root!, alternate ? null : refs)) return
+        found.push({ line: object as Line, drawn })
+      })
+    }
+    return found
+  }
+
   /** Puts the Section's planes on what it cuts, and its faces where it goes through each part. */
   private dressSection(): void {
     this.sectionPlanes.clear()
@@ -868,6 +884,16 @@ export class Scene {
         }
         toCut.push(...byStep.values())
       }
+    }
+    // A content's own lines are cut as their part is, by the plane moved as they are drawn.
+    for (const { line, drawn } of this.sectionLines()) {
+      const step = this.stepOf(line, drawn)
+      const key = step.toArray().map((n) => Math.round(n * 1e6) / 1e6).join(',')
+      let plane = this.planesByStep.get(key)
+      if (!plane) this.planesByStep.set(key, (plane = new Plane()))
+      plane.copy(movedPlane(base, step))
+      used.add(key)
+      for (const one of ([] as Material[]).concat(line.material)) one.clippingPlanes = [plane]
     }
     for (const key of [...this.planesByStep.keys()]) if (!used.has(key)) this.planesByStep.delete(key)
     if (!this.sectionFaces) {
@@ -1386,12 +1412,15 @@ export class Scene {
     return this.marks.all().map(([id, sprite]) => ({ id, point: sprite.getWorldPosition(new Vector3()).toArray() }))
   }
 
-  /** A point of the project, in the frame of an item that is here; null for one that is not. */
+  /**
+   * A point of the project where things stand (as a pick answers it), in the frame of an item that is here; null for one
+   * that is not. By the item's frame, never its group's matrix, which holds the Assembly's Explode move too.
+   */
   inItemFrame(item: string, point: Vec3): Vec3 | null {
-    const group = this.items.get(item)?.group
-    if (!group) return null
-    this.world.updateMatrixWorld()
-    return group.worldToLocal(new Vector3(...point)).toArray()
+    const drawn = this.items.get(item)
+    if (!drawn) return null
+    const back = new Matrix4().fromArray(frameMatrix(drawn.item.frame ?? ORIGIN)).invert()
+    return new Vector3(...point).applyMatrix4(back).toArray()
   }
 
   private changed(): void {
@@ -1735,8 +1764,8 @@ export class Scene {
 
   /** What of a pick is of one item: the ref and the point in its frame, and neither when the pick is not on it. */
   private pickedOn(item: string, picked: Pick): { ref: Ref | null; point: Vec3 | null } {
-    const group = picked.item === item ? this.items.get(item)?.group : undefined
-    return group ? { ref: picked.ref, point: group.worldToLocal(new Vector3(...picked.point!)).toArray() } : { ref: null, point: null }
+    const point = picked.item === item && picked.point ? this.inItemFrame(item, picked.point) : null
+    return point ? { ref: picked.ref, point } : { ref: null, point: null }
   }
 
   /** A move or the up of a captured press: for the item whose layer holds it, wherever the pointer is. */
