@@ -761,6 +761,8 @@ export class Scene {
   setSection(cut: SectionCut | null): void {
     if (this.disposed) return
     const was = this.cut
+    if (was && cut && was.axis === cut.axis && was.at === cut.at && was.flip === cut.flip && was.whole.join(' ') === cut.whole.join(' ')) return
+    if (!was && !cut) return
     this.cut = cut && { ...cut, whole: [...cut.whole] }
     // Its own copies of the materials are made or let go as it comes and goes.
     if ((was === null) !== (cut === null) || was?.whole.join(' ') !== cut?.whole.join(' ')) this.paint()

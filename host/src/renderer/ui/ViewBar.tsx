@@ -7,8 +7,10 @@ import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react
 import { hint, type KeyId, pressed } from '../state/keys'
 import { markActions, type Tool, useMarks } from '../state/marks'
 import { sceneTools } from '../state/sceneTools'
+import { section } from '../state/section'
+import { toggleExplode, useExplodeSwitch } from './explodeSwitch'
 import { ViewKeySheet } from './ViewKeySheet'
-import { toolOfKey, viewHears } from './viewKeys'
+import { switchOfKey, toolOfKey, viewHears } from './viewKeys'
 
 /**
  * A view with its bar of tools on it. `hostTools` are the app's own beyond Select and Pin (the Assembly's Explode), and
@@ -16,12 +18,74 @@ import { toolOfKey, viewHears } from './viewKeys'
  * It takes the focus when it is pressed on, which is what a toolkit's tool's key is heard by.
  * `bare` has no bar at all, and hears none of its keys: it is for a view in which nothing can be picked or pinned.
  */
-export function ViewStage({ hostTools, toolkitTools, cards, bare, children }: { hostTools?: ReactNode; toolkitTools?: ReactNode; cards?: ReactNode; bare?: boolean; children: ReactNode }) {
+export function ViewStage({
+  hostTools,
+  toolkitTools,
+  cards,
+  bare,
+  tools,
+  children
+}: {
+  hostTools?: ReactNode
+  toolkitTools?: ReactNode
+  cards?: ReactNode
+  bare?: boolean
+  /** The scene the app draws here, whose Section, Measure and Explode the bar has: none for a toolkit's view. */
+  tools?: SceneTools
+  children: ReactNode
+}) {
   return (
     <div className="view-stage" tabIndex={-1}>
       {children}
-      {!bare && <ViewTools hostTools={hostTools} toolkitTools={toolkitTools} />}
+      {!bare && <ViewTools hostTools={hostTools} toolkitTools={toolkitTools} tools={tools} />}
       {cards}
+    </div>
+  )
+}
+
+/** A scene of the app's in a project: `assembly`, or an item's id. */
+export interface SceneTools {
+  projectId: string
+  scene: string
+}
+
+const SECTION = {
+  name: 'Section',
+  does: 'A cut across what is drawn, slid along the ruler at the foot',
+  icon: 'M2.5 5 8 2l5.5 3v6L8 14l-5.5-3zM8 2v12M8 5l-3 1.7M8 8l-4 2.2M8 11l-2.5 1.4'
+}
+const MEASURE = {
+  name: 'Measure',
+  does: 'While it is held, a click on a face takes a size from it',
+  icon: 'M1.5 5.5h13v5h-13zM4.5 5.5V8M7.5 5.5V8M10.5 5.5V8'
+}
+export const EXPLODE = {
+  name: 'Explode',
+  does: 'Moves the parts apart, or in the Assembly the items',
+  // Four arrows out from a point.
+  icon: 'M8 6.5V1.75M6.25 3.25 8 1.5l1.75 1.75M8 9.5v4.75M6.25 12.75 8 14.5l1.75-1.75M6.5 8H1.75M3.25 6.25 1.5 8l1.75 1.75M9.5 8h4.75M12.75 6.25 14.5 8l-1.75 1.75'
+}
+
+/** One of the group's buttons. */
+function GroupTool({ what, keyId, pressed: on, onPress, tool }: { what: typeof SECTION; keyId: KeyId; pressed: boolean; onPress(): void; tool: string }) {
+  return (
+    <button type="button" className="view-tool" data-tool={tool} aria-label={what.name} aria-keyshortcuts={hint(keyId)} aria-description={what.does} aria-pressed={on} onClick={onPress}>
+      <ViewIcon d={what.icon} />
+      <ViewTip name={what.name} cap={hint(keyId)} does={what.does} />
+    </button>
+  )
+}
+
+/** Section, Measure and Explode of a scene: two switches and a held tool. */
+function SceneToolGroup({ tools: { projectId, scene }, held }: { tools: SceneTools; held: Tool | null }) {
+  const readSection = () => section.of(projectId, scene).on
+  const sectionOn = useSyncExternalStore(section.subscribe, readSection, readSection)
+  const exploded = useExplodeSwitch(projectId, scene)
+  return (
+    <div className="view-tools-group" data-group="view">
+      <GroupTool what={SECTION} keyId="view.section" tool="section" pressed={sectionOn} onPress={() => section.toggle(projectId, scene)} />
+      <GroupTool what={MEASURE} keyId="view.measure" tool="measure" pressed={held === 'measure'} onPress={() => take(held === 'measure' ? 'none' : 'measure')} />
+      <GroupTool what={EXPLODE} keyId="view.explode" tool="explode" pressed={exploded.on} onPress={exploded.toggle} />
     </div>
   )
 }
@@ -68,20 +132,30 @@ function take(tool: Tool): void {
 
 const aToolkitsIsHeld = (): boolean => sceneTools.held() !== null
 
-function ViewTools({ hostTools, toolkitTools }: { hostTools?: ReactNode; toolkitTools?: ReactNode }) {
+function ViewTools({ hostTools, toolkitTools, tools }: { hostTools?: ReactNode; toolkitTools?: ReactNode; tools?: SceneTools }) {
   const marking = useMarks((s) => s.tool)
   const theirs = useSyncExternalStore(sceneTools.subscribe, aToolkitsIsHeld, aToolkitsIsHeld)
   /** The app's tool in hand; null while a toolkit's is. */
   const held = theirs ? null : marking
   const [keys, setKeys] = useState(false)
+  const projectId = tools?.projectId
+  const scene = tools?.scene
   useEffect(() => {
     const keyed = (e: KeyboardEvent): void => {
       if (viewHears(e) && pressed(e, 'view.keys')) {
         e.preventDefault()
         return setKeys(true)
       }
+      const switched = projectId !== undefined && scene !== undefined ? switchOfKey(e) : null
+      if (switched !== null) {
+        e.preventDefault()
+        if (switched === 'section') section.toggle(projectId!, scene!)
+        else toggleExplode(projectId!, scene!)
+        return
+      }
       const next = toolOfKey(e, markActions.tool())
-      if (next === null) return
+      // Measure is a tool of the scenes the app draws alone.
+      if (next === null || (next === 'measure' && scene === undefined)) return
       e.preventDefault()
       take(next)
     }
@@ -91,7 +165,7 @@ function ViewTools({ hostTools, toolkitTools }: { hostTools?: ReactNode; toolkit
       // A tool is put down with its page.
       markActions.setTool('none')
     }
-  }, [])
+  }, [projectId, scene])
   return (
     <>
       <div className="view-tools" role="toolbar" aria-label="Tools of the view" aria-orientation="vertical">
@@ -113,6 +187,7 @@ function ViewTools({ hostTools, toolkitTools }: { hostTools?: ReactNode; toolkit
             </button>
           ))}
         </div>
+        {tools && <SceneToolGroup tools={tools} held={held} />}
         {hostTools && (
           <div className="view-tools-group" data-group="host">
             {hostTools}

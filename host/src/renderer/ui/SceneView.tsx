@@ -37,6 +37,7 @@ import { store } from '../state/store'
 import { registerScene } from '../state/testHooks'
 import { goodBuild, layersNow, uiViews } from '../toolkits/views'
 import { AxisMarker } from './AxisMarker'
+import { Bench } from './bench/Bench'
 import { Button } from './kit/Button'
 import { Chip } from './kit/Chip'
 import { showAll } from './PartsTree'
@@ -77,6 +78,8 @@ export interface SceneViewProps {
   floorItems?: ReadonlyArray<{ id: string; frame: Frame }>
   /** Items drawn as ghosts, besides `items`: in the Assembly, those "Only" switched off. */
   ghosts?: ItemState[]
+  /** It has the view's Section, Measure and Explode, with the bench at its foot: never a side of Compare. */
+  tools?: boolean
 }
 
 /**
@@ -189,7 +192,9 @@ export function ControlsChips({ of, ids, controls, only, onPress }: ControlsChip
 
 const NO_GHOSTS: ItemState[] = []
 
-export function SceneView({ label, of, items, compared, note, floorItems, ghosts = NO_GHOSTS }: SceneViewProps) {
+export function SceneView({ label, of, items, compared, note, floorItems, ghosts = NO_GHOSTS, tools = false }: SceneViewProps) {
+  /** The height the bench covers at the foot, which what stands there stands over. */
+  const [foot, setFoot] = useState(0)
   const holder = useRef<HTMLDivElement>(null)
   const feed = useRef<SceneFeed | null>(null)
   const shownScene = useRef<Scene | null>(null)
@@ -519,6 +524,8 @@ export function SceneView({ label, of, items, compared, note, floorItems, ghosts
           {nothing}
         </p>
       )}
+      {/* What stands at the foot of the view stands over the bench while there is one. */}
+      <div className="scene-foot" style={foot > 0 ? { bottom: foot } : undefined}>
       {!compared && nothing === null && <AxisMarker scene={turning} />}
       {/* Beside the marker, while the floor grid is drawn. */}
       {!compared && nothing === null && floor !== null && (
@@ -544,6 +551,11 @@ export function SceneView({ label, of, items, compared, note, floorItems, ghosts
         </div>
       )}
       {problem === null && nothing === null && !compared && <p className="scene-hint">{SCENE_HINT}</p>}
+      </div>
+      {/* Last, so that it comes after the rest of the view by Tab. */}
+      {tools && !compared && projectId && nothing === null && (
+        <Bench scene={turning} projectId={projectId} of={of} items={items.map((item) => item.id)} alternate={drawnAlternates.length > 0} onFoot={setFoot} />
+      )}
     </div>
   )
 }

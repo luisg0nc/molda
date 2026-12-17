@@ -42,6 +42,8 @@ declare global {
       camera(): CameraState | null
       /** Where a point of the project is in the scene on show, in the pixels of its canvas; null for none, or behind it. */
       project(point: [number, number, number]): { x: number; y: number } | null
+      /** Sets an item's clip in the open project, as a toolkit's `scene.controls.set` does; null clears it. */
+      clip(item: string, clip: { at: [number, number, number]; normal: [number, number, number] } | null): void
     }
   }
 }

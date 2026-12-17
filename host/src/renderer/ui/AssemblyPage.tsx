@@ -18,7 +18,7 @@ import { selectionStore } from '../state/selection'
 import { store } from '../state/store'
 import { BackToMap, SizedPanels } from './ItemPage'
 import { Button } from './kit/Button'
-import { ExplodeButton, ExplodeCard } from './ExplodeTool'
+import { ExplodeCard } from './ExplodeTool'
 import { Chip } from './kit/Chip'
 import { AssemblyItems } from './PartsPanel'
 import { inAssembly } from './PartsTree'
@@ -116,12 +116,12 @@ export function AssemblyPage({ items, builds, problem, onPlace, onMap }: Assembl
         <div className="item-page-body">
           {inAssembly(items).length > 0 && <SizedPanels parts={<AssemblyItems assembly={assembly} />} />}
           <ViewStage
-            hostTools={<ExplodeButton projectId={projectId} />}
+            tools={{ projectId, scene: 'assembly' }}
             toolkitTools={<SceneToolBar of="assembly" item={chosen} />}
             cards={<SceneToolCards of="assembly" item={chosen} before={explode.on ? <ExplodeCard projectId={projectId} /> : undefined} />}
           >
             <div className="item-view item-scene">
-              <SceneView label="assembly" of="assembly" items={placed} note={empty ?? undefined} floorItems={floorItems} ghosts={ghosts} />
+              <SceneView label="assembly" of="assembly" items={placed} note={empty ?? undefined} floorItems={floorItems} ghosts={ghosts} tools />
             </div>
           </ViewStage>
         </div>

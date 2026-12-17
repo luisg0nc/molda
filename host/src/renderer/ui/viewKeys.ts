@@ -1,7 +1,7 @@
 // When a key is a view's. The view's keys are single characters heard from the whole window, so they are heard only
 // where one cannot be meant as anything else.
 
-import { pressed } from '../state/keys'
+import { type KeyId, pressed } from '../state/keys'
 import type { StandardView } from '../scene/Scene'
 import { isTextField } from '../state/nav'
 import type { Tool } from '../state/marks'
@@ -18,7 +18,22 @@ export function viewHears(e: KeyboardEvent): boolean {
   if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return false
   const target = e.target as (Element & { closest?: Element['closest'] }) | null
   if (isTextField(target) || target?.tagName === 'SELECT' || target?.closest?.(THEIRS)) return false
+  // An entry of the brief with the focus keeps its own letters, even where its key does nothing there.
+  if (target?.closest?.(ENTRY) && ENTRY_KEYS.some((id) => pressed(e, id))) return false
   return typeof document === 'undefined' || document.querySelector('[aria-modal="true"]') === null
+}
+
+/** An entry's card (`ui/brief/EntryCard.tsx`). */
+const ENTRY = '[data-entry]'
+
+/** The keys of an entry's card. */
+const ENTRY_KEYS: readonly KeyId[] = ['entry.edit', 'entry.remove', 'entry.adopt']
+
+/** What a key press asks of the view's Section and Explode, which are switches; null for neither. */
+export function switchOfKey(e: KeyboardEvent): 'section' | 'explode' | null {
+  if (!viewHears(e)) return null
+  if (pressed(e, 'view.section')) return 'section'
+  return pressed(e, 'view.explode') ? 'explode' : null
 }
 
 const VIEWS = [
@@ -52,6 +67,8 @@ export function toolOfKey(e: KeyboardEvent, held: Tool): Tool | null {
   if (!viewHears(e)) return null
   if (pressed(e, 'view.select')) return 'none'
   if (pressed(e, 'view.pin')) return 'pin'
+  // Pressed again, Measure is put down for Select, as its button does.
+  if (pressed(e, 'view.measure')) return held === 'measure' ? 'none' : 'measure'
   // With Select in hand there is no tool to put down, and Escape is whoever else's.
   return pressed(e, 'view.leave') && held !== 'none' ? 'none' : null
 }

@@ -107,7 +107,7 @@ describe('what the stylesheets are checked for', () => {
 /** The kit's, which lives with its components. */
 const KIT = '../ui/kit/kit.css'
 /** The resets, the kit, and one for each area, in the order they are loaded. */
-const SHEETS = ['base.css', KIT, 'frame.css', 'chat.css', 'rooms.css', 'shelf.css', 'map.css', 'item.css', 'brief.css', 'export.css']
+const SHEETS = ['base.css', KIT, 'frame.css', 'chat.css', 'rooms.css', 'shelf.css', 'map.css', 'item.css', 'bench.css', 'brief.css', 'export.css']
 const TOKENS = [
   '--accent', '--accent-soft', '--axis-x', '--axis-y', '--axis-z', '--dot', '--fail', '--font-mono', '--font-name', '--font-ui', '--grid', '--ground', '--ink', '--ink-2',
   '--line', '--line-2', '--muted', '--ok', '--on-accent', '--radius', '--radius-control', '--raised',

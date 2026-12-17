@@ -18,6 +18,8 @@ import { alternates } from './alternates'
 import { assemblySwitches } from './assemblySwitches'
 import { cameras } from './cameras'
 import { itemsStore } from './items'
+import { partsExplode } from './partsExplode'
+import { section } from './section'
 import { selectionActions } from './selection'
 
 /** How long after a key in a text field the person is still typing. */
@@ -333,8 +335,10 @@ export function isTextField(target: EventTarget | null): boolean {
 /** What main asks of the window to show, and what the person types, for this project from now on. Returns what stops it. */
 export function connectNav(project: string): () => void {
   projectId = project
-  // The cameras kept of its views are of this opening alone: none from before, and none once it is closed.
+  // The cameras kept of its views are of this opening alone: none from before, and none once it is closed. So are the
+  // view's own tools.
   cameras.forget(project)
+  forgetViewTools(project)
 
   const keyed = (e: Event): void => {
     if (isTextField(e.target)) lastKey = Date.now()
@@ -357,6 +361,13 @@ export function connectNav(project: string): () => void {
     window.removeEventListener('keydown', keyed, true)
     projectId = null
     cameras.forget(project)
+    forgetViewTools(project)
     navActions.reset()
   }
+}
+
+/** What the person set of a view's Section, Measure and Explode in a project: nothing of it is kept past its opening. */
+function forgetViewTools(project: string): void {
+  section.forget(project)
+  partsExplode.forget(project)
 }
