@@ -7,7 +7,7 @@ import type { Ref } from '@molda/sdk'
 import { isLightColour, themeInks } from '../../scene/ink'
 import type { SectionBar } from '../../scene/section'
 import { followDrag } from './drag'
-import { keyedPlace, placeWords, rulerScale, rulerTicks } from './ruler'
+import { keyedPlace, placeWords, rulerScale, rulerTicks } from './rulerScale'
 
 const ROW = 16
 /** The ticks and their numbers under the bars. */

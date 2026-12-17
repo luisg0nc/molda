@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { keyedPlace, placeWords, RULER_PAD, rulerScale, rulerTicks, typedPlace } from './ruler'
+import { keyedPlace, placeWords, RULER_PAD, rulerScale, rulerTicks, typedPlace } from './rulerScale'
 
 describe('the ruler', () => {
   test('puts the reach between its pads, and reads a pixel back as a place', () => {

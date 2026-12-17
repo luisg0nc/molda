@@ -11,7 +11,7 @@ import {
   whereOf
 } from '../../state/sizes'
 import { reason } from '../reason'
-import { typedPlace } from './ruler'
+import { typedPlace } from './rulerScale'
 
 export const PRESS_FIRST = 'Press a face, or a round one for its diameter'
 export const PRESS_SECOND = 'Now a second face, on any item'
