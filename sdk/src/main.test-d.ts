@@ -5,8 +5,8 @@ import { z, type ZodRawShape } from 'zod'
 import type {
   Adopted, Alternate, BriefEntry,BuildAnswer, BuildContext, BuildProblem, BuildRecord, BuildState, CheckBuild, CheckResult, Engine,
   EntryCheck, EntryKind, EntryScope, ExportDef, Feature, FolderOffer, Frame, ItemInfo, JobEnd, KindDef, Legend,
-  ItemNeeds, LibraryDef, LibraryEntry, MainHost, Mark, MarkAnchor, Need, Picture, Plane, Preview, ProjectRef, ReadinessCheck, Reads, Ref, RequirementCheckDef, SceneContent,
-  SceneControls, SessionPart, ShelfEntry, ShelfKindDef, Stage, StageCamera, ToolDef, Vec3, Verdict
+  ItemNeeds, LibraryDef, LibraryEntry, MainHost, Mark, MarkAnchor, MeasuredSize, Need, Picture, Plane, Preview, ProjectRef, ReadinessCheck, Reads, Ref, RequirementCheckDef, SceneContent,
+  SceneControls, SessionPart, ShelfEntry, ShelfKindDef, SizeEnd, SizeMeasure, Stage, StageCamera, Surface, ToolDef, Vec3, Verdict
 } from './index'
 import type { containerChecks } from './index'
 
@@ -332,9 +332,60 @@ test('a requirement check is run with params that fit its input, and the build i
       }
     })
   expectTypeOf(register).returns.toEqualTypeOf<void>()
-  expectTypeOf<keyof RequirementCheckDef>().toEqualTypeOf<'id' | 'kind' | 'name' | 'description' | 'input' | 'run' | 'refs'>()
+  expectTypeOf<keyof RequirementCheckDef>().toEqualTypeOf<'id' | 'kind' | 'name' | 'description' | 'input' | 'run' | 'refs' | 'fromSize'>()
   expectTypeOf<RequirementCheckDef['refs']>().toEqualTypeOf<string[] | undefined>()
   expectTypeOf<CheckResult>().toEqualTypeOf<{ state: 'passing' | 'failing' | 'unchecked'; words: string; value?: number }>()
+})
+
+test('1.5: a kind may say what face a ref is, from the build it is handed', () => {
+  expectTypeOf<Surface>().toEqualTypeOf<
+    { type: 'plane'; at: Vec3; normal: Vec3 } | { type: 'cylinder'; at: Vec3; direction: Vec3; radius: number }
+  >()
+  // Optional: a kind with no surfaces is a whole kind still.
+  expectTypeOf<undefined>().toExtend<KindDef['surface']>()
+  expectTypeOf<NonNullable<KindDef['surface']>>().parameters.toEqualTypeOf<[
+    ref: Ref,
+    item: ItemInfo,
+    ctx: { project: ProjectRef; build: CheckBuild; signal: AbortSignal }
+  ]>()
+  expectTypeOf<NonNullable<KindDef['surface']>>().returns.toEqualTypeOf<Promise<Surface | null>>()
+})
+
+test('1.5: a measured size is its measure, its ends and a value, and says whether it is exact', () => {
+  expectTypeOf<SizeMeasure>().toEqualTypeOf<'distance' | 'angle' | 'diameter' | 'radius' | 'wall'>()
+  expectTypeOf<SizeEnd>().toEqualTypeOf<{ ref: Ref; axis?: true }>()
+  expectTypeOf<MeasuredSize>().toEqualTypeOf<{ measure: SizeMeasure; a: SizeEnd; b?: SizeEnd; at?: Vec3; value: number; exact: boolean }>()
+})
+
+test('1.5: a requirement check may say what its params are for a measured size, and they must fit its input', () => {
+  const register = (host: MainHost) => {
+    const rest = { kind: 'note', name: 'Deep', description: 'A fixture', run: async () => ({ state: 'passing' as const, words: 'Passing' }) }
+    host.brief.registerCheck({
+      ...rest,
+      id: 'deep',
+      input: { mm: z.number(), face: z.string().optional() },
+      fromSize: (size, held) => {
+        expectTypeOf(size).toEqualTypeOf<MeasuredSize>()
+        expectTypeOf(held).toEqualTypeOf<{ target: number; tolerance?: number }>()
+        return size.measure === 'wall' ? { mm: held.target } : null
+      }
+    })
+    host.brief.registerCheck({
+      ...rest,
+      id: 'words',
+      input: { mm: z.number() },
+      // @ts-expect-error the answer is params that fit `input`
+      fromSize: () => ({ mm: 'thick' })
+    })
+    host.brief.registerCheck({
+      ...rest,
+      id: 'short',
+      input: { mm: z.number() },
+      // @ts-expect-error and has every one of them
+      fromSize: () => ({})
+    })
+  }
+  expectTypeOf(register).returns.toEqualTypeOf<void>()
 })
 
 test("a toolkit reads the brief's entries of an item, asks for its checks again, and does no more", () => {

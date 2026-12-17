@@ -31,7 +31,7 @@ function paths(of: object, under = ''): string[] {
 }
 
 it('is window.molda, with what the renderer may ask and nothing else', () => {
-  expect(Object.keys(bridge).sort()).toEqual(['brief', 'builds', 'chat', 'exports', 'files', 'folders', 'goBack', 'items', 'jobs', 'layout', 'library', 'links', 'marks','notices', 'pictures', 'platform', 'project','projects', 'ready', 'scene', 'selection', 'session', 'shelf', 'theme', 'toolkitUi', 'toolkits', 'usage', 'view', 'window'])
+  expect(Object.keys(bridge).sort()).toEqual(['brief', 'builds', 'chat', 'exports', 'files', 'folders', 'goBack', 'items', 'jobs', 'layout', 'library', 'links', 'marks','notices', 'pictures', 'platform', 'project','projects', 'ready', 'scene', 'selection', 'session', 'shelf', 'sizes', 'theme', 'toolkitUi', 'toolkits', 'usage', 'view', 'window'])
   expect(paths(bridge.window).sort()).toEqual(['close', 'minimize', 'onState', 'toggleMaximize'])
   expect(paths(bridge.exports).sort()).toEqual(['item', 'keep', 'keepUpToDate', 'make', 'onChange', 'page', 'remove', 'removeFile', 'replace', 'replaceAll', 'run', 'save', 'saved', 'show', 'unsave', 'usual'])
   expect(paths(bridge.projects).sort()).toEqual(['archive', 'close', 'createWith', 'current', 'forget', 'known', 'onChange', 'open', 'pickFolder', 'pickParent', 'rename', 'reveal', 'summaries', 'trash'])
@@ -48,6 +48,7 @@ it('is window.molda, with what the renderer may ask and nothing else', () => {
   expect(paths(bridge.builds).sort()).toEqual(['away', 'cancel', 'cancelAway', 'compare', 'list', 'onAway', 'onChange', 'problems', 'request', 'state'])
   expect(paths(bridge.jobs).sort()).toEqual(['cancel', 'list', 'onChange'])
   expect(paths(bridge.goBack).sort()).toEqual(['go', 'plan'])
+  expect(paths(bridge.sizes).sort()).toEqual(['carry', 'checkedBy', 'keep', 'surface'])
   expect(paths(bridge.toolkitUi).sort()).toEqual(['call', 'onEvent', 'report'])
   expect(paths(bridge.notices)).toEqual(['onNotice'])
   expect(paths(bridge.view).sort()).toEqual(['answer', 'heard', 'looking', 'onAsk', 'resolveShow', 'selectShown'])

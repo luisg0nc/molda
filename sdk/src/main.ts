@@ -16,8 +16,8 @@
 
 import type { ZodRawShape, z } from 'zod'
 import type {
-  Alternate, BriefEntry, BuildProblem, BuildRecord, BuildState, CheckBuild, Feature, Frame, ItemInfo, JobEnd, MarkAnchor, Picture,
-  Preview, ProjectRef, Ref, SceneContent, SceneControls, ShelfEntry, Stage, StageCamera
+  Alternate, BriefEntry, BuildProblem, BuildRecord, BuildState, CheckBuild, Feature, Frame, ItemInfo, JobEnd, MarkAnchor, MeasuredSize,
+  Picture, Preview, ProjectRef, Ref, SceneContent, SceneControls, ShelfEntry, Stage, StageCamera, Surface
 } from './common'
 
 export type { ItemInfo, ProjectRef } from './common'
@@ -375,6 +375,16 @@ export interface KindDef {
    */
   features?(ref: Ref, item: ItemInfo, ctx: { project: ProjectRef; build: CheckBuild; signal: AbortSignal }): Promise<Feature[] | null>
   /**
+   * What face a ref of one of its items is (`Surface`), in the item's frame, read from `ctx.build` only: what makes a
+   * size the person measures on it exact. null for a face that is neither flat nor round, and for a ref it does not
+   * know. 5 s; `signal` aborts then, when the toolkit is released and when the project closes. A throw, too long, or an
+   * answer that breaks a rule of `Surface` leaves the size as MOLDA works it out from the mesh, with "≈", and says
+   * nothing to the person. Not called for an item with no good build. The host keeps an answer by project, item, build,
+   * ref and the toolkit's version, so it asks again for no more than that. A kind with none has every size of its items
+   * from the mesh. Since 1.5.
+   */
+  surface?(ref: Ref, item: ItemInfo, ctx: { project: ProjectRef; build: CheckBuild; signal: AbortSignal }): Promise<Surface | null>
+  /**
    * What the shared scene draws of the item; null for nothing yet. It is for a kind with no builds: for a kind with
    * `build`, the scene is what its last good build answered. 30 s. The host asks when it needs to draw the item, after
    * `scene.changed` and at other times such as a change of the project's items, so it is cheap when nothing changed.
@@ -581,6 +591,17 @@ export interface RequirementCheckDef<S extends ZodRawShape = ZodRawShape> {
    * changes nothing.
    */
   run(item: ItemInfo, params: z.infer<z.ZodObject<S>>, ctx: { project: ProjectRef; build: CheckBuild; signal: AbortSignal }): Promise<CheckResult>
+  /**
+   * The params by which this check holds a size the person measured in MOLDA's view, or null where it has no check for
+   * that size. MOLDA asks it when the person keeps a size as a requirement: the first check of the item's kind, in the
+   * order registered, that answers makes the entry a checked one. It is asked only of a size whose ends are all of one
+   * item of the check's `kind`. `target` is what the size is to be, in the size's own unit, and `tolerance` how far off
+   * it may be. MOLDA also asks before the person presses, to say whether anything checks the size, with the size's own
+   * value as `target` and no `tolerance`: fill in your own where there is none. It is synchronous and changes nothing. A
+   * throw, or params that do not fit `input`, is no check, as null is. `ref`s of `size` that go into params named in
+   * `refs` are carried to later builds as any are. Since 1.5.
+   */
+  fromSize?(size: MeasuredSize, held: { target: number; tolerance?: number }): z.infer<z.ZodObject<S>> | null
 }
 
 /**
