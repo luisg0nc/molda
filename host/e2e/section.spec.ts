@@ -81,6 +81,29 @@ test('Section on an item: the bar and S, a bar for each part, the needle by keys
     await field.fill(middle)
     await field.press('Enter')
 
+    // The arrow on the model drags it too, the way the axis goes on screen.
+    const grab = page.locator('.bench-grab')
+    await expect(grab).toBeVisible()
+    const knob = (await grab.boundingBox())!
+    const before = await now()
+    await page.mouse.move(knob.x + knob.width / 2, knob.y + knob.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(knob.x + knob.width / 2 + 40, knob.y + knob.height / 2 - 40, { steps: 4 })
+    await page.mouse.move(knob.x + knob.width / 2 - 40, knob.y + knob.height / 2 + 40, { steps: 4 })
+    await page.mouse.up()
+    await expect.poll(now).not.toBe(before)
+    await field.fill(middle)
+    await field.press('Enter')
+
+    // Flip opens it the other way: still cut, from the other side.
+    const flip = lane.getByRole('button', { name: 'Flip', exact: true })
+    // The first cut opens towards the camera, which may be flipped already.
+    const flipped = await flip.getAttribute('aria-pressed')
+    await flip.click()
+    await expect(flip).toHaveAttribute('aria-pressed', flipped === 'true' ? 'false' : 'true')
+    await expect.poll(() => faces(page)).not.toEqual([])
+    await flip.click()
+
     // A part left whole has no face, and says so on its bar.
     const cutNow = await faces(page)
     const first = cutNow[0]!
@@ -103,6 +126,28 @@ test('Section on an item: the bar and S, a bar for each part, the needle by keys
     // An axis of its own place: across X it begins in the middle of what is drawn along X.
     await lane.getByRole('button', { name: 'Across X', exact: true }).click()
     await expect(lane.getByRole('slider')).toHaveAttribute('aria-label', 'Cut along X')
+  } finally {
+    await app.close()
+  }
+})
+
+test('another project opened starts with no Section', async () => {
+  const first = project()
+  const { app, page } = await launch({ project: first, env: { MOLDA_TOOLKITS: exampleToolkitAlone() } })
+  try {
+    await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Assembly', exact: true }).click()
+    await expect.poll(async () => (await scene(page))?.drawn).toEqual(['todo', 'ideas'])
+    needsWebGL((await scene(page))!.problem)
+    const section = (): ReturnType<Page['getByRole']> => page.getByRole('toolbar', { name: 'Tools of the view' }).getByRole('button', { name: 'Section', exact: true })
+    await section().click()
+    await expect(bench(page)).toBeVisible()
+
+    await page.evaluate((dir) => window.__moldaTest!.open(dir), project())
+    await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Assembly', exact: true }).click()
+    await expect.poll(async () => (await scene(page))?.drawn).toEqual(['todo', 'ideas'])
+    await expect(section()).toHaveAttribute('aria-pressed', 'false')
+    await expect(bench(page)).toHaveCount(0)
+    await expect.poll(() => faces(page)).toEqual([])
   } finally {
     await app.close()
   }
