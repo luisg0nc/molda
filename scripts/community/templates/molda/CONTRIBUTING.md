@@ -28,7 +28,8 @@ For anything bigger than a small fix, open an issue first, so that we can agree 
 5. If you change a dependency, commit the lock file with it. Leave `three` and `@types/three` as they are: the version
    of three.js that MOLDA hands to toolkits is part of the SDK's contract.
 
-[CLAUDE.md](CLAUDE.md) lists the rules the code keeps to, for people as much as for agents. To write a toolkit, read
+[CLAUDE.md](CLAUDE.md) lists the rules the code keeps to, for people as much as for agents. Those of one part of the
+app are in [.claude/rules](.claude/rules), and CLAUDE.md says which file holds what. To write a toolkit, read
 [the guide](docs/toolkits.md). A toolkit has its own repository.
 
 ## Licence and conduct
