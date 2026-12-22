@@ -13,6 +13,10 @@ overrides:
   'css-select>css-what': '^8.1.0'
   '@electron/rebuild>node-gyp': '^13.2.0'
   '@electron/universal>minimatch': '^11.0.8'
+  # plist 5 is ESM only: the three parents require() it, which Node 22.12 and later allow.
+  '@electron/osx-sign>plist': '^5.0.1'
+  '@electron/universal>plist': '^5.0.1'
+  'app-builder-lib>plist': '^5.0.1'
   'svgo>css-what': '^8.1.0'
 onlyBuiltDependencies:
   - electron
