@@ -33,6 +33,10 @@ only files of MOLDA's own build with it, and the library is not in the app you i
   what.
 - The toolkits, the SDK (1.5.0) and the container images are the ones 1.6.0 came with.
 
+### Not checked
+
+- MOLDA 1.6.1 was not tried by hand on a Mac.
+
 ## The files
 
 | File | What it is |
